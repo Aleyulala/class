@@ -1,9 +1,9 @@
 {
-  "version": "2.1.6",
-  "buildNumber": 216,
+  "version": "2.1.7",
+  "buildNumber": 217,
   "channel": "stable",
   "releasedAt": "2026-12-09",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Sohbet kutusunun alt çubuğu sadeleşti: Dosya ekle, Kamera, Ekranı paylaş, Model seç ve Bilimsel araştırma tek bir + düğmesinin açtığı küçük balonda (Discord’daki gibi). Alt çubukta yalnız +, mikrofon ve Gönder kalıyor; Bilim açıkken küçük bir durum çipi görünüyor, dokununca kip kartı sohbette açılıyor."
+  "notes": "Sunucu hızlandı ve sağlamlaştı: sayfa dosyaları sıkıştırılarak gönderiliyor (ilk açılış 1,74 MB → 0,60 MB), yenilemede değişmeyen dosyalar tekrar inmiyor (1,71 MB → 0,02 MB), yerel model motoru 20 Mbit ağda 4,6 sn → 1,2 sn. Sunucu kapanırken (pencere kapatma dahil) arka plandaki dönüştürme/ses/video işleri de kapanıyor, artık sahipsiz işlem kalmıyor. 5 dakikadan uzun süren büyük dosya yüklemeleri artık yarıda kesilmiyor."
 }

@@ -31,6 +31,14 @@ const llmHttpAgent = new http.Agent({
 const HF_MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 const hfModelCache = new Map();
 const hfProjectorCache = new Map();
+/* Önbellek haritaları uzun açık kalan sunucuda sınırsız büyümesin: süresi geçenler atılır, en çok `max` kayıt kalır */
+function boundedSet(map, key, value, { max = 200, ttlMs = HF_MODEL_CACHE_TTL_MS, stamp = "createdAt" } = {}) {
+  const now = Date.now();
+  for (const [k, v] of map) { if (now - (v?.[stamp] || 0) > ttlMs) map.delete(k); }
+  map.delete(key);
+  map.set(key, value);
+  while (map.size > max) map.delete(map.keys().next().value);
+}
 
 function readPort(value, fallback) {
   const port = parseInt(value, 10);
@@ -64,6 +72,7 @@ try {
   }
 } catch (e) { console.warn("[.env] okunamadı:", e.message); }
 const { ImageError, validateImageRequest, cloudConfigFromEnv, generateCloudImage, createImageGate, pickProviderImageModel } = require("./image-provider.cjs");
+const { createStaticServer } = require("./static.cjs");
 const imageGate = createImageGate();
 // Arayuz: yeni Class (docs/ klasoru). Eski React stüdyosu (app/dist) artik sunulmaz.
 const DIST    = path.join(ROOT, "docs");
@@ -4123,6 +4132,8 @@ const HEALTH_LABEL_TR = {
   "TTS outputs folder": "Seslendirme çıktıları klasörü",
 };
 
+/* klasör boyutu: bir kez yürü (eskiden her sağlık denetiminde aynı klasör iki kez baştan dolaşılıyordu) */
+function sizeInfo(dir) { const totalBytes = getPathSize(dir); return { totalBytes, totalSize: formatBytes(totalBytes) }; }
 async function getHealth() {
   const paths = getSetupPaths();
   const checks = [
@@ -4199,18 +4210,15 @@ async function getHealth() {
     },
     models: {
       count: fs.existsSync(MODELS) ? fs.readdirSync(MODELS).filter(isModelFile).length : 0,
-      totalBytes: getPathSize(MODELS),
-      totalSize: formatBytes(getPathSize(MODELS)),
+      ...sizeInfo(MODELS),
     },
     outputs: {
       count: fs.existsSync(OUTPUTS) ? fs.readdirSync(OUTPUTS).filter((file) => file.toLowerCase().endsWith(".json")).length : 0,
-      totalBytes: getPathSize(OUTPUTS),
-      totalSize: formatBytes(getPathSize(OUTPUTS)),
+      ...sizeInfo(OUTPUTS),
     },
     chat: {
       count: fs.existsSync(CHAT_HISTORY) ? fs.readdirSync(CHAT_HISTORY).filter((file) => file.toLowerCase().endsWith(".json")).length : 0,
-      totalBytes: getPathSize(CHAT_HISTORY),
-      totalSize: formatBytes(getPathSize(CHAT_HISTORY)),
+      ...sizeInfo(CHAT_HISTORY),
     },
     speech: {
       transcriptions: fs.existsSync(TRANSCRIPTIONS) ? fs.readdirSync(TRANSCRIPTIONS).filter((file) => file.toLowerCase().endsWith(".json")).length : 0,
@@ -5023,11 +5031,11 @@ async function resolveHuggingFaceProjector(fileUrl, localModelFilename = "") {
           repositoryFilename: projectorRepositoryFilename,
         }
       : null;
-    hfProjectorCache.set(cacheKey, { createdAt: Date.now(), projector });
+    boundedSet(hfProjectorCache, cacheKey, { createdAt: Date.now(), projector });
     return projector;
   } catch (err) {
     console.warn(`  [download] Gorsel projektoru cozumlenemedi ${parsed.repoId}: ${err.message || err}`);
-    hfProjectorCache.set(cacheKey, { createdAt: Date.now(), projector: null });
+    boundedSet(hfProjectorCache, cacheKey, { createdAt: Date.now(), projector: null });
     return null;
   }
 }
@@ -5195,7 +5203,7 @@ async function searchHuggingFaceModels(query, filters) {
   }
 
   const ranked = models.sort((a, b) => b.score - a.score);
-  hfModelCache.set(cacheKey, { createdAt: Date.now(), models: ranked });
+  boundedSet(hfModelCache, cacheKey, { createdAt: Date.now(), models: ranked });
   return ranked;
 }
 
@@ -7502,13 +7510,15 @@ function waitForDownloadCompletion(callback, attempts = 0) {
 
 // -- MIME types ----------------------------------------------------------------
 const MIME = {
-  ".html": "text/html", ".js": "application/javascript",
-  ".css":  "text/css",  ".png": "image/png",
-  ".jpg":  "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml",
-  ".ico":  "image/x-icon", ".json": "application/json", ".wav": "audio/wav", ".txt": "text/plain",
-  ".woff2":"font/woff2", ".woff": "font/woff", ".ttf": "font/ttf",
-  ".wasm": "application/wasm", ".webmanifest": "application/manifest+json", ".mjs": "application/javascript", ".mp4":  "video/mp4", ".webm": "video/webm", ".mp3": "audio/mpeg", ".ogg": "audio/ogg",
+  ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
+  ".css":  "text/css; charset=utf-8",  ".png": "image/png",
+  ".jpg":  "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".gif": "image/gif",
+  ".ico":  "image/x-icon", ".json": "application/json; charset=utf-8", ".wav": "audio/wav", ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8",
+  ".woff2":"font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".map": "application/json; charset=utf-8", ".pdf": "application/pdf",
+  ".wasm": "application/wasm", ".webmanifest": "application/manifest+json", ".mjs": "application/javascript; charset=utf-8", ".mp4":  "video/mp4", ".webm": "video/webm", ".mp3": "audio/mpeg", ".ogg": "audio/ogg",
 };
+/* Arayüz dosyaları: sıkıştırma + ETag/304 + bellek önbelleği (scripts/server/static.cjs) */
+const staticFiles = createStaticServer({ root: DIST, mime: MIME });
 
 function isModelFile(filename) {
   const lower = String(filename || "").toLowerCase();
@@ -7866,12 +7876,31 @@ function revealPathInExplorer(targetPath, fallbackDir, isFile = false) {
   return false;
 }
 
+/* JSON_GZIP_MIN üstü cevaplar, istemci kabul ediyorsa gzip ile gider (telefon/Wi-Fi'de model listeleri 4-8 kat küçülür).
+   Çok büyük gövdeler (JSON_GZIP_MAX üstü) sunucuyu bekletmesin diye sıkıştırılmaz. */
+const JSON_GZIP_MIN = 2048;
+const JSON_GZIP_MAX = 4 * 1024 * 1024;
 function json(res, code, obj) {
   if (res.headersSent) return;
-  const body = JSON.stringify(obj);
+  let body;
+  try { body = JSON.stringify(obj); }
+  catch (err) { code = 500; body = JSON.stringify({ ok: false, error: `Cevap hazırlanamadı: ${err.message}` }); }
   // No CORS header on purpose: the UI is served from this same origin, and a wildcard
   // would let any website the user visits read API keys and trigger local actions.
-  res.writeHead(code, { "Content-Type": "application/json" });
+  const headers = { "Content-Type": "application/json; charset=utf-8" };
+  const accept = String(res.req?.headers?.["accept-encoding"] || "");
+  const len = Buffer.byteLength(body);
+  if (len >= JSON_GZIP_MIN && len <= JSON_GZIP_MAX && /\bgzip\b/i.test(accept) && !/\bgzip\s*;\s*q=0(\.0+)?\b/i.test(accept)) {
+    try {
+      const gz = require("zlib").gzipSync(body, { level: 5 });
+      headers["Content-Encoding"] = "gzip"; headers.Vary = "Accept-Encoding"; headers["Content-Length"] = gz.length;
+      res.writeHead(code, headers);
+      res.end(gz);
+      return;
+    } catch (_) { /* sıkıştırılamazsa düz gönder */ }
+  }
+  headers["Content-Length"] = len;
+  res.writeHead(code, headers);
   res.end(body);
 }
 
@@ -10055,7 +10084,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     if (result.status !== 0) return null;
     
     const data = JSON.parse(result.stdout);
-    cachedLlmfitResults.set(cacheKey, { timestamp: Date.now(), data });
+    boundedSet(cachedLlmfitResults, cacheKey, { timestamp: Date.now(), data }, { max: 50, ttlMs: 3600000, stamp: "timestamp" });
     return data;
   } catch (_) {
     return null;
@@ -10858,23 +10887,14 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     filePath = path.join(DIST, "index.html");
   }
 
-  const ext  = path.extname(filePath).toLowerCase();
-  const mime = MIME[ext] || "application/octet-stream";
-
-  fs.readFile(filePath, (err, data) => {
-    if (err) { res.writeHead(404); res.end("Not found"); return; }
-    // Only Vite's content-hashed bundles are safe to cache forever; fixed names like logo.png must revalidate.
-    const cacheControl = ext === ".html" || ext === ".js" || ext === ".css"
-      ? "no-cache, no-store, must-revalidate"
-      : requestPath.startsWith("/assets/")
-        ? "public, max-age=31536000, immutable"
-        : "no-cache";
-    res.writeHead(200, {
-      "Content-Type": mime,
-      "Cache-Control": cacheControl,
-    });
-    res.end(data);
-  });
+  /* static.cjs: sıkıştırma (br/gzip), ETag + 304, bellek önbelleği, eşzamansız okuma */
+  try {
+    await staticFiles.send(req, res, filePath, { requestPath });
+  } catch (err) {
+    if (res.headersSent) { if (!res.writableEnded) res.destroy(); return; }
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+    res.end("Bulunamadı: " + requestPath.slice(0, 200));
+  }
 }
 
 /* Bir uçta yakalanmayan hata isteği yanıtsız (asılı) bırakıyordu; artık 500 + açıklama döner, sunucu çalışmaya devam eder. */
@@ -10888,6 +10908,13 @@ const server = http.createServer((req, res) => {
 });
 
 server.timeout = 0; // Disable socket timeout for large model uploads/downloads
+/* Node 18+ bir isteğin TAMAMININ gelmesi için varsayılan 5 dakika tanır (requestTimeout): telefondan / Wi-Fi'den
+   büyük bir video yüklemesi (dönüştürme, 16 GB'a kadar) 5 dakikayı aşınca 408 ile kesiliyordu. Gövde için sınır yok;
+   yalnız başlıklar 60 sn içinde gelmeli (yarım bırakılmış bağlantılar bellekte birikmesin). */
+server.requestTimeout = 0;
+server.headersTimeout = 60_000;
+server.keepAliveTimeout = 10_000; // tarayıcı aynı bağlantıyı yeniden kullanır (her istekte yeni TCP el sıkışması yok)
+server.maxHeadersCount = 200;
 
 server.on("error", (err) => {
   console.error(`  [frontend] ${LISTEN_HOST}:${PORT_FRONTEND} dinlenemedi: ${err?.code || err?.message || err}`);
@@ -10911,23 +10938,68 @@ server.listen(PORT_FRONTEND, LISTEN_HOST, () => {
   try { cleanupOrphanedPartFiles(); } catch (_) {}
 
   warmPythonResolver().catch(() => {});
+
+  /* Isınma: ilk /api/health donanım/GPU yoklamasını (Windows'ta wmic, nvidia-smi… birkaç saniye sürebilir) tarayıcı
+     açılmadan önce burada yapar; arayüzün ilk isteği beklemez. Sık kullanılan dosyalar önceden sıkıştırılır. */
+  const warm = setTimeout(() => {
+    try { getBackendOptions(); } catch (_) {}
+    staticFiles.warm(["index.html", "app.js", "style.css", "hizala.css", "godmode.css"]).catch(() => {});
+  }, 150);
+  if (warm.unref) warm.unref();
+  /* tarayıcıdaki yerel model motoru (10 MB wasm → ~2,3 MB) ve PDF okuyucu: ilk kullanımda da sıkıştırılmış insin */
+  const warmBig = setTimeout(() => {
+    staticFiles.warm(["vendor/wllama/wllama.wasm", "vendor/pdfjs/pdf.worker.min.mjs", "vendor/pdfjs/pdf.min.mjs"]).catch(() => {});
+  }, 3000);
+  if (warmBig.unref) warmBig.unref();
 });
 
 // Graceful shutdown
+/* Kapanırken hiçbir alt süreç (metin/görsel motoru, ses/video/dönüştürme işi, indirme) yetim kalmamalı:
+   yetim llama-server / sd-server portu ve GPU belleğini tutar, bir sonraki açılışta model yüklenemez. */
+function childProcessesAlive() {
+  const list = [llmProc, backendProc, openvinoProc, activeDownload?.process, ...activeJobProcesses];
+  return list.filter((p) => p && p.exitCode == null && p.signalCode == null);
+}
+function killChildrenNow(signal) {
+  for (const p of childProcessesAlive()) {
+    try {
+      if (osPlatform === "win32" && p.pid) {
+        /* Windows'ta kill() yalnız ana süreci kapatır; python/llama alt süreçleri de kapansın diye ağaç (/T) kapatılır */
+        spawnSync("taskkill", ["/pid", String(p.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true, timeout: 3000 });
+      } else {
+        p.kill(signal);
+      }
+    } catch (_) {}
+  }
+}
 let shuttingDown = false;
-const shutdown = async () => {
-  if (shuttingDown) return;
+const shutdown = async (signal) => {
+  if (shuttingDown) {
+    /* ikinci Ctrl+C: beklemeden kapat */
+    killChildrenNow("SIGKILL");
+    process.exit(130);
+  }
   shuttingDown = true;
-  const force = setTimeout(() => process.exit(0), 5000);
+  console.log(`  [shutdown] Kapatılıyor (${signal || "sinyal"})…`);
+  const force = setTimeout(() => { killChildrenNow("SIGKILL"); process.exit(0); }, 5000);
   if (force.unref) force.unref();
   try {
+    if (activeDownload?.process) { try { activeDownload.process.kill("SIGTERM"); } catch (_) {} }
+    for (const p of activeJobProcesses) { try { p.kill("SIGTERM"); } catch (_) {} }
     await Promise.allSettled([killBackend(), killOpenVinoWorker(), killLlm(), stopSpeech(), stopTts()]);
     await new Promise((resolve) => { server.close(resolve); server.closeAllConnections?.(); });
   } catch (err) {
     console.warn("  [shutdown] Kapatma uyarisi:", err?.message || err);
   }
+  killChildrenNow("SIGKILL");
   clearTimeout(force);
   process.exit(0);
 };
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+/* Terminal penceresi kapatılınca (Linux/macOS) ya da Windows'ta konsol penceresi kapatılınca SIGHUP gelir;
+   eskiden yakalanmıyordu: sunucu kapanıyor ama motorlar arkada açık kalıyordu. */
+process.on("SIGHUP", () => shutdown("SIGHUP"));
+if (osPlatform === "win32") process.on("SIGBREAK", () => shutdown("SIGBREAK"));
+/* son çare: süreç hangi yoldan çıkarsa çıksın alt süreçleri kapat (eşzamanlı) */
+process.on("exit", () => { if (childProcessesAlive().length) killChildrenNow("SIGKILL"); });
