@@ -49,13 +49,24 @@ test('Jarvis: plan kartı, geri al, hafıza ve modelin uygulamayı yönetmesi', 
   assert.equal(await theme(), 'dark'); assert.equal(await timers(), 1);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/jarvis-plan-${phone ? 'phone' : 'pc'}.png` });
 
-  /* 2) geri al → üç iş de geri alınır (tema, zamanlayıcı, madde) */
-  await send('geri al', () => /Geri aldım/.test(document.querySelector('#msgs').innerText));
+  /* 2) soldaki raydaki Geri al düğmesi → üç iş de geri alınır (tema, zamanlayıcı, madde); taslak yazı korunur */
+  assert.match(await page.getAttribute('#pkUndo', 'title'), /^Geri al: “koyu temaya gec/);
+  await page.fill('#q', 'yarım kalan taslak');
+  await page.click('#pkUndo');
+  await page.waitForFunction(() => /Geri aldım/.test(document.querySelector('#msgs').innerText));
+  assert.equal(await page.inputValue('#q'), 'yarım kalan taslak', 'yazı kutusundaki taslak silinmedi');
+  assert.equal(await page.evaluate(() => document.getElementById('pkUndo').disabled), true, 'geri alınacak iş kalmadı');
+  await page.fill('#q', '');
   assert.equal(await theme(), 'light'); assert.equal(await timers(), 0);
   await send('yapılacaklar', () => /liste boş/i.test([...document.querySelectorAll('.todoMsg')].at(-1)?.innerText || ''));
 
-  /* 3) ne yaptın → işlem geçmişi, geri alınan iş işaretli */
-  await send('ne yaptın', () => /Son yaptıklarım/.test(document.querySelector('#msgs').innerText));
+  /* 3) Daha fazla → Son işlemler: işlem geçmişi, geri alınan iş işaretli */
+  await page.click('#pkMore');
+  const items = await page.evaluate(() => [...document.querySelectorAll('.menu [role=menuitem] .ml')].map((x) => x.firstChild.textContent));
+  assert.deepEqual(items.slice(0, 3), ['Son işlemler', 'Hafıza', 'Yapılacaklar']); assert.ok(items.includes('Koyu temaya geç') && items.includes('Neler yapabilirim?'), items.join(' / '));
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/jarvis-more-${phone ? 'phone' : 'pc'}.png` });
+  await page.click('.menu [role=menuitem]:has-text("Son işlemler")');
+  await page.waitForFunction(() => /Son yaptıklarım/.test(document.querySelector('#msgs').innerText));
   assert.match(await lastJarvis(), /✓ Koyu temaya geç, ✓ 3 saniye sonra hatırlat \(cayi\), ✓ Yapılacaklara ekle: süt al \(geri alındı\)/);
 
   /* 4) hafıza: model her mesajda görür; komut + soru: komut hemen, soru modele */
