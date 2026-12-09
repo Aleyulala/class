@@ -1,5 +1,16 @@
 # Class — çalışma kuralları
 
+## Değişiklikler doğrudan main dalına (kullanıcının kararı, 2026-12-09)
+
+Depo sahibi PR yerine doğrudan `main` dalına gönderilmesini istedi.
+
+- Testler (Node + e2e PC/telefon) geçtikten sonra `main` üzerinde commit at ve `git push origin main` ile gönder.
+- Göndermeden önce `git fetch origin main` yap; yerel `main` geride kaldıysa yalnızca ileri sar (`git merge --ff-only`).
+- Zorla gönderme (force-push) ve geçmişi yeniden yazma yok.
+- PR'da yazılacak özet (ne değişti, testler, doğrulanmayanlar) commit mesajına ve kullanıcıya verilen cevaba yazılır.
+- Gönderim yalnızca `origin` = `Aleyulala/class` deposuna yapılır.
+- Kullanıcı PR isterse aşağıdaki kural geçerlidir.
+
 ## PR'lar yalnızca bu depoya: Aleyulala/class
 
 Bu depo GitHub'da `DDYapayZeka/SansursuzLokalAIStudyosu-V2` deposunun kopyasıdır (fork).
