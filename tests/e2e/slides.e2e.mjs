@@ -6,7 +6,7 @@
    - Taslak ezilmez; iş sürerken gönderilmez */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, pickMenu } from './helpers.mjs';
 
 test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 'playwright yok', timeout: 150000 }, async (t) => {
   const srv = await serve(); t.after(() => srv.close());
@@ -35,13 +35,13 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
       const tops = new Set(b.map((x) => Math.round(x.getBoundingClientRect().top)));
       const p = document.getElementById('panelChat');
       return { fixed: !!document.getElementById('cmdRail'), n: b.length, first: b[0]?.textContent, icons: b.every((x) => x.querySelector('svg')), rows: tops.size, scrolls: s && s.scrollWidth > s.clientWidth,
-        over: p.scrollWidth - p.clientWidth, top: !!document.getElementById('chRail'), rail: [...document.querySelectorAll('#chPkr [role=tab]')].map((x) => x.dataset.pane) };
+        over: p.scrollWidth - p.clientWidth, top: !!document.getElementById('chRail'), rail: !!document.getElementById('chPkr') };
     });
     assert.equal(r.fixed, false, 'sabit komut şeridi yok');
     assert.equal(r.n, 15); assert.equal(r.first, 'zihin haritası çıkar'); assert.ok(r.icons);
     assert.equal(r.rows, 1, 'tek sıra'); assert.ok(r.scrolls, 'yatay kayar'); assert.ok(r.over <= 0, 'panel taşmaz');
     assert.equal(r.top, false, 'üstte şerit yok (Yeni / Konular Tartışma Konuları sekmesinde)');
-    assert.deepEqual(r.rail, ['chat', 'act', 'top'], 'sol rayda 3 sekme');
+    assert.equal(r.rail, false, 'sohbetin solunda dikey düğme yok (⋮ menüsünde)');
   });
 
   await t.test('taslak ezilmez; iş sürerken komut gönderilmez', async () => {
@@ -74,7 +74,7 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     await page.evaluate(() => window.defterApp.say('Fotosentez hakkında notlar'));
     await page.evaluate(() => window.defterApp.newChat());
     await page.waitForFunction(async () => ((await window.defterApp.db.get('chats:' + window.defterApp.current().id)) || []).length === 2);
-    await page.click('#chPkr button[data-pane="top"]');
+    await pickMenu(page, 'Tartışma Konuları');
     await page.waitForSelector('#chPane .pnSec');
     const pane = await page.evaluate(() => ({
       secs: [...document.querySelectorAll('#chPane .pnSec b')].map((x) => x.textContent),
@@ -95,7 +95,7 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     await page.fill('#chPane .pnQ', '');
     await page.click('#chPane .pcCard.hist:has-text("Fotosentez hakkında notlar")');
     await page.waitForFunction(() => !document.getElementById('msgs').hidden && /Fotosentez hakkında notlar/.test(document.querySelector('#msgs').textContent));
-    assert.equal(await page.getAttribute('#chPkr [data-pane="chat"]', 'aria-selected'), 'true');
+    assert.equal(await page.evaluate(() => document.getElementById('panelChat').dataset.pane), 'chat');
     assert.ok(!(await hist()).some((x) => x.title === 'Fotosentez hakkında notlar'), 'açılan sohbet listeden çıkar');
     await send('konular');
     await page.waitForSelector('#msgs .slideMsg');
@@ -105,7 +105,7 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     await page.waitForSelector('#histDlg[open]');
     await page.evaluate(() => document.getElementById('histDlg').close());
     const before = (await hist()).length;
-    await page.click('#chPkr button[data-pane="top"]');
+    await pickMenu(page, 'Tartışma Konuları');
     await page.click('#chPane .pnNew');
     await page.waitForFunction(() => !document.getElementById('msgs').hidden && !document.querySelector('#msgs .msg'));
     assert.equal((await hist()).length, before + 1, '+ Yeni Konu: açık sohbet Önceki sohbetler’e taşınır');

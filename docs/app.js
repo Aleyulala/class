@@ -149,6 +149,7 @@ function showMenu(anchor, items, { align = 'right', title, body } = {}) {
   items.forEach((it) => {
     if (it === '-') { m.append(el('hr')); return; }
     const b = el('button', { type: 'button', role: 'menuitem', className: it.danger ? 'danger' : '' }, el('span', { className: 'mi', innerHTML: it.icon ? IC[it.icon] : '' }), el('span', { className: 'ml' }, it.label, it.sub ? el('small', { textContent: it.sub }) : ''), it.check ? el('span', { className: 'mc', innerHTML: IC.check }) : '');
+    if (it.disabled) b.disabled = true;
     b.onclick = () => { closeMenu(); it.run(); }; m.append(b);
   });
   if (body) m.append(body);
@@ -778,20 +779,10 @@ async function postSlide(kind, cmd) {
 const chatF = { q: '' };
 const nq = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 function chatVisible(m) { if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; return true; }
-function updateChatRail() {
-  document.querySelectorAll('#chPkr button[data-pane]').forEach((b) => { const on = b.dataset.pane === pane; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
-  const c = $('#chCount'); if (c) c.textContent = String(chat.filter((m) => !m.card).length);
-}
+/* Sohbet / Son Aktiviteler / Tartışma Konuları seçimi üstteki ⋮ menüsünde; menü her açılışta durumu okur (sabit ray yok) */
+function updateChatRail() { const pc = $('#panelChat'); if (pc) pc.dataset.pane = pane; }
 function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } updateChatRail(); }
-$('#chPkr').addEventListener('click', (e) => { const b = e.target.closest('button[data-pane]'); if (b) setPane(b.dataset.pane); });
-$('#chPkr').addEventListener('keydown', (e) => { /* sekme listesi: yukarı / aşağı ok */
-  if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return; e.preventDefault();
-  if (!e.target.closest('[role=tab]')) return;
-  const bs = [...$('#chPkr').querySelectorAll('button[data-pane]')]; const k = bs.indexOf(document.activeElement);
-  const n = e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : (k + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length;
-  bs[n].focus(); setPane(bs[n].dataset.pane);
-});
-/* ---------- Ray altı: Geri al + Daha fazla (Jarvis işleri tek dokunuşla; sonuç sohbete yazılır, yazı kutusundaki taslak korunur) ---------- */
+/* ---------- ⋮ menüsü: Geri al + Jarvis işleri (tek dokunuşla; sonuç sohbete yazılır, yazı kutusundaki taslak korunur) ---------- */
 Object.assign(IC, {
   hist: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'),
   brain: svg('<path d="M9 4a3 3 0 0 0-3 3v.2A3 3 0 0 0 4 10a3 3 0 0 0 1 2.2A3 3 0 0 0 6 17a3 3 0 0 0 3 3V4z"/><path d="M15 4a3 3 0 0 1 3 3v.2a3 3 0 0 1 2 2.8 3 3 0 0 1-1 2.2 3 3 0 0 1-1 4.8 3 3 0 0 1-3 3V4z"/>'),
@@ -799,35 +790,39 @@ Object.assign(IC, {
   timerOff: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4M9 2h6M4 4l16 16"/>'),
   help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.9.7c0 1.8-2.4 2.3-2.4 3.8M12 17.5h.01"/>'),
   up: svg('<path d="M12 19V5M5 12l7-7 7 7"/>'), down: svg('<path d="M12 5v14M19 12l-7 7-7-7"/>'),
+  undo: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
 });
 async function railCmd(text) {
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
   if (pane !== 'chat') setPane('chat');
   const draft = q.value; try { await jarvisCmd(text); } finally { if (draft && !q.value) { q.value = draft; q.dispatchEvent(new Event('input')); } }
 }
-/** Geri al düğmesi: geri alınabilecek son iş varsa açık; üstüne gelince ne geri alınacağını söyler. */
-function paintUndo() {
-  const b = $('#pkUndo'); const J = window.defterJarvis; if (!b) return;
+/** Geri alınabilecek son iş (⋮ menüsündeki Geri al öğesi bunu gösterir); yoksa null. */
+function undoInfo() {
+  const J = window.defterJarvis;
   const e = J ? [...J.history()].reverse().find((h) => !h.undone && h.steps.some((x) => x.ok && x.undoable)) : null;
-  b.disabled = !e; const t = e ? `Geri al: “${e.said.length > 60 ? e.said.slice(0, 58) + '…' : e.said}”` : 'Geri alınacak iş yok';
-  b.title = t; b.setAttribute('aria-label', t);
+  return e ? `“${e.said.length > 60 ? e.said.slice(0, 58) + '…' : e.said}”` : null;
 }
-$('#pkUndo')?.addEventListener('click', () => railCmd('geri al'));
-$('#pkMore')?.addEventListener('click', (e) => {
-  const dark = getTheme() !== 'light'; const J = window.defterJarvis; const tm = J?.timers?.() || 0;
-  showMenu(e.currentTarget, [
+const paintUndo = () => {}; /* eski çağrılar için: Geri al artık menü açılınca hesaplanır */
+/** ⋮ menüsünün sohbet bölümü: görünüm seçimi, Geri al, Jarvis işleri, kaydırma */
+function chatMenuItems() {
+  const J = window.defterJarvis; const tm = J?.timers?.() || 0; const u = undoInfo();
+  const n = chat.filter((m) => !m.card).length;
+  return [
+    { label: 'Sohbet', sub: `${n} mesaj`, icon: 'chat', check: pane === 'chat', run: () => setPane('chat') },
+    { label: 'Son Aktiviteler', sub: 'Tüm mesajlar, en yeniden eskiye', icon: 'act', check: pane === 'act', run: () => setPane('act') },
+    { label: 'Tartışma Konuları', sub: 'Konular ve önceki sohbetler', icon: 'topics', check: pane === 'top', run: () => setPane('top') },
+    '-',
+    { label: 'Geri al', sub: u || 'Geri alınacak iş yok', icon: 'undo', disabled: !u, run: () => railCmd('geri al') },
     { label: 'Son işlemler', sub: 'Bu oturumda Jarvis’in yaptıkları', icon: 'hist', run: () => railCmd('ne yaptın') },
     { label: 'Hafıza', sub: '“hatırla: …” dediklerin', icon: 'brain', run: () => railCmd('neleri hatırlıyorsun') },
     { label: 'Yapılacaklar', sub: 'Bu defterin listesi', icon: 'todo', run: () => railCmd('yapılacaklar') },
     ...(tm ? [{ label: 'Zamanlayıcıları iptal et', sub: `${tm} zamanlayıcı kurulu`, icon: 'timerOff', run: () => railCmd('zamanlayıcıyı iptal et') }] : []),
-    '-',
-    { label: dark ? 'Açık temaya geç' : 'Koyu temaya geç', icon: dark ? 'sun' : 'moon', run: () => railCmd(dark ? 'açık temaya geç' : 'koyu temaya geç') },
-    { label: 'En üste çık', icon: 'up', run: () => { $('#msgs').scrollTo({ top: 0, behavior: 'smooth' }); } },
-    { label: 'En alta in', icon: 'down', run: () => { $('#msgs').scrollTo({ top: $('#msgs').scrollHeight, behavior: 'smooth' }); } },
-    '-',
+    { label: 'En üste çık', icon: 'up', run: () => { setPane('chat'); $('#msgs').scrollTo({ top: 0, behavior: 'smooth' }); } },
+    { label: 'En alta in', icon: 'down', run: () => { setPane('chat'); $('#msgs').scrollTo({ top: $('#msgs').scrollHeight, behavior: 'smooth' }); } },
     { label: 'Neler yapabilirim?', sub: 'Jarvis komutlarının listesi', icon: 'help', run: () => railCmd('neler yapabilirsin') },
-  ], { title: 'Daha fazla' });
-});
+  ];
+}
 
 /* ---------- Son Aktiviteler / Tartışma Konuları (XML: #bttPanelActivity, #bttPanelTopics, .btt-panel-card) ----------
    Şablondaki gibi bütün "sayfalar" (bu defterin açık sohbeti + önceki sohbetleri) tek panelde:
@@ -918,7 +913,7 @@ function renderPane() {
 }
 function drawPane(box, which, hist) {
   const act = which === 'act';
-  const ico = el('span', { innerHTML: $(`#chPkr [data-pane="${which}"] svg`).outerHTML });
+  const ico = el('span', { innerHTML: IC[act ? 'act' : 'topics'] });
   /* satırlar: { sec?, make(), search } — kartlar ancak göründükçe kurulur */
   const rows = [];
   if (act) {
@@ -937,8 +932,8 @@ function drawPane(box, which, hist) {
     }
   }
   const nCards = rows.filter((r) => r.search != null).length;
-  const head = el('div', { className: 'pnTb' }, el('span', { className: 'pnTitle' }, ico,
-    document.createTextNode(act ? ` Son Aktiviteler (${nCards})` : ` Tartışma Konuları (${chat.filter(thOk).length} Konu)`)));
+  const head = el('div', { className: 'pnTb' }, el('button', { type: 'button', className: 'pnBack', title: 'Sohbete dön', ariaLabel: 'Sohbete dön', innerHTML: IC.back, onclick: () => setPane('chat') }), el('span', { className: 'pnTitle' }, ico,
+    document.createTextNode(act ? ' Son Aktiviteler ' : ' Tartışma Konuları '), el('span', { className: 'pnCnt', textContent: act ? `(${nCards})` : `(${chat.filter(thOk).length} Konu)` })));
   if (!act) head.append(el('button', { type: 'button', className: 'pnNew', title: 'Yeni sohbet başlat: açık sohbet Önceki sohbetler’e taşınır', onclick: paneNewChat }, el('span', { innerHTML: IC.plus }), el('span', { textContent: 'Yeni Konu' })));
   if (!nCards) {
     box.replaceChildren(head, el('div', { className: 'pnEmpty' }, el('span', { innerHTML: IC.chat }),
@@ -3001,14 +2996,17 @@ $('#gearBtn').onclick = () => {
   ]);
 };
 $('#moreBtn').onclick = () => showMenu($('#moreBtn'), [
+  ...chatMenuItems(),
+  '-',
+  { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet Tartışma Konuları’na taşınır', run: () => paneNewChat() },
+  { icon: 'share', label: 'Sohbeti indir (.md)', run: () => $('#expChat').click() },
+  { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
+  { icon: 'trash', label: 'Sohbeti temizle', run: () => $('#clearChat').click() },
+  '-',
   { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
   ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
-  { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
-  { icon: 'share', label: 'Sohbeti indir (.md)', run: () => $('#expChat').click() },
-  { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet Tartışma Konuları’na taşınır', run: () => paneNewChat() },
-  { icon: 'trash', label: 'Sohbeti temizle', run: () => $('#clearChat').click() },
   '-', { icon: 'trash', label: 'Not defterini sil', danger: true, run: () => nb && deleteNb(nb) },
-]);
+], { title: 'Daha fazla' });
 $('#shareBtn').onclick = () => $('#expChat').click();
 
 // kaynak ekle penceresi

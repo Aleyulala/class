@@ -2707,3 +2707,28 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .mBd .mdTbl tr+tr td,.mBd .mdTbl tbody tr:first-child td{border-top:0}
 .mBd .mdTbl tbody tr:last-child td{border-bottom:0}
 .mBd .mdTbl th{background:var(--p2);font-weight:600;white-space:nowrap}
+/* v136 · Sohbetin solundaki dikey düğmeler kalktı (kullanıcı isteği): Sohbet / Son Aktiviteler / Tartışma Konuları / Geri al / Jarvis işleri
+   üstteki ⋮ menüsünde. Mesaj sütunu tüm genişliği kullanır; yazma kutusu hizası ray payı olmadan hesaplanır. */
+:root{--chRailW:0px}
+@media (pointer:coarse){:root{--chRailW:0px}}
+/* Son Aktiviteler / Tartışma Konuları başlığı: solda "Sohbete dön" */
+.pnTb{justify-content:flex-start}
+.pnTb .pnTitle{margin-inline-end:auto}
+.pnBack{flex:none;display:grid;place-items:center;width:36px;height:36px;margin-inline-start:-6px;padding:0;border:0;border-radius:10px;background:transparent;color:var(--tx);cursor:pointer}
+.pnBack svg{width:20px;height:20px}
+.pnBack:hover,.pnBack:focus-visible{background:var(--btn);color:var(--ac);outline:none}
+@media (pointer:coarse){.pnBack{width:44px;height:44px}}
+.menu button:disabled{opacity:.45;cursor:default}
+.menu button:disabled:hover{background:transparent}
+/* senin mesajın alt satırı: rozet · saat · ⋮ ve tepki/işlemler sığmazsa alt satıra iner (önce üst üste biniyordu) */
+.chBody .msgs .msg.c.me:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;column-gap:2px}
+.chBody .msgs .msg.c.me>*{flex:0 0 100%;order:3;min-width:0}
+.chBody .msgs .msg.c.me::after{content:"";flex:0 0 100%;order:1;height:0}
+.chBody .msgs .msg.c.me>.mBd{order:0;flex:0 1 auto;margin-inline-start:auto}
+.chBody .msgs .msg.c.me>.mHd,.chBody .msgs .msg.c.me>.acts{order:2;flex:0 1 auto;margin:2px 0 0}
+.chBody .msgs .msg.c.me>.mHd .mWho,.chBody .msgs .msg.c.me>.mHd .mNm{flex:none}
+.pnTitle .pnCnt{white-space:nowrap}
+/* bilgisayar: ray kalkınca mesajlar da arama ve yazma kutusuyla aynı ortalanmış sütunda (en çok 780 px); kaydırma çubuğu panelin kenarında kalır */
+@media (min-width:901px){
+  :root body.in-nb #panelChat:not(.inTopic) .chMain>.msgs,:root body.in-nb #panelChat .chMain>.chPane{padding-inline:max(2px,calc((100% - 780px) / 2))}
+}

@@ -3,7 +3,7 @@
    Çalıştırma:  node --test tests/e2e/jarvis.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/jarvis.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, pickMenu, menuLabels } from './helpers.mjs';
 
 const KEY = 'AIzaTEST_not_a_real_key_000000000000';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' };
@@ -49,21 +49,23 @@ test('Jarvis: plan kartı, geri al, hafıza ve modelin uygulamayı yönetmesi', 
   assert.equal(await theme(), 'dark'); assert.equal(await timers(), 1);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/jarvis-plan-${phone ? 'phone' : 'pc'}.png` });
 
-  /* 2) soldaki raydaki Geri al düğmesi → üç iş de geri alınır (tema, zamanlayıcı, madde); taslak yazı korunur */
-  assert.match(await page.getAttribute('#pkUndo', 'title'), /^Geri al: “koyu temaya gec/);
+  /* 2) üstteki ⋮ menüsünde Geri al → üç iş de geri alınır (tema, zamanlayıcı, madde); taslak yazı korunur */
   await page.fill('#q', 'yarım kalan taslak');
-  await page.click('#pkUndo');
+  await page.click('#moreBtn');
+  assert.match(await page.getByRole('menuitem', { name: /^Geri al/ }).innerText(), /“koyu temaya gec/, 'ne geri alınacağı yazıyor');
+  await pickMenu(page, 'Geri al');
   await page.waitForFunction(() => /Geri aldım/.test(document.querySelector('#msgs').innerText));
   assert.equal(await page.inputValue('#q'), 'yarım kalan taslak', 'yazı kutusundaki taslak silinmedi');
-  assert.equal(await page.evaluate(() => document.getElementById('pkUndo').disabled), true, 'geri alınacak iş kalmadı');
+  assert.ok((await menuLabels(page)).includes('[kapalı] Geri al'), 'geri alınacak iş kalmadı');
   await page.fill('#q', '');
   assert.equal(await theme(), 'light'); assert.equal(await timers(), 0);
   await send('yapılacaklar', () => /liste boş/i.test([...document.querySelectorAll('.todoMsg')].at(-1)?.innerText || ''));
 
-  /* 3) Daha fazla → Son işlemler: işlem geçmişi, geri alınan iş işaretli */
-  await page.click('#pkMore');
-  const items = await page.evaluate(() => [...document.querySelectorAll('.menu [role=menuitem] .ml')].map((x) => x.firstChild.textContent));
-  assert.deepEqual(items.slice(0, 3), ['Son işlemler', 'Hafıza', 'Yapılacaklar']); assert.ok(items.includes('Koyu temaya geç') && items.includes('Neler yapabilirim?'), items.join(' / '));
+  /* 3) ⋮ → Son işlemler: işlem geçmişi, geri alınan iş işaretli */
+  const items = await menuLabels(page);
+  const k = items.indexOf('Son işlemler');
+  assert.deepEqual(items.slice(k, k + 3), ['Son işlemler', 'Hafıza', 'Yapılacaklar']); assert.ok(items.includes('Neler yapabilirim?'), items.join(' / '));
+  await page.click('#moreBtn');
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/jarvis-more-${phone ? 'phone' : 'pc'}.png` });
   await page.click('.menu [role=menuitem]:has-text("Son işlemler")');
   await page.waitForFunction(() => /Son yaptıklarım/.test(document.querySelector('#msgs').innerText));

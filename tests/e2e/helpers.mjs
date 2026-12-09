@@ -28,3 +28,14 @@ export async function appContext(browser, { phone = false } = {}) {
   await ctx.addInitScript(() => { localStorage.setItem('defter_cookie_ok_v1', '1'); localStorage.setItem('defter-install-no', String(Date.now())); localStorage.setItem('class-setup-done', '"25"'); });
   return ctx;
 }
+/** Üstteki ⋮ (Daha fazla) menüsünü açıp adı `label` ile başlayan öğeye dokunur. */
+export async function pickMenu(page, label) {
+  if (!(await page.locator('.menu [role="menuitem"]').count())) await page.click('#moreBtn');
+  await page.getByRole('menuitem', { name: new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().click();
+}
+/** ⋮ menüsündeki öğelerin adları (ilk satır), kapalı olanlar "[kapalı] " ile. Menüyü açıp kapatır. */
+export async function menuLabels(page) {
+  await page.click('#moreBtn'); await page.waitForSelector('.menu [role="menuitem"]');
+  const r = await page.$$eval('.menu [role="menuitem"]', (a) => a.map((b) => (b.disabled ? '[kapalı] ' : '') + b.querySelector('.ml').firstChild.textContent.trim()));
+  await page.evaluate(() => window.defterApp.closeMenu()); return r;
+}
