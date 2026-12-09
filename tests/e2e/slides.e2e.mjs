@@ -1,7 +1,7 @@
 /* Komutlar ve Konular sohbetin içinde: uçtan uca, gerçek tarayıcı; ağa çıkılmaz.
    Çalıştırma:  node --test tests/e2e/slides.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/slides.e2e.mjs
    - Sabit komut şeridi yok; boş sohbette komutlar karşılamanın içinde kaydırmalı şeritte
-   - "komutlar" yazınca, üstteki Konular'a dokununca ya da "konular" yazınca sohbete şerit mesajı düşer (üstte Komutlar sekmesi yok)
+   - "komutlar" ya da "konular" yazınca sohbete şerit mesajı düşer; üst şerit yok: + Yeni Konu ve önceki sohbetler Tartışma Konuları sekmesinde
    - Komuta dokununca yazılmış gibi gönderilir (onay kartı); konuya dokununca o sohbet açılır
    - Taslak ezilmez; iş sürerken gönderilmez */
 import test from 'node:test';
@@ -35,12 +35,13 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
       const tops = new Set(b.map((x) => Math.round(x.getBoundingClientRect().top)));
       const p = document.getElementById('panelChat');
       return { fixed: !!document.getElementById('cmdRail'), n: b.length, first: b[0]?.textContent, icons: b.every((x) => x.querySelector('svg')), rows: tops.size, scrolls: s && s.scrollWidth > s.clientWidth,
-        over: p.scrollWidth - p.clientWidth, top: [...document.querySelectorAll('#chRail button[data-act]')].map((x) => x.dataset.t) };
+        over: p.scrollWidth - p.clientWidth, top: !!document.getElementById('chRail'), rail: [...document.querySelectorAll('#chPkr button')].map((x) => x.dataset.pane) };
     });
     assert.equal(r.fixed, false, 'sabit komut şeridi yok');
     assert.equal(r.n, 14); assert.equal(r.first, 'zihin haritası çıkar'); assert.ok(r.icons);
     assert.equal(r.rows, 1, 'tek sıra'); assert.ok(r.scrolls, 'yatay kayar'); assert.ok(r.over <= 0, 'panel taşmaz');
-    assert.deepEqual(r.top, ['Yeni', 'Konular'], 'üstte Komutlar sekmesi yok');
+    assert.equal(r.top, false, 'üstte şerit yok (Yeni / Konular Tartışma Konuları sekmesinde)');
+    assert.deepEqual(r.rail, ['chat', 'act', 'top'], 'sol rayda 3 düğme');
   });
 
   await t.test('taslak ezilmez; iş sürerken komut gönderilmez', async () => {
@@ -68,27 +69,47 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     assert.equal(await page.inputValue('#q'), '');
   });
 
-  await t.test('üstteki Konular ve “konular” yazmak: önceki sohbetler sohbete şerit olarak düşer; dokununca o sohbet açılır', async () => {
+  await t.test('Tartışma Konuları sekmesi: önceki sohbetler ve + Yeni Konu; “konular” yazmak şerit düşürür', async () => {
     await page.evaluate(() => window.defterApp.newChat());
     await page.evaluate(() => window.defterApp.say('Fotosentez hakkında notlar'));
     await page.evaluate(() => window.defterApp.newChat());
     await page.waitForFunction(async () => ((await window.defterApp.db.get('chats:' + window.defterApp.current().id)) || []).length === 2);
-    await page.click('#chRail button[data-act="hist"]');
-    await page.waitForSelector('#msgs .slideMsg');
-    const labels = await page.$$eval('#msgs .slideMsg button', (b) => b.map((x) => x.textContent));
-    assert.deepEqual(labels, ['Yeni sohbet', 'Fotosentez hakkında notlar', 'komutlar', 'Düzenle']);
-    assert.match(await page.textContent('#msgs .slideMsg'), /Konular · 2 eski sohbet/);
-    assert.equal(await page.locator('#histDlg[open]').count(), 0, 'pencere açılmaz; şerit sohbette');
-    await page.click('#msgs .slideMsg button:has-text("Fotosentez hakkında notlar")');
-    await page.waitForFunction(() => /Fotosentez hakkında notlar/.test(document.querySelector('#msgs').textContent) && !document.querySelector('#msgs .slideMsg'));
-    const h = await hist();
-    assert.deepEqual(h.map((x) => x.title), ['konular', 'komutlar'], 'açılan konu listeden çıkar, önceki sohbet Konular’a taşınır');
+    await page.click('#chPkr button[data-pane="top"]');
+    await page.waitForSelector('#chPane .pnSec');
+    const pane = await page.evaluate(() => ({
+      secs: [...document.querySelectorAll('#chPane .pnSec b')].map((x) => x.textContent),
+      hist: [...document.querySelectorAll('#chPane .pcCard.hist .pcTx')].map((x) => x.textContent),
+      type: [...document.querySelectorAll('#chPane .pcCard.hist .pcType')].map((x) => x.textContent),
+      edit: !!document.querySelector('#chPane .pnSec .pnEdit'), plus: document.querySelector('#chPane .pnTb .pnNew')?.textContent.trim(),
+      note: document.querySelector('#chPane .pnNote')?.textContent || '' }));
+    assert.deepEqual(pane.secs, ['Bu sohbette', 'Önceki sohbetler']);
+    assert.deepEqual(pane.hist, ['Fotosentez hakkında notlar', 'komutlar'], 'en yeni önceki sohbet üstte');
+    assert.deepEqual(pane.type, ['Önceki sohbet', 'Önceki sohbet']);
+    assert.ok(pane.edit, 'Düzenle bölüm başlığında'); assert.equal(pane.plus, 'Yeni Konu');
+    assert.match(pane.note, /henüz konu yok/);
+    assert.equal(await page.locator('#histDlg[open]').count(), 0, 'pencere açılmaz; liste sekmede');
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/topics-tab-${phone ? 'phone' : 'pc'}.png` }).catch(() => {});
+    await page.fill('#chPane .pnQ', 'fotosentez');
+    assert.equal(await page.locator('#chPane .pnSec').count(), 0, 'aramada bölüm başlıkları gizlenir');
+    assert.deepEqual(await page.$$eval('#chPane .pcCard .pcTx', (a) => a.map((x) => x.textContent)), ['Fotosentez hakkında notlar']);
+    await page.fill('#chPane .pnQ', '');
+    await page.click('#chPane .pcCard.hist:has-text("Fotosentez hakkında notlar")');
+    await page.waitForFunction(() => !document.getElementById('msgs').hidden && /Fotosentez hakkında notlar/.test(document.querySelector('#msgs').textContent));
+    assert.equal(await page.getAttribute('#chPkr [data-pane="chat"]', 'aria-selected'), 'true');
+    assert.ok(!(await hist()).some((x) => x.title === 'Fotosentez hakkında notlar'), 'açılan sohbet listeden çıkar');
     await send('konular');
     await page.waitForSelector('#msgs .slideMsg');
-    assert.deepEqual(await page.$$eval('#msgs .slideMsg button', (b) => b.map((x) => x.textContent)), ['Yeni sohbet', 'konular', 'komutlar', 'Düzenle']);
+    const labels = await page.$$eval('#msgs .slideMsg button', (b) => b.map((x) => x.textContent));
+    assert.equal(labels[0], 'Yeni sohbet'); assert.equal(labels.at(-1), 'Düzenle'); assert.ok(labels.includes('komutlar'));
     await page.click('#msgs .slideMsg button:has-text("Düzenle")');
     await page.waitForSelector('#histDlg[open]');
     await page.evaluate(() => document.getElementById('histDlg').close());
+    const before = (await hist()).length;
+    await page.click('#chPkr button[data-pane="top"]');
+    await page.click('#chPane .pnNew');
+    await page.waitForFunction(() => !document.getElementById('msgs').hidden && !document.querySelector('#msgs .msg'));
+    assert.equal((await hist()).length, before + 1, '+ Yeni Konu: açık sohbet Önceki sohbetler’e taşınır');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'q', 'yazı kutusuna odaklanır');
   });
 
   await t.test('sohbetteki şeritten komuta dokununca yazılmış gibi gönderilir (onay kartı), kutu boş kalır', async () => {

@@ -103,8 +103,8 @@ class GodModeServiceUnitTests(unittest.TestCase):
             self.assertIn(expected_marker, body["text"])
 
     def test_chat_quota_simulated_and_upstream_429_scrubbed(self) -> None:
-        # 1) Offline quota test model
-        svc_mock = GodModeGatewayService(env={})
+        # 1) Offline quota test model (yalnız mock açıkça etkinse)
+        svc_mock = GodModeGatewayService(env={"GODMODE_ENABLE_MOCK": "true"})
         status, body = svc_mock.handle_chat(
             {
                 "provider": "mock",
@@ -191,8 +191,30 @@ class GodModeServiceUnitTests(unittest.TestCase):
         self.assertTrue(body["ok"])
         self.assertIn("index.html", body["improvedPrompt"])
 
+    def test_mock_is_off_by_default_and_never_suggested(self) -> None:
+        svc = GodModeGatewayService(env={})
+        st, body = svc.handle_chat({"provider": "mock", "messages": [{"role": "user", "content": "Merhaba"}]})
+        self.assertEqual(st, 403)
+        self.assertEqual(body["code"], "MOCK_DISABLED")
+        _, prov = svc.get_providers()
+        self.assertFalse(prov["mockEnabled"])
+        self.assertFalse(next(p for p in prov["providers"] if p["id"] == "mock")["configured"])
+        # anahtarsız bulut sağlayıcı: hata önerilerinde sahte sağlayıcı yok
+        st2, body2 = svc.handle_chat({"provider": "groq", "messages": [{"role": "user", "content": "Merhaba"}]})
+        self.assertNotEqual(st2, 200)
+        self.assertNotIn("mock", body2.get("alternatives", []))
+        # Deepgram: anahtar yokken sahte döküm verilmez
+        st3, b3 = svc.handle_deepgram_stt(json.dumps({"mockText": "x"}).encode("utf-8"), "application/json")
+        self.assertEqual(st3, 400)
+        self.assertEqual(b3["code"], "MISSING_DEEPGRAM_KEY")
+        # anahtar varken de ses yoksa örnek metin uydurulmaz
+        svc_k = GodModeGatewayService(env={"DEEPGRAM_API_KEY": "dg_test_key"})
+        st4, b4 = svc_k.handle_deepgram_stt(json.dumps({"mockText": "x"}).encode("utf-8"), "application/json")
+        self.assertEqual(st4, 400)
+        self.assertEqual(b4["code"], "EMPTY_AUDIO")
+
     def test_deepgram_stt_and_tts_mock_and_mocked_upstream(self) -> None:
-        svc_mock = GodModeGatewayService(env={})
+        svc_mock = GodModeGatewayService(env={"GODMODE_ENABLE_MOCK": "true"})
         st_stt, b_stt = svc_mock.handle_deepgram_stt(
             json.dumps({"mockText": "Merhaba dünya"}).encode("utf-8"),
             "application/json",
