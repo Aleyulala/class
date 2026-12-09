@@ -53,21 +53,24 @@ function isPrivateIp(ip) {
   return true;
 }
 
+/* Engellenen adres hataları code: "BLOCKED_URL" taşır; çağıranlar metne değil koda bakar. */
+const blockedUrl = (message) => Object.assign(new Error(message), { code: "BLOCKED_URL" });
+
 async function assertPublicUrl(rawUrl) {
   const parsed = new URL(rawUrl);
   if (!["http:", "https:"].includes(parsed.protocol)) {
-    throw new Error("Only HTTP and HTTPS URLs can be fetched.");
+    throw blockedUrl("Yalnızca http:// ve https:// adresleri açılabilir.");
   }
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost")) {
-    throw new Error("Localhost URLs are blocked.");
+    throw blockedUrl("Yerel ağ adresleri güvenlik nedeniyle engellendi.");
   }
   if (net.isIP(host) && isPrivateIp(host)) {
-    throw new Error("Private network URLs are blocked.");
+    throw blockedUrl("Özel/yerel IP adresleri güvenlik nedeniyle engellendi.");
   }
   const records = await dns.lookup(host, { all: true, verbatim: false });
   if (!records.length || records.some((record) => isPrivateIp(record.address))) {
-    throw new Error("Private network addresses are blocked.");
+    throw blockedUrl("Adres özel/yerel bir IP'ye çözümlendiği için engellendi.");
   }
 }
 
@@ -134,7 +137,7 @@ async function fetchPageContent(rawUrl, options = {}, redirects = 0) {
       const contentType = String(res.headers["content-type"] || "").toLowerCase();
       if (res.statusCode < 200 || res.statusCode >= 300 || (!contentType.includes("text/") && !contentType.includes("html") && !contentType.includes("xml"))) {
         res.resume();
-        reject(new Error(`Page returned HTTP ${res.statusCode || "unknown"} or unsupported content type.`));
+        reject(new Error(res.statusCode < 200 || res.statusCode >= 300 ? `Sayfa açılamadı (HTTP ${res.statusCode || "?"}).` : `Bu adres bir web sayfası değil (${contentType.split(";")[0] || "bilinmeyen tür"}).`));
         return;
       }
       const chunks = [];
@@ -142,7 +145,7 @@ async function fetchPageContent(rawUrl, options = {}, redirects = 0) {
       res.on("data", (chunk) => {
         bytes += chunk.length;
         if (bytes > maxBytes) {
-          req.destroy(new Error("Page content is too large."));
+          req.destroy(new Error("Sayfa çok büyük."));
           return;
         }
         chunks.push(chunk);
@@ -156,7 +159,7 @@ async function fetchPageContent(rawUrl, options = {}, redirects = 0) {
         }
       });
     });
-    req.on("timeout", () => req.destroy(new Error("Page fetch timed out.")));
+    req.on("timeout", () => req.destroy(new Error("Sayfa zamanında yanıt vermedi.")));
     req.on("error", reject);
   });
 }

@@ -143,7 +143,6 @@ const { createWorkspaceApi } = require("./workspace.cjs");
 let workspaceApiInstance = null;
 const workspaceApi = () => (workspaceApiInstance ||= createWorkspaceApi({ stateDir: path.join(LLM_CONFIG_DIR, "workspace-snapshots") }));
 const LLM_MODEL_SETTINGS_PATH = path.join(LLM_CONFIG_DIR, "llm-model-settings.json");
-const LLM_BENCHMARK_PATH = path.join(LLM_CONFIG_DIR, "llm-benchmarks.json");
 if (!fs.existsSync(LLM_CONFIG_DIR)) {
   fs.mkdirSync(LLM_CONFIG_DIR, { recursive: true });
 }
@@ -449,13 +448,6 @@ function ttsPythonOrReset(feature, label) {
   }
 }
 
-function killProcessTree(proc) {
-  if (!proc || proc.exitCode !== null) return;
-  if (osPlatform === "win32" && proc.pid) {
-    try { spawnSync("taskkill", ["/pid", String(proc.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); return; } catch (_) {}
-  }
-  try { proc.kill("SIGKILL"); } catch (_) {}
-}
 const SPEECH_BACKEND_ROOT = path.join(ROOT, "app", "speech-backend");
 const SPEECH_BACKEND_PATHS = {
   winCudaCli: path.join(SPEECH_BACKEND_ROOT, "win", "cuda", "whisper-cli.exe"),
@@ -1016,50 +1008,6 @@ function normalizeSdSampler(sampler) {
   return VALID_SD_SAMPLERS.has(mapped) ? mapped : "euler_a";
 }
 
-const BACKEND_RESTART_SETTING_KEYS = [
-  "model",
-  "steps",
-  "cfgScale",
-  "sampler",
-  "threads",
-  "useGpu",
-  "backendType",
-  "vaeTiling",
-  "vaeOnCpu",
-  "flashAttn",
-];
-
-function normalizeBackendSettingValue(key, value) {
-  if (value === undefined || value === null) return value;
-  if (key === "model") return path.resolve(String(value));
-  if (key === "sampler") return normalizeSdSampler(value);
-  if (["steps", "threads", "width", "height"].includes(key)) return parseInt(value);
-  if (key === "cfgScale") return Math.round(parseFloat(value) * 1000) / 1000;
-  if (["useGpu", "vaeTiling", "vaeOnCpu", "flashAttn"].includes(key)) return Boolean(value);
-  return String(value);
-}
-
-function backendSettingsMatch(current, requested) {
-  const baseMatch = BACKEND_RESTART_SETTING_KEYS.every((key) => (
-    normalizeBackendSettingValue(key, current[key]) === normalizeBackendSettingValue(key, requested[key])
-  ));
-  if (!baseMatch) return false;
-  if (requested.backendType === "openvino-npu" || requested.backendType === "apple-npu") {
-    return normalizeBackendSettingValue("width", current.width) === normalizeBackendSettingValue("width", requested.width) &&
-      normalizeBackendSettingValue("height", current.height) === normalizeBackendSettingValue("height", requested.height);
-  }
-  return true;
-}
-
-function appleNpuRuntimeMatches(current, requested) {
-  return normalizeBackendSettingValue("model", current.model) === normalizeBackendSettingValue("model", requested.model) &&
-    current.backendType === "apple-npu" &&
-    requested.backendType === "apple-npu" &&
-    normalizeBackendSettingValue("useGpu", current.useGpu) === normalizeBackendSettingValue("useGpu", requested.useGpu) &&
-    normalizeBackendSettingValue("width", current.width || 512) === normalizeBackendSettingValue("width", requested.width || 512) &&
-    normalizeBackendSettingValue("height", current.height || 512) === normalizeBackendSettingValue("height", requested.height || 512);
-}
-
 function setBackendLoadStage(phase, progress, extra = {}) {
   if (backendReady) return;
   backendLoadState = {
@@ -1150,19 +1098,6 @@ function getPhysicalCores() {
     return Math.max(1, Math.floor(logicalCores / 2));
   }
   return logicalCores;
-}
-
-// Get optimal thread count for llama.cpp
-// GPU mode: fewer threads to avoid CPU-GPU contention (physical/2)
-// CPU mode: use physical cores directly
-function getOptimalThreads(isGpuMode) {
-  const physicalCores = getPhysicalCores();
-  if (isGpuMode) {
-    // llama.cpp benchmark: 4 threads on 7-core CPU + GPU = 9.1 t/s (optimal)
-    // vs 7 threads = 8.7 t/s (oversaturated)
-    return Math.max(1, Math.floor(physicalCores / 2));
-  }
-  return Math.max(1, physicalCores);
 }
 
 function getCpuSample() {
@@ -1757,45 +1692,6 @@ function detectNpu() {
   return cachedNpuInfo;
 }
 
-// -- GPU Layer Auto-Tuning -----------------------------------------------------
-// Calculate optimal GPU layer count from free VRAM to prevent OOM
-function chooseAutoLayers(modelFilename, freeVramBytes, cacheTypeK = "q8_0", cacheTypeV = "q8_0") {
-  let modelSizeGb = 4;
-  let layerCount = 32;
-  
-  try {
-    const modelPath = path.join(LLM_MODELS, modelFilename);
-    if (fs.existsSync(modelPath)) {
-      const stats = fs.statSync(modelPath);
-      modelSizeGb = stats.size / (1024 * 1024 * 1024);
-    }
-  } catch (_) {}
-  
-  // Estimate layer count from model size (rough heuristic based on common architectures)
-  if (modelSizeGb < 2) layerCount = 24;      // Small models (1-2B)
-  else if (modelSizeGb < 4) layerCount = 32;   // Medium (3-4B)
-  else if (modelSizeGb < 8) layerCount = 40;   // Large (7-8B)
-  else if (modelSizeGb < 20) layerCount = 80;    // Very large (13-20B)
-  else if (modelSizeGb < 40) layerCount = 100;   // Huge (30-40B)
-  else layerCount = 120;                        // Massive (70B+)
-  
-  // Calculate approximate layer size
-  const layerSizeGb = modelSizeGb / layerCount;
-  
-  // Account for KV cache memory with quantization
-  // q8_0 = 0.5x, q4_0 = 0.25x of f16
-  const kvCacheMultiplier = (cacheTypeK === "q4_0" || cacheTypeV === "q4_0") ? 0.25 :
-                            (cacheTypeK === "q8_0" || cacheTypeV === "q8_0") ? 0.5 : 1.0;
-  
-  // Leave 15% VRAM headroom for KV cache + overhead + OS
-  const usableVram = freeVramBytes * 0.85;
-  const maxLayers = Math.floor(usableVram / (layerSizeGb * 1024 * 1024 * 1024));
-  
-  // Cap at total layers, return -1 if fits fully
-  if (maxLayers >= layerCount) return -1;  // All layers fit
-  return Math.max(0, maxLayers);
-}
-
 function getGgufModelSizeGb(modelFilename) {
   try {
     const modelPath = path.join(LLM_MODELS, modelFilename);
@@ -2009,26 +1905,6 @@ function updateLlmModelSettings(filename, patch) {
   allSettings.models[safeFilename] = next;
   savePersistedLlmModelSettings(allSettings);
   return next;
-}
-
-function getPersistedLlmBenchmarks() {
-  return readJsonFile(LLM_BENCHMARK_PATH, { results: [] });
-}
-
-function savePersistedLlmBenchmarks(benchmarks) {
-  writeJsonFile(LLM_BENCHMARK_PATH, benchmarks && typeof benchmarks === "object" ? benchmarks : { results: [] });
-}
-
-function recordLlmBenchmark(result) {
-  const benchmarks = getPersistedLlmBenchmarks();
-  const results = Array.isArray(benchmarks.results) ? benchmarks.results : [];
-  results.unshift({
-    ...result,
-    createdAt: new Date().toISOString(),
-  });
-  benchmarks.results = results.slice(0, 100);
-  savePersistedLlmBenchmarks(benchmarks);
-  return benchmarks.results[0];
 }
 
 function parseLlamaDeviceList(output) {
@@ -2468,7 +2344,7 @@ async function findAvailableBackendPort() {
     }
   }
 
-  throw new Error(`No free backend port found. Tried ${PREFERRED_BACKEND_PORT} and 28088-28120.`);
+  throw new Error(`Görsel motoru için boş port yok (${PREFERRED_BACKEND_PORT} ve 28088-28120 denendi).`);
 }
 
 async function findAvailableLlmPort() {
@@ -2483,7 +2359,7 @@ async function findAvailableLlmPort() {
     }
   }
 
-  throw new Error(`No free LLM port found. Tried ${PREFERRED_LLM_PORT} and 28121-28160.`);
+  throw new Error(`Metin modeli için boş port yok (${PREFERRED_LLM_PORT} ve 28121-28160 denendi).`);
 }
 
 async function findAvailableSpeechPort() {
@@ -2498,7 +2374,7 @@ async function findAvailableSpeechPort() {
     }
   }
 
-  throw new Error(`No free speech port found. Tried ${PREFERRED_SPEECH_PORT} and 28161-28190.`);
+  throw new Error(`Konuşma tanıma için boş port yok (${PREFERRED_SPEECH_PORT} ve 28161-28190 denendi).`);
 }
 
 function getLlmBackend() {
@@ -2521,7 +2397,7 @@ function probeLlmBackend(backend) {
       installed: false,
       detected: false,
       devices: [],
-      error: "Backend binary not installed.",
+      error: "Görsel motoru kurulu değil.",
     };
   }
 
@@ -2891,7 +2767,7 @@ function resolveSpeechModel(value) {
     ? path.join(SPEECH_MODELS, pyEngine.folder)
     : path.join(SPEECH_MODELS, path.basename(model.filename));
   if (!pathInside(modelPath, SPEECH_MODELS) || !fs.existsSync(modelPath)) {
-    throw new Error(`Speech model is not installed: ${model.filename}`);
+    throw new Error(`Konuşma modeli kurulu değil: ${model.filename}`);
   }
   return { ...model, path: modelPath };
 }
@@ -3004,10 +2880,10 @@ function resolveTtsModel(value) {
       model = getTtsModels().find((item) => item.installed);
     } catch (_) {}
   }
-  if (!model) throw new Error("Download or import a Kokoro TTS model from Model Yoneticisi first.");
+  if (!model) throw new Error("Önce bir Kokoro seslendirme modeli indir.");
   const manifestPath = getTtsManifestPath(model.filename);
   if (!manifestPath || !fs.existsSync(manifestPath)) {
-    throw new Error(`TTS model is not installed: ${model.filename}`);
+    throw new Error(`Seslendirme modeli kurulu değil: ${model.filename}`);
   }
   return { ...model, path: manifestPath };
 }
@@ -3046,7 +2922,7 @@ async function startTts(settings = {}) {
   const isPythonTts = Boolean(model.pythonPackage) || /^(antalia-mini|ema-lightning|ahenk-cep|supertonic-3|omnivoice)$/i.test(String(model.id || ""));
   const runtime = getTtsRuntimeStatus();
   if (!isPythonTts && !runtime.installed) {
-    throw new Error("Kokoro TTS runtime is not installed. Run scripts/setup/setup-tts for this platform.");
+    throw new Error("Kokoro seslendirme altyapısı kurulu değil. Bu sistem için scripts/setup/setup-tts betiğini çalıştır.");
   }
   PORT_TTS = PREFERRED_TTS_PORT;
   ttsError = null;
@@ -3167,51 +3043,15 @@ function saveTtsOutput(result) {
   };
 }
 
-function listTtsOutputs() {
-  try {
-    return fs.readdirSync(TTS_OUTPUTS)
-      .filter((file) => file.toLowerCase().endsWith(".json"))
-      .map((file) => {
-        const filePath = path.join(TTS_OUTPUTS, file);
-        try {
-          const metadata = JSON.parse(fs.readFileSync(filePath, "utf8"));
-          const stat = fs.statSync(filePath);
-          if (metadata.audioFile) {
-            const audioPath = path.join(TTS_OUTPUTS, path.basename(String(metadata.audioFile)));
-            if (pathInside(audioPath, TTS_OUTPUTS) && fs.existsSync(audioPath)) {
-              ensureBrowserCompatibleTtsWav(audioPath);
-            }
-          }
-          return {
-            ...metadata,
-            filename: file,
-            displayName: metadata.displayName || metadata.text?.slice(0, 48) || metadata.audioFile || file,
-            sizeBytes: stat.size,
-            size: formatBytes(stat.size),
-            modifiedAt: stat.mtime.toISOString(),
-            createdAt: metadata.createdAt || stat.mtime.toISOString(),
-            url: metadata.audioFile ? `/tts-outputs/${encodeURIComponent(metadata.audioFile)}` : "",
-          };
-        } catch (_) {
-          return null;
-        }
-      })
-      .filter(Boolean)
-      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-  } catch (_) {
-    return [];
-  }
-}
-
 function synthesizeTts(text, options = {}) {
   return new Promise((resolve, reject) => {
     const cleanedText = String(text || "").trim();
     if (!cleanedText) {
-      reject(httpError("Enter text to synthesize."));
+      reject(httpError("Seslendirilecek bir metin yaz."));
       return;
     }
     if (cleanedText.length > 5000) {
-      reject(new Error("TTS text is too long. Limit is 5000 characters for V1."));
+      reject(new Error("Seslendirilecek metin çok uzun (en çok 5000 karakter)."));
       return;
     }
 
@@ -3765,7 +3605,7 @@ function synthesizeTts(text, options = {}) {
 
     const runtime = getTtsRuntimeStatus();
     if (!runtime.installed) {
-      reject(new Error("Kokoro TTS runtime is not installed."));
+      reject(new Error("Kokoro seslendirme altyapısı kurulu değil."));
       return;
     }
     const model = resolveTtsModel(options.model || ttsSettings.model);
@@ -3874,7 +3714,7 @@ async function startSpeech(settings = {}) {
   const backend = getSpeechBackend(backendPreference);
   const pyEngine = PYTHON_SPEECH_ENGINES[model.engine];
   if (!pyEngine && !backend.cli) {
-    throw new Error(`${backend.label || "Selected"} whisper.cpp backend is not installed. Run setup or copy a compatible binary to ${backend.pathHint || "app/speech-backend"}.`);
+    throw new Error(`${backend.label || "Seçili"} whisper.cpp motoru kurulu değil. Kurulum betiğini çalıştır ya da uyumlu dosyayı ${backend.pathHint || "app/speech-backend"} klasörüne koy.`);
   }
   PORT_SPEECH = await findAvailableSpeechPort();
   speechError = null;
@@ -3903,7 +3743,7 @@ function readBinaryBody(req, limitBytes = 250 * 1024 * 1024) {
     req.on("data", (chunk) => {
       bytes += chunk.length;
       if (bytes > limitBytes) {
-        reject(new Error(`Audio file is too large. Limit is ${Math.round(limitBytes / (1024 * 1024))} MB.`));
+        reject(new Error(`Ses dosyası çok büyük (en çok ${Math.round(limitBytes / (1024 * 1024))} MB).`));
         req.destroy();
         return;
       }
@@ -3937,41 +3777,10 @@ function saveTranscript(result) {
   return metadata;
 }
 
-function listTranscriptions() {
-  try {
-    return fs.readdirSync(TRANSCRIPTIONS)
-      .filter((file) => file.toLowerCase().endsWith(".json"))
-      .map((file) => {
-        const filePath = path.join(TRANSCRIPTIONS, file);
-        try {
-          const metadata = JSON.parse(fs.readFileSync(filePath, "utf8"));
-          const stat = fs.statSync(filePath);
-          return {
-            ...metadata,
-            filename: file,
-            displayName: metadata.sourceFilename || metadata.textFile || file,
-            sizeBytes: stat.size,
-            size: formatBytes(stat.size),
-            modifiedAt: stat.mtime.toISOString(),
-            createdAt: metadata.createdAt || stat.mtime.toISOString(),
-            url: `/transcriptions/${encodeURIComponent(file)}`,
-            textUrl: metadata.textFile ? `/transcriptions/${encodeURIComponent(metadata.textFile)}` : "",
-          };
-        } catch (_) {
-          return null;
-        }
-      })
-      .filter(Boolean)
-      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-  } catch (_) {
-    return [];
-  }
-}
-
 function transcribeWavBuffer(buffer, options = {}) {
   return new Promise((resolve, reject) => {
     if (!isWaveBuffer(buffer)) {
-      reject(new Error("Speech transcription currently accepts WAV audio only."));
+      reject(new Error("Yazıya dökme şu an yalnız WAV ses kabul ediyor."));
       return;
     }
     const model = resolveSpeechModel(options.model || speechSettings.model);
@@ -4055,7 +3864,7 @@ function transcribeWavBuffer(buffer, options = {}) {
           // Same shape as the whisper.cpp path so history/sidebar code works for both engines.
           resolve(saved);
         } catch (err) {
-          reject(new Error(`Failed to parse ${model.name} output: ${err.message}`));
+          reject(new Error(`${model.name} çıktısı okunamadı: ${err.message}`));
         }
       });
       proc.stdin.write(payload);
@@ -4068,7 +3877,7 @@ function transcribeWavBuffer(buffer, options = {}) {
     if (!backend.cli) {
       try { fs.unlinkSync(wavPath); } catch (_) {}
       speechTranscriptionState = { active: false, phase: "Failed", progress: 0, model: model.filename, filename: sourceFilename };
-      reject(new Error(`${backend.label || "Selected"} whisper.cpp CLI backend is not installed.`));
+      reject(new Error(`${backend.label || "Seçili"} whisper.cpp komut satırı motoru kurulu değil.`));
       return;
     }
 
@@ -4201,7 +4010,7 @@ async function waitForLlmReady(maxAttempts = 240, expectedProc = llmProc, expect
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error(`llama.cpp did not become ready within ${Math.round(maxAttempts / 120)} minutes.`);
+  throw new Error(`llama.cpp ${Math.round(maxAttempts / 120)} dakika içinde hazır olmadı.`);
 }
 
 function waitForChildExit(proc, timeoutMs) {
@@ -4303,6 +4112,17 @@ function getSetupPaths() {
   }
 }
 
+const HEALTH_LABEL_TR = {
+  "Portable Node.js": "Taşınabilir Node.js",
+  "Portable npm": "Taşınabilir npm",
+  "Frontend build": "Arayüz dosyaları (docs/)",
+  "Models folder": "Modeller klasörü",
+  "Outputs folder": "Çıktılar klasörü",
+  "Chat history folder": "Sohbet geçmişi klasörü",
+  "Transcriptions folder": "Yazıya dökümler klasörü",
+  "TTS outputs folder": "Seslendirme çıktıları klasörü",
+};
+
 async function getHealth() {
   const paths = getSetupPaths();
   const checks = [
@@ -4358,10 +4178,10 @@ async function getHealth() {
   ports.backend.ok = true;
 
   const issues = checks
-    .filter((check) => !check.ok && !["CUDA backend", "Vulkan backend", "CPU backend", "Linux CPU backend", "Linux Vulkan backend", "Linux ROCm backend", "Mac backend"].includes(check.label))
-    .map((check) => `${check.label} is missing or not writable.`);
+    .filter((check) => !check.ok && !["CUDA backend", "Vulkan backend", "CPU backend", "Linux CPU backend", "Linux Vulkan backend", "Linux ROCm backend", "Linux CUDA backend", "Mac backend"].includes(check.label))
+    .map((check) => `${HEALTH_LABEL_TR[check.label] || check.label} eksik ya da yazılamıyor.`);
   if (!backendInstalled) {
-    issues.push(`No ${osPlatform === "win32" ? "Windows" : osPlatform === "darwin" ? "macOS" : "Linux"} backend binary is installed.`);
+    issues.push(`Yerel görsel motoru (${osPlatform === "win32" ? "Windows" : osPlatform === "darwin" ? "macOS" : "Linux"}) kurulu değil; görseller bulut sağlayıcısıyla ya da tarayıcıda üretilebilir.`);
   }
   return {
     ok: criticalOk && ports.backend.ok,
@@ -4960,7 +4780,7 @@ function requestJson(url, payload = null, timeoutMs = 120000) {
       });
     });
     req.on("error", reject);
-    req.on("timeout", () => req.destroy(new Error("Request timed out")));
+    req.on("timeout", () => req.destroy(new Error("İstek zaman aşımına uğradı")));
     if (data) req.write(data);
     req.end();
   });
@@ -5024,11 +4844,11 @@ function proxyImageBackendRequest(req, res) {
 
   proxyReq.on("error", (err) => {
     if (res.destroyed) return;
-    if (!res.headersSent) json(res, 502, { ok: false, error: `Image backend is not reachable: ${err.message}` });
+    if (!res.headersSent) json(res, 502, { ok: false, error: `Görsel motoruna ulaşılamadı: ${err.message}` });
     else if (!res.writableEnded) res.end();
   });
   proxyReq.on("timeout", () => {
-    proxyReq.destroy(new Error("Image backend request timed out"));
+    proxyReq.destroy(new Error("Görsel motoru isteği zaman aşımına uğradı"));
   });
 
   req.pipe(proxyReq);
@@ -5082,147 +4902,24 @@ function proxyPerfRequest(req, res) {
   res.once("close", abortPerfEarly);
   proxyReq.on("error", (err) => {
     if (res.destroyed) return;
-    if (!res.headersSent) json(res, 503, { ok: false, available: false, error: `Rust perf servisi yok: ${err.message}` });
+    if (!res.headersSent) json(res, 503, { ok: false, available: false, error: `Hızlandırıcı servis (class-perf) çalışmıyor: ${err.message}` });
     else if (!res.writableEnded) res.end();
   });
   proxyReq.on("timeout", () => proxyReq.destroy(new Error("Rust perf isteği zaman aşımına uğradı")));
   req.pipe(proxyReq);
 }
 
-/* GodMode / Deepgram / M3U uçları (server/godmode_gateway.py) ayrı bir Python süreci olarak yazılmıştı; ön yüz bunları
-   aynı kökenden (/api/godmode/*, /api/deepgram/*, /api/m3u/*) çağırıyor ama Node sunucusunda yoktu → hepsi 404 dönüyor,
-   site bu özellikleri "çevrimdışı" sanıyordu. Artık Node sunucusu ağ geçidini kendisi başlatır, yalnız 127.0.0.1'e bağlar,
-   bu üç yol önekini proxy'ler ve kapanırken süreci sonlandırır. Python yoksa ya da CLASS_GATEWAY=0 ise uçlar
-   anlaşılır bir 503 (GATEWAY_OFFLINE) döner ve ön yüz tarayıcı yedeğine düşer. */
-const GATEWAY_PATH = path.join(ROOT, "server", "godmode_gateway.py");
-const GATEWAY_PREFIXES = ["/api/godmode/", "/api/deepgram/", "/api/m3u/"];
-const gateway = { proc: null, port: 0, ready: false, starting: null, restarts: 0, stopping: false, lastError: "", python: "" };
-
-function isGatewayRequest(url) {
-  const p = String(url || "").split("?")[0];
-  return GATEWAY_PREFIXES.some((prefix) => p.startsWith(prefix));
-}
-
-function pickFreePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.once("error", reject);
-    srv.listen(0, "127.0.0.1", () => {
-      const { port } = srv.address();
-      srv.close(() => resolve(port));
-    });
-  });
-}
-
-function gatewayProbe(port, timeoutMs = 700) {
-  return new Promise((resolve) => {
-    const req = http.get({ hostname: "127.0.0.1", port, path: "/api/godmode/providers", timeout: timeoutMs }, (res) => {
-      res.resume();
-      res.on("end", () => resolve(res.statusCode === 200));
-    });
-    req.on("timeout", () => { req.destroy(); resolve(false); });
-    req.on("error", () => resolve(false));
-  });
-}
-
-function spawnGatewayWith(python, port) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (value) => { if (!settled) { settled = true; resolve(value); } };
-    let proc;
-    try {
-      proc = spawn(python, [GATEWAY_PATH, "--host", "127.0.0.1", "--port", String(port)], {
-        cwd: ROOT, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8" },
-      });
-    } catch (err) { return done({ error: err }); }
-    let stderrTail = "";
-    proc.stderr.on("data", (chunk) => { stderrTail = (stderrTail + chunk).slice(-600); });
-    proc.once("error", (err) => done({ error: err }));
-    proc.once("exit", (code) => done({ error: new Error(`çıkış kodu ${code}: ${stderrTail.trim().split("\n").pop() || "bilinmeyen"}`) }));
-    (async () => {
-      for (let i = 0; i < 40 && !settled; i += 1) {
-        if (await gatewayProbe(port)) return done({ proc });
-        await new Promise((r) => setTimeout(r, 150));
-      }
-      done({ error: new Error("ağ geçidi 6 sn içinde yanıt vermedi"), proc });
-    })();
-  });
-}
-
-async function startGateway() {
-  if (gateway.starting) return gateway.starting;
-  if (/^(0|false|off|no)$/i.test(String(process.env.CLASS_GATEWAY || ""))) {
-    gateway.lastError = "CLASS_GATEWAY=0 ile kapatıldı";
-    return false;
-  }
-  if (!fs.existsSync(GATEWAY_PATH)) { gateway.lastError = "server/godmode_gateway.py bulunamadı"; return false; }
-  gateway.starting = (async () => {
-    const candidates = [...new Set([process.env.PYTHON_BIN, osPlatform === "win32" ? "python" : "python3", "python"].filter(Boolean))];
-    for (const python of candidates) {
-      const port = await pickFreePort();
-      const result = await spawnGatewayWith(python, port);
-      if (result.proc && !result.error) {
-        gateway.proc = result.proc; gateway.port = port; gateway.ready = true; gateway.python = python; gateway.lastError = "";
-        result.proc.once("exit", (code) => {
-          gateway.ready = false; gateway.proc = null;
-          if (gateway.stopping) return;
-          console.warn(`  [gateway] beklenmedik kapandı (kod ${code}).`);
-          if (gateway.restarts < 3) { gateway.restarts += 1; setTimeout(() => { gateway.starting = null; startGateway().catch(() => {}); }, 1000 * gateway.restarts).unref?.(); }
-        });
-        console.log(`  [gateway] GodMode/Deepgram/M3U ağ geçidi hazır (127.0.0.1:${port}, ${python})`);
-        return true;
-      }
-      try { result.proc?.kill("SIGKILL"); } catch (_) {}
-      gateway.lastError = `${python}: ${result.error?.code === "ENOENT" ? "bulunamadı" : (result.error?.message || result.error)}`;
-    }
-    console.warn(`  [gateway] başlatılamadı (${gateway.lastError}); /api/godmode, /api/deepgram, /api/m3u uçları 503 dönecek, ön yüz tarayıcı yedeğine düşer.`);
-    return false;
-  })().finally(() => { gateway.starting = null; });
-  return gateway.starting;
-}
-
-function stopGateway() {
-  gateway.stopping = true;
-  const proc = gateway.proc;
-  gateway.ready = false; gateway.proc = null;
-  try { proc?.kill("SIGTERM"); } catch (_) {}
-}
-process.on("exit", () => { try { gateway.proc?.kill("SIGKILL"); } catch (_) {} });
-
-function proxyGatewayRequest(req, res) {
-  if (!gateway.ready || !gateway.port) {
-    return json(res, 503, {
-      ok: false,
-      code: "GATEWAY_OFFLINE",
-      message: `GodMode/Deepgram/M3U ağ geçidi çalışmıyor (${gateway.lastError || "başlatılıyor"}). Python 3 kurulu olmalı.`,
-    });
-  }
-  const proxyReq = http.request({
-    hostname: "127.0.0.1", port: gateway.port, path: req.url, method: req.method,
-    headers: buildProxyHeaders(req, gateway.port), timeout: 60000,
-  }, (proxyRes) => {
-    guardProxyStream(res, proxyReq, proxyRes);
-    const headers = { ...proxyRes.headers };
-    delete headers["cross-origin-embedder-policy"]; delete headers["cross-origin-opener-policy"];
-    res.writeHead(proxyRes.statusCode || 502, headers);
-    proxyRes.pipe(res);
-  });
-  res.once("close", () => { if (!res.writableFinished && !proxyReq.destroyed) proxyReq.destroy(); });
-  proxyReq.on("error", (err) => {
-    if (res.destroyed) return;
-    if (!res.headersSent) json(res, 502, { ok: false, code: "GATEWAY_ERROR", message: `Ağ geçidine ulaşılamadı: ${err.message}` });
-    else if (!res.writableEnded) res.end();
-  });
-  proxyReq.on("timeout", () => proxyReq.destroy(new Error("ağ geçidi zaman aşımına uğradı")));
-  req.pipe(proxyReq);
-}
+/* GodMode (çok sağlayıcılı sohbet), Deepgram seslendirme ve M3U kanal denetimi bu süreçte çalışır
+   (scripts/server/gateway.cjs). Eskiden ayrı bir Python süreci başlatılıp bu uçlar ona aktarılıyordu;
+   artık Python gerekmez, sunucu açıldığı an hazırdır. */
+const gatewayApi = require("./gateway.cjs").createGateway();
 
 function requestHttpsJson(url, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, {
       headers: {
         "Accept": "application/json",
-        "User-Agent": "Uncensored-AI-Studio/1.0",
+        "User-Agent": "Class/1.0",
       },
       timeout: timeoutMs,
     }, (res) => {
@@ -5238,12 +4935,12 @@ function requestHttpsJson(url, timeoutMs = 30000) {
           }
           resolve(parsed);
         } catch (err) {
-          reject(new Error(`Hugging Face returned invalid JSON: ${err.message}`));
+          reject(new Error(`Hugging Face anlaşılır bir yanıt döndürmedi: ${err.message}`));
         }
       });
     });
     req.on("error", reject);
-    req.on("timeout", () => req.destroy(new Error("Hugging Face request timed out")));
+    req.on("timeout", () => req.destroy(new Error("Hugging Face isteği zaman aşımına uğradı")));
   });
 }
 
@@ -5520,7 +5217,7 @@ function getOpenVinoResolution(settings = {}) {
   const height = Number(settings.height) || 512;
   const supported = (width === 512 && height === 512) || (width === 1024 && height === 1024);
   if (!supported) {
-    throw new Error("OpenVINO NPU supports 512x512 generation or 1024x1024 HD upscale.");
+    throw new Error("OpenVINO NPU yalnız 512x512 üretim ya da 1024x1024 HD büyütme yapar.");
   }
   return { width, height };
 }
@@ -5530,11 +5227,11 @@ async function startOpenVinoWorker(settings = {}) {
   if (!npuInfo.supported) throw new Error(npuInfo.reason || "OpenVINO NPU is not available.");
   const requestedModel = settings.model ? findOpenVinoModel(settings.model) : null;
   if (settings.model && !requestedModel) {
-    throw new Error("OpenVINO NPU requires a downloaded OpenVINO model. Standard .safetensors/.ckpt weights must use Vulkan, CUDA, or CPU.");
+    throw new Error("OpenVINO NPU indirilmiş bir OpenVINO modeli ister. Normal .safetensors/.ckpt dosyaları Vulkan, CUDA ya da CPU ile çalışır.");
   }
   const model = requestedModel || getOpenVinoModelInfo().find((item) => item.installed);
   if (!model || !model.installed) {
-    throw new Error("OpenVINO NPU model is not downloaded. Download an OpenVINO NPU model from Model Yoneticisi first.");
+    throw new Error("OpenVINO NPU modeli indirilmemiş. Önce bir OpenVINO NPU modeli indir.");
   }
   const { width, height } = getOpenVinoResolution(settings);
   if (openvinoProc &&
@@ -5647,13 +5344,13 @@ async function startOpenVinoWorker(settings = {}) {
   while (Date.now() - startedAt < 360000) {
     if (openvinoReady) return;
     if (backendError) throw new Error(backendError);
-    if (!openvinoProc) throw new Error("OpenVINO NPU worker exited during startup.");
+    if (!openvinoProc) throw new Error("OpenVINO NPU işçisi açılırken kapandı.");
     const elapsed = Math.round((Date.now() - startedAt) / 1000);
     backendLoadState.progress = Math.min(95, 5 + Math.round(elapsed / 2));
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   await killOpenVinoWorker();
-  throw new Error("OpenVINO NPU 512x512 compile timed out after 6 minutes.");
+  throw new Error("OpenVINO NPU 512x512 derlemesi 6 dakikada bitmedi.");
 }
 
 async function generateWithOpenVino(body) {
@@ -5910,12 +5607,12 @@ async function startLlm(settings = {}) {
     throw httpError("Select a downloaded GGUF text model first.");
   }
   if (!filename.toLowerCase().endsWith(".gguf")) {
-    throw new Error("Text generation requires a .gguf model.");
+    throw new Error("Metin üretimi için .gguf model gerekli.");
   }
 
   const candidates = getLlmBackendCandidates();
   if (candidates.length === 0) {
-    throw new Error("llama.cpp is not installed. Run the platform setup script to install the text backend.");
+    throw new Error("llama.cpp kurulu değil. Metin motorunu kurmak için bu sistemin kurulum betiğini çalıştır.");
   }
   const persistedSettings = getLlmModelSettings(filename);
   const preferredBackend = String(settings.preferredBackend || persistedSettings.preferredBackend || "").toLowerCase();
@@ -5965,7 +5662,7 @@ async function startLlm(settings = {}) {
 
   const last = failures[failures.length - 1];
   llmSettings.backendFallbacks = failures;
-  throw new Error(`Text model failed on all available llama.cpp backends. Last failure: ${last?.error || "unknown error"}`);
+  throw new Error(`Metin modeli hiçbir llama.cpp motorunda açılamadı. Son hata: ${last?.error || "unknown error"}`);
 }
 
 async function startLlmWithBackend(settings = {}, backend) {
@@ -5975,11 +5672,11 @@ async function startLlmWithBackend(settings = {}, backend) {
     throw httpError("Select a downloaded GGUF text model first.");
   }
   if (!filename.toLowerCase().endsWith(".gguf")) {
-    throw new Error("Text generation requires a .gguf model.");
+    throw new Error("Metin üretimi için .gguf model gerekli.");
   }
 
   if (!backend) {
-    throw new Error("llama.cpp is not installed. Run the platform setup script to install the text backend.");
+    throw new Error("llama.cpp kurulu değil. Metin motorunu kurmak için bu sistemin kurulum betiğini çalıştır.");
   }
 
   assertNoOtherActiveRuntime("text", filename, settings);
@@ -6728,7 +6425,7 @@ function startOpenVinoModelDownload(modelId) {
   const npuInfo = getOpenVinoNpuInfo();
   if (!npuInfo.supported) throw new Error(npuInfo.reason || "OpenVINO NPU runtime is not available.");
   const model = OPENVINO_NPU_MODELS.find((item) => item.id === modelId);
-  if (!model) throw new Error("Unknown OpenVINO model.");
+  if (!model) throw new Error("Bilinmeyen OpenVINO modeli.");
 
   const destDir = path.join(OPENVINO_MODELS, model.folder);
   fs.mkdirSync(destDir, { recursive: true });
@@ -6832,7 +6529,7 @@ function installImageBackendArchive(zipPath, backend) {
     const exeSource = files.find((file) => ["sd-server.exe", "sd.exe"].includes(path.basename(file).toLowerCase()));
     const dllSource = files.find((file) => path.basename(file).toLowerCase() === backend.requiredDll.toLowerCase());
     if (!exeSource || !dllSource) {
-      throw new Error("Backend archive did not contain the expected stable-diffusion executable and DLL.");
+      throw new Error("İndirilen arşivde beklenen stable-diffusion dosyaları yok.");
     }
 
     fs.copyFileSync(exeSource, path.join(backend.destDir, backend.exeName));
@@ -6845,7 +6542,7 @@ function installImageBackendArchive(zipPath, backend) {
     }
 
     if (!fs.existsSync(path.join(backend.destDir, backend.exeName)) || !fs.existsSync(path.join(backend.destDir, backend.requiredDll))) {
-      throw new Error(`Backend install did not create ${backend.exeName} and ${backend.requiredDll}.`);
+      throw new Error(`Kurulum ${backend.exeName} ve ${backend.requiredDll} dosyalarını oluşturmadı.`);
     }
     cachedBackendOptions = null;
   } finally {
@@ -6868,14 +6565,14 @@ function fileSha256(filePath) {
 
 function startImageBackendDownload(backendId, redirectCount = 0, redirectUrl = "") {
   if (downloadState.active && redirectCount === 0) {
-    throw new Error("Baska bir indirme zaten aktif.");
+    throw new Error("Başka bir indirme zaten sürüyor.");
   }
   if (osPlatform !== "win32") {
-    throw new Error("In-app backend downloads are currently available for Windows image backends.");
+    throw new Error("Uygulama içinden motor indirme şimdilik yalnız Windows görsel motorları için var.");
   }
   const backend = IMAGE_BACKEND_DOWNLOADS[String(backendId || "").toLowerCase()];
   if (!backend) {
-    throw new Error("This backend cannot be installed from the app yet. Use the platform setup script.");
+    throw new Error("Bu motor uygulama içinden kurulamıyor; sistemin kurulum betiğini kullan.");
   }
 
   fs.mkdirSync(TOOLS, { recursive: true });
@@ -7050,7 +6747,7 @@ function describeDownloadHttpError(statusCode, url, headers = {}) {
 
   if (isGated) {
     return {
-      message: `HTTP 401: Hugging Face says this model is gated${repoName ? ` (${repoName})` : ""}. Open the model page in your browser, accept access/login, then use a Hugging Face token or download the file manually.`,
+      message: `HTTP 401: Bu model Hugging Face'te izinli erişimde${repoName ? ` (${repoName})` : ""}. Model sayfasını tarayıcıda açıp giriş yap ve koşulları kabul et; sonra Hugging Face anahtarını kaydet ya da dosyayı elle indir.`,
       isGated: true,
       repoName: repoName,
       pageUrl: repoName ? `https://huggingface.co/${repoName}` : url
@@ -7058,7 +6755,7 @@ function describeDownloadHttpError(statusCode, url, headers = {}) {
   }
   if (isHuggingFace && hfErrorMessage) {
     return {
-      message: `HTTP ${statusCode}: Hugging Face rejected the download request: ${hfErrorMessage}`,
+      message: `HTTP ${statusCode}: Hugging Face indirme isteğini reddetti: ${hfErrorMessage}`,
       isGated: false
     };
   }
@@ -7066,8 +6763,8 @@ function describeDownloadHttpError(statusCode, url, headers = {}) {
   if (statusCode === 401 || statusCode === 403) {
     return {
       message: isHuggingFace
-        ? `HTTP ${statusCode}: Hugging Face rejected the download request. If this model is public, retry after restarting the app; otherwise open the model page in your browser and accept any license/login requirement.`
-        : `HTTP ${statusCode}: This download URL requires authorization or permission. Use a public direct download URL.`,
+        ? `HTTP ${statusCode}: Hugging Face indirme isteğini reddetti. Model herkese açıksa uygulamayı yeniden başlatıp tekrar dene; değilse model sayfasını tarayıcıda açıp lisans/giriş koşullarını kabul et.`
+        : `HTTP ${statusCode}: Bu indirme adresi izin istiyor. Herkese açık, doğrudan bir indirme adresi kullan.`,
       isGated: isHuggingFace,
       repoName: repoName,
       pageUrl: repoName ? `https://huggingface.co/${repoName}` : url
@@ -7075,7 +6772,7 @@ function describeDownloadHttpError(statusCode, url, headers = {}) {
   }
   if (statusCode === 404) {
     return {
-      message: `HTTP 404: Model file not found. Check that the URL points directly to a .safetensors, .gguf, or .ckpt file.`,
+      message: `HTTP 404: Model dosyası bulunamadı. Adresin doğrudan bir .safetensors, .gguf ya da .ckpt dosyasını gösterdiğini denetle.`,
       isGated: false
     };
   }
@@ -7524,7 +7221,7 @@ function cancelModelDownload(cancelAll = false) {
       try { dlProc.kill("SIGTERM"); } catch (_) {}
       setTimeout(() => { try { dlProc.kill("SIGKILL"); } catch (_) {} }, 1000);
     } else {
-      try { activeDownload.request.destroy(new Error("Download cancelled by user")); } catch (_) {}
+      try { activeDownload.request.destroy(new Error("İndirme kullanıcı tarafından iptal edildi")); } catch (_) {}
       try { activeDownload.fileStream.destroy(); } catch (_) {}
       try { fs.unlinkSync(activeDownload.tempPath || activeDownload.destPath); } catch (_) {}
     }
@@ -7551,7 +7248,7 @@ function cancelModelDownload(cancelAll = false) {
     eta: 0,
     totalBytes: 0,
     downloadedBytes: 0,
-    error: "Download cancelled",
+    error: "İndirme iptal edildi",
     kind: downloadState.kind || "image",
   };
   console.log(`  [download] Indirme iptal edildi ${filename}`);
@@ -8001,7 +7698,7 @@ function readBody(req) {
       if (bytes > MAX_JSON_BODY_BYTES) {
         /* bağlantı yanıt gittikten sonra kapatılır (readJsonBody); hemen koparınca istemci 413 yerine "bağlantı koptu" görüyordu */
         tooLarge = true; chunks.length = 0;
-        reject(Object.assign(new Error(`Request body is too large. Limit is ${Math.round(MAX_JSON_BODY_BYTES / (1024 * 1024))} MB.`), { tooLarge: true }));
+        reject(Object.assign(new Error(`İstek çok büyük (en çok ${Math.round(MAX_JSON_BODY_BYTES / (1024 * 1024))} MB).`), { tooLarge: true }));
         return;
       }
       chunks.push(buf);
@@ -8012,7 +7709,7 @@ function readBody(req) {
         const text = Buffer.concat(chunks).toString("utf8");
         resolve(JSON.parse(text || "{}"));
       } catch (e) {
-        reject(new Error("Invalid JSON request body"));
+        reject(new Error("İstek gövdesi geçerli JSON değil"));
       }
     });
     req.on("error", reject);
@@ -8042,101 +7739,6 @@ function safeOutputName(value) {
     .replace(/[^a-z0-9._-]/gi, "_")
     .replace(/_+/g, "_")
     .slice(0, 120);
-}
-
-function sanitizeChatMessageForStorage(message) {
-  if (!message || typeof message !== "object") return null;
-  const role = String(message.role || "").trim();
-  if (!["system", "user", "assistant"].includes(role)) return null;
-  let content = message.content;
-  if (Array.isArray(content)) {
-    content = content.map((item) => {
-      if (!item || typeof item !== "object") return item;
-      if (item.type === "image_url") {
-        return { type: "text", text: "[Attached image omitted from saved chat history]" };
-      }
-      return item;
-    });
-  } else if (typeof content !== "string") {
-    content = content === undefined || content === null ? "" : String(content);
-  }
-  return {
-    ...message,
-    role,
-    content,
-  };
-}
-
-function sanitizeChatConversationForStorage(conversation = {}) {
-  const now = Date.now();
-  const id = safeOutputName(conversation.id || `chat_${now}`) || `chat_${now}`;
-  const messages = Array.isArray(conversation.messages)
-    ? conversation.messages.map(sanitizeChatMessageForStorage).filter(Boolean)
-    : [];
-  const timestamp = Number(conversation.timestamp) || now;
-  return {
-    id,
-    title: String(conversation.title || "Chat Session").slice(0, 160),
-    model: String(conversation.model || ""),
-    messages,
-    timestamp,
-    createdAt: conversation.createdAt || new Date(timestamp).toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-}
-
-function getChatConversationPath(id) {
-  const safeId = safeOutputName(id);
-  if (!safeId) throw httpError("A chat id is required.");
-  const filePath = path.join(CHAT_HISTORY, `${safeId}.json`);
-  if (!pathInside(filePath, CHAT_HISTORY)) {
-    throw new Error("Invalid chat id.");
-  }
-  return filePath;
-}
-
-function saveChatConversation(conversation = {}) {
-  const saved = sanitizeChatConversationForStorage(conversation);
-  const filePath = getChatConversationPath(saved.id);
-  fs.writeFileSync(filePath, JSON.stringify(saved, null, 2), "utf8");
-  return saved;
-}
-
-function listChatConversations() {
-  try {
-    return fs.readdirSync(CHAT_HISTORY)
-      .filter((file) => file.toLowerCase().endsWith(".json"))
-      .map((file) => {
-        try {
-          const filePath = path.join(CHAT_HISTORY, file);
-          if (!pathInside(filePath, CHAT_HISTORY)) return null;
-          const conversation = JSON.parse(fs.readFileSync(filePath, "utf8"));
-          const stat = fs.statSync(filePath);
-          return {
-            ...conversation,
-            filename: file,
-            modifiedAt: stat.mtime.toISOString(),
-            sizeBytes: stat.size,
-            size: formatBytes(stat.size),
-          };
-        } catch (_) {
-          return null;
-        }
-      })
-      .filter(Boolean)
-      .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
-  } catch (_) {
-    return [];
-  }
-}
-
-function deleteChatConversation(id) {
-  const filePath = getChatConversationPath(id);
-  if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
-    return true;
-  }
-  return false;
 }
 
 function saveGeneratedOutput(imageDataUrl, metadata = {}) {
@@ -8169,7 +7771,7 @@ function saveGeneratedOutput(imageDataUrl, metadata = {}) {
   if ((mime === "image/png" && !isPng) ||
       ((mime === "image/jpeg" || mime === "image/jpg") && !isJpeg) ||
       (mime === "image/webp" && !isWebp)) {
-    throw new Error("Generated image payload did not match its declared image format.");
+    throw new Error("Üretilen görsel bildirilen biçimle uyuşmuyor.");
   }
   const createdAt = new Date().toISOString();
   const stamp = createdAt.replace(/[:.]/g, "-");
@@ -8190,57 +7792,6 @@ function saveGeneratedOutput(imageDataUrl, metadata = {}) {
   fs.writeFileSync(metadataPath, JSON.stringify(savedMetadata, null, 2), "utf8");
   console.log(`  [api] Uretilen cikti kaydedildi: ${imageFilename}`);
   return savedMetadata;
-}
-
-function listGeneratedOutputs() {
-  try {
-    return fs.readdirSync(OUTPUTS)
-      .filter(file => file.toLowerCase().endsWith(".json"))
-      .map(file => {
-        try {
-          const metadata = JSON.parse(fs.readFileSync(path.join(OUTPUTS, file), "utf8"));
-          // Skip metadata whose image was deleted outside the app (it would only show a broken thumbnail).
-          if (!metadata.image || !fs.existsSync(path.join(OUTPUTS, path.basename(metadata.image)))) return null;
-          return {
-            ...metadata,
-            url: `/api/output-file?filename=${encodeURIComponent(metadata.image)}`,
-          };
-        } catch (_) {
-          return null;
-        }
-      })
-      .filter(Boolean)
-      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-  } catch (_) {
-    return [];
-  }
-}
-
-function deleteGeneratedOutputs(outputs = []) {
-  const deleted = [];
-  for (const output of outputs) {
-    const imageFilename = path.basename(output?.image || output?.filename || "");
-    const metadataFilename = path.basename(output?.metadata || "");
-    if (!imageFilename && !metadataFilename) continue;
-
-    const targets = new Set();
-    if (imageFilename) targets.add(imageFilename);
-    if (metadataFilename) targets.add(metadataFilename);
-
-    if (!metadataFilename && imageFilename) {
-      const stem = imageFilename.replace(/\.[^.]+$/, "");
-      targets.add(`${stem}.json`);
-    }
-
-    for (const filename of targets) {
-      const filePath = path.join(OUTPUTS, filename);
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
-        deleted.push(filename);
-      }
-    }
-  }
-  return deleted;
 }
 
 function revealPathInExplorer(targetPath, fallbackDir, isFile = false) {
@@ -8315,118 +7866,6 @@ function revealPathInExplorer(targetPath, fallbackDir, isFile = false) {
   return false;
 }
 
-// Rejects files whose content does not match their extension (renamed or truncated uploads would
-// otherwise only fail later, when the model is loaded). Returns an error message or null.
-function validateModelFileHeader(filePath, lowerName, mode) {
-  let fd;
-  try {
-    fd = fs.openSync(filePath, "r");
-    const head = Buffer.alloc(16);
-    const read = fs.readSync(fd, head, 0, 16, 0);
-    const size = fs.fstatSync(fd).size;
-    if (lowerName.endsWith(".gguf")) {
-      return read >= 4 && head.toString("ascii", 0, 4) === "GGUF" ? null : "Dosya geçerli bir GGUF modeli değil (GGUF imzası bulunamadı).";
-    }
-    if (lowerName.endsWith(".safetensors")) {
-      const headerLen = read >= 8 ? Number(head.readBigUInt64LE(0)) : 0;
-      return headerLen > 0 && headerLen < size && head[8] === 0x7b ? null : "Dosya geçerli bir .safetensors modeli değil (başlık okunamadı).";
-    }
-    if (mode === "speech" && lowerName.endsWith(".bin")) {
-      return read >= 4 && head.toString("ascii", 0, 4) === "lmgg" ? null : "Dosya geçerli bir whisper.cpp (GGML) modeli değil.";
-    }
-    return null;
-  } catch (err) {
-    return `Dosya doğrulanamadı: ${err.message}`;
-  } finally {
-    if (fd !== undefined) try { fs.closeSync(fd); } catch (_) {}
-  }
-}
-
-function streamModelUpload(req, filename, targetDir = MODELS, mode = "image") {
-  return new Promise((resolve, reject) => {
-    const safeFilename = path.basename(filename || "");
-    const lowerName = safeFilename.toLowerCase();
-    const valid = mode === "text"
-      ? lowerName.endsWith(".gguf")
-      : mode === "speech"
-        ? lowerName.endsWith(".bin")
-        : mode === "tts"
-          ? lowerName.endsWith(".json")
-          : mode === "video"
-            ? (lowerName.endsWith(".safetensors") || lowerName.endsWith(".gguf") || lowerName.endsWith(".ckpt"))
-            : mode === "music"
-              ? (lowerName.endsWith(".safetensors") || lowerName.endsWith(".pt") || lowerName.endsWith(".bin") || lowerName.endsWith(".pth"))
-        : isModelFile(lowerName);
-    if (!safeFilename || !valid) {
-      reject(new Error(mode === "text"
-        ? "Filename must end with .gguf"
-        : mode === "speech"
-          ? "Filename must end with .bin"
-          : mode === "tts"
-            ? "Filename must end with .json"
-            : mode === "video"
-              ? "Filename must end with .safetensors, .gguf, or .ckpt"
-              : mode === "music"
-                ? "Filename must end with .safetensors, .pt, or .bin"
-            : "Filename must end with .gguf, .safetensors, or .ckpt"));
-      return;
-    }
-
-    const destPath = path.join(targetDir, safeFilename);
-    const tempPath = `${destPath}.part`;
-    const out = fs.createWriteStream(tempPath);
-    let finished = false;
-
-    const cleanupPartial = () => {
-      if (finished) return;
-      out.destroy();
-      try { fs.unlinkSync(tempPath); } catch (_) {}
-    };
-
-    req.pipe(out);
-    req.on("error", err => {
-      cleanupPartial();
-      reject(err);
-    });
-    req.on("aborted", () => {
-      cleanupPartial();
-      reject(new Error("Import cancelled by user"));
-    });
-    req.on("close", () => {
-      if (!finished && req.aborted) {
-        cleanupPartial();
-      }
-    });
-    out.on("error", err => {
-      cleanupPartial();
-      reject(err);
-    });
-    out.on("finish", () => {
-      try {
-        finished = true;
-        const headerError = validateModelFileHeader(tempPath, lowerName, mode);
-        if (headerError) {
-          try { fs.unlinkSync(tempPath); } catch (_) {}
-          reject(new Error(headerError));
-          return;
-        }
-        fs.renameSync(tempPath, destPath);
-        console.log(`  [api] Model dosyasi ice aktarildi: ${safeFilename}`);
-        if (mode === "image" && targetDir === MODELS) {
-          resolve(getModelInfo(safeFilename));
-        } else {
-          const stats = fs.statSync(destPath);
-          const fmtByMode = { text: "GGUF", speech: "Whisper GGML", tts: "TTS Manifest", video: "Video", music: "Music", rvc: "RVC" };
-          resolve({ filename: safeFilename, name: safeFilename, sizeBytes: stats.size, size: formatBytes(stats.size), format: fmtByMode[mode] || mode });
-        }
-      } catch (err) {
-        try { fs.unlinkSync(tempPath); } catch (_) {}
-        reject(err);
-      }
-    });
-  });
-}
-
 function json(res, code, obj) {
   if (res.headersSent) return;
   const body = JSON.stringify(obj);
@@ -8487,11 +7926,96 @@ function isMaskedSecret(value) {
 
 const PROVIDERS_CONFIG_PATH = path.join(LLM_CONFIG_DIR, "api-providers.json");
 
-// Gemini 2.5 Flash / Pro are deprecated (shutdown 2026-12-01) and only keys that used them before
-// can still call them; new keys get HTTP 404. Any Gemini model that 404s falls back to these.
 // Gemini 2.5 Flash / Pro yeni anahtarlara kapalı (HTTP 404; ana depo v2.0.3). 404 veren Gemini modeli bunlara düşer.
 const GEMINI_FALLBACK_CHAT_MODEL = "gemini-3.8-flash";
 const GEMINI_FALLBACK_IMAGE_MODEL = "gemini-3.1-flash-image";
+
+/* Kayıtlı sağlayıcı anahtarıyla bulutta görsel üretir (/api/images/generate yerel motor yoksa buna düşer).
+   model: "openai:<model>" | "gemini:<model>" | "openrouter:<model>" | "minimax:image-01".
+   Eskiden ayrı bir /api/cloud-image ucuydu ve sunucu kendine HTTP isteği atıyordu; artık doğrudan çağrılır. */
+async function generateProviderImage({ prompt, width = 1024, height = 1024, model }, { signal } = {}) {
+  const rawModel = String(model || "").replace(/^cloud:/, "");
+  const sep = rawModel.indexOf(":") >= 0 ? rawModel.indexOf(":") : rawModel.indexOf("/");
+  const provider = sep > 0 ? rawModel.slice(0, sep).toLowerCase() : "";
+  const modelId = sep > 0 ? rawModel.slice(sep + 1) : rawModel;
+  const cfg = getProvidersConfig();
+  const aspect = width === height ? "1:1" : width > height ? (width / height >= 1.6 ? "16:9" : "4:3") : (height / width >= 1.6 ? "9:16" : "3:4");
+  const needKey = (key, label) => {
+    const value = cfg.keys?.[key];
+    if (!value) throw new ImageError(400, `${label} API anahtarı kayıtlı değil.`);
+    return value;
+  };
+  let b64 = "";
+  let mime = "image/png";
+  if (provider === "openai") {
+    const apiKey = needKey("openai", "OpenAI");
+    const size = width === height ? "1024x1024" : width > height ? "1536x1024" : "1024x1536";
+    const r = await fetch("https://api.openai.com/v1/images/generations", {
+      method: "POST", signal,
+      headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: modelId || "gpt-image-1", prompt, n: 1, size }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`OpenAI görsel hatası (HTTP ${r.status}): ${d.error?.message || "bilinmeyen hata"}`);
+    b64 = d.data?.[0]?.b64_json || "";
+  } else if (provider === "gemini") {
+    const apiKey = needKey("gemini", "Google Gemini");
+    const call = (name) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(name)}:generateContent`, {
+      method: "POST", signal,
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({ contents: [{ parts: [{ text: `${prompt}\n\n(Aspect ratio ${aspect})` }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } }),
+    });
+    const imageModel = modelId || GEMINI_FALLBACK_IMAGE_MODEL;
+    let r = await call(imageModel);
+    if (r.status === 404 && imageModel !== GEMINI_FALLBACK_IMAGE_MODEL) {
+      console.log(`  [görsel] ${imageModel} HTTP 404 verdi; ${GEMINI_FALLBACK_IMAGE_MODEL} deneniyor`);
+      r = await call(GEMINI_FALLBACK_IMAGE_MODEL);
+    }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`Gemini görsel hatası (HTTP ${r.status}): ${d.error?.message || "bilinmeyen hata"}`);
+    const part = (d.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data || p.inline_data?.data);
+    const inline = part?.inlineData || part?.inline_data;
+    b64 = inline?.data || "";
+    mime = inline?.mimeType || inline?.mime_type || mime;
+  } else if (provider === "openrouter") {
+    const apiKey = needKey("openrouter", "OpenRouter");
+    const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST", signal,
+      headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json", "HTTP-Referer": "https://github.com/Aleyulala/class", "X-Title": "Class" },
+      body: JSON.stringify({ model: modelId || "google/gemini-2.5-flash-image", messages: [{ role: "user", content: prompt }], modalities: ["image", "text"] }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`OpenRouter görsel hatası (HTTP ${r.status}): ${d.error?.message || "bilinmeyen hata"}`);
+    const img = d.choices?.[0]?.message?.images?.[0];
+    const dataUrl = typeof img === "string" ? img : (img?.image_url?.url || img?.image_url || "");
+    const match = String(dataUrl).match(/^data:([^;]+);base64,(.+)$/);
+    if (match) { mime = match[1]; b64 = match[2]; }
+    else if (/^https?:/i.test(String(dataUrl))) {
+      const fetched = await fetch(dataUrl, { signal });
+      mime = fetched.headers.get("content-type") || mime;
+      b64 = Buffer.from(await fetched.arrayBuffer()).toString("base64");
+    }
+  } else if (provider === "minimax") {
+    const apiKey = needKey("minimax", "MiniMax");
+    const r = await fetch("https://api.minimax.io/v1/image_generation", {
+      method: "POST", signal,
+      headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "image-01", prompt: String(prompt).slice(0, 1500), aspect_ratio: aspect, n: 1, response_format: "base64" }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || (d.base_resp && d.base_resp.status_code !== 0)) throw new Error(`MiniMax görsel hatası: ${d.base_resp?.status_msg || `HTTP ${r.status}`}`);
+    b64 = d.data?.image_base64?.[0] || "";
+    mime = "image/jpeg";
+  } else {
+    throw new ImageError(400, `Bilinmeyen bulut görsel modeli: ${rawModel.slice(0, 80)}`);
+  }
+  if (!b64) throw new Error("Bulut servisi görsel döndürmedi (içerik filtresi ya da kota olabilir).");
+  const buf = Buffer.from(b64, "base64");
+  if (buf[0] === 0xff && buf[1] === 0xd8) mime = "image/jpeg";
+  else if (buf[0] === 0x89 && buf[1] === 0x50) mime = "image/png";
+  else if (buf.toString("ascii", 8, 12) === "WEBP") mime = "image/webp";
+  return { image: `data:${mime};base64,${b64}`, raw: b64 };
+}
 
 // Pulls the human-readable message out of a cloud provider error body. Google's OpenAI-compatible
 // endpoint wraps errors in an array ([{"error": {...}}]), the others return a plain object.
@@ -8586,9 +8110,7 @@ async function handleRequest(req, res) {
     res.end(); return;
   }
 
-  if (isGatewayRequest(req.url) && ["GET", "POST"].includes(req.method)) {
-    return proxyGatewayRequest(req, res);
-  }
+  if (/^\/api\/(godmode|deepgram|m3u)\//.test(req.url) && await gatewayApi.handle(req, res)) return;
 
   if (req.url.startsWith("/api/perf/") && ["GET", "POST"].includes(req.method)) {
     return proxyPerfRequest(req, res);
@@ -8626,12 +8148,26 @@ async function handleRequest(req, res) {
   }
   // -- Management API --------------------------------------------------------
   // GET /api/health
+  /* ok: sunucu çalışıyor ve istek karşılıyor. setupOk: taşınabilir araçlar / motorlar tam kurulu mu (eksikler "issues"ta, Türkçe).
+     Eskiden ok kurulum denetiminin sonucuydu; geliştirici makinesinde hep false döndüğü için ön yüz onu görmezden geliyordu. */
   if (req.url === "/api/health" && req.method === "GET") {
-    const perf = await getPerfHealth();
+    const [setup, perf] = await Promise.all([getHealth(), getPerfHealth()]);
+    const [, gw] = gatewayApi.providers();
     return json(res, 200, {
-      ...(await getHealth()),
+      ...setup,
+      ok: true,
+      setupOk: setup.ok,
+      app: "Class",
+      uptimeSec: Math.round(process.uptime()),
+      node: process.version,
+      services: {
+        text: { ready: llmReady, running: llmProc !== null, model: llmSettings?.model ? path.basename(String(llmSettings.model)) : null, error: llmError || null },
+        image: { ready: backendReady || openvinoReady, running: backendProc !== null || openvinoProc !== null },
+        godmode: { ok: true, configured: gw.providers.filter((p) => p.configured && p.tier === "cloud").map((p) => p.id) },
+        deepgram: { configured: gw.deepgram.configured },
+        perf: perf ? { ok: true, ...perf } : { ok: false, available: false },
+      },
       perf: perf ? { ok: true, ...perf } : { ok: false, available: false },
-      gateway: gateway.ready ? { ok: true, python: gateway.python } : { ok: false, error: gateway.lastError || "başlatılıyor" },
     });
   }
 
@@ -8704,432 +8240,6 @@ async function handleRequest(req, res) {
     const maskedKeys = {};
     for (const [provider, key] of Object.entries(merged.keys || {})) maskedKeys[provider] = maskSecret(key);
     return json(res, 200, { ok: true, keys: maskedKeys, customModels: merged.customModels || {} });
-  }
-
-  // POST /api/providers/test
-  if (req.url === "/api/providers/test" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const provider = body.provider;
-    const apiKey = isMaskedSecret(body.apiKey) ? getProvidersConfig().keys?.[provider] : String(body.apiKey || "").trim();
-    if (!apiKey) return json(res, 400, { ok: false, error: "API anahtarı boş olamaz." });
-
-    try {
-      if (provider === "openrouter") {
-        const check = await fetch("https://openrouter.ai/api/v1/auth/key", {
-          headers: { "Authorization": `Bearer ${apiKey}` }
-        });
-        if (!check.ok) throw new Error(`OpenRouter HTTP ${check.status}`);
-      } else if (provider === "elevenlabs") {
-        const check = await fetch("https://api.elevenlabs.io/v1/user", {
-          headers: { "xi-api-key": apiKey }
-        });
-        if (!check.ok) throw new Error(`ElevenLabs HTTP ${check.status}`);
-      } else if (provider === "anthropic") {
-        const check = await fetch("https://api.anthropic.com/v1/models", {
-          headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }
-        });
-        if (!check.ok) throw new Error(`Anthropic HTTP ${check.status}`);
-      } else if (provider === "openai") {
-        const check = await fetch("https://api.openai.com/v1/models", {
-          headers: { "Authorization": `Bearer ${apiKey}` }
-        });
-        if (!check.ok) throw new Error(`OpenAI HTTP ${check.status}`);
-      } else if (provider === "gemini") {
-        const check = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
-        if (!check.ok) throw new Error(`Google Gemini HTTP ${check.status}`);
-      } else {
-        return json(res, 400, { ok: false, error: `Desteklenmeyen veya tanınmayan sağlayıcı: ${provider || "(boş)"}` });
-      }
-      return json(res, 200, { ok: true, message: "Bağlantı başarılı!" });
-    } catch (err) {
-      return json(res, 400, { ok: false, error: err.message });
-    }
-  }
-
-  // POST /api/audio/tts - Unified Audio Studio TTS (Piper / Kokoro / ElevenLabs / F5)
-  if (req.url === "/api/audio/tts" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body || !body.text) return json(res, 400, { ok: false, error: "Lütfen seslendirilecek bir metin girin." });
-    const { engine = "kokoro", text, speed = 1.0, voice = "tr_cem" } = body;
-
-    try {
-      if (engine === "elevenlabs") {
-        const cfg = getProvidersConfig();
-        const apiKey = cfg.keys?.elevenlabs;
-        if (!apiKey) {
-          return json(res, 400, {
-            ok: false,
-            error: "ElevenLabs API anahtarı ayarlanmamış. Lütfen 'Hibrit API' sekmesinden anahtarınızı kaydedin."
-          });
-        }
-        // ElevenLabs premade voice IDs (Rachel / Adam); a raw voice ID can also be passed.
-        const elevenVoiceIds = { eleven_rachel: "21m00Tcm4TlvDq8ikWAM", eleven_adam: "pNInz6obpgDQGcFmaJgB" };
-        const voiceId = elevenVoiceIds[voice] || (/^[A-Za-z0-9]{20}$/.test(String(voice || "")) ? voice : "21m00Tcm4TlvDq8ikWAM");
-        const elRes = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
-          method: "POST",
-          headers: {
-            "xi-api-key": apiKey,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            text: text,
-            model_id: "eleven_multilingual_v2",
-            voice_settings: { stability: 0.5, similarity_boost: 0.75 }
-          })
-        });
-        if (!elRes.ok) {
-          const errText = await elRes.text();
-          throw new Error(`ElevenLabs hatası (${elRes.status}): ${errText}`);
-        }
-        const arrayBuf = await elRes.arrayBuffer();
-        const buffer = Buffer.from(arrayBuf);
-        const fileName = `elevenlabs_${Date.now()}.mp3`;
-        const filePath = path.join(TTS_OUTPUTS, fileName);
-        fs.writeFileSync(filePath, buffer);
-        const metaPath = path.join(TTS_OUTPUTS, `${path.parse(fileName).name}.json`);
-        fs.writeFileSync(metaPath, JSON.stringify({
-          filename: fileName,
-          audioFile: fileName,
-          text,
-          engine: "elevenlabs",
-          createdAt: new Date().toISOString()
-        }, null, 2), "utf8");
-        return json(res, 200, { ok: true, url: `/tts-outputs/${fileName}` });
-      }
-
-      if (engine === "openai") {
-        const cfg = getProvidersConfig();
-        const apiKey = cfg.keys?.openai;
-        if (!apiKey) {
-          return json(res, 400, {
-            ok: false,
-            error: "OpenAI API anahtarınız ayarlanmamış. Lütfen 'Hibrit API' sekmesinden OpenAI anahtarınızı kaydedin."
-          });
-        }
-        const oaiRes = await fetch("https://api.openai.com/v1/audio/speech", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${apiKey}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: "tts-1-hd",
-            input: text,
-            voice: voice || "alloy",
-            speed: Math.max(0.25, Math.min(4.0, speed || 1.0))
-          })
-        });
-        if (!oaiRes.ok) {
-          const errText = await oaiRes.text();
-          throw new Error(`OpenAI TTS hatası (${oaiRes.status}): ${errText}`);
-        }
-        const arrayBuf = await oaiRes.arrayBuffer();
-        const buffer = Buffer.from(arrayBuf);
-        const fileName = `openai_${Date.now()}.mp3`;
-        const filePath = path.join(TTS_OUTPUTS, fileName);
-        fs.writeFileSync(filePath, buffer);
-        const metaPath = path.join(TTS_OUTPUTS, `${path.parse(fileName).name}.json`);
-        fs.writeFileSync(metaPath, JSON.stringify({
-          filename: fileName,
-          audioFile: fileName,
-          text,
-          engine: "openai",
-          voice: voice || "alloy",
-          createdAt: new Date().toISOString()
-        }, null, 2), "utf8");
-        return json(res, 200, { ok: true, url: `/tts-outputs/${fileName}` });
-      }
-
-      if (engine === "minimax") {
-        const cfg = getProvidersConfig();
-        const apiKey = cfg.keys?.minimax;
-        if (!apiKey) {
-          return json(res, 400, {
-            ok: false,
-            error: "MiniMax API anahtarınız ayarlanmamış. Lütfen 'Hibrit API' sekmesinden MiniMax anahtarınızı kaydedin."
-          });
-        }
-        const mmVoices = ["English_Graceful_Lady", "English_Insightful_Speaker", "English_Persuasive_Man", "English_expressive_narrator"];
-        const mmRes = await fetch("https://api.minimax.io/v1/t2a_v2", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${apiKey}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: "speech-2.8-hd",
-            text: text,
-            stream: false,
-            language_boost: "Turkish",
-            output_format: "hex",
-            voice_setting: {
-              voice_id: mmVoices.includes(voice) ? voice : "English_Graceful_Lady",
-              speed: Math.max(0.5, Math.min(2, Number(speed) || 1.0)),
-              vol: 1.0,
-              pitch: 0
-            },
-            audio_setting: {
-              sample_rate: 32000,
-              bitrate: 128000,
-              format: "mp3",
-              channel: 1
-            }
-          })
-        });
-        if (!mmRes.ok) {
-          const errText = await mmRes.text();
-          throw new Error(`MiniMax TTS hatası (${mmRes.status}): ${errText}`);
-        }
-        const mmData = await mmRes.json();
-        if (mmData.base_resp && mmData.base_resp.status_code !== 0) {
-          throw new Error(`MiniMax TTS hatası: ${mmData.base_resp.status_msg || mmData.base_resp.status_code}`);
-        }
-        const hexData = mmData.data?.audio;
-        if (!hexData) {
-          throw new Error("MiniMax ses verisi döndüremedi: " + (mmData.base_resp?.status_msg || JSON.stringify(mmData)));
-        }
-        const buffer = Buffer.from(hexData, "hex");
-        const fileName = `minimax_${Date.now()}.mp3`;
-        const filePath = path.join(TTS_OUTPUTS, fileName);
-        fs.writeFileSync(filePath, buffer);
-        const metaPath = path.join(TTS_OUTPUTS, `${path.parse(fileName).name}.json`);
-        fs.writeFileSync(metaPath, JSON.stringify({
-          filename: fileName,
-          audioFile: fileName,
-          text,
-          engine: "minimax",
-          voice: voice || "English_Graceful_Lady",
-          createdAt: new Date().toISOString()
-        }, null, 2), "utf8");
-        return json(res, 200, { ok: true, url: `/tts-outputs/${fileName}` });
-      }
-
-      if (engine === "piper") {
-        const piperBin = osPlatform === "win32"
-          ? path.join(TOOLS, "piper", "piper.exe")
-          : path.join(TOOLS, "piper", "piper");
-        const piperModel = path.join(ROOT, "app", "tts-models", "piper", "tr_TR-dfki-medium.onnx");
-
-        if (fs.existsSync(piperBin) && fs.existsSync(piperModel)) {
-          const fileName = `piper_${Date.now()}.wav`;
-          const filePath = path.join(TTS_OUTPUTS, fileName);
-          const child = spawn(piperBin, ["--model", piperModel, "--output_file", filePath], {
-            stdio: ["pipe", "ignore", "pipe"]
-          });
-          child.stdin.write(text);
-          child.stdin.end();
-          await new Promise((resolve, reject) => {
-            child.on("close", (code) => code === 0 ? resolve() : reject(new Error(`Piper çıkış kodu: ${code}`)));
-            child.on("error", reject);
-          });
-          const metaPath = path.join(TTS_OUTPUTS, `${path.parse(fileName).name}.json`);
-          fs.writeFileSync(metaPath, JSON.stringify({
-            filename: fileName,
-            audioFile: fileName,
-            text,
-            engine: "piper",
-            createdAt: new Date().toISOString()
-          }, null, 2), "utf8");
-          return json(res, 200, { ok: true, url: `/tts-outputs/${fileName}` });
-        } else {
-          return json(res, 501, {
-            ok: false,
-            error: `Piper TTS kurulu değil. Piper'ı kullanmak için piper ikili dosyasını ${path.join("app", "tools", "piper")} klasörüne, tr_TR-dfki-medium.onnx (+ .onnx.json) modelini ${path.join("app", "tts-models", "piper")} klasörüne yerleştirin (https://github.com/rhasspy/piper).`,
-          });
-        }
-      }
-
-      if (engine === "supertonic") {
-        const output = await runExclusiveTtsOperation(() => synthesizeTts(text, { speed, voice, engine: "supertonic" }));
-        return json(res, 200, {
-          ok: true,
-          url: output.url,
-          engine: "supertonic",
-          message: "Supertone Supertonic-3 (99M ONNX) Türkçe ses motoru ile başarıyla sentezlendi."
-        });
-      }
-
-      if (engine === "antalia" || engine === "antalia-mini") {
-        const output = await runExclusiveTtsOperation(() => synthesizeTts(text, { speed, voice, engine: "antalia" }));
-        return json(res, 200, {
-          ok: true,
-          url: output.url,
-          engine: "antalia",
-          message: `Antalia-2 Mini (7.6M Flow-Matching 48kHz) Türkçe ses motoru (${output.voiceName || voice}) ile başarıyla sentezlendi.`
-        });
-      }
-
-      if (engine === "omnivoice") {
-        const output = await runExclusiveTtsOperation(() => synthesizeTts(text, {
-          speed,
-          engine: "omnivoice",
-          ref_audio: body.ref_audio || body.refAudio,
-          ref_text: body.ref_text || body.refText,
-          instruct: body.instruct,
-          lang: body.lang || "tr",
-          num_step: body.num_step || body.numStep || 32
-        }));
-        return json(res, 200, {
-          ok: true,
-          url: output.url,
-          engine: "omnivoice",
-          message: "OmniVoice Zero-Shot Ses Klonlama motoru ile ses başarıyla sentezlendi."
-        });
-      }
-
-      if (engine === "chatterbox" || engine === "xtts" || engine === "cosyvoice") {
-        // These engines are listed in the catalog for reference only; no worker exists yet.
-        // Never substitute another engine's (English) voice and claim success.
-        return json(res, 501, {
-          ok: false,
-          error: `${engine === "xtts" ? "Coqui XTTS-v2" : engine === "chatterbox" ? "Chatterbox Multilingual" : "CosyVoice 2"} bu sürümde henüz entegre edilmedi. Türkçe için Antalia-2 Mini, Ahenk Cep, EMA Lightning, Supertonic-3 veya OmniVoice motorlarını kullanın.`,
-        });
-      }
-
-      if (engine === "ema-lightning" || engine === "ema") {
-        const output = await runExclusiveTtsOperation(() => synthesizeTts(text, { speed, voice, engine: "ema-lightning" }));
-        return json(res, 200, {
-          ok: true,
-          url: output.url,
-          engine: "ema-lightning",
-          message: voice === "ema_erkek"
-            ? "Erkek ses seçeneği Antalia-2 Mini (7.6M, 48kHz) ile sentezlendi."
-            : "EMA Lightning (8.6M Flow-Matching DiT 48kHz) Türkçe ses motoru ile başarıyla sentezlendi."
-        });
-      }
-
-      if (engine === "ahenk" || engine === "ahenk-cep") {
-        const output = await runExclusiveTtsOperation(() => synthesizeTts(text, { speed, voice, engine: "ahenk" }));
-        return json(res, 200, { ok: true, url: output.url, engine: "ahenk-cep" });
-      }
-
-      if (engine !== "kokoro") {
-        return json(res, 400, { ok: false, error: `Bilinmeyen ses motoru: ${engine}` });
-      }
-
-      // Kokoro (English voices; Turkish text goes through an experimental phonetic mapping)
-      // Use the requested Kokoro variant, else the one loaded from Model Merkezi, else the first installed (Q8 first).
-      const installedKokoro = getTtsModels().filter((item) => item.installed && /kokoro/i.test(String(item.id || item.filename)));
-      const wantedKokoro = [body.model, ttsSettings.model].map((m) => String(m || "").toLowerCase()).find((m) => /kokoro/.test(m));
-      const kokoroModel = installedKokoro.find((item) => wantedKokoro && [item.id, item.filename].map((v) => String(v || "").toLowerCase()).some((v) => v === wantedKokoro || `${v}.json` === wantedKokoro))
-        || installedKokoro.find((item) => /q8/i.test(String(item.id))) || installedKokoro[0];
-      if (!kokoroModel) {
-        installTtsCatalogModel("kokoro-onnx-q8");
-      }
-      if (!ttsReady) {
-        await runExclusiveTtsOperation(() => startTts({ model: (kokoroModel || {}).filename || "kokoro-onnx-q8.json" }));
-      }
-      const output = await runExclusiveTtsOperation(() => synthesizeTts(text, {
-        speed,
-        voice,
-        model: (kokoroModel || {}).filename || "kokoro-onnx-q8.json",
-        lang: body.lang,
-      }));
-      return json(res, 200, { ok: true, url: output.url, engine: "kokoro" });
-    } catch (err) {
-      console.error("  [audio-api] TTS hatası:", err);
-      return json(res, 500, { ok: false, error: err.message || String(err) });
-    }
-  }
-
-  // GET /api/audio/reference-voices - List voice cloning reference samples
-  if (req.url === "/api/audio/reference-voices" && req.method === "GET") {
-    try {
-      if (!fs.existsSync(REFERENCE_VOICES)) fs.mkdirSync(REFERENCE_VOICES, { recursive: true });
-      const files = fs.readdirSync(REFERENCE_VOICES)
-        .filter(f => !f.startsWith(".") && /\.(wav|mp3|ogg|m4a|flac)$/i.test(f))
-        .map(f => {
-          const p = path.join(REFERENCE_VOICES, f);
-          const st = fs.statSync(p);
-          let transcript = "";
-          const txtCandidates = [p + ".txt", path.join(REFERENCE_VOICES, path.parse(f).name + ".txt")];
-          for (const tc of txtCandidates) {
-            if (fs.existsSync(tc)) {
-              try { transcript = fs.readFileSync(tc, "utf-8").trim(); break; } catch (_) {}
-            }
-          }
-          return {
-            filename: f,
-            name: path.parse(f).name,
-            path: p,
-            sizeBytes: st.size,
-            url: `/api/audio/reference-voice-file/${encodeURIComponent(f)}`,
-            transcript: transcript || null,
-            createdAt: st.mtime.toISOString()
-          };
-        });
-      return json(res, 200, { ok: true, voices: files });
-    } catch (err) {
-      return json(res, 500, { ok: false, error: err.message });
-    }
-  }
-
-  // GET /api/audio/reference-voice-file/:filename
-  if (req.url.startsWith("/api/audio/reference-voice-file/") && req.method === "GET") {
-    const filename = path.basename(safeDecode(req.url.replace(/^\/api\/audio\/reference-voice-file\//, "").split("?")[0] || ""));
-    const filePath = path.join(REFERENCE_VOICES, filename);
-    if (!filename || !fs.existsSync(filePath)) {
-      return json(res, 404, { ok: false, error: "Reference voice not found" });
-    }
-    const stat = fs.statSync(filePath);
-    res.writeHead(200, {
-      "Content-Type": filename.endsWith(".mp3") ? "audio/mpeg" : "audio/wav",
-      "Content-Length": stat.size
-    });
-    fs.createReadStream(filePath).pipe(res);
-    return;
-  }
-
-  // POST /api/audio/upload-reference-voice
-  if (req.url === "/api/audio/upload-reference-voice" && req.method === "POST") {
-    try {
-      const body = await readJsonBody(req, res);
-      if (!body || !body.data || !body.filename) {
-        return json(res, 400, { ok: false, error: "filename and base64 data required" });
-      }
-      const safeName = path.basename(String(body.filename)).replace(/[^a-zA-Z0-9._-]/g, "_");
-      if (!safeName || safeName === "." || safeName === ".." || safeName.startsWith(".") || !/\.(wav|mp3|ogg|m4a|flac|webm)$/i.test(safeName)) {
-        return json(res, 400, { ok: false, error: "Geçerli bir ses dosyası uzantısı (.wav, .mp3, .ogg, .m4a, .flac, .webm) gereklidir." });
-      }
-      const outPath = path.join(REFERENCE_VOICES, safeName);
-      if (!pathInside(outPath, REFERENCE_VOICES)) {
-        return json(res, 400, { ok: false, error: "Geçersiz dosya yolu." });
-      }
-      const base64Data = String(body.data).replace(/^data:audio\/[^;]+(?:;[^;,]+)*;base64,/i, "");
-      fs.writeFileSync(outPath, Buffer.from(base64Data, "base64"));
-      return json(res, 200, {
-        ok: true,
-        filename: safeName,
-        path: outPath,
-        url: `/api/audio/reference-voice-file/${encodeURIComponent(safeName)}`
-      });
-    } catch (err) {
-      return json(res, 500, { ok: false, error: err.message });
-    }
-  }
-
-  // GET /api/audio/omnivoice-status - OmniVoice model download status
-  if (req.url === "/api/audio/omnivoice-status" && req.method === "GET") {
-    try {
-      const omni = findOmniVoiceWeights();
-      const totalBytes = 2450344112;
-      const downloadedBytes = omni.size;
-      const installed = omni.installed;
-      const pct = Math.min(100, Math.round((downloadedBytes / totalBytes) * 1000) / 10);
-      return json(res, 200, {
-        ok: true,
-        installed,
-        downloading: Boolean(downloadState.active && (downloadState.kind === "omnivoice" || (downloadState.kind === "snapshot" && /omnivoice/i.test(String(downloadState.filename || downloadState.displayName || ""))))),
-        downloadedBytes,
-        totalBytes,
-        progressPct: pct,
-        downloadedMb: Math.round(downloadedBytes / (1024 * 1024)),
-        totalMb: Math.round(totalBytes / (1024 * 1024)),
-      });
-    } catch (err) {
-      return json(res, 500, { ok: false, error: err.message });
-    }
   }
 
   // GET /api/music/models - List music & audio generation models
@@ -9274,35 +8384,6 @@ async function handleRequest(req, res) {
     } catch (e) {
       return json(res, 500, { ok: false, error: e.message });
     }
-  }
-
-  // GET /api/audio/progress - Real-time progress for TTS, Music, and SFX
-  if (req.url === "/api/audio/progress" && req.method === "GET") {
-    let active = audioGenerationProgress.active || ttsGenerationState.active || isAudioGenerating;
-    let progress = audioGenerationProgress.progress;
-    let phase = audioGenerationProgress.phase;
-    let mode = audioGenerationProgress.mode;
-
-    if (ttsGenerationState.active && (!audioGenerationProgress.active || audioGenerationProgress.mode === "tts")) {
-      active = true;
-      mode = "tts";
-      phase = ttsGenerationState.phase || phase || "Ses sentezleniyor...";
-      if (ttsGenerationState.progress > 0) {
-        progress = ttsGenerationState.progress;
-      }
-    }
-
-    return json(res, 200, {
-      ok: true,
-      active,
-      mode: mode || "audio",
-      progress: progress || 0,
-      phase: phase || "",
-      step: audioGenerationProgress.step || 0,
-      totalSteps: audioGenerationProgress.totalSteps || 0,
-      model: audioGenerationProgress.model || ttsGenerationState.model || "",
-      startedAt: audioGenerationProgress.startedAt || 0,
-    });
   }
 
   // POST /api/audio/music - Real PyTorch/MusicGen AI & SFX generation
@@ -9475,114 +8556,6 @@ async function handleRequest(req, res) {
     }
   }
 
-  // GET /api/audio/history - Unified history of music, sfx, and tts generations
-  if (req.url === "/api/audio/history" && req.method === "GET") {
-    try {
-      const items = [];
-
-      // Read audio-outputs (music & sfx)
-      if (fs.existsSync(AUDIO_OUTPUTS)) {
-        const audioFiles = fs.readdirSync(AUDIO_OUTPUTS);
-        for (const file of audioFiles) {
-          if (file.toLowerCase().endsWith(".json")) {
-            const jsonPath = path.join(AUDIO_OUTPUTS, file);
-            try {
-              const meta = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
-              const stat = fs.statSync(jsonPath);
-              const wavFile = meta.filename || file.replace(/\.json$/i, ".wav");
-              const wavPath = path.join(AUDIO_OUTPUTS, wavFile);
-              if (fs.existsSync(wavPath)) {
-                items.push({
-                  id: meta.id || file.replace(/\.json$/i, ""),
-                  type: meta.isSfx ? "sfx" : "music",
-                  title: meta.prompt || "Ses Üretimi",
-                  prompt: meta.prompt || "",
-                  duration: meta.duration || 10,
-                  model: meta.model || (meta.isSfx ? "audioldm-sfx" : "musicgen-small"),
-                  isSfx: Boolean(meta.isSfx),
-                  sampleRate: meta.sampleRate,
-                  genDuration: meta.genDuration,
-                  url: meta.url || `/audio-outputs/${encodeURIComponent(wavFile)}`,
-                  filename: wavFile,
-                  createdAt: meta.createdAt || stat.mtime.toISOString(),
-                  mtimeMs: stat.mtimeMs,
-                  size: formatBytes(fs.statSync(wavPath).size),
-                });
-              }
-            } catch (_) {}
-          }
-        }
-      }
-
-      // Read tts-outputs
-      if (fs.existsSync(TTS_OUTPUTS)) {
-        const ttsFiles = fs.readdirSync(TTS_OUTPUTS);
-        for (const file of ttsFiles) {
-          if (file.toLowerCase().endsWith(".json")) {
-            const jsonPath = path.join(TTS_OUTPUTS, file);
-            try {
-              const meta = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
-              const stat = fs.statSync(jsonPath);
-              const wavFile = meta.audioFile || file.replace(/\.json$/i, ".wav");
-              const wavPath = path.join(TTS_OUTPUTS, wavFile);
-              if (fs.existsSync(wavPath)) {
-                items.push({
-                  id: meta.id || file.replace(/\.json$/i, ""),
-                  type: "tts",
-                  title: meta.text || meta.displayName || "Seslendirme",
-                  prompt: meta.text || "",
-                  duration: meta.duration || meta.audioDuration || 0,
-                  model: meta.modelId || meta.model || "TTS",
-                  voice: meta.voice || meta.speaker || "",
-                  isSfx: false,
-                  url: meta.url || `/tts-outputs/${encodeURIComponent(wavFile)}`,
-                  filename: wavFile,
-                  createdAt: meta.createdAt || stat.mtime.toISOString(),
-                  mtimeMs: stat.mtimeMs,
-                  size: formatBytes(fs.statSync(wavPath).size),
-                });
-              }
-            } catch (_) {}
-          }
-        }
-      }
-
-      items.sort((a, b) => (b.mtimeMs || 0) - (a.mtimeMs || 0));
-
-      return json(res, 200, { ok: true, items });
-    } catch (err) {
-      return json(res, 500, { ok: false, error: err.message });
-    }
-  }
-
-  // POST /api/audio/delete - Delete audio output and metadata
-  if (req.url === "/api/audio/delete" && req.method === "POST") {
-    try {
-      const body = await readJsonBody(req, res);
-      if (!body) return;
-      const filename = body.filename;
-      const type = body.type;
-      if (!filename || typeof filename !== "string") return json(res, 400, { ok: false, error: "Dosya adı gereklidir." });
-
-      const targetDir = type === "tts" ? TTS_OUTPUTS : AUDIO_OUTPUTS;
-      const cleanName = path.basename(filename);
-      const wavPath = path.join(targetDir, cleanName);
-      const jsonFile = cleanName.replace(/\.[^.]+$/, ".json");
-      const jsonPath = path.join(targetDir, jsonFile);
-
-      if (fs.existsSync(wavPath) && pathInside(wavPath, targetDir)) {
-        try { fs.unlinkSync(wavPath); } catch (_) {}
-      }
-      if (fs.existsSync(jsonPath) && pathInside(jsonPath, targetDir)) {
-        try { fs.unlinkSync(jsonPath); } catch (_) {}
-      }
-
-      return json(res, 200, { ok: true });
-    } catch (err) {
-      return json(res, 500, { ok: false, error: err.message });
-    }
-  }
-
   // GET /api/video/models - List video generation models & library
   if (req.url === "/api/video/models" && req.method === "GET") {
     try {
@@ -9701,19 +8674,6 @@ async function handleRequest(req, res) {
       return json(res, 500, { ok: false, error: e.message });
     }
   }
-
-function getFfmpegPath() {
-  const wingetPath = path.join(os.homedir(), "AppData", "Local", "Microsoft", "WinGet", "Links", "ffmpeg.exe");
-  if (fs.existsSync(wingetPath)) return wingetPath;
-  try {
-    const which = spawnSync(os.platform() === "win32" ? "where" : "which", ["ffmpeg"], { encoding: "utf8" });
-    if (which.status === 0) {
-      const line = which.stdout.trim().split("\n")[0].trim();
-      if (line && fs.existsSync(line)) return line;
-    }
-  } catch (_) {}
-  return "ffmpeg";
-}
 
 function sd15AnimateDiffBases() {
   return ["Realistic_Vision_V5.1_fp16-no-ema.safetensors", "DreamShaper_8_pruned.safetensors", "v1-5-pruned-emaonly.safetensors"];
@@ -10049,304 +9009,11 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
     });
   }
 
-  // GET /api/video/gallery - List generated videos
-  if (req.url === "/api/video/gallery" && req.method === "GET") {
-    const vids = [];
-    if (fs.existsSync(VIDEO_OUTPUTS)) {
-      const files = fs.readdirSync(VIDEO_OUTPUTS).filter(f => f.endsWith(".mp4") || f.endsWith(".webm"));
-      for (const file of files) {
-        let meta = {};
-        try { meta = JSON.parse(fs.readFileSync(path.join(VIDEO_OUTPUTS, `${path.parse(file).name}.json`), "utf8")); } catch (_) {}
-        vids.push({
-          ...meta,
-          id: file,
-          name: file,
-          url: `/video-outputs/${file}`,
-          createdAt: meta.createdAt || fs.statSync(path.join(VIDEO_OUTPUTS, file)).mtime
-        });
-      }
-    }
-    vids.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    return json(res, 200, { ok: true, videos: vids });
-  }
-
-  // POST /api/cloud-image - Cloud image generation
-  //   openai:<model>      -> OpenAI Images API (gpt-image-2)
-  //   gemini:<model>      -> Google Gemini API image model ("Nano Banana 2", gemini-3.1-flash-image)
-  //   openrouter:<model>  -> OpenRouter chat completions with image output
-  //   minimax:image-01    -> MiniMax image_generation
-  // The client saves the returned image into the gallery (no server-side save here).
-  if (req.url === "/api/cloud-image" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const { prompt } = body;
-    const width = Number(body.width) || 1024;
-    const height = Number(body.height) || 1024;
-    if (!prompt) return json(res, 400, { ok: false, error: "İstem (prompt) gereklidir." });
-    const rawModel = String(body.model || "").replace(/^cloud:/, "");
-    const sep = rawModel.indexOf(":") >= 0 ? rawModel.indexOf(":") : rawModel.indexOf("/");
-    const provider = sep > 0 ? rawModel.slice(0, sep).toLowerCase() : "";
-    const modelId = sep > 0 ? rawModel.slice(sep + 1) : rawModel;
-    const cfg = getProvidersConfig();
-    const startTime = Date.now();
-    const aspect = width === height ? "1:1" : width > height ? (width / height >= 1.6 ? "16:9" : "4:3") : (height / width >= 1.6 ? "9:16" : "3:4");
-    const needKey = (key, label) => {
-      const value = cfg.keys?.[key];
-      if (!value) {
-        const err = new Error(`${label} API anahtarınız ayarlanmamış. Lütfen 'Hibrit API & Bulut' sekmesinden kaydedin.`);
-        err.statusCode = 400;
-        throw err;
-      }
-      return value;
-    };
-
-    try {
-      let b64 = "";
-      let mime = "image/png";
-
-      if (provider === "openai") {
-        const apiKey = needKey("openai", "OpenAI");
-        const size = width === height ? "1024x1024" : width > height ? "1536x1024" : "1024x1536";
-        const oaiRes = await fetch("https://api.openai.com/v1/images/generations", {
-          method: "POST",
-          headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: modelId || "gpt-image-1", prompt, n: 1, size }),
-        });
-        const oaiData = await oaiRes.json().catch(() => ({}));
-        if (!oaiRes.ok) throw new Error(`OpenAI görsel hatası (${oaiRes.status}): ${oaiData.error?.message || "bilinmeyen hata"}`);
-        b64 = oaiData.data?.[0]?.b64_json || "";
-      } else if (provider === "gemini") {
-        const apiKey = needKey("gemini", "Google Gemini");
-        const callGeminiImage = (modelName) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: `${prompt}\n\n(Aspect ratio ${aspect})` }] }],
-            generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
-          }),
-        });
-        const imageModel = modelId || GEMINI_FALLBACK_IMAGE_MODEL;
-        let gRes = await callGeminiImage(imageModel);
-        if (gRes.status === 404 && imageModel !== GEMINI_FALLBACK_IMAGE_MODEL) {
-          console.log(`  [cloud-image] ${imageModel} returned HTTP 404; falling back to ${GEMINI_FALLBACK_IMAGE_MODEL}`);
-          gRes = await callGeminiImage(GEMINI_FALLBACK_IMAGE_MODEL);
-        }
-        const gData = await gRes.json().catch(() => ({}));
-        if (!gRes.ok) throw new Error(`Gemini görsel hatası (${gRes.status}): ${gData.error?.message || "bilinmeyen hata"}`);
-        const part = (gData.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data || p.inline_data?.data);
-        const inline = part?.inlineData || part?.inline_data;
-        b64 = inline?.data || "";
-        mime = inline?.mimeType || inline?.mime_type || mime;
-      } else if (provider === "openrouter") {
-        const apiKey = needKey("openrouter", "OpenRouter");
-        const orRes = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/DDYapayZeka/SansursuzLokalAIStudyosu-V2",
-            "X-Title": "DDYZ AI Studio",
-          },
-          body: JSON.stringify({
-            model: modelId || "google/gemini-2.5-flash-image",
-            messages: [{ role: "user", content: prompt }],
-            modalities: ["image", "text"],
-          }),
-        });
-        const orData = await orRes.json().catch(() => ({}));
-        if (!orRes.ok) throw new Error(`OpenRouter görsel hatası (${orRes.status}): ${orData.error?.message || "bilinmeyen hata"}`);
-        const img = orData.choices?.[0]?.message?.images?.[0];
-        const dataUrl = typeof img === "string" ? img : (img?.image_url?.url || img?.image_url || "");
-        const match = String(dataUrl).match(/^data:([^;]+);base64,(.+)$/);
-        if (match) {
-          mime = match[1];
-          b64 = match[2];
-        } else if (/^https?:/i.test(String(dataUrl))) {
-          const fetched = await fetch(dataUrl);
-          mime = fetched.headers.get("content-type") || mime;
-          b64 = Buffer.from(await fetched.arrayBuffer()).toString("base64");
-        }
-      } else if (provider === "minimax") {
-        const apiKey = needKey("minimax", "MiniMax");
-        const mmRes = await fetch("https://api.minimax.io/v1/image_generation", {
-          method: "POST",
-          headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: "image-01", prompt: String(prompt).slice(0, 1500), aspect_ratio: aspect, n: 1, response_format: "base64" }),
-        });
-        const mmData = await mmRes.json().catch(() => ({}));
-        if (!mmRes.ok || (mmData.base_resp && mmData.base_resp.status_code !== 0)) {
-          throw new Error(`MiniMax görsel hatası: ${mmData.base_resp?.status_msg || `HTTP ${mmRes.status}`}`);
-        }
-        b64 = mmData.data?.image_base64?.[0] || "";
-        mime = "image/jpeg";
-      } else {
-        return json(res, 400, { ok: false, error: `Bilinmeyen bulut görsel modeli: ${rawModel}` });
-      }
-
-      if (!b64) throw new Error("Bulut servisi görsel verisi döndürmedi (içerik filtresi veya kota olabilir).");
-      const buf = Buffer.from(b64, "base64");
-      if (buf[0] === 0xff && buf[1] === 0xd8) mime = "image/jpeg";
-      else if (buf[0] === 0x89 && buf[1] === 0x50) mime = "image/png";
-      else if (buf.toString("ascii", 8, 12) === "WEBP") mime = "image/webp";
-      const durationSec = parseFloat(((Date.now() - startTime) / 1000).toFixed(1));
-      return json(res, 200, { ok: true, image: `data:${mime};base64,${b64}`, seed: null, duration_sec: durationSec });
-    } catch (err) {
-      console.error("  [cloud-image] Hata:", err.message || err);
-      return json(res, err.statusCode || 500, { ok: false, error: err.message || String(err) });
-    }
-  }
-
-  // POST /api/llm/cloud-chat - Hybrid Cloud Chat Provider Bridge
-  if (req.url === "/api/llm/cloud-chat" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const { provider = "openrouter", model, messages, temperature = 0.7, max_tokens = 2048 } = body;
-    const cfg = getProvidersConfig();
-    const apiKey = cfg.keys?.[provider];
-
-    if (!apiKey) {
-      return json(res, 400, {
-        ok: false,
-        error: `${provider.toUpperCase()} API anahtarı bulunamadı. Lütfen 'Hibrit API' sekmesinden anahtarınızı kaydedin.`
-      });
-    }
-
-    try {
-      if (provider === "openrouter") {
-        const targetModel = model || "google/gemini-2.5-flash";
-        const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/Aleyulala/class",
-            "X-Title": "Class Local AI Studio"
-          },
-          body: JSON.stringify({
-            model: targetModel,
-            messages,
-            temperature,
-            max_tokens
-          })
-        });
-        if (!response.ok) {
-          const errText = await response.text();
-          throw new Error(`OpenRouter (${response.status}): ${errText}`);
-        }
-        const data = await response.json();
-        return json(res, 200, { ok: true, result: data });
-      } else if (provider === "anthropic") {
-        const targetModel = model || "claude-3-5-haiku-latest";
-        const systemMsg = messages.find(m => m.role === "system")?.content || "";
-        const anthropicMessages = messages.filter(m => m.role !== "system").map(m => ({
-          role: m.role === "assistant" ? "assistant" : "user",
-          content: m.content
-        }));
-        const response = await fetch("https://api.anthropic.com/v1/messages", {
-          method: "POST",
-          headers: {
-            "x-api-key": apiKey,
-            "anthropic-version": "2023-06-01",
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: targetModel,
-            system: systemMsg,
-            messages: anthropicMessages,
-            max_tokens: max_tokens || 2048
-          })
-        });
-        if (!response.ok) {
-          const errText = await response.text();
-          throw new Error(`Anthropic (${response.status}): ${errText}`);
-        }
-        const data = await response.json();
-        const contentText = data.content?.map(c => c.text).join("\n") || "";
-        return json(res, 200, {
-          ok: true,
-          result: {
-            choices: [{ message: { role: "assistant", content: contentText } }]
-          }
-        });
-      } else if (provider === "openai") {
-        const targetModel = model || "gpt-4o-mini";
-        const response = await fetch("https://api.openai.com/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${apiKey}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: targetModel,
-            messages,
-            max_completion_tokens: max_tokens
-          })
-        });
-        if (!response.ok) {
-          const errText = await response.text();
-          throw new Error(`OpenAI (${response.status}): ${errText}`);
-        }
-        const data = await response.json();
-        return json(res, 200, { ok: true, result: data });
-      } else if (provider === "gemini") {
-        const toGeminiParts = (content) => {
-          if (Array.isArray(content)) {
-            return content.map((part) => {
-              if (typeof part === "string") return { text: part };
-              if (part?.type === "text") return { text: String(part.text || "") };
-              if (part?.type === "image_url" && typeof part.image_url?.url === "string") {
-                const m = part.image_url.url.match(/^data:([^;]+);base64,(.+)$/);
-                if (m) return { inlineData: { mimeType: m[1], data: m[2] } };
-              }
-              return null;
-            }).filter(Boolean);
-          }
-          return [{ text: String(content || "") }];
-        };
-        const sysText = messages.filter(m => m.role === "system").map(m => typeof m.content === "string" ? m.content : "").filter(Boolean).join("\n\n");
-        const contents = messages.filter(m => m.role !== "system").map(m => ({
-          role: m.role === "assistant" ? "model" : "user",
-          parts: toGeminiParts(m.content)
-        }));
-        const gemPayload = { contents, ...(sysText ? { systemInstruction: { parts: [{ text: sysText }] } } : {}) };
-        const callGemini = (modelName) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-          body: JSON.stringify(gemPayload)
-        });
-        let targetModel = model || GEMINI_FALLBACK_CHAT_MODEL;
-        let response = await callGemini(targetModel);
-        if (response.status === 404 && targetModel !== GEMINI_FALLBACK_CHAT_MODEL) {
-          console.log(`  [cloud-chat] ${targetModel} returned HTTP 404; falling back to ${GEMINI_FALLBACK_CHAT_MODEL}`);
-          targetModel = GEMINI_FALLBACK_CHAT_MODEL;
-          response = await callGemini(targetModel);
-        }
-        if (!response.ok) {
-          const errText = await response.text();
-          throw new Error(`Gemini ${extractCloudErrorMessage(errText, response.status)}`);
-        }
-        const data = await response.json();
-        const contentText = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
-        return json(res, 200, {
-          ok: true,
-          result: {
-            choices: [{ message: { role: "assistant", content: contentText } }]
-          }
-        });
-      } else {
-        return json(res, 400, { ok: false, error: `Desteklenmeyen bulut sohbet sağlayıcısı: ${provider}` });
-      }
-    } catch (err) {
-      console.error("  [cloud-chat] Hata:", err);
-      return json(res, 500, { ok: false, error: err.message || String(err) });
-    }
-  }
-
   // Helper: Read local version.json and git commit
   function readLocalVersionMeta() {
     let version = "2.0.0";
     let buildNumber = 200;
-    let repo = "DDYapayZeka/SansursuzLokalAIStudyosu-V2";
+    let repo = "Aleyulala/class";
     let branch = "main";
     let notes = "";
     try {
@@ -10387,12 +9054,6 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
       if ((pa[i] || 0) < (pb[i] || 0)) return -1;
     }
     return 0;
-  }
-
-  // GET /api/updater/local - installed version from version.json, without contacting GitHub
-  if (req.url === "/api/updater/local" && req.method === "GET") {
-    const { version, buildNumber } = readLocalVersionMeta();
-    return json(res, 200, { ok: true, version, buildNumber });
   }
 
   // GET /api/updater/check
@@ -10681,58 +9342,6 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
     }
   }
 
-  // GET /api/active-job - returns currently active generation job across all modalities
-  if (req.url === "/api/active-job" && req.method === "GET") {
-    const job = getActiveGenerationJob();
-    return json(res, 200, {
-      ok: true,
-      active: Boolean(job),
-      job: job || null,
-      runtime: getActiveHeavyRuntime()
-    });
-  }
-
-  // POST /api/cancel-active-job - aborts whichever job is currently generating
-  if (req.url === "/api/cancel-active-job" && req.method === "POST") {
-    const job = getActiveGenerationJob();
-    console.log("  [api] Cancelling active generation job:", job);
-    if (generationState.active) {
-      resetGenerationState();
-    }
-    if (videoGenerationState.timer) {
-      clearInterval(videoGenerationState.timer);
-      videoGenerationState.timer = null;
-    }
-    // Actually stop running worker processes (video / music / TTS / speech).
-    const killed = activeJobProcesses.size;
-    for (const proc of [...activeJobProcesses]) killProcessTree(proc);
-    videoGenerationState.active = false;
-    videoGenerationState.progress = 0;
-    videoGenerationState.status = "cancelled";
-    ttsGenerationState = { active: false, phase: "", progress: 0, model: "", voice: "", output: "" };
-    audioGenerationProgress.active = false;
-    audioGenerationProgress.progress = 0;
-    isLlmGenerating = false;
-    isVideoGenerating = false;
-    isAudioGenerating = false;
-    return json(res, 200, { ok: true, killedProcesses: killed, message: "Devam eden üretim iptal edildi." });
-  }
-
-  // GET /api/backend-status
-  if (req.url === "/api/backend-status" && req.method === "GET") {
-    return json(res, 200, {
-      ready: backendReady || openvinoReady,
-      running: backendProc !== null || openvinoProc !== null,
-      port: PORT_BACKEND,
-      preferredPort: PREFERRED_BACKEND_PORT,
-      error: backendError,
-      loading: backendLoadState,
-      unloading: backendUnloadState,
-      settings: currentSettings,
-      build: SERVER_BUILD,
-    });
-  }
-
   if (req.url === "/api/llm/status" && req.method === "GET") {
     const backend = getLlmBackend();
     const probe = getLlmBackendProbe();
@@ -10749,58 +9358,6 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
       selectedBackend: probe.selected,
       availableBackends: probe.available,
     });
-  }
-
-  if (req.url.startsWith("/api/llm/backends") && req.method === "GET") {
-    const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-    return json(res, 200, { ok: true, ...getLlmBackendProbe(parsed.searchParams.get("refresh") === "1") });
-  }
-
-  if (req.url === "/api/llm/stats" && req.method === "GET") {
-    return json(res, 200, getLlmRuntimeStats());
-  }
-
-  if (req.url === "/api/llm/model-settings" && req.method === "GET") {
-    return json(res, 200, { ok: true, ...getPersistedLlmModelSettings() });
-  }
-
-  if (req.url === "/api/llm/model-settings" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const filename = path.basename(String(body.model || ""));
-    if (!filename) return json(res, 400, { ok: false, error: "model gereklidir" });
-    const updated = updateLlmModelSettings(filename, {
-      preferredBackend: body.preferredBackend ? String(body.preferredBackend).toLowerCase() : undefined,
-    });
-    return json(res, 200, { ok: true, model: filename, settings: updated });
-  }
-
-  if (req.url === "/api/llm/conversations" && req.method === "GET") {
-    return json(res, 200, { ok: true, conversations: listChatConversations() });
-  }
-
-  if (req.url === "/api/llm/save-conversation" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    try {
-      const conversation = saveChatConversation(body.conversation || body);
-      return json(res, 200, { ok: true, conversation });
-    } catch (err) {
-      console.error("  [api] Sohbet kaydi kaydedilemedi:", err);
-      return json(res, 500, { ok: false, error: err.message || String(err) });
-    }
-  }
-
-  if (req.url === "/api/llm/delete-conversation" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    try {
-      const deleted = deleteChatConversation(body.id);
-      return json(res, 200, { ok: true, deleted });
-    } catch (err) {
-      console.error("  [api] Sohbet kaydi silinemedi:", err);
-      return json(res, jsonErrorStatus(err), { ok: false, error: err.message || String(err) });
-    }
   }
 
   if (req.url === "/api/llm/models" && req.method === "GET") {
@@ -10829,7 +9386,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
         hasMore: start + models.length < rankedModels.length,
       });
     } catch (err) {
-      return json(res, 502, { ok: false, error: err.message || "Hugging Face search failed." });
+      return json(res, 502, { ok: false, error: `Hugging Face araması yapılamadı: ${netErrorMessage(err)}` });
     }
   }
 
@@ -10845,22 +9402,6 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
         await runExclusiveLlmOperation(() => killLlm());
       }
       return json(res, jsonErrorStatus(err), { ok: false, error: llmError, code: err.code || "", activeRuntime: err.activeRuntime || null });
-    }
-  }
-
-  if (req.url === "/api/llm/stop" && req.method === "POST") {
-    await runExclusiveLlmOperation(() => killLlm());
-    return json(res, 200, { ok: true });
-  }
-
-  if (req.url === "/api/llm/benchmark" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    try {
-      const result = await runExclusiveLlmOperation(() => benchmarkLlmModel(body));
-      return json(res, 200, result);
-    } catch (err) {
-      return json(res, jsonErrorStatus(err), { ok: false, error: err.message || String(err) });
     }
   }
 
@@ -10900,11 +9441,6 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
     }
   }
 
-  if (req.url === "/api/speech/stop" && req.method === "POST") {
-    await stopSpeech();
-    return json(res, 200, { ok: true });
-  }
-
   if (req.url.startsWith("/api/speech/transcribe") && req.method === "POST") {
     const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     try {
@@ -10935,7 +9471,7 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
     const url = body.url ? String(body.url) : (catalogModel ? `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${catalogModel.filename}` : "");
     const filename = path.basename(String(body.filename || catalogModel?.filename || ""));
     if (!url || !filename || !filename.toLowerCase().endsWith(".bin")) {
-      return json(res, 400, { ok: false, error: "Bir konusma modeli .bin URL'i veya katalog model kimligi gereklidir." });
+      return json(res, 400, { ok: false, error: "Bir konuşma modeli .bin adresi ya da katalogdaki model kimliği gerekli." });
     }
     const requestError = downloadRequestError(url, filename);
     if (requestError) return json(res, 400, { ok: false, error: requestError });
@@ -10947,75 +9483,6 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
       name: catalogModel?.name || filename
     });
     return json(res, 200, result);
-  }
-
-  if (req.url.startsWith("/api/speech/import-model") && req.method === "POST") {
-    try {
-      const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-      const result = await streamModelUpload(req, parsed.searchParams.get("filename"), SPEECH_MODELS, "speech");
-      return json(res, 200, { ok: true, message: `Imported ${result.filename}`, model: result });
-    } catch (err) {
-      console.error("  [api] Failed to import speech model:", err);
-      return json(res, 500, { ok: false, error: err.message });
-    }
-  }
-
-  if (req.url === "/api/speech/delete-model" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const filename = path.basename(String(body.filename || ""));
-    const modelPath = path.join(SPEECH_MODELS, filename);
-    if (!filename || filename === "." || filename === ".." || !pathInside(modelPath, SPEECH_MODELS)) {
-      return json(res, 400, { ok: false, error: "Invalid filename" });
-    }
-    if (speechSettings.model === filename) await stopSpeech();
-    try {
-      // Duyu and Seda are model folders, whisper.cpp models single .bin files.
-      if (fs.statSync(modelPath).isDirectory()) fs.rmSync(modelPath, { recursive: true, force: true });
-      else fs.unlinkSync(modelPath);
-      return json(res, 200, { ok: true });
-    } catch (err) {
-      return json(res, err.code === "ENOENT" ? 404 : 500, { ok: false, error: err.code === "ENOENT" ? "Speech model not found" : err.message });
-    }
-  }
-
-  if (req.url === "/api/speech/transcriptions" && req.method === "GET") {
-    return json(res, 200, { ok: true, transcriptions: listTranscriptions() });
-  }
-
-  if (req.url === "/api/speech/delete-transcription" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const filename = path.basename(String(body.filename || ""));
-    if (!filename || !filename.endsWith(".json")) {
-      return json(res, 400, { ok: false, error: "Invalid filename" });
-    }
-    const jsonPath = path.join(TRANSCRIPTIONS, filename);
-    if (!pathInside(jsonPath, TRANSCRIPTIONS)) {
-      return json(res, 400, { ok: false, error: "Invalid path" });
-    }
-    try {
-      if (!fs.existsSync(jsonPath)) {
-        return json(res, 404, { ok: false, error: "Transkripsiyon meta verisi bulunamadi" });
-      }
-      
-      const metadata = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
-      const textFile = metadata.textFile ? path.basename(String(metadata.textFile)) : "";
-      
-      fs.unlinkSync(jsonPath);
-      
-      if (textFile) {
-        const textPath = path.join(TRANSCRIPTIONS, textFile);
-        if (pathInside(textPath, TRANSCRIPTIONS) && fs.existsSync(textPath)) {
-          fs.unlinkSync(textPath);
-        }
-      }
-      
-      return json(res, 200, { ok: true });
-    } catch (err) {
-      console.error("  [api] Failed to delete transcription:", err);
-      return json(res, 500, { ok: false, error: err.message });
-    }
   }
 
   if (req.url === "/api/tts/status" && req.method === "GET") {
@@ -11042,23 +9509,6 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
     return json(res, 200, { ok: true, models: getTtsModels(), voices: TTS_VOICES });
   }
 
-  if (req.url === "/api/tts/start" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    try {
-      await runExclusiveTtsOperation(() => startTts(body));
-      return json(res, 200, { ok: true, ready: ttsReady, settings: ttsSettings, port: PORT_TTS });
-    } catch (err) {
-      ttsError = err.message || String(err);
-      return json(res, jsonErrorStatus(err), { ok: false, error: ttsError, code: err.code || "", activeRuntime: err.activeRuntime || null });
-    }
-  }
-
-  if (req.url === "/api/tts/stop" && req.method === "POST") {
-    await stopTts();
-    return json(res, 200, { ok: true });
-  }
-
   if (req.url === "/api/tts/speak" && req.method === "POST") {
     const body = await readJsonBody(req, res, 512 * 1024);
     if (!body) return;
@@ -11083,72 +9533,9 @@ async function renderAIVideo({ prompt, mode = "t2v", engine = "animatediff-v15",
         const queued = enqueueModelDownload({ type: "snapshot", snapshotId: "omnivoice", name: "OmniVoice (3.3 GB)", kind: "tts" });
         return json(res, 200, { ...queued, filename: model.filename, model });
       }
-      return json(res, 200, { ok: true, message: "TTS model manifest installed", filename: model.filename, model });
+      return json(res, 200, { ok: true, message: "Seslendirme modeli kuruldu", filename: model.filename, model });
     } catch (err) {
       return json(res, jsonErrorStatus(err), { ok: false, error: err.message || String(err) });
-    }
-  }
-
-  if (req.url.startsWith("/api/tts/import-model") && req.method === "POST") {
-    try {
-      const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-      const result = await streamModelUpload(req, parsed.searchParams.get("filename"), TTS_MODELS, "tts");
-      return json(res, 200, { ok: true, message: `Imported ${result.filename}`, model: result });
-    } catch (err) {
-      console.error("  [api] Failed to import TTS model:", err);
-      return json(res, 500, { ok: false, error: err.message });
-    }
-  }
-
-  if (req.url === "/api/tts/delete-model" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const filename = path.basename(String(body.filename || ""));
-    const modelPath = path.join(TTS_MODELS, filename);
-    if (!filename || !filename.endsWith(".json") || !pathInside(modelPath, TTS_MODELS)) {
-      return json(res, 400, { ok: false, error: "Invalid filename" });
-    }
-    if (ttsSettings.model === filename) await stopTts();
-    try {
-      fs.unlinkSync(modelPath);
-      return json(res, 200, { ok: true });
-    } catch (err) {
-      return json(res, err.code === "ENOENT" ? 404 : 500, { ok: false, error: err.code === "ENOENT" ? "TTS model not found" : err.message });
-    }
-  }
-
-  if (req.url === "/api/tts/outputs" && req.method === "GET") {
-    return json(res, 200, { ok: true, outputs: listTtsOutputs() });
-  }
-
-  if (req.url === "/api/tts/delete-output" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const filename = path.basename(String(body.filename || ""));
-    if (!filename || !filename.endsWith(".json")) {
-      return json(res, 400, { ok: false, error: "Invalid filename" });
-    }
-    const jsonPath = path.join(TTS_OUTPUTS, filename);
-    if (!pathInside(jsonPath, TTS_OUTPUTS)) {
-      return json(res, 400, { ok: false, error: "Invalid path" });
-    }
-    try {
-      if (!fs.existsSync(jsonPath)) {
-        return json(res, 404, { ok: false, error: "TTS cikti meta verisi bulunamadi" });
-      }
-      const metadata = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
-      const audioFile = metadata.audioFile ? path.basename(String(metadata.audioFile)) : "";
-      fs.unlinkSync(jsonPath);
-      if (audioFile) {
-        const audioPath = path.join(TTS_OUTPUTS, audioFile);
-        if (pathInside(audioPath, TTS_OUTPUTS) && fs.existsSync(audioPath)) {
-          fs.unlinkSync(audioPath);
-        }
-      }
-      return json(res, 200, { ok: true });
-    } catch (err) {
-      console.error("  [api] Failed to delete TTS output:", err);
-      return json(res, 500, { ok: false, error: err.message });
     }
   }
 
@@ -11169,7 +9556,7 @@ async function retryLowerContext() {
   const contextLadder = [32768, 24576, 16384, 12288, 8192, 4096, 2048, 1024, 512];
   const nextLimit = contextLadder.find(limit => limit < currentCtx);
   if (!nextLimit) {
-    throw new Error("Cannot lower context size any further.");
+    throw new Error("Bağlam boyutu daha fazla düşürülemiyor.");
   }
   console.log(`  [llm] Retrying with lower context limit: ${nextLimit} (was ${currentCtx})`);
   
@@ -11295,8 +9682,8 @@ async function doCloudLlmChat(req, res, body, webAugmentation) {
       "Content-Type": "application/json",
     };
     if (provider === "openrouter") {
-      headers["HTTP-Referer"] = "http://localhost:8080";
-      headers["X-Title"] = "Sansursuz Lokal AI Studyosu DD:YZ";
+      headers["HTTP-Referer"] = "https://github.com/Aleyulala/class";
+      headers["X-Title"] = "Class";
     }
 
     const isOpenAiReasoningModel = provider === "openai" && /^(gpt-5|o\d)/i.test(targetModelId);
@@ -11610,124 +9997,6 @@ async function doLlmChat(req, res, body, retryCount = 0) {
   }
 }
 
-function getLlmRuntimeStats() {
-  const benchmarks = getPersistedLlmBenchmarks();
-  return {
-    ok: true,
-    ready: llmReady,
-    running: llmProc !== null,
-    selectedBackend: getLlmBackendProbe().selected,
-    settings: llmSettings,
-    modelSettings: getPersistedLlmModelSettings(),
-    benchmarks: (benchmarks.results || []).slice(0, 20),
-  };
-}
-
-async function benchmarkLlmBackend(model, backend, baseSettings = {}) {
-  const prompt = String(baseSettings.prompt || "Reply with one short sentence about local AI performance.");
-  const startedAt = Date.now();
-  await startLlmWithBackend({
-    ...baseSettings,
-    model,
-    contextSize: Math.min(2048, Number(baseSettings.contextSize) || 2048),
-    gpuLayers: Number.isFinite(Number(baseSettings.gpuLayers)) ? Number(baseSettings.gpuLayers) : -1,
-    enableThinking: false,
-  }, backend);
-
-  const result = await requestJson(`http://127.0.0.1:${PORT_LLM}/v1/chat/completions`, {
-    model: llmSettings.model || "local-model",
-    messages: [
-      { role: "system", content: "You are a concise local benchmark assistant." },
-      { role: "user", content: prompt },
-    ],
-    temperature: 0.2,
-    max_tokens: 64,
-    stream: false,
-  }, 180000);
-  const finishedAt = Date.now();
-  const timings = result.timings || {};
-  return {
-    backendKey: backend.key,
-    backendMode: llmSettings.backendMode || backend.mode,
-    backendBinary: llmSettings.backendBinary || path.basename(backend.path),
-    model,
-    ok: true,
-    total_ms: finishedAt - startedAt,
-    prompt_ms: Number(timings.prompt_ms) || null,
-    predicted_ms: Number(timings.predicted_ms) || null,
-    predicted_n: Number(timings.predicted_n) || null,
-    predicted_per_second: Number(timings.predicted_per_second) || null,
-    prompt_per_second: Number(timings.prompt_per_second) || null,
-  };
-}
-
-async function benchmarkLlmModel(settings = {}) {
-  const filename = path.basename(String(settings.model || llmSettings.model || ""));
-  const modelPath = path.join(LLM_MODELS, filename);
-  if (!filename || !pathInside(modelPath, LLM_MODELS) || !fs.existsSync(modelPath)) {
-    throw httpError("Select a downloaded GGUF text model before benchmarking.", 409);
-  }
-
-  const previous = {
-    ready: llmReady,
-    model: llmSettings.model,
-    settings: { ...llmSettings },
-  };
-  const requestedBackends = Array.isArray(settings.backends)
-    ? settings.backends.map((item) => String(item).toLowerCase())
-    : [];
-  const candidates = getLlmBackendCandidates()
-    .filter((backend) => backend.key !== "cpu" || settings.includeCpu !== false)
-    .filter((backend) => requestedBackends.length === 0 || requestedBackends.includes(backend.key));
-
-  if (candidates.length === 0) {
-    throw new Error("No available text backends were detected for benchmarking.");
-  }
-
-  const results = [];
-  for (const backend of candidates) {
-    try {
-      const result = await benchmarkLlmBackend(filename, backend, settings);
-      results.push(recordLlmBenchmark(result));
-    } catch (err) {
-      results.push(recordLlmBenchmark({
-        backendKey: backend.key,
-        backendMode: backend.mode,
-        backendBinary: path.basename(backend.path),
-        model: filename,
-        ok: false,
-        error: (err.message || String(err)).slice(-800),
-      }));
-      await killLlm();
-    }
-  }
-
-  const successful = results
-    .filter((item) => item.ok && Number(item.predicted_per_second) > 0)
-    .sort((a, b) => Number(b.predicted_per_second) - Number(a.predicted_per_second));
-  const winner = successful[0] || null;
-  if (winner) {
-    updateLlmModelSettings(filename, {
-      preferredBackend: winner.backendKey,
-      benchmarkWinner: {
-        backendMode: winner.backendMode,
-        predicted_per_second: winner.predicted_per_second,
-        createdAt: winner.createdAt,
-      },
-    });
-  }
-
-  if (previous.ready && previous.model && previous.model === filename && winner) {
-    try {
-      await startLlm({ ...previous.settings, model: filename, preferredBackend: winner.backendKey });
-    } catch (err) {
-      console.warn("  [llm] Failed to restore text model after benchmark:", err.message || err);
-    }
-  }
-
-  return { ok: true, model: filename, winner, results };
-}
-
 // -- llmfit Integration ----------------------------------------------------------
 let cachedLlmfitResults = new Map();
 
@@ -11793,16 +10062,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   }
 }
 
-  if (req.url === "/api/web-search/config" && req.method === "GET") {
-    return json(res, 200, {
-      ok: true,
-      provider: "duckduckgo",
-      providers: [{ key: "duckduckgo", name: "DuckDuckGo", requiresApiKey: false, active: true }],
-      cachePath: WEB_SEARCH_CACHE,
-      defaults: { resultLimit: 5, fetchLimit: 3, timeFilter: "any" },
-    });
-  }
-
   if (req.url === "/api/web-search" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
@@ -11839,7 +10098,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       }
     }
     if (!llmReady && !String(body.model || llmSettings.model || "").startsWith("cloud:")) {
-      return json(res, 409, { ok: false, error: "Load a text model before sending a message." });
+      return json(res, 409, { ok: false, error: "Mesaj göndermeden önce bir metin modeli yükle." });
     }
     await doLlmChat(req, res, body);
     return;
@@ -11965,13 +10224,16 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
         try { saveGeneratedOutput(out.image, { prompt, model: out.model, backend: "cloud" }); } catch (_) {}
         return json(res, 200, { ok: true, image: out.image, images: out.images, prompt, model: out.model, backend: "cloud" });
       }
-      /* Arayüzde ("Hibrit API & Bulut") kayıtlı sağlayıcı anahtarı varsa: mevcut /api/cloud-image (Gemini / OpenAI / OpenRouter / MiniMax) */
+      /* Sunucuda kayıtlı sağlayıcı anahtarı varsa: Gemini / OpenAI / OpenRouter / MiniMax ile bulutta üret */
       const providerModel = pickProviderImageModel(getProvidersConfig());
       if (providerModel) {
         let out;
-        try { out = await requestJson(`http://127.0.0.1:${PORT_FRONTEND}/api/cloud-image`, { prompt, width, height, model: providerModel }, 180000); }
-        catch (e) { throw new ImageError(502, `Bulut görsel sağlayıcısı (${providerModel.split(":")[0]}) görsel üretemedi: ${String(e.message || e).replace(/sk-[A-Za-z0-9_-]{6,}/g, "sk-***").slice(0, 240)}`); }
-        const raw = String(out.image || "").replace(/^data:[^;]+;base64,/, "");
+        try { out = await generateProviderImage({ prompt, width, height, model: providerModel }, { signal: AbortSignal.any([clientGone.signal, AbortSignal.timeout(180000)]) }); }
+        catch (e) {
+          if (e instanceof ImageError) throw e;
+          throw new ImageError(502, `Bulut görsel sağlayıcısı (${providerModel.split(":")[0]}) görsel üretemedi: ${String(e.message || e).replace(/sk-[A-Za-z0-9_-]{6,}/g, "sk-***").slice(0, 240)}`);
+        }
+        const raw = out.raw;
         if (!raw) throw new ImageError(502, "Bulut görsel sağlayıcısı görsel döndürmedi.");
         try { saveGeneratedOutput(out.image, { prompt, model: providerModel, backend: "cloud" }); } catch (_) {}
         return json(res, 200, { ok: true, image: out.image, images: [raw], prompt, model: providerModel, backend: "cloud" });
@@ -12080,7 +10342,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       const page = await fetchPageContent(target, { timeoutMs: 15000, maxBytes: 2 * 1024 * 1024 });
       return json(res, 200, { ok: true, url: target, title: page.title || target, text: String(page.text || "").slice(0, 400000) });
     } catch (err) {
-      return json(res, err.statusCode || 502, { ok: false, error: netErrorMessage(err), code: err.code || "" });
+      return json(res, err.statusCode || (err.code === "BLOCKED_URL" ? 400 : 502), { ok: false, error: netErrorMessage(err), code: err.code || "" });
     }
   }
 
@@ -12111,7 +10373,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       res.writeHead(200, { "Content-Type": "application/pdf", "Content-Length": buf.length, "Cache-Control": "no-store" });
       return res.end(buf);
     } catch (err) {
-      const blocked = /blocked|Only HTTP/i.test(String(err?.message));
+      const blocked = err?.code === "BLOCKED_URL";
       return json(res, blocked ? 400 : 502, { ok: false, code: blocked ? "BLOCKED_URL" : "FETCH", error: blocked ? "Yerel ya da özel ağ adresleri açılamaz." : (err?.message || String(err)) });
     }
   }
@@ -12176,16 +10438,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     return json(res, 200, getHardwareSpecs());
   }
 
-  // GET /api/backend-options
-  if (req.url === "/api/backend-options" && req.method === "GET") {
-    return json(res, 200, getBackendOptions());
-  }
-
-  // GET /api/telemetry
-  if (req.url === "/api/telemetry" && req.method === "GET") {
-    return json(res, 200, getTelemetry());
-  }
-
   // GET /api/models - list available model files
   if (req.url === "/api/models" && req.method === "GET") {
     try {
@@ -12197,220 +10449,17 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     } catch (_) { return json(res, 200, { models: [] }); }
   }
 
-  if (req.url === "/api/openvino-models" && req.method === "GET") {
-    const npuInfo = getOpenVinoNpuInfo();
-    return json(res, 200, {
-      supported: npuInfo.supported,
-      reason: npuInfo.reason || "",
-      npu: npuInfo.npu || null,
-      python: npuInfo.python || "",
-      models: npuInfo.supported ? getOpenVinoModelInfo() : [],
-    });
-  }
-
-  // POST /api/restart-backend - restart with new settings
-  if (req.url === "/api/restart-backend" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    console.log("  [api] Restart backend request:", body);
-    if (body.model != null && typeof body.model !== "string") return json(res, 400, { ok: false, error: "Geçersiz görsel model adı." });
-    const newSettings = {};
-    if (body.model) {
-      if (body.backend_type === "openvino-npu") {
-        newSettings.model = String(body.model);
-      } else {
-        const safeModelName = path.basename(String(body.model));
-        const candidateModelPath = path.join(MODELS, safeModelName);
-        if (!safeModelName || safeModelName === "." || safeModelName === ".." || !pathInside(candidateModelPath, MODELS)) {
-          return json(res, 400, { ok: false, error: "Geçersiz görsel model adı." });
-        }
-        newSettings.model = candidateModelPath;
-      }
-    }
-    if (body.steps)    newSettings.steps    = parseInt(body.steps);
-    if (body.cfgScale) newSettings.cfgScale = parseFloat(body.cfgScale);
-    if (body.sampler)  newSettings.sampler  = normalizeSdSampler(body.sampler);
-    if (body.threads)  newSettings.threads  = parseInt(body.threads);
-    if (body.width)    newSettings.width    = Math.max(256, Math.round(parseInt(body.width) / 64) * 64);
-    if (body.height)   newSettings.height   = Math.max(256, Math.round(parseInt(body.height) / 64) * 64);
-    if (typeof body.use_gpu === "boolean") newSettings.useGpu = body.use_gpu;
-    if (body.backend_type) {
-      newSettings.backendType = String(body.backend_type);
-      newSettings.useGpu = body.backend_type !== "cpu";
-    }
-    if (typeof body.vae_tiling === "boolean") newSettings.vaeTiling = body.vae_tiling;
-    if (typeof body.vae_on_cpu === "boolean") newSettings.vaeOnCpu = body.vae_on_cpu;
-    if (typeof body.flash_attn === "boolean") newSettings.flashAttn = body.flash_attn;
-    try {
-      const targetModel = newSettings.model || currentSettings.model || getDefaultModel();
-      assertNoOtherActiveRuntime("image", targetModel, body);
-      const requestedSettings = { ...currentSettings, ...newSettings, model: targetModel };
-      const imageBackendReady = (backendReady && backendProc) || (openvinoReady && openvinoProc);
-      if (imageBackendReady && backendSettingsMatch(currentSettings, requestedSettings)) {
-        currentSettings.width = requestedSettings.width || currentSettings.width;
-        currentSettings.height = requestedSettings.height || currentSettings.height;
-        return json(res, 200, { ok: true, message: "Backend already running with requested settings.", settings: currentSettings, port: PORT_BACKEND });
-      }
-      if (generationState.active && !body.cancelActive) {
-        return json(res, 409, {
-          ok: false,
-          error: "Image generation is in progress. Wait for it to finish or cancel it before changing backend settings.",
-        });
-      }
-      if (backendReady && backendProc && appleNpuRuntimeMatches(currentSettings, requestedSettings)) {
-        currentSettings = requestedSettings;
-        return json(res, 200, { ok: true, message: "Apple NPU backend already running; updated generation defaults.", settings: currentSettings, port: PORT_BACKEND });
-      }
-      await killBackend();
-      await killLlm();
-      await new Promise(r => setTimeout(r, 500));
-      if (newSettings.backendType === "openvino-npu") {
-        startBackend(newSettings).catch((err) => {
-          backendError = err.message || String(err);
-          backendLoadState = {
-            ...backendLoadState,
-            active: false,
-            phase: "OpenVINO NPU model load failed",
-          };
-          console.error("  [openvino-npu] Startup failed:", backendError);
-        });
-        return json(res, 200, { ok: true, message: "OpenVINO NPU backend starting...", settings: currentSettings, port: PORT_BACKEND });
-      }
-      if (newSettings.backendType === "apple-npu") {
-        const coremlPython = getCoreMLPythonPath();
-        if (!coremlPython) {
-          return json(res, 503, { ok: false, error: "Apple NPU (CoreML) için gerekli Python ortamı bulunamadı." });
-        }
-        const backendPort = await findAvailableBackendPort();
-        PORT_BACKEND = backendPort;
-        newSettings.backendPort = backendPort;
-        currentSettings = { ...currentSettings, ...newSettings };
-        backendLoadState = {
-          active: true,
-          phase: "Starting Apple NPU backend...",
-          progress: 1,
-          current: 0,
-          total: 0,
-          speed: "",
-          model: path.basename(newSettings.model || targetModel),
-          backendMode: "Apple NPU",
-          backendBinary: path.basename(coremlPython),
-          device: "",
-        };
-        startBackend(newSettings).catch((err) => {
-          backendError = err.message || String(err);
-          backendLoadState = {
-            ...backendLoadState,
-            active: false,
-            phase: "Apple NPU model load failed",
-          };
-          console.error("  [coreml-npu] Startup failed:", backendError);
-        });
-        return json(res, 200, { ok: true, message: "Apple NPU backend starting...", settings: { ...currentSettings, ...newSettings }, port: backendPort });
-      }
-      await startBackend(newSettings);
-      return json(res, 200, { ok: true, message: "Backend restarting...", settings: currentSettings, port: PORT_BACKEND });
-    } catch (err) {
-      backendError = err.message || String(err);
-      return json(res, jsonErrorStatus(err), { ok: false, error: backendError, code: err.code || "", activeRuntime: err.activeRuntime || null, port: PORT_BACKEND });
-    }
-  }
-
-  // POST /api/stop-backend
-  if (req.url === "/api/stop-backend" && req.method === "POST") {
-    await killBackend();
-    await killOpenVinoWorker();
-    return json(res, 200, { ok: true });
-  }
-
-  // POST /api/download-backend
-  if (req.url === "/api/download-backend" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    try {
-      const backendId = String(body.backend_id || body.backendId || body.id || "");
-      const result = enqueueModelDownload({
-        type: "backend",
-        backendId,
-        name: `Backend (${backendId})`
-      });
-      return json(res, 200, result);
-    } catch (err) {
-      return json(res, 400, { ok: false, error: err.message || String(err) });
-    }
-  }
-
-  // POST /api/download-model
-  if (req.url === "/api/download-model" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const { url, filename, kind, name, indexUrl, indexFilename, snapshotId } = body;
-    if (snapshotId) {
-      if (!SNAPSHOT_MODELS[snapshotId]) return json(res, 400, { ok: false, error: `Bilinmeyen model paketi: ${snapshotId}` });
-      return json(res, 200, enqueueModelDownload({ type: "snapshot", snapshotId, name: name || SNAPSHOT_MODELS[snapshotId].label, kind: kind || "model" }));
-    }
-    if (!url) return json(res, 400, { ok: false, error: "URL is required" });
-    const requestError = downloadRequestError(url, filename) || (indexUrl ? downloadRequestError(indexUrl, indexFilename) : "");
-    if (requestError) return json(res, 400, { ok: false, error: requestError });
-    if (/huggingface\.co\//i.test(url) && !/\/(resolve|blob)\//i.test(url)) {
-      return json(res, 400, { ok: false, error: "Bu bağlantı bir Hugging Face depo sayfası, dosya değil. Doğrudan dosya bağlantısı (…/resolve/main/dosya.safetensors) kullanın." });
-    }
-    
-    let targetDir = MODELS;
-    let modelKind = kind || "image";
-    if (kind === "video") {
-      targetDir = VIDEO_MODELS;
-    } else if (kind === "music") {
-      targetDir = MUSIC_MODELS;
-    } else if (kind === "rvc") {
-      targetDir = RVC_MODELS;
-      modelKind = "rvc";
-    } else {
-      const lower = (filename || url).toLowerCase();
-      if (lower.includes("wan") || lower.includes("animatediff") || lower.includes("ltx") || lower.includes("cogvideo") || lower.includes("svd")) {
-        targetDir = VIDEO_MODELS;
-        modelKind = "video";
-      } else if (lower.includes("musicgen") || lower.includes("stable-audio") || lower.includes("audioldm")) {
-        targetDir = MUSIC_MODELS;
-        modelKind = "music";
-      } else if (lower.endsWith(".pth") || lower.endsWith(".index") || lower.includes("rvc")) {
-        targetDir = RVC_MODELS;
-        modelKind = "rvc";
-      }
-    }
-    
-    const result = enqueueModelDownload({
-      url,
-      filename: filename || null,
-      targetDir,
-      kind: modelKind,
-      name: name || filename
-    });
-
-    if (indexUrl && indexFilename) {
-      enqueueModelDownload({
-        url: indexUrl,
-        filename: indexFilename,
-        targetDir: RVC_MODELS,
-        kind: "rvc",
-        name: `${indexFilename} (RVC Index)`
-      });
-    }
-
-    return json(res, 200, result);
-  }
-
   if (req.url === "/api/llm/download-model" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
     const url = String(body.url || "");
-    if (!url) return json(res, 400, { ok: false, error: "URL is required" });
+    if (!url) return json(res, 400, { ok: false, error: "Adres gerekli." });
     try {
       const directUrl = url.includes("huggingface.co") ? url.replace("/blob/", "/resolve/") : url;
       const overrideFilename = body.filename ? path.basename(String(body.filename)) : null;
       const filename = overrideFilename || path.basename(new URL(directUrl).pathname);
       if (!filename.toLowerCase().endsWith(".gguf")) {
-        return json(res, 400, { ok: false, error: "Text model URL must point to a .gguf file." });
+        return json(res, 400, { ok: false, error: "Metin modeli adresi bir .gguf dosyasını göstermeli." });
       }
       const urlError = downloadRequestError(directUrl, filename);
       if (urlError) return json(res, 400, { ok: false, error: urlError });
@@ -12445,23 +10494,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
       });
     } catch (err) {
       return json(res, 400, { ok: false, error: err.message || String(err) });
-    }
-  }
-
-  if (req.url === "/api/download-openvino-model" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const modelId = String(body.model_id || body.modelId || "");
-    if (!modelId) return json(res, 400, { ok: false, error: "model_id is required" });
-    try {
-      const result = enqueueModelDownload({
-        type: "openvino",
-        modelId,
-        name: `OpenVINO: ${modelId}`
-      });
-      return json(res, 200, result);
-    } catch (err) {
-      return json(res, 500, { ok: false, error: err.message || String(err) });
     }
   }
 
@@ -12537,21 +10569,6 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     });
   }
 
-  // POST /api/cancel-queued-download
-  if (req.url === "/api/cancel-queued-download" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const target = String(body?.id || body?.filename || "");
-    if (!target) return json(res, 400, { ok: false, error: "id or filename required" });
-    const idx = downloadQueue.findIndex(item => item.id === target || item.filename === target);
-    if (idx !== -1) {
-      const removed = downloadQueue.splice(idx, 1)[0];
-      console.log(`  [download-queue] Kuyruktan cikarildi: ${removed.filename || removed.name}`);
-      return json(res, 200, { ok: true, removed, remaining: downloadQueue.length });
-    }
-    return json(res, 404, { ok: false, error: "Model kuyrukta bulunamadi." });
-  }
-
   // POST /api/cancel-download
   if (req.url === "/api/cancel-download" && req.method === "POST") {
     let cancelAll = false;
@@ -12577,46 +10594,14 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     });
   }
 
-  if (req.url === "/api/openvino-generate" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    try {
-      return json(res, 200, await generateWithOpenVino(body));
-    } catch (err) {
-      return json(res, jsonErrorStatus(err), { ok: false, error: err.message || String(err) });
-    }
-  }
-
-  // GET /api/outputs
-  if (req.url === "/api/outputs" && req.method === "GET") {
-    return json(res, 200, { outputs: listGeneratedOutputs() });
-  }
-
-  // GET /api/output-file?filename=...
-  if (req.url.startsWith("/api/output-file") && req.method === "GET") {
-    const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-    const filename = path.basename(parsed.searchParams.get("filename") || "");
-    const filePath = path.join(OUTPUTS, filename);
-    if (!filename || !fs.existsSync(filePath)) {
-      return json(res, 404, { error: "Output file not found" });
-    }
-    const ext = path.extname(filePath).toLowerCase();
-    fs.readFile(filePath, (err, data) => {
-      if (err) return json(res, 500, { error: err.message });
-      res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
-      res.end(data);
-    });
-    return;
-  }
-
   if (req.url.startsWith("/transcriptions/") && (req.method === "GET" || req.method === "HEAD")) {
     const filename = path.basename(safeDecode(req.url.replace(/^\/transcriptions\//, "").split("?")[0] || ""));
     const filePath = path.join(TRANSCRIPTIONS, filename);
     if (!filename || !pathInside(filePath, TRANSCRIPTIONS) || !fs.existsSync(filePath)) {
-      return json(res, 404, { ok: false, error: "Transcription file not found" });
+      return json(res, 404, { ok: false, error: "Yazıya döküm dosyası bulunamadı." });
     }
     const stat = fs.statSync(filePath);
-    if (!stat.isFile()) return json(res, 404, { ok: false, error: "Transcription file not found" });
+    if (!stat.isFile()) return json(res, 404, { ok: false, error: "Yazıya döküm dosyası bulunamadı." });
     const ext = path.extname(filePath).toLowerCase();
     const contentType = ext === ".json" ? "application/json; charset=utf-8" : (MIME[ext] || "text/plain; charset=utf-8");
     res.writeHead(200, { "Content-Type": contentType, "Content-Length": stat.size });
@@ -12631,10 +10616,10 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const filename = path.basename(safeDecode(req.url.replace(/^\/tts-outputs\//, "").split("?")[0] || ""));
     const filePath = path.join(TTS_OUTPUTS, filename);
     if (!filename || !pathInside(filePath, TTS_OUTPUTS) || !fs.existsSync(filePath)) {
-      return json(res, 404, { ok: false, error: "TTS output not found" });
+      return json(res, 404, { ok: false, error: "Seslendirme dosyası bulunamadı." });
     }
     const stat = fs.statSync(filePath);
-    if (!stat.isFile()) return json(res, 404, { ok: false, error: "TTS output not found" });
+    if (!stat.isFile()) return json(res, 404, { ok: false, error: "Seslendirme dosyası bulunamadı." });
     const ext = path.extname(filePath).toLowerCase();
     if (ext === ".wav") ensureBrowserCompatibleTtsWav(filePath);
     const statAfter = fs.statSync(filePath);
@@ -12683,7 +10668,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const filename = path.basename(safeDecode(req.url.replace(/^\/video-outputs\//, "").split("?")[0] || ""));
     const filePath = path.join(VIDEO_OUTPUTS, filename);
     if (!filename || !pathInside(filePath, VIDEO_OUTPUTS) || !fs.existsSync(filePath)) {
-      return json(res, 404, { ok: false, error: "Video output not found" });
+      return json(res, 404, { ok: false, error: "Video dosyası bulunamadı." });
     }
     const ext = path.extname(filePath).toLowerCase();
     const stat = fs.statSync(filePath);
@@ -12769,7 +10754,7 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     const filename = path.basename(safeDecode(req.url.replace(/^\/audio-outputs\//, "").split("?")[0] || ""));
     const filePath = path.join(AUDIO_OUTPUTS, filename);
     if (!filename || !pathInside(filePath, AUDIO_OUTPUTS) || !fs.existsSync(filePath)) {
-      return json(res, 404, { ok: false, error: "Audio output not found" });
+      return json(res, 404, { ok: false, error: "Ses dosyası bulunamadı." });
     }
     const ext = path.extname(filePath).toLowerCase();
     const stat = fs.statSync(filePath);
@@ -12834,213 +10819,28 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
     return;
   }
 
-  // POST /api/save-output
-  if (req.url === "/api/save-output" && req.method === "POST") {
-    try {
-      const body = await readJsonBody(req, res);
-      if (!body) return;
-      const saved = saveGeneratedOutput(body.image, body.metadata || {});
-      return json(res, 200, { ok: true, output: { ...saved, url: `/api/output-file?filename=${encodeURIComponent(saved.image)}` } });
-    } catch (err) {
-      console.error("  [api] Failed to save output:", err);
-      return json(res, jsonErrorStatus(err), { ok: false, error: err.message });
-    }
-  }
-
-  // POST /api/delete-outputs
-  if (req.url === "/api/delete-outputs" && req.method === "POST") {
-    try {
-      const body = await readJsonBody(req, res);
-      if (!body) return;
-      const deleted = deleteGeneratedOutputs(body.outputs || []);
-      return json(res, 200, { ok: true, deleted });
-    } catch (err) {
-      console.error("  [api] Failed to delete outputs:", err);
-      return json(res, 500, { ok: false, error: err.message });
-    }
-  }
-
-  // POST /api/reveal-file or POST /api/open-folder
-  if ((req.url === "/api/reveal-file" || req.url === "/api/open-folder") && req.method === "POST") {
-    try {
-      const body = await readJsonBody(req, res);
-      if (!body) return;
-      const { url, filename, type, folder, image } = body;
-
-      let targetDir = OUTPUTS;
-      const kind = (type || folder || "").toLowerCase();
-      if (kind === "video") targetDir = VIDEO_OUTPUTS;
-      else if (kind === "audio" || kind === "music" || kind === "sfx") targetDir = AUDIO_OUTPUTS;
-      else if (kind === "tts") targetDir = TTS_OUTPUTS;
-      else if (kind === "image") targetDir = OUTPUTS;
-
-      let targetFile = "";
-
-      if (url && typeof url === "string") {
-        let cleanUrl = url;
-        try {
-          if (url.startsWith("http://") || url.startsWith("https://")) {
-            const u = new URL(url);
-            cleanUrl = u.pathname + u.search;
-          }
-        } catch (_) {}
-
-        if (cleanUrl.includes("/video-outputs/")) {
-          targetDir = VIDEO_OUTPUTS;
-          const part = cleanUrl.substring(cleanUrl.indexOf("/video-outputs/") + "/video-outputs/".length).split("?")[0];
-          targetFile = path.basename(safeDecode(part));
-        } else if (cleanUrl.includes("/audio-outputs/")) {
-          targetDir = AUDIO_OUTPUTS;
-          const part = cleanUrl.substring(cleanUrl.indexOf("/audio-outputs/") + "/audio-outputs/".length).split("?")[0];
-          targetFile = path.basename(safeDecode(part));
-        } else if (cleanUrl.includes("/tts-outputs/")) {
-          targetDir = TTS_OUTPUTS;
-          const part = cleanUrl.substring(cleanUrl.indexOf("/tts-outputs/") + "/tts-outputs/".length).split("?")[0];
-          targetFile = path.basename(safeDecode(part));
-        } else if (cleanUrl.includes("/api/output-file")) {
-          targetDir = OUTPUTS;
-          try {
-            const u = new URL(cleanUrl, "http://localhost");
-            const fname = u.searchParams.get("filename") || "";
-            if (fname) targetFile = path.basename(fname);
-          } catch (_) {}
-        } else if (cleanUrl.includes("/outputs/")) {
-          targetDir = OUTPUTS;
-          const part = cleanUrl.substring(cleanUrl.indexOf("/outputs/") + "/outputs/".length).split("?")[0];
-          targetFile = path.basename(safeDecode(part));
-        }
-      }
-
-      if (!targetFile && image) {
-        targetDir = OUTPUTS;
-        targetFile = path.basename(String(image));
-      }
-      if (!targetFile && filename) {
-        targetFile = path.basename(String(filename));
-      }
-
-      let isFile = false;
-      let targetPath = targetDir;
-      if (targetFile) {
-        const candidatePath = path.join(targetDir, targetFile);
-        if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
-          targetPath = candidatePath;
-          isFile = true;
-        }
-      }
-
-      // Security jail: targetPath and targetDir must be inside ROOT
-      if (!pathInside(targetPath, ROOT) || !pathInside(targetDir, ROOT)) {
-        return json(res, 403, { ok: false, error: "Access denied" });
-      }
-
-      const opened = revealPathInExplorer(targetPath, targetDir, isFile);
-      console.log(`  [reveal-file] Opened: ${targetPath} (isFile: ${isFile})`);
-      return json(res, 200, { ok: true, opened, path: targetPath, isFile });
-    } catch (err) {
-      console.error("  [api] Failed to reveal file or folder:", err);
-      return json(res, 500, { ok: false, error: err.message });
-    }
-  }
-
-  // POST /api/import-model?filename=...
-  if (req.url.startsWith("/api/import-model") && req.method === "POST") {
-    try {
-      const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-      const kind = parsed.searchParams.get("kind") || "image";
-      let destDir = MODELS;
-      if (kind === "video") destDir = VIDEO_MODELS;
-      else if (kind === "music") destDir = MUSIC_MODELS;
-      else if (kind === "rvc") destDir = RVC_MODELS;
-      const result = await streamModelUpload(req, parsed.searchParams.get("filename"), destDir, kind);
-      return json(res, 200, { ok: true, message: `Imported ${result.filename}`, model: result, filename: result.filename });
-    } catch (err) {
-      console.error("  [api] Failed to import model:", err);
-      return json(res, 500, { ok: false, error: err.message });
-    }
-  }
-
-  if (req.url.startsWith("/api/llm/import-model") && req.method === "POST") {
-    try {
-      const parsed = new URL(req.url, `http://${req.headers.host || "localhost"}`);
-      const result = await streamModelUpload(req, parsed.searchParams.get("filename"), LLM_MODELS, "text");
-      return json(res, 200, { ok: true, message: `Imported ${result.filename}`, model: result });
-    } catch (err) {
-      console.error("  [api] Failed to import text model:", err);
-      return json(res, 500, { ok: false, error: err.message });
-    }
-  }
-
   if (req.url === "/api/llm/delete-model" && req.method === "POST") {
     const body = await readJsonBody(req, res);
     if (!body) return;
-    const filename = path.basename(String(body.filename || ""));
+    const filename = typeof body.filename === "string" ? path.basename(body.filename) : "";
     const modelPath = path.join(LLM_MODELS, filename);
-    if (!filename || !pathInside(modelPath, LLM_MODELS)) {
-      return json(res, 400, { ok: false, error: "Invalid filename" });
+    if (!filename || filename === "." || filename === ".." || !pathInside(modelPath, LLM_MODELS)) {
+      return json(res, 400, { ok: false, error: "Geçersiz dosya adı." });
     }
+    let isFile = false;
+    try { isFile = fs.statSync(modelPath).isFile(); } catch (_) {}
+    if (!isFile) return json(res, 404, { ok: false, error: "Metin modeli bulunamadı." });
     if (llmSettings.model === filename && llmProc) await killLlm();
     try {
       fs.unlinkSync(modelPath);
       return json(res, 200, { ok: true });
     } catch (err) {
-      return json(res, err.code === "ENOENT" ? 404 : 500, {
-        ok: false,
-        error: err.code === "ENOENT" ? "Text model not found" : err.message,
-      });
-    }
-  }
-
-  // POST /api/delete-model
-  if (req.url === "/api/delete-model" && req.method === "POST") {
-    const body = await readJsonBody(req, res);
-    if (!body) return;
-    const { filename } = body;
-    if (!filename || typeof filename !== "string") return json(res, 400, { error: "Filename is required" });
-    
-    const openvinoModel = findOpenVinoModel(filename);
-    const safeFilename = path.basename(filename);
-    // Folders are removed recursively below, so "." and ".." must never reach path.join.
-    if (!safeFilename || safeFilename === "." || safeFilename === "..") return json(res, 400, { error: "Invalid filename" });
-    const modelPath = path.join(MODELS, safeFilename);
-
-    try {
-      if (openvinoModel?.installed && openvinoModel.path && pathInside(openvinoModel.path, OPENVINO_MODELS)) {
-        fs.rmSync(openvinoModel.path, { recursive: true, force: true });
-        cachedBackendOptions = null;
-        console.log(`  [api] Deleted OpenVINO model: ${openvinoModel.id}`);
-        return json(res, 200, { ok: true, message: `Deleted ${openvinoModel.name}` });
-      } else if (fs.existsSync(modelPath)) {
-        if (currentSettings.model && path.resolve(currentSettings.model) === path.resolve(modelPath)) {
-          await killBackend();
-        }
-        fs.rmSync(modelPath, { recursive: true, force: true });
-        console.log(`  [api] Deleted model file: ${safeFilename}`);
-        return json(res, 200, { ok: true, message: `Deleted ${safeFilename}` });
-      } else if (fs.existsSync(path.join(VIDEO_MODELS, safeFilename))) {
-        // Snapshot models (Wan, SVD, MusicGen, AudioLDM, Stable Audio) are folders.
-        fs.rmSync(path.join(VIDEO_MODELS, safeFilename), { recursive: true, force: true });
-        console.log(`  [api] Deleted video model file: ${safeFilename}`);
-        return json(res, 200, { ok: true, message: `Deleted ${safeFilename}` });
-      } else if (fs.existsSync(path.join(MUSIC_MODELS, safeFilename))) {
-        fs.rmSync(path.join(MUSIC_MODELS, safeFilename), { recursive: true, force: true });
-        console.log(`  [api] Deleted music model file: ${safeFilename}`);
-        return json(res, 200, { ok: true, message: `Deleted ${safeFilename}` });
-      } else if (fs.existsSync(path.join(RVC_MODELS, safeFilename))) {
-        fs.unlinkSync(path.join(RVC_MODELS, safeFilename));
-        console.log(`  [api] Deleted RVC model file: ${safeFilename}`);
-        return json(res, 200, { ok: true, message: `Deleted ${safeFilename}` });
-      } else {
-        return json(res, 404, { error: "Model file not found" });
-      }
-    } catch (err) {
-      console.error(`  [api] Failed to delete model ${safeFilename}:`, err);
-      return json(res, 500, { error: err.message });
+      return json(res, 500, { ok: false, error: `Model silinemedi: ${err.message}` });
     }
   }
 
   if (req.url.startsWith("/api/")) {
-    return json(res, 404, { ok: false, error: "Unknown API endpoint" });
+    return json(res, 404, { ok: false, code: "NOT_FOUND", error: "Bilinmeyen API ucu. Sunucu güncel mi?" });
   }
 
   // -- Static frontend files -------------------------------------------------
@@ -13096,25 +10896,21 @@ server.on("error", (err) => {
 
 server.listen(PORT_FRONTEND, LISTEN_HOST, () => {
   console.log("");
+  const shownHost = LISTEN_HOST === "0.0.0.0" || LISTEN_HOST === "::" ? "localhost" : LISTEN_HOST.replace(/^127\.0\.0\.1$/, "localhost");
   console.log("  ============================================================");
-  console.log("   Sansursuz Lokal AI Studyosu - DD:YZ   |  Calisiyor");
-  console.log("   Server Build: " + SERVER_BUILD);
-  console.log("   Frontend : http://localhost:" + PORT_FRONTEND);
-  console.log("   Image API: http://127.0.0.1:" + PORT_BACKEND);
-  console.log("   Text API : starts on http://127.0.0.1:" + PREFERRED_LLM_PORT);
-  console.log("   Speech   : managed locally, API on frontend port");
-  console.log("   TTS      : Kokoro ONNX managed locally, API on frontend port");
+  console.log("   Class sunucusu çalışıyor");
+  console.log("   Aç        : http://" + shownHost + ":" + PORT_FRONTEND);
+  console.log("   Durum     : http://" + shownHost + ":" + PORT_FRONTEND + "/api/health");
+  console.log("   Modeller  : metin/görsel/ses modeli ilk istekte yüklenir");
+  console.log("   GodMode   : bu süreçte (anahtarlar .env dosyasından)");
+  console.log("   Kapatmak  : Ctrl+C");
   console.log("  ============================================================");
   console.log("");
-
-  // Do not auto-start backend; wait for selection from the Web UI
-  console.log("  [backend] Ready. Waiting for model load request from the webapp...");
 
   // Otomatik yarım/bozuk indirme kalıntılarını temizle
   try { cleanupOrphanedPartFiles(); } catch (_) {}
 
   warmPythonResolver().catch(() => {});
-  startGateway().catch((err) => console.warn("  [gateway]", err?.message || err));
 });
 
 // Graceful shutdown
@@ -13122,7 +10918,6 @@ let shuttingDown = false;
 const shutdown = async () => {
   if (shuttingDown) return;
   shuttingDown = true;
-  stopGateway();
   const force = setTimeout(() => process.exit(0), 5000);
   if (force.unref) force.unref();
   try {

@@ -1,6 +1,6 @@
 # Third-Party Notices & Attributions
 
-This project (`CLASS`) incorporates architectural ideas, UX patterns, and official API integration designs inspired by the open-source projects and documentation listed below. No upstream binaries or copyrighted third-party assets were copied verbatim; all integrations in `server/godmode_gateway.py`, `docs/godmode.js`, and `docs/godmode.css` were written cleanly for this repository.
+This project (`CLASS`) incorporates architectural ideas, UX patterns, and official API integration designs inspired by the open-source projects and documentation listed below. No upstream binaries or copyrighted third-party assets were copied verbatim; all integrations in `scripts/server/gateway.cjs`, `docs/godmode.js`, and `docs/godmode.css` were written cleanly for this repository.
 
 ## Inspired Projects & Licenses
 
@@ -34,7 +34,7 @@ This project (`CLASS`) incorporates architectural ideas, UX patterns, and offici
 6. **Deepgram Voice API & Official Starter Patterns**
    - URL: https://deepgram.com/ and https://github.com/search?q=deepgram&type=repositories
    - License: MIT / ISC (official Deepgram SDK & starter templates) (doğrulanmadı)
-   - Adopted Concepts: Official REST endpoints (`POST /v1/listen` STT and `POST /v1/speak` TTS) proxied safely through the backend (`/api/deepgram/stt`, `/api/deepgram/tts`) with browser Speech API fallback for TTS when `DEEPGRAM_API_KEY` is not set (no fake transcripts unless `GODMODE_ENABLE_MOCK=true` for development).
+   - Adopted Concepts: Official REST endpoints (`POST /v1/listen` STT and `POST /v1/speak` TTS) proxied safely through the backend (`/api/deepgram/tts`) with browser Speech API fallback when `DEEPGRAM_API_KEY` is not set. No fake or mock output.
 
 7. **yusiqo/m3u-kontrol**
    - URL: https://github.com/yusiqo/m3u-kontrol

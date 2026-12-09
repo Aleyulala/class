@@ -48,18 +48,18 @@ function requestText(url, timeoutMs = 12000, hops = 0) {
       }
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume();
-        reject(new Error(`Search provider returned HTTP ${res.statusCode}`));
+        reject(new Error(`Arama servisi hata döndürdü (HTTP ${res.statusCode}).`));
         return;
       }
       let body = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => {
         body += chunk;
-        if (body.length > 2_000_000) req.destroy(new Error("Search response too large."));
+        if (body.length > 2_000_000) req.destroy(new Error("Arama yanıtı çok büyük."));
       });
       res.on("end", () => resolve(body));
     });
-    req.on("timeout", () => req.destroy(new Error("Search provider timed out.")));
+    req.on("timeout", () => req.destroy(new Error("Arama servisi zamanında yanıt vermedi.")));
     req.on("error", reject);
   });
 }

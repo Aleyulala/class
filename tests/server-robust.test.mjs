@@ -32,7 +32,7 @@ test('sunucu sağlamlığı: bozuk gövde, yanlış tür, eksik dosya', { timeou
   t.after(() => proc.kill());
   await up(proc);
 
-  for (const path of ['/api/fetch-url', '/api/web-search', '/api/llm/chat', '/api/tts/speak', '/api/delete-model', '/api/save-output']) {
+  for (const path of ['/api/fetch-url', '/api/web-search', '/api/llm/chat', '/api/tts/speak', '/api/llm/delete-model', '/api/godmode/chat', '/api/m3u/check']) {
     for (const body of ['null', '[1,2]', '42', '"metin"']) {
       const r = await call(path, body);
       assert.equal(r.status, 400, `${path} ${body} → ${r.status} ${r.error || ''}`);
@@ -42,18 +42,23 @@ test('sunucu sağlamlığı: bozuk gövde, yanlış tür, eksik dosya', { timeou
     assert.equal(broken.status, 400, `${path} bozuk JSON`);
   }
 
-  const del = await call('/api/delete-model', JSON.stringify({ filename: ['x'] }));
+  const del = await call('/api/llm/delete-model', JSON.stringify({ filename: ['x'] }));
   assert.equal(del.status, 400, 'dizi dosya adı 400 (eskiden asılı kalıyordu)');
-  const aud = await call('/api/audio/delete', JSON.stringify({ filename: { a: 1 } }));
-  assert.equal(aud.status, 400);
+  const dot = await call('/api/llm/delete-model', JSON.stringify({ filename: '..' }));
+  assert.equal(dot.status, 400, 'klasörün kendisi silinmeye çalışılmaz');
+  const none = await call('/api/llm/delete-model', JSON.stringify({ filename: 'yok-boyle-model.gguf' }));
+  assert.equal(none.status, 404); assert.match(none.j.error, /bulunamadı/);
   const ws = await call('/api/web-search', JSON.stringify({ query: { x: 1 } }));
   assert.equal(ws.status, 400); assert.match(ws.j.error, /Aranacak/);
   const tts = await call('/api/tts/download-model', JSON.stringify({ model: { x: 1 } }));
   assert.equal(tts.status, 400); assert.doesNotMatch(tts.j.error, /object Object/);
   const speak = await call('/api/tts/speak', '{}');
   assert.equal(speak.status, 400, 'boş metin kullanıcı hatası (500 değil)');
-  const conv = await call('/api/llm/delete-conversation', '{}');
-  assert.equal(conv.status, 400);
+  /* kullanılmayan eski uçlar kaldırıldı: Türkçe 404 döner, asılı kalmaz */
+  for (const gone of ['/api/llm/delete-conversation', '/api/delete-model', '/api/save-output', '/api/audio/delete', '/api/cloud-image', '/api/telemetry']) {
+    const r = await call(gone, '{}');
+    assert.equal(r.status, 404, `${gone} → ${r.status}`); assert.equal(r.j?.code, 'NOT_FOUND'); assert.match(r.j.error, /Bilinmeyen API ucu/);
+  }
 
   const huge = await call('/api/fetch-url', '"' + 'a'.repeat(65 * 1024 * 1024) + '"');
   assert.equal(huge.status, 413, `64 MB üstü gövde 413 (bağlantı kopmadan) → ${huge.status}`);
@@ -73,4 +78,18 @@ test('sunucu sağlamlığı: bozuk gövde, yanlış tür, eksik dosya', { timeou
 
   const health = await call('/api/health', null, 'GET');
   assert.equal(health.status, 200, 'bütün bunlardan sonra sunucu hâlâ ayakta');
+  assert.equal(health.j.ok, true, 'ok = sunucu çalışıyor (kurulum eksikleri setupOk/issues içinde)');
+  assert.equal(typeof health.j.setupOk, 'boolean');
+  assert.equal(health.j.app, 'Class');
+  assert.ok(health.j.services?.text && health.j.services?.godmode?.ok, 'servis durumları');
+  assert.ok(!('gateway' in health.j), 'Python ağ geçidi alanı kalktı');
+  for (const issue of health.j.issues) assert.doesNotMatch(issue, /is missing|not writable|binary is installed/, `İngilizce sorun metni: ${issue}`);
+
+  /* GodMode / M3U uçları ayrı Python süreci olmadan, sunucu açıldığı an hazır */
+  const gm = await call('/api/godmode/providers', null, 'GET');
+  assert.equal(gm.status, 200); assert.equal(gm.j.ok, true); assert.ok(!gm.j.providers.some((p) => p.id === 'mock'));
+  const m3u = await call('/api/m3u/fetch', JSON.stringify({ url: 'http://127.0.0.1:9/liste.m3u' }));
+  assert.equal(m3u.status, 400); assert.equal(m3u.j.code, 'INVALID_URL', 'yerel adres engelli');
+  const priv = await call('/api/fetch-url', JSON.stringify({ url: 'http://192.168.1.1/' }));
+  assert.equal(priv.status >= 400, true); assert.doesNotMatch(priv.text, /Private network|are blocked/, 'hata Türkçe');
 });
