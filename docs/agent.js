@@ -13,7 +13,7 @@ const H = () => window.defterHub;
 
 /* Araçlar (Sesli özet, Quiz…) adları */
 const KINDS = {
-  summary: ['ozet', 'Özet'], key_ideas: ['fikir', 'Ana fikirler'], faq: ['sss', 'SSS'], study_guide: ['rehber', 'Çalışma rehberi'],
+  summary: ['ozet', 'Özet'], key_ideas: ['fikir', 'Ana fikirler'], faq: ['sss', 'SSS'], study_guide: ['rehber', 'Çalışma rehberi'], knowledge_system: ['sistem', 'Bilgi sistemi'],
   audio_overview: ['podcast', 'Sesli özet'], mind_map: ['map', 'Zihin haritası'], infographic: ['infographic', 'Görsel özet'],
   flashcards: ['cards', 'Bilgi kartları'], quiz: ['quiz', 'Quiz'],
 };
@@ -29,7 +29,7 @@ export function createAgent(d) {
         const lines = hits.map((h) => { let c = x.cites.find((y) => y.text === h.text); if (!c) { c = { n: x.cites.length + 1, title: h.src.title, text: h.text }; x.cites.push(c); } return `[${c.n}] (${c.title}) ${h.text}`; });
         x.steps.push(`Kaynaklarda arandı: “${str(query, 60)}”`); return lines.join('\n\n');
       } },
-    { name: 'create_study_material', label: 'Araçlar', desc: 'Seçili kaynaklardan çalışma materyali üretir ve sohbette gösterir: summary (özet), key_ideas (ana fikirler), faq (SSS), study_guide (çalışma rehberi), audio_overview (iki kişilik sesli özet), mind_map (zihin haritası), infographic (görsel özet), flashcards (bilgi kartları), quiz.',
+    { name: 'create_study_material', label: 'Araçlar', desc: 'Seçili kaynaklardan çalışma materyali üretir ve sohbette gösterir: summary (özet), key_ideas (ana fikirler), faq (SSS), study_guide (çalışma rehberi), knowledge_system (bilgi sistemi: yönetici sentezi, uygulanabilir mimari, çelişkiler ve boşluklar, hemen uygulanacak çıktı; kaynak atıflı), audio_overview (iki kişilik sesli özet), mind_map (zihin haritası), infographic (görsel özet), flashcards (bilgi kartları), quiz.',
       params: { kind: ['string', 'Materyal türü', Object.keys(KINDS)] }, need: ['kind'], avail: (c) => c.sources,
       run: async ({ kind }, x) => {
         const k = KINDS[kind]; if (!k) return `Bilinmeyen tür: ${kind}. Geçerli türler: ${Object.keys(KINDS).join(', ')}`;

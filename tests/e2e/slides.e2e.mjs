@@ -38,7 +38,7 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
         over: p.scrollWidth - p.clientWidth, top: !!document.getElementById('chRail'), rail: [...document.querySelectorAll('#chPkr [role=tab]')].map((x) => x.dataset.pane) };
     });
     assert.equal(r.fixed, false, 'sabit komut şeridi yok');
-    assert.equal(r.n, 14); assert.equal(r.first, 'zihin haritası çıkar'); assert.ok(r.icons);
+    assert.equal(r.n, 15); assert.equal(r.first, 'zihin haritası çıkar'); assert.ok(r.icons);
     assert.equal(r.rows, 1, 'tek sıra'); assert.ok(r.scrolls, 'yatay kayar'); assert.ok(r.over <= 0, 'panel taşmaz');
     assert.equal(r.top, false, 'üstte şerit yok (Yeni / Konular Tartışma Konuları sekmesinde)');
     assert.deepEqual(r.rail, ['chat', 'act', 'top'], 'sol rayda 3 sekme');
@@ -65,7 +65,7 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     assert.equal(await page.locator('.ccAsk').count(), 0, 'onay kartı yok');
     const r = await page.evaluate(() => ({ user: [...document.querySelectorAll('#msgs .msg.me')].map((m) => m.querySelector('.mTx')?.textContent), n: [...document.querySelectorAll('#msgs .slideMsg')].map((x) => x.querySelectorAll('button').length), head: document.querySelector('#msgs .slideMsg').textContent }));
     assert.deepEqual(r.user, ['komutlar', 'komutları göster'], 'istekler sohbette görünür');
-    assert.deepEqual(r.n, [14, 14]); assert.match(r.head, /Komutlar · dokununca komut sohbete gönderilir/);
+    assert.deepEqual(r.n, [15, 15]); assert.match(r.head, /Komutlar · dokununca komut sohbete gönderilir/);
     assert.equal(await page.inputValue('#q'), '');
   });
 
@@ -114,7 +114,7 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
 
   await t.test('sohbetteki şeritten komuta dokununca yazılmış gibi gönderilir (onay kartı), kutu boş kalır', async () => {
     await send('komutlar');
-    await page.waitForFunction(() => [...document.querySelectorAll('#msgs .slideMsg')].some((x) => x.querySelectorAll('button').length === 14));
+    await page.waitForFunction(() => [...document.querySelectorAll('#msgs .slideMsg')].some((x) => x.querySelectorAll('button').length === 15));
     const s = page.locator('#msgs .slideMsg').last();
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/slides-${phone ? 'phone' : 'pc'}.png` }).catch(() => {});
     await s.locator('button:has-text("zihin haritası çıkar")').click();

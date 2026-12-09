@@ -7,6 +7,7 @@ import { editRequest, imageRequest, videoRequest } from './intent.js';
 import { sciIntent } from '../scholar.js';
 import { chatOptions as wbChatOptions } from '../wayback.js';
 import { sourceIntent } from '../srcadd.js';
+import { ksysPasted } from './ksys.js';
 
 export { trRestore, sourceIntent };
 
@@ -26,6 +27,8 @@ export const TOOL_ASK = /(?:^|\s)(?:nedir|ne\s+demek|nasıl|neden|niçin|niye|ka
 /** Araç kimliği ya da null. Ad + emir kipi (ya da "… mısın") gerekir; soru cümleleri sohbete gider. */
 export function toolMatch(t) {
   if (t.length > 160 || TOOL_ASK.test(t)) return null;
+  /* bilgi sistemi: "bilgi sistemi çıkar", "Google TV için bilgi sistemi çıkar", "bilgi sistemi çıkar: hedef" (hedef serbest uzunlukta) */
+  if (/bilgi\s+sistem/i.test(t) && (/bilgi\s+sistem\S*\s+(?:çıkar|oluştur|hazırla|yap|üret|kur|getir|ver)/i.test(t) || /^\s*bilgi\s+sistem\S*\s*[.!]*\s*$/i.test(t))) return 'sistem';
   for (const [rx, id] of TOOL_NAT) {
     const m = t.match(rx); if (!m) continue;
     const rest = t.slice(m.index + m[0].length).replace(/^\S*/, '').replace(/[.!]+$/, '').trim();
@@ -148,7 +151,9 @@ export function natMatch(t) {
 export function classify(text, ctx = {}) {
   const t = ctx.noRestore ? String(text || '').trim() : trRestore(String(text || '').trim());
   const files = ctx.files || [];
-  if (!t || t.length > 400) return 'chat';
+  if (!t) return 'chat';
+  if (!files.length && ksysPasted(t)) return 'tool:sistem'; /* yapıştırılan uzun "bilgi sistemi" istemi (400 karakteri aşsa da) */
+  if (t.length > 400) return 'chat';
   if (/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*\S/i.test(t)) return 'task';
   const sci = files.length ? null : ctx.sciMode && ctx.sciMode !== 'off' ? ctx.sciMode : sciIntent(t);
   if (sci) return 'sci:' + sci;
