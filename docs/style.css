@@ -2377,7 +2377,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .tpHead b{color:var(--ac)}.tpHeadIc{display:inline-flex;color:var(--ac)}.tpHeadIc svg{width:16px;height:16px}
 .tpHeadTx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (pointer:coarse){.tpBack{width:44px;height:44px}.tpDash{width:40px;height:44px}.tpOpen{min-height:44px}}
-#panelChat.inTopic .chHead,#panelChat.inTopic #chRail{display:none!important}
+#panelChat.inTopic .chHead{display:none!important}
 /* v121 Blogger sol rayı (.cmPkr): Sohbet / Son Aktiviteler / Tartışma Konuları — simgeler mesajların solunda dikey.
    Üstte arama + Yeni / Konular şeridi kalır; Son Aktiviteler ve Konular kendi başlığı, araması ve kartlarıyla açılır. */
 .chMain{flex:1;min-height:0;min-width:0;display:flex;gap:10px;align-items:stretch}
@@ -2425,6 +2425,27 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .pnEmpty{display:grid;justify-items:center;gap:6px;padding:32px 16px;text-align:center;color:var(--mu)}
 .pnEmpty span{display:inline-flex;opacity:.6}.pnEmpty svg{width:32px;height:32px}.pnEmpty b{color:var(--tx);font-size:13.5px}.pnEmpty small{font-size:12px}
 .pnNone{text-align:center;padding:16px}
+/* v126 Tartışma Konuları sekmesi: + Yeni Konu ve önceki sohbetler bu sekmenin içinde (şablondaki .btt-native-toolbar düzeni) */
+.pnTb{justify-content:space-between;gap:10px;min-width:0}
+.pnTitle{min-width:0}
+.pnNew{flex:none;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px 0 9px;border-radius:99px;border:1px solid var(--pkL);background:var(--pkB);color:var(--tx);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;transition:border-color .16s,color .16s,background .16s}
+.pnNew span:first-child{display:inline-flex}.pnNew svg{width:16px;height:16px;transition:transform .2s ease}
+.pnNew:hover,.pnNew:focus-visible{border-color:var(--ac);color:var(--ac);outline:none}
+.pnNew:hover svg{transform:rotate(90deg)}
+.pnSec{display:flex;align-items:baseline;gap:8px;margin:4px 0 14px;padding:0 0 6px;border-bottom:1px solid var(--pkL)}
+.pnSec b{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mu)}
+.pnSec small{font-size:11.5px;color:var(--mu);opacity:.8}
+.pnEdit{margin-inline-start:auto;padding:2px 8px;border:0;border-radius:8px;background:none;color:var(--ac);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.pnEdit:hover,.pnEdit:focus-visible{background:var(--pkB);outline:none}
+.pnNote{margin:-6px 0 22px;font-size:12.5px}
+.pnMore{display:block;margin:0 auto 12px;height:34px;padding:0 16px;border-radius:99px;border:1px solid var(--pkL);background:var(--pkB);color:var(--tx);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.pnMore:hover,.pnMore:focus-visible{border-color:var(--ac);color:var(--ac);outline:none}
+.pnMore[hidden]{display:none}
+.pcCard.old{border-inline-start-style:dashed}
+.pcCard.hist{border-inline-start-color:color-mix(in srgb,var(--mu) 55%,transparent)}
+.pcCard.hist .pcTx{font-weight:600;-webkit-line-clamp:2}
+.pcCard.hist .pcType,.pcCard.old .pcPage{background:color-mix(in srgb,var(--ac) 14%,transparent);color:var(--ac)}
+@media (pointer:coarse){.pnNew,.pnMore{height:44px}.pnEdit{min-height:44px;padding:0 12px}}
 
 /* ==========================================================================
    Apple HIG Refinement (dickwu/apple-design-skill: liquid-glass, accessibility,
@@ -2458,8 +2479,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 
 /* 4. System accessibility states: Reduced Transparency & Increased Contrast */
 @media (prefers-reduced-transparency:reduce){
-  .top,.mobC,.headSearchPill,#panelChat .chDock,dialog.fs::backdrop,dialog.spot::backdrop,.fCls{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  #panelChat .chDock{background:var(--pkB)!important}
+  .top,.mobC,.headSearchPill,dialog.fs::backdrop,dialog.spot::backdrop,.fCls{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
   .top,.mobC{background:#1e1e1e!important}
   :root[data-theme="light"] .top,:root[data-theme="light"] .mobC{background:#ffffff!important}
   @media (prefers-color-scheme:light){
@@ -2479,92 +2499,6 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
     :root:not([data-theme]){--line:rgba(0,0,0,.28);--mu:#33373c}
   }
   .btn,.pillBtn,.ib,.composer{border:1px solid var(--line)}
-}
-
-/* ==========================================================================
-   5. Apple HIG Chat Workspace: Unified Left Vertical Dock (#chDock),
-      Elevated Conversation Cards (.msg.c / .pcCard), and Composer (#composer)
-   ========================================================================== */
-
-/* Arama kutusu: temiz hairline çerçeve ve odak halesi */
-#panelChat .chHead{margin-bottom:10px}
-#panelChat .chSearch{height:38px;padding:0 12px;gap:8px;border-radius:12px;background:var(--pkB);border:1px solid var(--pkL);transition:border-color .16s ease,box-shadow .16s ease,background .16s ease}
-#panelChat .chSearch:focus-within{background:var(--pkOn);border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 16%,transparent)}
-#panelChat .chSearch svg{width:16px;height:16px;color:var(--pkC)}
-#panelChat .chSearch input{font-size:14px}
-
-/* Sohbet ana alanı: yüzer kapsül kaldırıldı; tüm görünüm ve eylemler ⋮ (Daha fazla) menüsünde. */
-#panelChat .chMain{position:relative;gap:0;align-items:stretch}
-#panelChat .msgs,#panelChat .chPane{width:100%;padding-inline:2px}
-#panelChat .pnTb{justify-content:space-between;gap:8px}
-#panelChat .pnBack{flex:none}
-
-/* Yükseltilmiş Sohbet Mesaj Kartları (.msgs .msg.c) ve Son Aktiviteler (.pcCard) */
-#panelChat .msgs{gap:0;padding:2px 2px 10px}
-#panelChat .msgs .msg.c{position:relative;margin:0 0 12px;padding:13px 16px;border-radius:16px!important;border:1px solid color-mix(in srgb,var(--pkL) 80%,transparent)!important;background:var(--pkOn)!important;box-shadow:0 1px 3px rgba(0,0,0,.04);transition:border-color .16s ease,box-shadow .16s ease,background .16s ease}
-#panelChat .msgs .msg.c.me{background:color-mix(in srgb,var(--ac) 6%,var(--pkOn))!important;border-color:color-mix(in srgb,var(--ac) 24%,var(--pkL))!important}
-#panelChat .msgs .msg.c.err{background:color-mix(in srgb,var(--er) 6%,var(--pkOn))!important;border-color:color-mix(in srgb,var(--er) 45%,var(--pkL))!important}
-#panelChat .msgs .msg.c.tpCard:hover{border-color:color-mix(in srgb,var(--ac) 48%,var(--pkL))!important;box-shadow:0 3px 12px rgba(0,0,0,.06)}
-:root[data-theme="dark"] #panelChat .msgs .msg.c{background:color-mix(in srgb,var(--p2) 84%,var(--bg))!important;box-shadow:0 2px 8px rgba(0,0,0,.16)}
-:root[data-theme="dark"] #panelChat .msgs .msg.c.me{background:color-mix(in srgb,var(--ac) 11%,var(--p2))!important}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]) #panelChat .msgs .msg.c{background:color-mix(in srgb,var(--p2) 84%,var(--bg))!important;box-shadow:0 2px 8px rgba(0,0,0,.16)}
-  :root:not([data-theme="light"]) #panelChat .msgs .msg.c.me{background:color-mix(in srgb,var(--ac) 11%,var(--p2))!important}
-}
-#panelChat .mHd{gap:10px;margin-bottom:8px}
-#panelChat .mAv{width:32px;height:32px;font-size:13px;border-radius:10px}
-#panelChat .mMeta{gap:2px}
-#panelChat .mTime{font-size:11.5px;font-variant-numeric:tabular-nums}
-#panelChat .mVia{padding:2px 9px;border-radius:99px;background:var(--pkB);border:0;font-size:11px;font-weight:600;color:var(--pkC)}
-#panelChat .mBd{font-size:14.5px;line-height:1.6}
-#panelChat .msgs .msg.c .acts{margin-top:10px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--pkL) 50%,transparent);gap:4px}
-#panelChat .msgs .rxBtn{width:30px;height:30px;border-radius:8px;border:0;color:var(--mu);background:transparent}
-#panelChat .msgs .rxBtn:hover,#panelChat .msgs .rxBtn:focus-visible{background:var(--pkB);color:var(--ac)}
-#panelChat .msgs .rxPill{height:28px;padding:0 10px;border-radius:99px;background:var(--pkB);font-size:12px}
-@media (pointer:coarse){
-  #panelChat .msgs .rxBtn{width:38px;height:38px}
-  #panelChat .msgs .rxPill{height:34px}
-}
-#panelChat .pcCard{padding:12px 14px;margin:0 0 10px;border-radius:14px;border:1px solid color-mix(in srgb,var(--pkL) 75%,transparent);background:var(--pkOn);transition:border-color .16s ease,box-shadow .16s ease}
-#panelChat .pcCard:hover{border-color:color-mix(in srgb,var(--ac) 48%,var(--pkL))}
-:root[data-theme="dark"] #panelChat .pcCard{background:color-mix(in srgb,var(--p2) 84%,var(--bg))}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]) #panelChat .pcCard{background:color-mix(in srgb,var(--p2) 84%,var(--bg))}
-}
-
-/* Karşılama ve mesaj akışı hiyerarşisi */
-#panelChat .welcome{padding:22px 18px 14px;max-width:520px}
-#panelChat .welcome h3{font-size:19px;font-weight:650;letter-spacing:-.015em;margin:0 0 8px}
-#panelChat .welcome p{font-size:14px;line-height:1.58;margin:0 auto 8px}
-#panelChat .welcome .small{font-size:12.5px;line-height:1.5;opacity:.85}
-
-/* Birleşik Apple HIG Sohbet Kutusu (#composer.composer) */
-#panelChat #ctxInfo{padding:0 6px 4px;font-size:12px;line-height:1.4;color:var(--mu)}
-:root #panelChat #composer.composer{display:flex;flex-direction:column;align-items:stretch;gap:0;margin-top:6px;padding:10px 12px!important;border-radius:18px!important;background:var(--pkOn)!important;border:1px solid var(--pkL)!important;box-shadow:0 2px 10px rgba(0,0,0,.06)!important;transition:border-color .16s ease,box-shadow .16s ease,background .16s ease}
-:root[data-theme="dark"] #panelChat #composer.composer{background:var(--p2)!important;box-shadow:0 6px 20px rgba(0,0,0,.22)!important}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]) #panelChat #composer.composer{background:var(--p2)!important;box-shadow:0 6px 20px rgba(0,0,0,.22)!important}
-}
-:root #panelChat #composer.composer:focus-within{border-color:color-mix(in srgb,var(--ac) 65%,var(--pkL))!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 16%,transparent),0 6px 22px rgba(0,0,0,.14)!important}
-#panelChat #composer .cmpRow{display:flex;align-items:flex-start;gap:10px;padding:2px 2px 8px;border-bottom:0;min-width:0}
-#panelChat #composer .cmpIc{flex:none;width:28px;height:28px;margin-top:3px;border-radius:9px;border:0;background:color-mix(in srgb,var(--tx) 6%,transparent);color:var(--pkC);display:grid;place-items:center}
-#panelChat #composer .cmpIc svg{width:16px;height:16px}
-#panelChat #composer textarea{flex:1;min-width:0;width:auto;padding:3px 0;min-height:28px;max-height:160px;font-size:15.5px;line-height:1.45;color:var(--tx)}
-#panelChat #composer .srcBadge{height:26px;padding:0 9px;margin-top:4px;border-radius:99px;background:color-mix(in srgb,var(--ac) 12%,transparent);color:var(--ac);font-size:12px;font-weight:600;gap:5px}
-#panelChat #composer .srcBadge.empty{background:color-mix(in srgb,var(--tx) 6%,transparent);color:var(--mu);opacity:.85}
-#panelChat #composer .cmpFoot{--cH:34px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--line) 65%,transparent)}
-@media (pointer:coarse),(max-width:900px){#panelChat #composer .cmpFoot{--cH:38px}}
-:root #panelChat #composer .cmpFoot .cmpChip{height:var(--cH);min-height:var(--cH);min-width:var(--cH);padding:0 11px;gap:6px;border-radius:10px;border:1px solid transparent;background:color-mix(in srgb,var(--tx) 6%,transparent);color:var(--pkC);font-size:12.5px;font-weight:500;transition:background .15s ease,color .15s ease,border-color .15s ease}
-:root #panelChat #composer .cmpFoot .cmpChip.cmpIc{width:var(--cH);padding:0}
-:root #panelChat #composer .cmpFoot .cmpChip.cmpIc.gmActive{width:auto;padding:0 11px;flex-direction:row;white-space:nowrap}
-:root #panelChat #composer .cmpFoot .cmpChip.cmpIc.gmActive span{display:inline;line-height:1}
-:root #panelChat #composer .cmpFoot .cmpChip:hover,:root #panelChat #composer .cmpFoot .cmpChip:focus-visible{background:color-mix(in srgb,var(--ac) 12%,transparent);color:var(--ac);border-color:color-mix(in srgb,var(--ac) 28%,transparent)}
-:root #panelChat #composer .cmpFoot .cmpChip[aria-pressed="true"],:root #panelChat #composer .cmpFoot .cmpChip.on,:root #panelChat #composer .cmpFoot .cmpChip.gmActive{background:color-mix(in srgb,var(--ac) 15%,transparent);color:var(--ac);border-color:color-mix(in srgb,var(--ac) 40%,transparent);font-weight:600}
-:root #panelChat #composer .cmpFoot .sendBtn{margin-inline-start:auto;height:var(--cH);min-height:var(--cH);padding:0 14px;gap:7px;border-radius:10px;border:0!important;background:var(--ac)!important;color:var(--acfg)!important;font-size:13px;font-weight:600;box-shadow:0 1px 4px color-mix(in srgb,var(--ac) 35%,transparent);transition:filter .15s ease,transform .12s ease}
-:root #panelChat #composer .cmpFoot .sendBtn:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-.5px);color:var(--acfg)!important}
-:root #panelChat #composer .cmpFoot .sendBtn.stop{background:#d93025!important;color:#fff!important}
-@media (prefers-contrast:more){
-  :root #panelChat #composer.composer{border:1px solid var(--line)!important}
 }
 
 /* ==========================================================================
@@ -2624,3 +2558,11 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
   .m3uRow{flex-wrap:wrap}
   .m3uRowEnd{width:100%;justify-content:flex-end}
 }
+/* v130 hata mesajı: ne olduğu + ne yapılacağı yazılır; servisin ham mesajı/kodu katlı "Teknik ayrıntı"da (sohbet ve GodMode kartı) */
+.mErrDet{margin-top:10px;font-size:12.5px;color:var(--mu)}
+.mErrDet summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:4px 11px;border-radius:99px;border:1px solid var(--pkL);font-weight:600}
+.mErrDet summary::-webkit-details-marker{display:none}
+.mErrDet summary::before{content:'';width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.mErrDet[open] summary::before{transform:rotate(45deg)}
+.mErrDet p{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:var(--pkB);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+@media (pointer:coarse){.mErrDet summary{min-height:44px}}

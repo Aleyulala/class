@@ -78,7 +78,7 @@ test('Konu görünümü: mesaja dokununca mesaj ve yanıtları', { skip: !pw && 
     await page.click('.tpBack');
     const v = await view();
     assert.equal(v.topic, false); assert.deepEqual(v.msgs, ['-:Sen', '-:Class']); assert.equal(v.head, null);
-    assert.equal(await page.locator('#chRail').isVisible(), true, 'geri dönünce şerit görünür');
+    assert.equal(await page.locator('#chPkr').isVisible(), true, 'geri dönünce sol ray görünür');
     const bar = await page.textContent('#msgs > .msg:not(.me) .tpOpen');
     assert.match(bar, /2 Yanıt/); assert.match(bar, /Son yanıt @Class: “/);
     assert.equal(await page.locator('#msgs > .msg.me .tpOpen').count(), 0, 'yanıtı olmayan mesajda çubuk yok');
@@ -123,16 +123,21 @@ test('Konu görünümü: mesaja dokununca mesaj ve yanıtları', { skip: !pw && 
     await page.click('.tpBack');
   });
 
-  await t.test('sol/yüzer ray (Blogger .cmPkr): Sohbet / Son Aktiviteler / Tartışma Konuları dikey, yüzer kapsülde Yeni + Konular', async () => {
+  await t.test('sol ray (Blogger .cmPkr): Sohbet / Son Aktiviteler / Tartışma Konuları dikey, mesajların solunda; üst şerit yok (Yeni + Konular, Tartışma Konuları sekmesinde)', async () => {
     const r = await page.evaluate(() => {
       const bs = [...document.querySelectorAll('#chPkr button')]; const rs = bs.map((b) => b.getBoundingClientRect()); const m = document.getElementById('msgs').getBoundingClientRect();
-      const d = document.getElementById('chDock'); const pos = d ? getComputedStyle(d).position : '';
       return { panes: bs.map((b) => b.dataset.pane), sel: bs.map((b) => b.getAttribute('aria-selected')), sameX: new Set(rs.map((x) => Math.round(x.left))).size === 1, down: rs.every((x, i) => !i || x.top > rs[i - 1].top),
-        floating: pos === 'absolute' && m.width >= document.querySelector('#panelChat .chMain').clientWidth - 8, top: [...document.querySelectorAll('#chRail button')].map((b) => b.dataset.t), filters: document.querySelectorAll('[data-f]').length };
+        left: rs.every((x) => x.right <= m.left + 1), visible: rs.every((x) => x.width > 0 && x.height > 0), rail: !!document.getElementById('chRail'), dock: !!document.getElementById('chDock'), filters: document.querySelectorAll('[data-f]').length };
     });
     assert.deepEqual(r.panes, ['chat', 'act', 'top']); assert.deepEqual(r.sel, ['true', 'false', 'false']);
-    assert.ok(r.sameX && r.down, 'dikey sıra'); assert.ok(r.floating, 'yüzer dikey kapsül mesajları daraltmaz');
-    assert.deepEqual(r.top, ['Yeni', 'Konular']); assert.equal(r.filters, 0, 'eski süzgeç çipleri yok');
+    assert.ok(r.visible, 'ray görünür'); assert.ok(r.sameX && r.down, 'dikey sıra'); assert.ok(r.left, 'mesajların solunda');
+    assert.equal(r.rail, false, 'üstte Yeni / Konular şeridi yok'); assert.equal(r.dock, false, 'yüzer kapsül yok');
+    assert.equal(r.filters, 0, 'eski süzgeç çipleri yok');
+    await page.click('#moreBtn');
+    await page.waitForSelector('.menu [role="menuitem"]');
+    const menu = await page.$$eval('.menu [role="menuitem"] .ml', (a) => a.map((x) => x.firstChild?.textContent.trim() || ''));
+    await page.evaluate(() => window.defterApp.closeMenu());
+    assert.ok(!menu.some((x) => /^Son Aktiviteler|^Tartışma Konuları/.test(x)), `⋮ menüsü rayı tekrarlamaz (${menu.join(' | ')})`);
   });
 
   await t.test('Son Aktiviteler: tüm mesajlar en yeniden; yanıtlarda "Reply" + kime; arama; karta dokununca mesaja (konusuna) gider', async () => {
@@ -158,6 +163,8 @@ test('Konu görünümü: mesaja dokununca mesaj ve yanıtları', { skip: !pw && 
   await t.test('Tartışma Konuları: her ana mesaj bir konu; "4 Yanıt • Son yanıt"; dokununca konu açılır', async () => {
     await page.click('#chPkr [data-pane="top"]');
     assert.match(await page.textContent('#chPane .pnTitle'), /Tartışma Konuları \(2 Konu\)/);
+    assert.equal((await page.textContent('#chPane .pnTb .pnNew')).trim(), 'Yeni Konu', '+ Yeni Konu sekmenin başlığında');
+    assert.equal(await page.locator('#chPane .pnSec').count(), 0, 'önceki sohbet yokken bölüm başlığı yok');
     const tops = await page.$$eval('#chPane .pcCard', (a) => a.map((c) => ({ pill: c.querySelector('.pcFt .tpPill')?.textContent, cnt: c.querySelector('.pcFt .tpCntTx')?.textContent, last: c.querySelector('.pcFt .tpLast')?.textContent.replace(/\s+/g, ' ').trim() || null })));
     assert.deepEqual(tops[0], { pill: '4', cnt: '4 Yanıt', last: '• Son yanıt: @Class' }, 'son hareketli konu üstte');
     assert.deepEqual(tops[1], { pill: '0', cnt: '0 Yanıt', last: null });

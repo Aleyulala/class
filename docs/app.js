@@ -10,7 +10,7 @@ import { sheetize, phone } from './sheet.js';
 import { createAgent } from './agent.js';
 import { alternateRoles, isLocalBase } from './roles.js';
 import { cloudErrorMessage, geminiFallback, isGeminiBase, engineSide, SIDE_NAME, GEMINI_IMAGE_MODEL, PROVIDER_PRESETS } from './providers.js';
-import { parseSettingCommand, findSecret, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, parseSideSwitch, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName, slideIntent } from './chatcmd.js';
+import { parseSettingCommand, findSecret, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, parseSideSwitch, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName, slideIntent, godmodeIntent } from './chatcmd.js';
 import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
 import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
@@ -19,6 +19,7 @@ import { editRequest } from './agents/intent.js';
 import { parseJarvis, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
 import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent } from './agents/route.js';
 import { syncNote } from './srcadd.js';
+import { explainError, errorMarkdown } from './errtext.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 import { srcClass, srcUrl, srcLink, srcMeta, srcMatch } from './srcmeta.js';
 import { notify } from './notify.js';
@@ -320,13 +321,15 @@ const engine = { kind: 'none', wllama: null, label: '', nctx: MOBILE ? 2048 : 40
 const CFG_DEF = { temperature: 0.3, maxTokens: MOBILE ? 420 : 700, sys: '', enterSend: true, engine: 'wllama', ctx: MOBILE ? 2048 : 8192, agent: true, api: { base: '', key: '', model: '', provider: '' }, media: { image: '', tts: '', voice: '', voice2: '', stt: '' } };
 const CFG = (() => { try { const c = JSON.parse(localStorage.getItem('class-cfg') || '{}'); return { ...CFG_DEF, ...c, api: { ...CFG_DEF.api, ...(c.api || {}) }, media: { ...CFG_DEF.media, ...(c.media || {}) } }; } catch { return { ...CFG_DEF, api: { ...CFG_DEF.api }, media: { ...CFG_DEF.media } }; } })();
 function saveCfg() { try { localStorage.setItem('class-cfg', JSON.stringify(CFG)); } catch {} }
+/* eski sürümde GodMode bir "motor" olarak seçilebiliyordu; artık yalnız yazıyla çalışır ("godmode: soru") */
+if (CFG.engine === 'godmode') { CFG.engine = CFG_DEF.engine; saveCfg(); }
 /* OpenAI uyumlu akış (yerel sunucu /api/llm/chat, LM Studio, Ollama, OpenRouter…): SSE "data:" satırları */
 async function streamSSE(url, headers, body, { signal, onToken, base }) {
   const send = (model) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(model === body.model ? body : { ...body, model }), signal });
   /* Gemini 2.5 yeni anahtarlara kapalı (404): bir kez yedek modelle dene, kullanıcıya söyle */
   const { res, model: used, fellBack } = await geminiFallback(base, body.model, send);
-  if (fellBack) toast(`${body.model} bu anahtarla kullanılamıyor (HTTP 404); ${used} ile devam edildi. Kalıcı yapmak için sohbete “modeli ${used} yap” yaz.`);
-  if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status }); }
+  if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status, model: body.model, ...(fellBack ? { fallback: used } : {}) }); }
+  if (fellBack) toast(`“${body.model}” bu anahtarla kullanılamıyor; yanıtı “${used}” verdi. Hep bunu kullanmak için sohbete “modeli ${used} yap” yaz.`);
   if (typeof res.body?.getReader !== 'function' || !/event-stream/i.test(res.headers.get('content-type') || '')) {
     const j = await res.json().catch(() => ({}));
     const t = j?.choices?.[0]?.message?.content ?? j?.choices?.[0]?.delta?.content ?? j?.choices?.[0]?.text ?? j?.content ?? j?.response ?? '';
@@ -382,6 +385,15 @@ function hardStopWllama(w = engine.wllama) {
   return true;
 }
 
+/* Hata → sohbet mesajı: ham İngilizce API metni ya da kod yerine ne olduğu + ne yapılacağı (errtext.js);
+   ham mesaj "Teknik ayrıntı" altında katlı durur. */
+const engineCtx = (e) => ({ kind: engine.kind, provider: engine.kind === 'openai' ? CFG.api.provider : '', base: engine.kind === 'openai' ? CFG.api.base : '', model: e?.model || (engine.kind === 'openai' ? CFG.api.model : ''), fallback: e?.fallback });
+function errInto(m, e, ctx = engineCtx(e)) {
+  const x = explainError(e, ctx); m.err = true; m.text = errorMarkdown(x);
+  if (x.detail) m.errDetail = x.detail; else delete m.errDetail;
+  return x;
+}
+
 async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, onUsage, demo, responseFormat, model } = {}) {
   let out = '';
   const emit = (t) => { if (signal?.aborted) return; out += t || ''; onToken?.(t); };
@@ -406,13 +418,6 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
     if (engine.kind === 'demo') {
       const text = demo || 'Demo kipi: model yüklü değil.';
       for (let i = 0; i < text.length; i += 6) { if (signal?.aborted) break; emit(text.slice(i, i + 6)); await new Promise((r) => setTimeout(r, 12)); }
-      return;
-    }
-    if (engine.kind === 'godmode' && !engine.wllama) {
-      const lastUser = [...(messages || [])].reverse().find((x) => x.role === 'user')?.content || '';
-      const rs = await window.defterGodmode?.runChatTurn?.(typeof lastUser === 'string' ? lastUser : '', { signal });
-      const ok = rs?.find?.((x) => x.status === 'success');
-      emit(ok?.text || 'GodMode yanıt üretemedi.');
       return;
     }
     const w = engine.wllama;
@@ -751,81 +756,167 @@ async function postSlide(kind, cmd) {
   renderChat(); persistChat(); setTab('chat');
   return kind === 'topics' ? 'Konuları sohbete yazdım.' : 'Komutları sohbete yazdım.';
 }
-/* Sohbet: üstte arama + Yeni / Konular şeridi; solda Blogger şablonundaki 3 simgeli ray (.cmPkr) */
+/* Sohbet: üstte arama; solda Blogger şablonundaki 3 simgeli ray (.cmPkr). Yeni sohbet ve önceki sohbetler Tartışma Konuları sekmesinde. */
 const chatF = { q: '' };
 const nq = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 function chatVisible(m) { if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; return true; }
 function updateChatRail() {
-  /* Sohbet sekmeleri ve eylemleri üst çubuktaki ⋮ (Daha fazla) menüsünden yönetilir */
+  document.querySelectorAll('#chPkr button').forEach((b) => { const on = b.dataset.pane === pane; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+  const c = $('#chCount'); if (c) c.textContent = String(chat.filter((m) => !m.card).length);
 }
 function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } updateChatRail(); }
+$('#chPkr').addEventListener('click', (e) => { const b = e.target.closest('button[data-pane]'); if (b) setPane(b.dataset.pane); });
+$('#chPkr').addEventListener('keydown', (e) => { /* sekme listesi: yukarı / aşağı ok */
+  if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return; e.preventDefault();
+  const bs = [...$('#chPkr').querySelectorAll('button')]; const k = bs.indexOf(document.activeElement);
+  const n = e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : (k + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length;
+  bs[n].focus(); setPane(bs[n].dataset.pane);
+});
 /* ---------- Son Aktiviteler / Tartışma Konuları (XML: #bttPanelActivity, #bttPanelTopics, .btt-panel-card) ----------
-   Son Aktiviteler: tüm mesajlar (konu yanıtları dâhil) en yeniden eskiye; karta dokununca mesaja (gerekirse konusuna) gider.
-   Tartışma Konuları: ana akıştaki her mesaj bir konu; "N Yanıt · Son yanıt @…"; dokununca konu görünümü açılır. */
+   Şablondaki gibi bütün "sayfalar" (bu defterin açık sohbeti + önceki sohbetleri) tek panelde:
+   Son Aktiviteler: tüm mesajlar en yeniden eskiye; rozet hangi sohbette olduğunu söyler; dokununca o sohbet açılır ve mesaja gidilir.
+   Tartışma Konuları: "+ Yeni Konu" (yeni sohbet) + "Bu sohbette" (her ana mesaj bir konu) + "Önceki sohbetler" (Düzenle ile silinir).
+   Arama bütün kartlarda; ararken bölüm başlıkları gizlenir. Kartlar 30'ar 30'ar yüklenir (XML: .btt-infinite-scroll-sentinel). */
 let pane = 'chat';
 const paneQ = { act: '', top: '' };
+const PANE_BATCH = 30;
+let paneTok = 0, paneIO = null;
 function setPane(p) {
   if (!['chat', 'act', 'top'].includes(p)) p = 'chat';
   pane = p; const pc = $('#panelChat'); if (pc) pc.dataset.pane = p;
   $('#msgs').hidden = p !== 'chat'; $('#chPane').hidden = p === 'chat';
-  if (p !== 'chat') renderPane();
+  if (p !== 'chat') renderPane(); else { paneIO?.disconnect(); paneIO = null; }
   updateChatRail();
 }
 const pvText = (t) => String(t || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>|~]+/g, '').replace(/\s+/g, ' ').trim();
 const msgPreview = (m) => pvText(m.text) || (m.atts?.length ? m.atts.map((a) => a.name).join(', ') : m.img || m.blob ? 'Medya' : '…');
-function paneCard(m, kind) {
-  const who = whoOf(m); const r = thRoot(m);
-  const card = el('div', { className: 'pcCard ' + (m.role === 'user' ? 'me' : ''), tabIndex: 0, role: 'button', ariaLabel: `@${who}: ${snip(msgPreview(m), 80)}` });
+const paneMsgOk = (m) => m && !m.live && !m.card && m.kind !== 'cmds' && m.kind !== 'topics';
+/* Bir sohbet "sayfası": mesajları, adı ve nasıl açılacağı (açık sohbet ya da arşivden) */
+const curPage = () => ({ cur: true, msgs: chat, title: 'Bu sohbet', open: async () => true });
+const histPage = (it) => ({ cur: false, msgs: it.msgs || [], title: it.title || 'Sohbet', it, open: () => openTopic(it) });
+function cardHead(who, role, at) {
+  return el('div', { className: 'pcHd' },
+    el('span', { className: 'mAv ' + (role === 'user' ? 'u' : 'a'), textContent: who[0], 'aria-hidden': 'true' }),
+    el('div', { className: 'pcMeta' }, el('b', { textContent: '@' + who }), el('time', { textContent: msgWhen(at) })));
+}
+function cardGo(card, go) { card.onclick = go; card.onkeydown = (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(); } }; }
+function paneCard(m, kind, pg = curPage()) {
+  const by = (id) => (id ? pg.msgs.find((x) => x.id === id) : null);
+  const who = whoOf(m); const r = m.th && by(m.th) ? m.th : null;
+  const card = el('div', { className: 'pcCard ' + (m.role === 'user' ? 'me' : '') + (pg.cur ? '' : ' old'), tabIndex: 0, role: 'button', ariaLabel: `@${who}: ${snip(msgPreview(m), 80)}${pg.cur ? '' : ' · ' + pg.title}` });
   card.dataset.mid = m.id;
-  card.dataset.search = nq(`${who} ${nb?.title || ''} ${m.text || ''} ${m.atts?.map((a) => a.name).join(' ') || ''}`);
-  card.append(el('div', { className: 'pcHd' },
-    el('span', { className: 'mAv ' + (m.role === 'user' ? 'u' : 'a'), textContent: who[0], 'aria-hidden': 'true' }),
-    el('div', { className: 'pcMeta' }, el('b', { textContent: '@' + who }), el('time', { textContent: msgWhen(m.at) }))));
-  card.append(el('div', { className: 'pcBadges' }, el('span', { className: 'pcPage', textContent: nb?.title || 'Sohbet', title: nb?.title || '' }),
+  card.append(cardHead(who, m.role, m.at));
+  card.append(el('div', { className: 'pcBadges' }, el('span', { className: 'pcPage', textContent: topicLabel(pg.title), title: pg.cur ? 'Açık sohbet' : pg.title }),
     el('span', { className: 'pcType', textContent: r ? 'Reply' : 'Ana Yorum' }), m.rx ? el('span', { className: 'pcRx', textContent: m.rx }) : '', m.pin ? el('span', { className: 'pcPin', title: 'Sabitlendi', innerHTML: IC.star }) : ''));
   if (kind === 'act' && r) { /* yanıtın kime olduğu (XML: .btt-activity-quote-ref) */
-    const to = m.reply && m.reply.id !== r && byId(m.reply.id) ? byId(m.reply.id) : byId(r);
+    const to = m.reply && m.reply.id !== r && by(m.reply.id) ? by(m.reply.id) : by(r);
     card.append(el('div', { className: 'pcQuote' }, el('span', { innerHTML: IC.reply }), el('b', { textContent: '@' + whoOf(to) + ':' }), el('span', { className: 'pcQTx', textContent: `“${snip(msgPreview(to), 90)}”` })));
   }
   card.append(el('div', { className: 'pcTx', textContent: snip(msgPreview(m), 320) }));
+  const open = async () => { if (!(await pg.open())) return false; setPane('chat'); return true; };
   if (kind === 'act') {
     const lnk = el('button', { type: 'button', className: 'rxBtn ghost', title: 'Mesaj bağlantısını kopyala', ariaLabel: 'Mesaj bağlantısını kopyala', innerHTML: LK });
     lnk.onclick = (e) => { e.stopPropagation(); navigator.clipboard?.writeText(location.href.split('#')[0] + '#msg-' + m.id).then(() => { lnk.innerHTML = IC.check; setTimeout(() => (lnk.innerHTML = LK), 1200); }).catch(() => {}); };
-    const rp = el('button', { type: 'button', className: 'rxBtn ghost', title: 'Bu mesajı yanıtla', ariaLabel: 'Bu mesajı yanıtla', innerHTML: IC.reply, onclick: (e) => { e.stopPropagation(); setPane('chat'); startReply(m); } });
+    const rp = el('button', { type: 'button', className: 'rxBtn ghost', title: 'Bu mesajı yanıtla', ariaLabel: 'Bu mesajı yanıtla', innerHTML: IC.reply, onclick: async (e) => { e.stopPropagation(); if (await open()) { const x = byId(m.id); if (x) startReply(x); } } });
     card.append(el('div', { className: 'pcFt' }, lnk, rp));
   } else {
-    const reps = thReplies(m.id); const last = reps.filter((x) => !x.live).at(-1);
+    const reps = pg.msgs.filter((x) => x.th === m.id); const last = reps.filter((x) => !x.live).at(-1);
     card.append(el('div', { className: 'pcFt top' }, el('span', { className: 'tpPill', innerHTML: IC.chat }, el('b', { textContent: String(reps.length) })),
       el('span', { className: 'tpCntTx', textContent: `${reps.length} Yanıt` }),
       last ? el('span', { className: 'tpLast' }, document.createTextNode('• Son yanıt: '), el('b', { textContent: '@' + whoOf(last) })) : ''));
   }
-  const go = () => { setPane('chat'); if (kind === 'top') openThread(m.id); else flashMsg(m.id); };
-  card.onclick = go; card.onkeydown = (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(); } };
+  cardGo(card, async () => { if (!(await open())) return; if (kind === 'top') openThread(m.id); else flashMsg(m.id); });
   return card;
 }
+/* Önceki sohbet kartı (XML'deki başka sayfanın konusu gibi): başlık, son mesaj, "N mesaj • Son: @X"; dokununca o sohbet açılır */
+function histCard(it) {
+  const msgs = (it.msgs || []).filter(paneMsgOk); const first = msgs.find((m) => m.role === 'user') || msgs[0]; const last = msgs.at(-1);
+  const roots = msgs.filter((m) => !(m.th && msgs.some((x) => x.id === m.th))).length;
+  const card = el('div', { className: 'pcCard hist', tabIndex: 0, role: 'button', ariaLabel: `Önceki sohbet: ${it.title}, ${it.n} mesaj` });
+  card.dataset.hid = it.id;
+  card.append(cardHead(first ? whoOf(first) : 'Sen', first?.role || 'user', it.at));
+  card.append(el('div', { className: 'pcBadges' }, el('span', { className: 'pcPage', textContent: topicLabel(it.title), title: it.title }), el('span', { className: 'pcType', textContent: 'Önceki sohbet' })));
+  card.append(el('div', { className: 'pcTx', textContent: snip(it.title, 200) }));
+  if (last && last !== first) card.append(el('div', { className: 'pcQuote' }, el('span', { innerHTML: IC.reply }), el('b', { textContent: '@' + whoOf(last) + ':' }), el('span', { className: 'pcQTx', textContent: `“${snip(msgPreview(last), 90)}”` })));
+  card.append(el('div', { className: 'pcFt top' }, el('span', { className: 'tpPill', innerHTML: IC.chat }, el('b', { textContent: String(it.n || msgs.length) })),
+    el('span', { className: 'tpCntTx', textContent: `${it.n || msgs.length} mesaj · ${roots} konu` }),
+    last ? el('span', { className: 'tpLast' }, document.createTextNode('• Son: '), el('b', { textContent: '@' + whoOf(last) })) : ''));
+  cardGo(card, async () => { if (await openTopic(it)) { setPane('chat'); toast('Sohbet açıldı; önceki açık sohbet Önceki sohbetler’e taşındı.'); } });
+  return card;
+}
+async function paneNewChat() { if (thr) closeThread(); setPane('chat'); await newChat(); $('#q')?.focus(); }
+/* sekme hemen (bilinen geçmişle) çizilir; önceki sohbetler okununca yalnız değiştiyse yeniden çizilir */
+let paneHist = { id: '', sig: '', list: [] };
 function renderPane() {
   const box = $('#chPane'); if (!box || pane === 'chat') return;
-  const act = pane === 'act';
-  const lastAt = (m) => Math.max(m.at || 0, ...thReplies(m.id).map((x) => x.at || 0));
-  const items = act ? chat.filter((m) => !m.live && !m.card && m.kind !== 'cmds' && m.kind !== 'topics').slice().reverse()
-    : chat.filter(thOk).sort((a, b) => lastAt(b) - lastAt(a));
-  const title = el('div', { className: 'pnTb' },
-    el('span', { className: 'pnTitle' }, el('span', { innerHTML: act ? IC.act : IC.topics }),
-      document.createTextNode(act ? ` Son Aktiviteler (${items.length})` : ` Tartışma Konuları (${items.length} Konu)`)),
-    el('button', { type: 'button', className: 'gmMiniBtn pnBack', textContent: '← Sohbet', onclick: () => setPane('chat') }));
-  if (!items.length) {
-    box.replaceChildren(title, el('div', { className: 'pnEmpty' }, el('span', { innerHTML: IC.chat }),
+  const id = nb?.id || ''; if (paneHist.id !== id) paneHist = { id, sig: '', list: [] };
+  const tok = ++paneTok; const which = pane;
+  drawPane(box, which, paneHist.list);
+  (nb ? loadHist(nb.id) : Promise.resolve([])).catch(() => []).then((h) => {
+    if (tok !== paneTok || pane !== which || (nb?.id || '') !== id) return;
+    const sig = h.map((x) => `${x.id}:${x.n}:${x.at}`).join('|');
+    if (sig === paneHist.sig) return;
+    paneHist = { id, sig, list: h }; drawPane(box, which, h);
+  });
+}
+function drawPane(box, which, hist) {
+  const act = which === 'act';
+  const ico = el('span', { innerHTML: $(`#chPkr [data-pane="${which}"] svg`).outerHTML });
+  /* satırlar: { sec?, make(), search } — kartlar ancak göründükçe kurulur */
+  const rows = [];
+  if (act) {
+    const all = [...chat.filter(paneMsgOk).map((m) => ({ m, pg: null })), ...hist.flatMap((it) => { const pg = histPage(it); return pg.msgs.filter(paneMsgOk).map((m) => ({ m, pg })); })];
+    all.sort((a, b) => (b.m.at || 0) - (a.m.at || 0));
+    for (const { m, pg } of all) rows.push({ make: () => paneCard(m, 'act', pg || curPage()), search: nq(`${whoOf(m)} ${pg ? pg.title : 'bu sohbet'} ${nb?.title || ''} ${m.text || ''} ${m.atts?.map((a) => a.name).join(' ') || ''}`) });
+  } else {
+    const lastAt = (m) => Math.max(m.at || 0, ...thReplies(m.id).map((x) => x.at || 0));
+    const tops = chat.filter(thOk).sort((a, b) => lastAt(b) - lastAt(a));
+    if (hist.length) rows.push({ sec: ['Bu sohbette', tops.length + ' konu'] });
+    if (!tops.length && hist.length) rows.push({ sec: null, make: () => el('p', { className: 'pnNote muted', textContent: 'Açık sohbette henüz konu yok. Bir mesaj yaz; her mesaj bir konudur.' }), note: true });
+    for (const m of tops) rows.push({ make: () => paneCard(m, 'top'), search: nq(`${whoOf(m)} bu sohbet ${m.text || ''} ${thReplies(m.id).map((x) => x.text || '').join(' ')}`) });
+    if (hist.length) {
+      rows.push({ sec: ['Önceki sohbetler', hist.length + ' sohbet'], edit: true });
+      for (const it of hist) rows.push({ make: () => histCard(it), search: nq(`${it.title} ${(it.msgs || []).map((x) => x.text || '').join(' ')}`) });
+    }
+  }
+  const nCards = rows.filter((r) => r.search != null).length;
+  const head = el('div', { className: 'pnTb' }, el('span', { className: 'pnTitle' }, ico,
+    document.createTextNode(act ? ` Son Aktiviteler (${nCards})` : ` Tartışma Konuları (${chat.filter(thOk).length} Konu)`)));
+  if (!act) head.append(el('button', { type: 'button', className: 'pnNew', title: 'Yeni sohbet başlat: açık sohbet Önceki sohbetler’e taşınır', onclick: paneNewChat }, el('span', { innerHTML: IC.plus }), el('span', { textContent: 'Yeni Konu' })));
+  if (!nCards) {
+    box.replaceChildren(head, el('div', { className: 'pnEmpty' }, el('span', { innerHTML: IC.chat }),
       el('b', { textContent: act ? 'Henüz aktivite yok.' : 'Henüz başlatılmış bir konu yok.' }),
-      el('small', { textContent: act ? 'İlk mesajı yazarak sohbeti sen başlat!' : 'Bir mesaj yaz; her mesaj bir konudur, yanıtlar altında toplanır.' })));
+      el('small', { textContent: act ? 'İlk mesajı yazarak sohbeti sen başlat!' : 'İlk konuyu açarak tartışmayı başlatabilirsin: bir mesaj yaz ya da “Yeni Konu”ya dokun.' })));
     return;
   }
-  const input = el('input', { type: 'search', className: 'pnQ', placeholder: act ? 'Yazar, sayfa veya mesaj ara…' : 'Konularda veya başlıklarda ara…', ariaLabel: act ? 'Aktivitelerde ara' : 'Konularda ara', autocomplete: 'off', value: paneQ[pane] });
-  const list = el('div', { className: 'pnList' }, ...items.map((m) => paneCard(m, pane)));
-  const none = el('p', { className: 'pnNone muted', textContent: 'Aramayla eşleşen yok.', hidden: true });
-  const filter = () => { const q = nq(input.value.trim()); paneQ[pane] = input.value; let n = 0; for (const c of list.children) { const ok = !q || c.dataset.search.includes(q); c.hidden = !ok; n += ok; } none.hidden = n > 0; };
-  input.addEventListener('input', filter);
-  box.replaceChildren(title, el('label', { className: 'chSearch pnSearch' }, el('span', { innerHTML: IC.search }), input), list, none);
-  if (paneQ[pane]) filter();
+  const had = document.activeElement?.classList?.contains('pnQ') && document.activeElement.closest('#chPane');
+  const input = el('input', { type: 'search', className: 'pnQ', placeholder: act ? 'Yazar, sayfa veya mesaj ara…' : 'Konularda veya başlıklarda ara…', ariaLabel: act ? 'Aktivitelerde ara' : 'Konularda ara', autocomplete: 'off', value: paneQ[which] });
+  const list = el('div', { className: 'pnList' });
+  const more = el('button', { type: 'button', className: 'pnMore', textContent: 'Daha fazla göster' });
+  const none = el('p', { className: 'pnNone muted', textContent: act ? 'Aramanızla eşleşen aktivite bulunamadı.' : 'Aramanızla eşleşen konu bulunamadı.', hidden: true });
+  let limit = PANE_BATCH;
+  const paint = () => {
+    const q = nq(input.value.trim()); paneQ[which] = input.value;
+    const match = rows.filter((r) => (q ? r.search != null && r.search.includes(q) : true));
+    let cards = 0; const out = [];
+    for (const r of match) {
+      if (r.search != null && ++cards > limit) break;
+      if (r.sec) { if (!q) out.push(el('div', { className: 'pnSec' }, el('b', { textContent: r.sec[0] }), el('small', { textContent: r.sec[1] }), r.edit ? el('button', { type: 'button', className: 'pnEdit', textContent: 'Düzenle', title: 'Önceki sohbetleri silmek için listeyi aç', onclick: () => openHist() }) : '')); continue; }
+      if (r.note) { if (!q) out.push(r.make()); continue; }
+      out.push(r._n || (r._n = r.make()));
+    }
+    list.replaceChildren(...out);
+    const total = match.filter((r) => r.search != null).length;
+    none.hidden = total > 0; more.hidden = total <= limit;
+    more.textContent = `Daha fazla göster (${total - Math.min(limit, total)})`;
+  };
+  more.onclick = () => { limit += PANE_BATCH; paint(); };
+  input.addEventListener('input', () => { limit = PANE_BATCH; paint(); });
+  paneIO?.disconnect(); paneIO = null;
+  if (typeof IntersectionObserver === 'function') { paneIO = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !more.hidden) { limit += PANE_BATCH; paint(); } }); paneIO.observe(more); }
+  box.replaceChildren(head, el('label', { className: 'chSearch pnSearch' }, el('span', { innerHTML: IC.search }), input), list, more, none);
+  paint();
+  if (had) { input.focus(); const n = input.value.length; try { input.setSelectionRange(n, n); } catch {} }
 }
 $('#chSearch').addEventListener('input', (e) => { chatF.q = e.target.value.trim(); applyChatFilter(); });
 const RX = ['👍', '❤️', '🔥', '😂', '🎉', '🚀', '👀', '💯'];
@@ -955,6 +1046,8 @@ function slidesNode(m) {
   track.addEventListener('scroll', () => { const k = Math.round(track.scrollLeft / (track.children[0].offsetWidth + 10)); [...dots.children].forEach((d, x) => d.classList.toggle('on', x === k)); }, { passive: true });
   wrap.append(track, dots); return wrap;
 }
+/** Hata mesajının altında katlı "Teknik ayrıntı": servisin kendi (çoğu zaman İngilizce) mesajı ve kodu; anahtarlar gizli. */
+const errDetailNode = (t) => el('details', { className: 'mErrDet' }, el('summary', { textContent: 'Teknik ayrıntı' }), el('p', { textContent: t }));
 function msgNode(m, i) {
   if (!m.id) m.id = uid();
   const me = m.role === 'user';
@@ -976,6 +1069,7 @@ function msgNode(m, i) {
   else if (mm.img || mm.audio || mm.video) {}
   else if (me) { if (m.reply && !(m.th && m.reply.id === m.th)) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
   else bd.innerHTML = md(m.text);
+  if (m.err && m.errDetail) bd.append(errDetailNode(m.errDetail));
   if (m.offer && !m.live) bd.append(offerNode(m));
   if (m.live) d.append(el('div', { className: 'mWait', role: 'status', hidden: !m.note }));
   if (!thr && thOk(m)) {
@@ -1062,20 +1156,16 @@ function setModelUi(state, label) {
   const side = state === 'ok' ? engineSide(engine.kind, CFG.api.base) : '';
   const chip = $('#tuneBtn'); /* çipte yazı yok (yalnız simge); kimin çalıştığı ipucunda ve ekran okuyucuda */
   if (chip) {
-    const isGm = engine.kind === 'godmode';
-    chip.classList.toggle('gmActive', isGm);
-    const sp = chip.querySelector('span');
-    if (sp) sp.textContent = isGm ? 'GodMode' : 'Model';
-    const t = isGm ? `${label} — Model seçimi` : side ? `${SIDE_NAME[side]} · ${String(label || '').replace(/^(API|Yerel sunucu) · /, '')}${side === 'local' ? ' (cihazında / yerel ağda)' : ' (çevrimiçi)'} — model seçimi` : state === 'busy' || (label && label !== 'Model yüklenmedi') ? `${label} — model seçimi` : 'Model ve ayarlar';
-    chip.title = t; chip.setAttribute('aria-label', t); chip.dataset.side = isGm ? 'ai' : side;
+    const t = side ? `${SIDE_NAME[side]} · ${String(label || '').replace(/^(API|Yerel sunucu) · /, '')}${side === 'local' ? ' (cihazında / yerel ağda)' : ' (çevrimiçi)'} — model seçimi` : state === 'busy' || (label && label !== 'Model yüklenmedi') ? `${label} — model seçimi` : 'Model ve ayarlar';
+    chip.title = t; chip.setAttribute('aria-label', t); chip.dataset.side = side;
   }
   engineWatch.forEach((f) => { try { f(); } catch {} });
 }
 
 /* ---------------- Üretim akışı ---------------- */
 function needModel() {
-  if (['wllama', 'demo', 'server', 'openai', 'godmode'].includes(engine.kind)) return false;
-  toast('Model seçilmedi; model penceresi açıldı. Modelsiz denemek için Demo ya da GodMode seçebilirsin.');
+  if (['wllama', 'demo', 'server', 'openai'].includes(engine.kind)) return false;
+  toast('Model seçilmedi; model penceresi açıldı. Modelsiz denemek için Demo kipini seçebilirsin.');
   (window.defterModels ? window.defterModels.open() : $('#modelDlg').showModal()); return true;
 }
 /* ---------------- Konular (sohbet geçmişi): defter başına önceki sohbetler ----------------
@@ -1091,7 +1181,7 @@ async function archiveCurrent() {
   h.unshift({ id: uid(), title: chatTitle(msgs), at: msgs[msgs.length - 1].at || Date.now(), n: msgs.length, msgs: msgs.slice(-60) });
   await DB.set(histKey(nb.id), h.slice(0, 50));
 }
-async function updateHistN() { const b = $('#histN'); if (!b || !nb) return; const n = (await loadHist(nb.id)).length; b.textContent = n; b.hidden = !n; }
+async function updateHistN() { if (pane !== 'chat') renderPane(); const b = $('#histN'); if (!b || !nb) return; const n = (await loadHist(nb.id)).length; b.textContent = n; b.hidden = !n; }
 async function newChat() {
   if (busy || !nb) return; if (!chat.some((m) => !m.live)) { setTab('chat'); $('#q').focus(); return; }
   await archiveCurrent(); releaseBlobUrls(); chat = []; cancelReply(); await DB.set('chat:' + nb.id, []); renderChat(); updateHistN(); setTab('chat'); toast('Yeni sohbet başladı. Öncekine Konular’dan dönebilirsin.');
@@ -1256,8 +1346,9 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
   } catch (e) {
     const cancelled = signal.aborted;
     reply.err = !cancelled && !timedOut;
-    const msg = String(e?.message || e);
-    reply.text = timedOut ? (reply.text || 'Model yanıt vermedi.') + '\n\nDaha küçük model, CPU modu ya da yerel sunucu dene.' : cancelled ? (reply.text || 'Yanıt durduruldu.') : `Hata: ${msg}`;
+    if (timedOut) reply.text = (reply.text || 'Model yanıt vermedi.') + '\n\nDaha küçük model, CPU modu ya da yerel sunucu dene.';
+    else if (cancelled) reply.text = reply.text || 'Yanıt durduruldu.';
+    else errInto(reply, e);
   } finally {
     if (ticker) clearInterval(ticker);
     bumpActivity = () => {};
@@ -1329,7 +1420,7 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   const { messages, cites } = buildChatMessages(full, { voice, fileCtx });
   const fitted = await fitSystem(messages);
   const ctl = beginTask('asistan'); if (!ctl) return null;
-  $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası · tek asistan` : 'Tek asistan (çevrimdışı/yerel destekli)';
+  $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası kullanılıyor` : '';
   chat.push({ id: uid(), at: Date.now(), role: 'user', text: question, ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) });
   const node = (m) => $(`#msgs .msg[data-mid="${m.id}"] .mBd`);
   const onLive = {
@@ -1342,7 +1433,7 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   catch (e) {
     last = chat.filter((m) => m.live).pop() || { id: uid(), role: 'assistant', at: Date.now() };
     if (!chat.includes(last)) chat.push(last);
-    if (!ctl.signal.aborted) { last.err = true; last.text = `Hata: ${e.message || e}`; }
+    if (!ctl.signal.aborted) errInto(last, e);
   }
   for (const m of chat) if (m.live && m !== last) delete m.live;
   if (last) { delete last.live; if (!last.err && !last.text.trim()) last.text = ctl.signal.aborted ? '(Durduruldu.)' : 'Tamam.'; }
@@ -1350,53 +1441,93 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   return last;
 }
 
-async function runGodmodeChatTurn(question, { reply: rq, atts, fileCtx } = {}) {
-  if (busy) return;
-  const ctl = beginTask('sohbet'); if (!ctl) return;
-  const srcList = enabledSources().slice(0, 6);
-  const contextFiles = srcList.map((s) => ({ name: s.title || 'kaynak.txt', content: String(s.text || '').slice(0, 8000) }));
-  if (fileCtx) contextFiles.push({ name: 'sohbet-eki.txt', content: String(fileCtx).slice(0, 8000) });
-  const history = ctxPool().slice(-6).map((x) => ({ role: x.role === 'user' ? 'user' : 'assistant', content: String(x.text || '').slice(0, 2000) })).filter((x) => x.content);
-  const fullQuestion = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((x) => x.id === rq.id)?.text || rq.text).slice(0, 500)}")\n\n${question}` : question;
-  const gmMsg = {
-    id: uid(), role: 'assistant', kind: 'godmode', via: 'GodMode', at: Date.now(), live: true, text: '',
-    gm: { prompt: question, workflow: window.defterGodmode?.state?.workflow || 'chat', panes: [] },
-  };
-  try {
-    chat.push({ id: uid(), at: Date.now(), role: 'user', text: question, ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) });
-    chat.push(gmMsg);
-    renderChat();
-    $('#ctxInfo').textContent = contextFiles.length ? `${contextFiles.length} kaynak ile ${window.defterGodmode.activePanes().length} model paralel çalışıyor…` : `${window.defterGodmode.activePanes().length} model paralel çalışıyor…`;
-    const results = await window.defterGodmode.runChatTurn(fullQuestion, {
-      contextFiles, history, signal: ctl.signal,
-      onUpdate: (panes) => {
-        gmMsg.gm.panes = panes;
-        const box = $('#msgs');
-        const bd = $(`#msgs .msg[data-mid="${gmMsg.id}"] .mBd`);
-        if (bd) bd.replaceChildren(window.defterGodmode.renderChatMessage(gmMsg, { md, saveNote, toast, uid }));
-        if (box) box.scrollTop = box.scrollHeight;
-      },
-    });
-    gmMsg.gm.panes = results;
-    const okList = results.filter((r) => r.status === 'success');
-    const okLines = okList.map((r) => `**⚡ ${r.providerLabel || r.provider} (${r.model || r.name}, ${r.latencyMs || 0} ms):**\n${r.text}`);
-    gmMsg.text = okLines.length ? okLines.join('\n\n---\n\n') : 'GodMode modelleri yanıt üretemedi.';
-    $('#ctxInfo').textContent = contextFiles.length ? `${contextFiles.length} kaynak kullanıldı · ${okList.length}/${results.length} model yanıtladı` : `${okList.length}/${results.length} model yanıtladı`;
-  } catch (e) {
-    gmMsg.err = true;
-    gmMsg.text = `Hata: ${String(e?.message || e)}`;
-  } finally {
-    gmMsg.live = false;
-    endTask(ctl);
-    renderChat(); persistChat();
+/* ---------------- GodMode: aynı soru bağlı bütün modellere (godmode.js), yanıtlar tek kartta yan yana ----------------
+   "godmode: soru" onay kartıyla bir kez; "godmode aç" onaylanınca sonraki mesajların hepsi (sesli sohbet hariç). */
+let gmOn = false;
+const gmReady = () => gmOn && !!window.defterGodmode?.targets().length;
+function paintGm() {
+  const box = $('#composer'); if (box) box.classList.toggle('gmOn', gmOn);
+  if (!q.dataset.ph) q.dataset.ph = q.placeholder || '';
+  q.placeholder = gmOn ? 'GodMode açık: mesajın bağlı bütün modellere gider (kapatmak için “godmode kapat”)' : q.dataset.ph;
+}
+async function runGodmodeChatTurn(question, { typed, reply: rq, atts, fileCtx } = {}) {
+  const G = window.defterGodmode;
+  if (!G) { toast('GodMode yüklenemedi; sayfayı yenile.'); return; }
+  await G.probeGateway().catch(() => {});
+  const list = G.targets();
+  const history = ctxPool().map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: String(m.text || '').slice(0, 1500) })).filter((m) => m.content);
+  const user = { id: uid(), at: Date.now(), role: 'user', text: typed || question, ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) };
+  if (!list.length) {
+    chat.push(user, { id: uid(), role: 'assistant', via: 'GodMode', at: Date.now(), err: true, text: '**GodMode için bağlı model yok.** Sahte yanıt üretilmez; en az bir gerçek model gerekir.\n\n' + G.statusText({ on: gmOn }) });
+    renderChat(); persistChat(); return;
   }
-  return gmMsg;
+  const ctl = beginTask('GodMode'); if (!ctl) { toast('Başka bir işlem sürüyor; önce Durdur’a bas.'); return; }
+  const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((x) => x.id === rq.id)?.text || rq.text || '').slice(0, 500)}")\n\n${question}` : question;
+  const on = enabledSources(); let context = '';
+  if (on.length) { let used = 0; for (const h of search(question, on, 6)) { if (used + h.text.length > 6000) break; context += `[${h.src.title}]\n${h.text}\n\n`; used += h.text.length; } }
+  if (fileCtx) context += `Kullanıcının bu mesajla eklediği dosyalar:\n${String(fileCtx).slice(0, 4000)}`;
+  const gm = { id: uid(), role: 'assistant', kind: 'godmode', via: 'GodMode', at: Date.now(), live: true, text: '', gm: { prompt: question, panes: [] } };
+  chat.push(user, gm); renderChat();
+  $('#ctxInfo').textContent = `${list.length} model aynı soruyu yanıtlıyor${context ? ' · kaynak parçalarıyla' : ''}…`;
+  try {
+    const panes = await G.runChatTurn(full.trim(), { history, context: context.trim(), signal: ctl.signal, list,
+      onUpdate: (ps) => { gm.gm.panes = ps; bumpActivity(); const bd = $(`#msgs .msg[data-mid="${gm.id}"] .mBd`); if (bd) bd.replaceChildren(G.renderChatMessage(gm, { md, saveNote, toast })); } });
+    gm.gm.panes = panes;
+    const ok = panes.filter((r) => r.status === 'success');
+    gm.text = ok.length ? ok.map((r) => `**${r.providerLabel}**${r.model ? ` (${r.model})` : ''}:\n\n${r.text}`).join('\n\n---\n\n') : 'GodMode: hiçbir model yanıt veremedi (ayrıntı kartta).';
+    if (!ok.length) gm.err = true;
+    $('#ctxInfo').textContent = `${ok.length}/${panes.length} model yanıtladı${list.length === 1 ? ' · karşılaştırma için ikinci bir model bağla' : ''}`;
+  } catch (e) { errInto(gm, e, { godmode: true, who: 'GodMode' }); }
+  finally { delete gm.live; endTask(ctl); renderChat(); persistChat(); }
+  return gm;
+}
+/** routeCmd'den: "godmode…" yazıları. Soru ve "aç" onay kartıyla sorulur; durum, seçim ve kapatma hemen yapılır. */
+function godmodeCmd(g, t) {
+  const G = window.defterGodmode; if (!G) return false;
+  const note = (text) => { chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t }, { id: uid(), role: 'assistant', via: 'GodMode', at: Date.now(), text }); renderChat(); persistChat(); };
+  if (g.kind === 'status') { clearQ(); G.probeGateway({ force: true }).catch(() => {}).then(() => note(G.statusText({ on: gmOn }))); return true; }
+  if (g.kind === 'off') { clearQ(); const was = gmOn; gmOn = false; paintGm(); note(was ? 'GodMode kapatıldı: mesajların yine açık modele gider.' : 'GodMode zaten kapalı. Bir soruyu bütün modellere sormak için “godmode: soru” yaz.'); return true; }
+  if (g.kind === 'set') {
+    clearQ();
+    G.probeGateway().catch(() => {}).then(() => {
+      const now = G.setSelection(g.ids);
+      const miss = g.ids.filter((id) => !now.some((x) => x.id === id || x.provider === id));
+      note([g.ids.length ? `GodMode modelleri: **${g.ids.map(G.nameOf).join(', ')}**.` : 'GodMode modelleri: **bağlı olanların hepsi**.',
+        now.length ? `Şu an katılacak: ${now.map((x) => x.label).join(', ')}.` : 'Şu an bu seçimden bağlı model yok.',
+        miss.length ? `Bağlı değil: ${miss.map(G.nameOf).join(', ')} (anahtarını kaydet ya da modeli yükle).` : '',
+        g.unknown?.length ? `Tanınmayan: ${g.unknown.join(', ')}. Tanınanlar: yerel, gemini, openai, groq, openrouter, ollama, lmstudio, colibri, hepsi.` : ''].filter(Boolean).join(' '));
+    });
+    return true;
+  }
+  if (g.kind === 'on') {
+    if (gmOn) { clearQ(); note('GodMode zaten açık. Kapatmak için “godmode kapat” yaz.'); return true; }
+    return want('GodMode', () => { clearQ(); G.probeGateway().catch(() => {}).then(() => { gmOn = true; paintGm(); note('**GodMode açıldı:** bundan sonraki mesajların bağlı bütün modellere gider (sesli sohbet hariç). Kapatmak için “godmode kapat” yaz.\n\n' + G.statusText({ on: true })); }); });
+  }
+  return want('GodMode', () => { clearQ(); gmAsk(g.q, t).catch((e) => toast(e?.message || 'GodMode başlatılamadı.')); });
+}
+async function gmAsk(question, typed) {
+  const { atts, rq, fileCtx } = await takeComposer();
+  return runGodmodeChatTurn(question, { typed, reply: rq, atts, fileCtx });
+}
+/** GodMode'un bir hedefi için tek seferlik tamamlama: açık model (chatStream) ya da anahtarı kayıtlı sağlayıcı (doğrudan) */
+async function completeWith(tg, messages, { signal, maxTokens = Math.max(CFG.maxTokens || 0, 700), temperature = CFG.temperature } = {}) {
+  let out = ''; const onToken = (x) => { out += x || ''; };
+  if (tg?.kind === 'engine') {
+    await chatStream(messages, { signal, maxTokens, temperature, onToken, onUsage: (u) => usage.add({ ...u, kind: 'godmode', label: engine.label || CFG.engine }) });
+    return out;
+  }
+  if (tg?.kind === 'api' && tg.base) {
+    const base = String(tg.base).replace(/\/+$/, '');
+    await streamSSE(base + '/chat/completions', tg.key ? { Authorization: 'Bearer ' + tg.key } : {}, { model: tg.model || undefined, messages: alternateRoles(messages, { foldSystem: isLocalBase(base) }), stream: true, temperature, max_tokens: maxTokens }, { signal, onToken, base });
+    try { usage.add({ prompt: estimateTokens(messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n')), completion: estimateTokens(out), kind: 'godmode', label: tg.label }); } catch {}
+    return out;
+  }
+  throw new Error('Bu model türü burada çalıştırılamaz.');
 }
 
 async function ask(question, { reply: rq, atts, voice, fileCtx } = {}) {
-  if (engine.kind === 'godmode' && window.defterGodmode?.runChatTurn) {
-    return runGodmodeChatTurn(question, { reply: rq, atts, fileCtx });
-  }
+  /* "godmode aç" yazıldıysa (onaylandıysa) sesli sohbet dışındaki mesajlar bağlı bütün modellere gider */
+  if (gmOn && !voice && window.defterGodmode) return runGodmodeChatTurn(question, { reply: rq, atts, fileCtx });
   if (CFG.agent !== false && engine.kind !== 'demo' && engine.kind !== 'none') {
     return askAgent(question, { reply: rq, atts, voice, fileCtx });
   }
@@ -1573,7 +1704,6 @@ const presetBox = $('#presets');
 PRESETS.forEach((p, i) => presetBox.append(el('label', { className: 'preset' }, el('input', { type: 'radio', name: 'preset', value: p.id, checked: i === (MOBILE ? 0 : 1) }), el('div', {}, el('b', { textContent: p.name }), el('small', { textContent: p.note })))));
 $('#tuneBtn').onclick = () => (window.defterModels ? window.defterModels.open() : $('#modelDlg').showModal());
 $('#dlgCancel').onclick = (e) => { e.preventDefault(); $('#modelDlg').close(); };
-$('#godmodeLegacyBtn')?.addEventListener('click', () => { window.defterGodmode?.activate?.(); $('#modelDlg').close(); });
 $('#demoBtn').onclick = () => { engine.kind = 'demo'; engine.label = 'Demo'; engine.hardStopped = false; setModelUi('ok', 'Demo kipi (model yok)'); $('#modelDlg').close(); };
 /* ---------- Son model: her açılışta indirdiğin GGUF ile devam ----------
    Model tarayıcının önbelleğinde (wllama, OPFS) duruyorsa yeniden indirilmeden açılır. Önbellekte yoksa kendiliğinden
@@ -1684,8 +1814,13 @@ $('#composer').onsubmit = async (e) => {
   if (sw && waiting) { clearQ(); waiting.go(sw); return; }
   if (sw) { clearQ(); await switchSide(sw, t); return; }
   { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }
+  if (t && godmodeIntent(t) && naturalCmd(t)) return; /* "godmode: …" diğer komut ayrıştırıcılarından önce */
   if (t && !pending.length && (await jarvisCmd(t)) !== null) return;
-  if (window.defterM3U?.handleChatSubmit?.({ text: t, pending, clearQ, consumePending: () => { const xs = pending.slice(); pending = []; renderPending(); return xs; }, chat, renderChat, persistChat, enabledSources, saveNote, addSource, toast, uid })) return;
+  /* M3U: açık bir denetim kartına devam komutları hemen; yeni denetim (dosya, liste adresi, #EXTM3U) önce onay kartıyla */
+  const M3 = window.defterM3U;
+  const m3uCtx = (text) => ({ text, pending, clearQ, consumePending: () => { const xs = pending.slice(); pending = []; renderPending(); return xs; }, chat, renderChat, persistChat, enabledSources, saveNote, addSource, toast, uid });
+  if (M3?.handleChatSubmit?.({ ...m3uCtx(t), followOnly: true })) return;
+  if (M3?.wantsNewCheck?.({ text: t, pending })) { askAgentCard(t || `${pending.map((f) => f.name).join(', ')} — M3U kontrol`, { name: 'M3U kontrol ajanı', fn: () => M3.handleChatSubmit(m3uCtx(t)) }); return; }
   if (t && settingsCmd(t)) return;
   if (t && naturalCmd(t)) return;
   if (t && !pending.length && window.defterJarvis?.watching()) { clearQ(); await screenAsk(t); return; }
@@ -1771,13 +1906,18 @@ async function screenAsk(t) {
   } }).catch(() => {});
 }
 /* Ajan ya da ayar değilse: sohbet modeline sor (ekler kaynak olarak eklenir) */
-async function sendPlain(t) {
-  if (t && needModel()) return;
+/** Sohbet kutusundaki ekleri ve yanıtlanan mesajı alır (ekler kaynaklara da okunur) */
+async function takeComposer() {
   const atts = pending.map(({ name, size, sub, file }) => ({ name, size, sub: sub.split(' · ')[0], type: file.type || '', bid: keepAtt(file) })); const files = pending; pending = []; renderPending();
   const rq = replyTo; cancelReply(); q.value = ''; q.style.height = 'auto';
   const read = [];
   for (const f of files) { if (f.url) URL.revokeObjectURL(f.url); if (f.ok) read.push(...await ingestFiles([f.file])); }
   const fileCtx = files.length ? await fileContext(files, read) : '';
+  return { atts, files, rq, fileCtx };
+}
+async function sendPlain(t) {
+  if (t && !gmReady() && needModel()) return;
+  const { atts, files, rq, fileCtx } = await takeComposer();
   if (!t) { chat.push({ id: uid(), at: Date.now(), role: 'user', text: '', atts, ...(rq ? { reply: rq } : {}) }); renderChat(); persistChat(); toast(`${files.filter((f) => f.ok).length} dosya kaynak olarak eklendi.`); return; }
   await ask(t, { reply: rq, atts, fileCtx });
 }
@@ -2003,6 +2143,7 @@ async function chatImageFile({ m, a }) {
    Her yol işini want(ajan adı, iş) ile bildirir; naturalCmd önce yalnız planlar, sonra onay kartıyla sorar. */
 const STUDIO_AGENT = { image: 'Görsel ajanı', tts: 'Seslendirme ajanı', music: 'Müzik ajanı', video: 'Video ajanı', web: 'Web araştırma ajanı', stt: 'Yazıya dökme ajanı' };
 function routeCmd(t) {
+  { const g = godmodeIntent(t) || (t.length <= 400 ? godmodeIntent(trRestore(t)) : null); if (g) return godmodeCmd(g, t); }
   if (t.length > 400) return false;
   t = trRestore(t); /* "gorsel ciz", "ozet cikar" gibi Türkçe karaktersiz komut sözcükleri onarılır (agents/trfix.js) */
   const gm = t.match(/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*([\s\S]+)$/i);
@@ -2142,12 +2283,17 @@ async function switchSide(side, t) {
     else if (st[side].ok === 'prep' && (await prepareSide(side, st))) line = `Sohbet modeli geçti: **${(await sideState('text'))[side].text || st[side].text}**.`;
     else { window.defterModels?.open('chat', { task: 'sohbet', side }); line = `${name} bağlı değil: ekranda ${side === 'ai' ? 'yapay zekâ (çevrimiçi)' : 'ajan (yerel)'} sohbet modelleri açıldı; birini seçince sohbet de bu tarafa geçer.`; }
     m.text = `Tamam: ${other.toLocaleLowerCase('tr')} yerine **${name}** (${side === 'ai' ? 'çevrimiçi' : 'yerel'}) ile devam.\n\n- ${line}\n- Görsel, seslendirme ve yazıya dökme işlerinde onay kartındaki “tamam” artık ${name.toLocaleLowerCase('tr')} tarafını seçer; o taraf hazır değilse kart hangisinin çalışacağını gösterir.${side === 'ai' ? '\n- Müzik ve video yalnız ajanla (yerel sunucu) yapılabiliyor; onlar değişmedi.' : ''}\n- Geri dönmek için: “${side === 'ai' ? 'yapay zekâ değil ajanla devam et' : 'ajanla değil yapay zekâ ile devam et'}”.`;
-  } catch (e) { m.err = true; m.text = `Geçilemedi: ${e?.message || e}`; }
+  } catch (e) { errInto(m, e); }
   renderChat(); persistChat(); return m.text;
 }
 /* Seçim tanımayan işler (dönüştürme, sistem): yalnız onay sorulur */
 async function plainHint(kind) {
   if (kind === 'convert') return 'tarayıcı (dosyalar cihazdan çıkmaz)';
+  if (kind === 'm3u') return 'tarayıcı (yerel sunucu açıksa bağlantılar oradan denenir)';
+  if (kind === 'multi') {
+    const G = window.defterGodmode; await G?.probeGateway().catch(() => {}); const n = G?.targets() || [];
+    return n.length ? `${n.length} model — ${n.map((x) => x.label).join(', ')}${n.length === 1 ? ' (karşılaştırma için ikinci bir model bağla)' : ''}` : 'bağlı model yok (önce bir model yükle ya da anahtar kaydet)';
+  }
   let srv = { ok: false }; try { srv = (await window.defterHub?.server?.()) || srv; } catch {}
   return srv.ok ? 'yerel sunucu' : 'yerel sunucu gerekiyor (şu an bağlı değil)';
 }
@@ -2396,7 +2542,7 @@ function settingsCmd(t) {
     if (!nb) { toast('Ayarları sohbetten değiştirmek için önce bir not defteri aç.'); return true; }
     chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t });
     const m = { id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: '…' }; chat.push(m); renderChat();
-    Promise.resolve().then(fn).then((x) => { m.text = x; }, (e) => { m.err = true; m.text = String(e?.message || e); }).finally(() => { renderChat(); persistChat(); });
+    Promise.resolve().then(fn).then((x) => { m.text = x; }, (e) => { errInto(m, e); }).finally(() => { renderChat(); persistChat(); });
     return true;
   };
   switch (c.op) {
@@ -2702,24 +2848,15 @@ $('#gearBtn').onclick = () => {
     ...(window.defterShell?.menuItems() || []),
   ]);
 };
-$('#moreBtn').onclick = () => {
-  const msgCount = chat.filter((m) => !m.card).length;
-  showMenu($('#moreBtn'), [
-    { icon: 'chat', label: 'Sohbet', sub: `${msgCount} mesaj`, check: pane === 'chat', run: () => { if (thr) closeThread(); setPane('chat'); setTab('chat'); } },
-    { icon: 'act', label: 'Son Aktiviteler', sub: 'Tüm mesajlar ve yanıtlar', check: pane === 'act', run: () => { if (thr) closeThread(); setPane('act'); setTab('chat'); } },
-    { icon: 'topics', label: 'Tartışma Konuları', sub: 'Konu başlıkları ve yanıtlar', check: pane === 'top', run: () => { if (thr) closeThread(); setPane('top'); setTab('chat'); } },
-    '-',
-    { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet Konular’a taşınır', run: () => { if (thr) closeThread(); setPane('chat'); newChat(); } },
-    { icon: 'chat', label: 'Konular', sub: 'Önceki sohbetler', run: () => openHist() },
-    '-',
-    { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
-    ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
-    { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
-    { icon: 'share', label: 'Sohbeti indir (.md)', run: () => $('#expChat').click() },
-    { icon: 'trash', label: 'Sohbeti temizle', run: () => $('#clearChat').click() },
-    '-', { icon: 'trash', label: 'Not defterini sil', danger: true, run: () => nb && deleteNb(nb) },
-  ]);
-};
+$('#moreBtn').onclick = () => showMenu($('#moreBtn'), [
+  { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
+  ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
+  { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
+  { icon: 'share', label: 'Sohbeti indir (.md)', run: () => $('#expChat').click() },
+  { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet Tartışma Konuları’na taşınır', run: () => paneNewChat() },
+  { icon: 'trash', label: 'Sohbeti temizle', run: () => $('#clearChat').click() },
+  '-', { icon: 'trash', label: 'Not defterini sil', danger: true, run: () => nb && deleteNb(nb) },
+]);
 $('#shareBtn').onclick = () => $('#expChat').click();
 
 // kaynak ekle penceresi
@@ -2914,10 +3051,6 @@ const CK = 'defter_cookie_ok_v1';
     notebooks = await DB.all('notebooks');
 
     if (params.has('demo')) { engine.kind = 'demo'; engine.hardStopped = false; setModelUi('ok', 'Demo kipi (model yok)'); }
-    else if (CFG.engine === 'godmode') {
-      const lbl = window.defterGodmode?.label?.() || '⚡ GodMode';
-      engine.kind = 'godmode'; engine.label = lbl; engine.hardStopped = false; setModelUi('ok', lbl);
-    }
     if (MOBILE) { $('#nctx').value = '2048'; $('#useGpu').checked = false; }
     const m = location.hash.match(/^#nb-(.+)$/);
     if (m && notebooks.some((x) => x.id === m[1])) await openNb(m[1]); else { setView('home'); await renderHome(); }
@@ -3017,6 +3150,6 @@ window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard()
     if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, newChat, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWllama: async (msgs, opts = {}) => { let t = ''; await chatStream(msgs, { ...opts, onToken: (x) => { t += x; } }); return t; }, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  }, chatTask, chatFiles, newChat, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);

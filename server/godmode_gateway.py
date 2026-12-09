@@ -165,7 +165,7 @@ def build_provider_registry(env: dict[str, str]) -> dict[str, dict[str, Any]]:
     """Return non-secret provider metadata + configured status from environment."""
     ollama_base = (env.get("OLLAMA_BASE_URL") or "http://127.0.0.1:11434/v1").rstrip("/")
     colibri_base = (env.get("COLIBRI_BASE_URL") or "http://127.0.0.1:8081/v1").rstrip("/")
-    mock_enabled = env_bool(env, "GODMODE_ENABLE_MOCK", True)
+    mock_enabled = env_bool(env, "GODMODE_ENABLE_MOCK", False)
 
     return {
         "gemini": {
@@ -404,7 +404,11 @@ class GodModeGatewayService:
         return env_int(self.env, "GODMODE_TIMEOUT_SECONDS", 30, minimum=2, maximum=180)
 
     def mock_enabled(self) -> bool:
-        return env_bool(self.env, "GODMODE_ENABLE_MOCK", True)
+        return env_bool(self.env, "GODMODE_ENABLE_MOCK", False)
+
+    def _alts(self, base: list[str]) -> list[str]:
+        """Hata yanıtındaki öneriler: sahte (mock) sağlayıcı yalnız açıkça etkinleştirildiyse önerilir."""
+        return (["mock"] if self.mock_enabled() else []) + base
 
     def get_providers(self) -> tuple[int, dict[str, Any]]:
         registry = build_provider_registry(self.env)
@@ -473,7 +477,7 @@ class GodModeGatewayService:
                     "ok": False,
                     "code": "QUOTA_EXCEEDED",
                     "message": "Seçili sağlayıcıda haftalık/günlük kota sınırına ulaşıldı.",
-                    "alternatives": ["mock", "browser-gguf", "ollama"],
+                    "alternatives": self._alts(["browser-gguf", "ollama"]),
                 }
             return 200, {
                 "ok": True,
@@ -489,7 +493,7 @@ class GodModeGatewayService:
                 "ok": False,
                 "code": "MISSING_API_KEY",
                 "message": f"{spec['label']} için sunucuda {key_env} tanımlı değil.",
-                "alternatives": ["mock", "browser-gguf", "ollama"],
+                "alternatives": self._alts(["browser-gguf", "ollama"]),
             }
 
         url = f"{spec['baseUrl']}/chat/completions"
@@ -546,14 +550,14 @@ class GodModeGatewayService:
                     "ok": False,
                     "code": "QUOTA_EXCEEDED",
                     "message": f"{spec['label']} kota veya hız sınırına ulaştı (HTTP {err.code}).",
-                    "alternatives": ["mock", "browser-gguf", "ollama"],
+                    "alternatives": self._alts(["browser-gguf", "ollama"]),
                 }
             if err.code in (401, 403):
                 return err.code, {
                     "ok": False,
                     "code": "AUTH_ERROR",
                     "message": f"{spec['label']} kimlik doğrulama hatası (HTTP {err.code}). Ortam değişkenini kontrol edin.",
-                    "alternatives": ["mock", "browser-gguf"],
+                    "alternatives": self._alts(["browser-gguf"]),
                 }
             return 502, {
                 "ok": False,
@@ -565,7 +569,7 @@ class GodModeGatewayService:
                 "ok": False,
                 "code": "TIMEOUT",
                 "message": f"{spec['label']} yanıt vermedi (zaman aşımı: {self.timeout_seconds()} sn).",
-                "alternatives": ["mock", "browser-gguf"],
+                "alternatives": self._alts(["browser-gguf"]),
             }
         except urllib.error.URLError as err:
             safe_reason = scrub_secrets(str(err.reason), self._active_secrets())[:200]
@@ -573,7 +577,7 @@ class GodModeGatewayService:
                 "ok": False,
                 "code": "NETWORK_ERROR",
                 "message": f"{spec['label']} sunucusuna ulaşılamadı: {safe_reason}",
-                "alternatives": ["mock", "browser-gguf"],
+                "alternatives": self._alts(["browser-gguf"]),
             }
         except Exception as exc:
             safe_msg = scrub_secrets(str(exc), self._active_secrets())[:200]
@@ -600,11 +604,17 @@ class GodModeGatewayService:
                 pass
 
         if not dg_key or is_json or not raw_body:
-            if not self.mock_enabled() and not dg_key:
+            if not self.mock_enabled():
+                if not dg_key:
+                    return 400, {
+                        "ok": False,
+                        "code": "MISSING_DEEPGRAM_KEY",
+                        "message": "DEEPGRAM_API_KEY tanımlı değil.",
+                    }
                 return 400, {
                     "ok": False,
-                    "code": "MISSING_DEEPGRAM_KEY",
-                    "message": "DEEPGRAM_API_KEY tanımlı değil.",
+                    "code": "EMPTY_AUDIO",
+                    "message": "Yazıya dökülecek ses verisi gönderilmedi.",
                 }
             return 200, {
                 "ok": True,

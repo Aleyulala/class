@@ -274,6 +274,15 @@ const M3U_CMD_RX = /\b(?:m3u8?|iptv|yay[ıi]n\s*listesi|kanal\s*listesi)\b/i;
 const M3U_URL_RX = /(https?:\/\/[^\s<>"]+?\.(?:m3u8?|txt)(?:\?[^\s<>"]*)?)/i;
 
 /** Sohbet girişinden doğal Türkçe komut, .m3u eki, URL veya ham #EXTM3U yakalar */
+/** Yazılan cümle / ek yeni bir M3U denetimi istiyor mu? (yan etkisiz; onay kartından önce sorulur) */
+export function wantsNewCheck({ text = '', pending = [] } = {}) {
+  const t = String(text || '').trim();
+  const m3uFiles = (pending || []).filter((f) => /\.(m3u8?)$/i.test(f.name || ''));
+  const urlMatch = t.match(M3U_URL_RX);
+  return m3uFiles.length > 0 || /#EXTM3U|#EXTINF\s*:/i.test(t) || !!(urlMatch && (/\.m3u8?(?:\?|$)/i.test(urlMatch[1]) || M3U_CMD_RX.test(t)))
+    || (M3U_CMD_RX.test(t) && /\b(kontrol|test|do[gğ]rula|tara|temizle|ay[ıi]kla|a[çc]|analiz|bak)\b/i.test(t)) || /^m3u8?$/i.test(t);
+}
+
 export function handleChatSubmit(ctx) {
   const { text = '', pending = [], clearQ, consumePending, chat, renderChat, persistChat, enabledSources, saveNote, addSource, toast, uid } = ctx;
   const t = String(text || '').trim();
@@ -330,9 +339,8 @@ export function handleChatSubmit(ctx) {
     }
   }
 
-  /* 2. Yeni M3U kontrol isteği mi? */
-  const wantsCheck = m3uFiles.length > 0 || hasRawM3U || (urlMatch && (/\.m3u8?(?:\?|$)/i.test(urlMatch[1]) || M3U_CMD_RX.test(t))) || (M3U_CMD_RX.test(t) && /\b(kontrol|test|do[gğ]rula|tara|temizle|ay[ıi]kla|a[çc]|analiz|bak)\b/i.test(t)) || /^m3u8?$/i.test(t);
-  if (!wantsCheck) return false;
+  /* 2. Yeni M3U kontrol isteği mi? (Class bunu önce onay kartıyla sorar: followOnly yalnız devam komutlarına bakar) */
+  if (ctx.followOnly || !wantsNewCheck({ text: t, pending })) return false;
 
   clearQ();
   const userMsg = { id: uid(), role: 'user', at: Date.now(), text: t || (m3uFiles.map((f) => f.name).join(', ') + ' — M3U kontrol') };
@@ -643,7 +651,8 @@ export function renderCard(msg, { saveNote, addSource, toast, persistChat } = {}
           : null);
     }
 
-    root.replaceChildren(head, prog, stats, loaderBox, toolbar, previewBox, listEl, foot);
+    const legal = el('small', { className: 'muted m3uLegal', textContent: 'Yalnız yayın hakkına sahip olduğun ya da yayıncının herkese açık sunduğu listeleri denetle. Class kanal listesi aramaz, paylaşmaz; yalnız verdiğin bağlantılara erişilebilirlik isteği gönderir.' });
+    root.replaceChildren(head, prog, stats, loaderBox, toolbar, previewBox, listEl, foot, legal);
   };
 
   cardRefreshers.set(msg.id, paint);
@@ -651,4 +660,4 @@ export function renderCard(msg, { saveNote, addSource, toast, persistChat } = {}
   return root;
 }
 
-window.defterM3U = { parseM3U, buildM3U, buildReportMd, handleChatSubmit, renderCard, runCheck, stopCheck };
+window.defterM3U = { parseM3U, buildM3U, buildReportMd, handleChatSubmit, wantsNewCheck, renderCard, runCheck, stopCheck };

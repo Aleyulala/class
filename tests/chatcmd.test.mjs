@@ -123,3 +123,23 @@ test('sohbete şerit düşüren istekler: "komutlar" / "konular" (modele gitmez)
   for (const s of ['konular hakkında bilgi ver', 'bu konular zor', 'komutlar nasıl çalışıyor anlat', 'zihin haritası çıkar', 'komut', '', 'konuları özetle'])
     assert.equal(slideIntent(s), null, s);
 });
+
+test('GodMode yalnız yazıyla: soru, aç/kapat, model seçimi, durum', async () => {
+  const { godmodeIntent: G, godmodeTargets: T } = await import('../docs/chatcmd.js');
+  assert.deepEqual(G('godmode: Türkiye’nin başkenti?'), { kind: 'ask', q: 'Türkiye’nin başkenti?' });
+  assert.deepEqual(G('God Mode: iki\nsatır'), { kind: 'ask', q: 'iki\nsatır' });
+  assert.deepEqual(G('tanrı modu: x'), { kind: 'ask', q: 'x' });
+  assert.deepEqual(G('tüm modellere sor: 2+2 kaç?'), { kind: 'ask', q: '2+2 kaç?' });
+  assert.deepEqual(G('bütün modellere sor 2+2'), { kind: 'ask', q: '2+2' });
+  assert.deepEqual(G('modelleri karşılaştır: özetle'), { kind: 'ask', q: 'özetle' });
+  for (const t of ['godmode aç', 'GodMode’u aç', "godmode'u başlat", 'god mode aç.']) assert.deepEqual(G(t), { kind: 'on' }, t);
+  for (const t of ['godmode kapat', 'godmodeu kapat', 'GodMode’u kapat!']) assert.deepEqual(G(t), { kind: 'off' }, t);
+  for (const t of ['godmode', 'godmode nedir?', 'god modu durumu', 'godmode modelleri', 'GodMode yardım']) assert.deepEqual(G(t), { kind: 'status' }, t);
+  assert.deepEqual(G('godmode modelleri: gemini, groq ve yerel'), { kind: 'set', ids: ['gemini', 'groq', 'engine'], unknown: [] });
+  assert.deepEqual(G('godmode modelleri: hepsi'), { kind: 'set', ids: [], unknown: [] });
+  assert.deepEqual(T('lm studio, chatgpt, xyz'), { ids: ['lmstudio', 'openai'], unknown: ['xyz'] });
+  /* sıradan cümleler GodMode'a gitmez */
+  for (const t of ['godmode nasıl bir proje?', 'merhaba godmode', 'modelleri karşılaştır', 'tüm modeller', 'mod aç']) assert.equal(G(t), null, t);
+  assert.equal(agentKind('GodMode ajanı'), 'multi');
+  assert.equal(agentKind('M3U kontrol ajanı'), 'm3u');
+});

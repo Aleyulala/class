@@ -138,6 +138,8 @@ export const accusative = (label) => (/ajanı$/i.test(label) ? label.replace(/aj
 /** Ajan adından iş türü: onay kartında işi kimin (yerel sunucu / API / tarayıcı) yapacağını göstermek için. */
 export function agentKind(name) {
   const n = String(name || '');
+  if (/godmode|çoklu model/i.test(n)) return 'multi'; /* GodMode: bağlı bütün modeller aynı soruyu yanıtlar (ajan/yapay zekâ seçimi yok) */
+  if (/m3u|iptv/i.test(n)) return 'm3u'; /* kanal listesi denetimi: model gerekmez */
   if (/görsel soru|görme/i.test(n)) return 'vision';
   if (/görsel|resim|image/i.test(n)) return 'image';
   if (/video/i.test(n)) return 'video';
@@ -161,5 +163,42 @@ export function slideIntent(text) {
   const t = String(text || '').toLocaleLowerCase('tr').replace(/[.!?…]+$/u, '').replace(/\s+/g, ' ').trim().replace(/^(?:lütfen|hadi)\s+/u, '');
   if (!t || t.length > 40) return null;
   for (const [k, rx] of SLIDE_RX) if (rx.test(t)) return k;
+  return null;
+}
+
+/* ---------------- GodMode (smol-ai/godmode fikri): aynı soru bağlı bütün modellere, yanıtlar yan yana ----------------
+   Model seçim ekranında değil, yalnız yazıyla çalışır:
+     "godmode: soru" · "tüm modellere sor: soru" · "modelleri karşılaştır: soru"  → tek soru (onay kartıyla)
+     "godmode aç" / "godmode kapat"                                          → sonraki mesajlar hepsine gider / tek modele döner
+     "godmode modelleri: gemini, groq, yerel" · "godmode modelleri: hepsi"   → hangi modeller katılsın
+     "godmode" · "godmode nedir" · "godmode durumu"                           → durum ve yardım kartı */
+const GM_WORD = String.raw`(?:god\s*-?\s*mod(?:e|u)?|tanrı\s+mod(?:u)?)`;
+const GM_ALIAS = [
+  ['engine', /^(?:yerel|ajan|gguf|cihaz|cihazdaki|açık|mevcut|şimdiki|seçili|aktif)$/],
+  ['gemini', /^(?:gemini|google)$/], ['openai', /^(?:openai|gpt|chatgpt)$/], ['groq', /^groq$/], ['openrouter', /^(?:openrouter|router)$/],
+  ['ollama', /^ollama$/], ['lmstudio', /^(?:lmstudio|lm-studio)$/], ['colibri', /^colibri$/],
+];
+/** "gemini, groq ve yerel" → { ids: ['gemini','groq','engine'], unknown: [] }; "hepsi" → { ids: [] } (hepsi = bağlı olanların tümü) */
+export function godmodeTargets(text) {
+  const words = String(text || '').toLocaleLowerCase('tr').replace(/lm\s+studio/g, 'lmstudio').replace(/\b(?:model(?:ler)?i?|ile|olsun|kullan)\b/g, ' ')
+    .split(/[\s,;/+]+|\s+ve\s+/u).map((w) => w.replace(/[.!?:"'’]+$/u, '').trim()).filter((w) => w && w !== 've');
+  if (words.some((w) => /^(?:hepsi|tümü|tüm|bütün|hepsini|tamamı)$/u.test(w))) return { ids: [], unknown: [] };
+  const ids = [], unknown = [];
+  for (const w of words) { const hit = GM_ALIAS.find(([, rx]) => rx.test(w)); if (hit) { if (!ids.includes(hit[0])) ids.push(hit[0]); } else unknown.push(w); }
+  return { ids, unknown };
+}
+/** Yazılan cümle bir GodMode isteği mi? { kind: 'ask'|'on'|'off'|'set'|'status', q?, ids?, unknown? } | null */
+export function godmodeIntent(text) {
+  const t = String(text || '').trim();
+  if (!t || t.length > 8000) return null;
+  let m;
+  if ((m = new RegExp(`^${GM_WORD}\\s+(?:modelleri|hedefleri)\\s*[:：]?\\s*(\\S[\\s\\S]*)$`, 'iu').exec(t))) return { kind: 'set', ...godmodeTargets(m[1]) };
+  if ((m = new RegExp(`^${GM_WORD}\\s*[:：]\\s*(\\S[\\s\\S]*)$`, 'iu').exec(t))) return { kind: 'ask', q: m[1].trim() };
+  if ((m = /^(?:tüm|bütün|her)\s+modell?e(?:re)?\s+sor\s*[:：]?\s*(\S[\s\S]*)$/iu.exec(t))) return { kind: 'ask', q: m[1].trim() };
+  if ((m = /^(?:modelleri|yanıtları)\s+karşılaştır\s*[:：]\s*(\S[\s\S]*)$/iu.exec(t))) return { kind: 'ask', q: m[1].trim() };
+  const one = t.replace(/[.!?]+$/u, '').replace(/\s+/g, ' ');
+  if (new RegExp(`^${GM_WORD}(?:['’]?[ıiuü]|\\s)?\\s*(?:aç|açık|başlat|etkinleştir|kullan)$`, 'iu').test(one)) return { kind: 'on' };
+  if (new RegExp(`^${GM_WORD}(?:['’]?[ıiuü]|\\s)?\\s*(?:kapat|kapa|durdur|bitir|kapalı)$`, 'iu').test(one)) return { kind: 'off' };
+  if (new RegExp(`^${GM_WORD}(?:\\s+(?:nedir|yardım|ayarları|ayarlar|durumu|durum|modelleri|hakkında|nasıl\\s+kullanılır))?$`, 'iu').test(one)) return { kind: 'status' };
   return null;
 }
