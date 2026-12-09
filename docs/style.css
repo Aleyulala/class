@@ -2645,3 +2645,58 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 }
 @media (pointer:coarse){.chBody .msgs .mMore{width:40px;height:40px}}
 .chBody .welcome .nw{white-space:nowrap}
+/* v134 · Defter ekranı — OpenHuman uygulama kabuğundan fikir (kod kopyalanmadı; ölçüler Apple HIG):
+   üst çubuk ile kenar tek parça zemin; Kaynaklar kutusuz kenar menüsü (küçük bölüm başlıkları, kenarlıksız satırlar);
+   sohbet tek belirgin yüzey, yazma kutusu mesaj sütunuyla hizalı yüzen kart; boş defterde (PC) karşılama + yazma kutusu ortada. */
+:root{--nbChrome:color-mix(in srgb,var(--p2) 55%,var(--bg));--cmpBg:var(--p);--chRailW:54px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--nbChrome:var(--bg);--cmpBg:var(--p2)}}
+:root[data-theme="dark"]{--nbChrome:var(--bg);--cmpBg:var(--p2)}
+@media (pointer:coarse){:root{--chRailW:64px}}
+:root body.in-nb{background:var(--nbChrome)}
+:root body.in-nb .top{background:transparent!important;border-bottom:0!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none}
+/* kenar menüsü: bölüm başlığı küçük, satırlar kenarlıksız; seçim kutusu küçük */
+:root body.in-nb #panelSources .ph{min-height:26px;margin:0 0 8px;padding:0 6px}
+:root body.in-nb #panelSources .ph h2{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--mu)}
+:root body.in-nb #panelSources .ph h2::before{content:none}
+:root body.in-nb #panelSources .ph .muted{font-size:12px}
+:root body.in-nb #panelSources #addFile{min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--p);box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:600}
+:root body.in-nb #panelSources #addFile:hover{background:var(--btn);transform:none;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+:root body.in-nb #panelSources .srcMore{gap:2px;margin-top:6px}
+:root body.in-nb #panelSources .srcAct,:root body.in-nb #panelSources .srcBib{min-height:34px;height:34px;padding:0 10px;border-color:transparent;border-radius:10px;background:transparent;font-weight:500}
+:root body.in-nb #panelSources .srcAct:hover,:root body.in-nb #panelSources .srcBib:hover{background:color-mix(in srgb,var(--tx) 6%,transparent)}
+:root body.in-nb #panelSources .srcTools{margin-top:6px;gap:4px}
+:root body.in-nb #panelSources .srcFind{height:36px;border-radius:10px;background:var(--p)}
+:root body.in-nb #panelSources .selall{min-height:28px;margin:8px 0 2px;padding:0 4px 0 8px}
+:root body.in-nb #panelSources #srcList,:root body.in-nb #panelSources #outList{gap:2px}
+:root body.in-nb #panelSources #srcList>li,:root body.in-nb #panelSources #outList>li{padding:5px 2px 5px 6px;border:0;border-radius:10px;background:transparent}
+:root body.in-nb #panelSources #srcList>li:hover,:root body.in-nb #panelSources #outList>li:hover{background:color-mix(in srgb,var(--tx) 5%,transparent)}
+:root body.in-nb #srcList .sIc{width:30px;height:30px;border-radius:8px}
+:root body.in-nb #srcList .sIc svg{width:16px;height:16px}
+:root body.in-nb #srcList .sOpen b{font-size:13.5px}
+:root body.in-nb #srcList input.chk,:root body.in-nb #panelSources .selall input.chk{width:18px;height:18px;border-width:1.5px;border-radius:5px}
+:root body.in-nb #srcList input.chk:checked::after,:root body.in-nb #panelSources .selall input.chk:checked::after{width:4px;height:9px;border-width:0 2px 2px 0}
+:root body.in-nb #srcList li.srcUndo{border:1px dashed var(--line)}
+:root body.in-nb #panelSources>#panelNotes{margin-top:12px;padding-top:12px}
+:root body.in-nb #panelNotes #addNote2{justify-content:flex-start;min-height:34px;padding:0 10px;border:0;border-radius:10px;background:transparent;color:var(--mu);font-weight:500}
+:root body.in-nb #panelNotes #addNote2:hover{background:color-mix(in srgb,var(--tx) 6%,transparent);color:var(--tx);transform:none;box-shadow:none}
+/* sohbet rayı: çerçevesiz; seçili sekme dolu renk (OpenHuman'daki etkin menü öğesi gibi) */
+:root body.in-nb .chPkr{background:transparent;border-color:transparent;box-shadow:none}
+:root body.in-nb #chPkr button.on{background:var(--ac);border-color:transparent;color:var(--acfg);box-shadow:none}
+:root body.in-nb #chPkr button.on:hover svg{color:inherit}
+:root body.in-nb #chPkr button:not(.on):not(:disabled):hover{background:color-mix(in srgb,var(--tx) 6%,transparent)}
+:root body.in-nb #chPkr b{box-shadow:0 0 0 2px var(--p)}
+/* yazma kutusu: yüzen kart */
+:root body.in-nb #composer.composer{background:var(--cmpBg)!important;border:1px solid var(--line);border-radius:16px!important;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px -8px rgba(0,0,0,.14)}
+@media (min-width:901px){
+  :root body.in-nb #cols:not([data-wm=on]){gap:16px;padding:2px 16px 16px 6px}
+  :root body.in-nb #cols:not([data-wm=on])>#panelSources{padding:8px 4px 8px 6px;border:0;border-radius:0;background:transparent;box-shadow:none}
+  :root body.in-nb .rail{background:transparent!important}
+  :root body.in-nb #panelChat{border:1px solid var(--line);border-radius:16px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 32px -14px rgba(0,0,0,.12)}
+  /* yazma kutusu ve bağlam satırı mesaj sütunuyla aynı hizada (sol ray genişliği kadar kaydırılmış, en çok 780 px) */
+  :root body.in-nb #panelChat>#composer,:root body.in-nb #panelChat>#ctxInfo,:root body.in-nb #panelChat>.chHead{align-self:flex-start;width:min(780px,100% - var(--chRailW));margin-left:calc(var(--chRailW) + (100% - var(--chRailW) - min(780px,100% - var(--chRailW))) / 2);margin-right:0;box-sizing:border-box}
+  :root body.in-nb #panelChat.inTopic>#composer,:root body.in-nb #panelChat.inTopic>#ctxInfo{width:100%;margin-left:0}
+  /* boş defter: karşılama, komutlar ve yazma kutusu ekranın ortasında tek grup */
+  :root body.in-nb #panelChat.chEmpty{justify-content:center}
+  :root body.in-nb #panelChat.chEmpty>.chBody{flex:0 1 auto}
+  :root body.in-nb #panelChat.chEmpty .chBody .msgs>.welcome{margin-block:0;padding-bottom:8px}
+}
