@@ -219,7 +219,7 @@ function openSettings(section) {
         window.defterDock?.wide() ? item(ICO.dock, 'Pencere düzeni aç / kapat', 'Paneller sürüklenebilen pencerelere dönüşür', () => { d.close(); window.defterDock.toggle(); }) : null),
       group('Uygulama',
         installed ? null : item(ICO.inst, 'Uygulama olarak kur', 'Ana ekrana ekle, kendi penceresinde açılsın', () => { d.close(); window.defterShell?.install(); }),
-        item(ICO.redo, 'Kurulumu yeniden başlat', 'İlk açılış sihirbazını baştan aç', () => { d.close(); openSetup(); })),
+        item(ICO.redo, 'Kurulumu yeniden başlat', 'İlk açılış sorularını sohbette baştan sor', () => { d.close(); openSetup(); })),
       group('Bağlantılar',
         item(ICO.code, 'GitHub', 'Aleyulala/Class · kaynak kodu, sürümler', null, '', 'https://github.com/Aleyulala/Class'))),
     card('device', ICO.dev, 'Cihaz',
@@ -229,49 +229,17 @@ function openSettings(section) {
   if (section) setTimeout(() => body.querySelector('#st-' + section)?.scrollIntoView({ block: 'start' }), 60);
 }
 
-/* ---------- Kurulum sihirbazı (ilk açılış) ---------- */
-let SU = null;
-function openSetup() {
-  if (!SU) SU = fsDialog('setupDlg', '#Kurulum');
-  const { d, body } = SU; let step = 0;
-  const mem = navigator.deviceMemory || 0, wasm = A().wasmWorks?.() ?? typeof WebAssembly === 'object', gpu = !!navigator.gpu;
-  const rec = !wasm ? 'Bu tarayıcıda WebAssembly kapalı: model yerine yerel sunucu ya da API kullan (Chrome’da “JavaScript optimizer” açık olmalı).'
-    : mem && mem <= 4 ? 'Önerilen (Google Edge Gallery): Gemma 3 270M IT (≈240 MB) veya Qwen2.5 0.5B (≈400 MB). Düşük bellekte en hızlı çalışan modeller.'
-    : gpu ? 'Önerilen (Google Edge Gallery): Gemma 3 1B IT (≈750 MB) veya Gemma 3n E2B (≈2.8 GB, WebGPU ile çok hızlı).' : 'Önerilen (Google Edge Gallery): Gemma 3 270M IT (≈240 MB) veya Gemma 3 1B IT (≈750 MB, işlemci dostu).';
-  const chip = (ok, t) => el('span', { className: 'suChip ' + (ok ? 'ok' : 'no'), textContent: (ok ? '✓ ' : '✕ ') + t });
-  const steps = [
-    () => [el('h2', { textContent: 'Class’a hoş geldin' }), el('p', { className: 'muted', textContent: 'Kaynaklarını yükle, onlarla sohbet et, özet, quiz, bilgi kartı ve zihin haritası çıkar. Her şey bu cihazda kalır. Önce görünümü seç.' }),
-      row('Tema', seg('Tema', [['dark', 'Koyu'], ['light', 'Açık'], ['system', 'Cihaz']], A().getTheme(), (v) => A().setTheme(v))),
-      row('Yazı boyutu', seg('Boyut', [[0.9, 'Küçük'], [1, 'Normal'], [1.1, 'Büyük']], lsGet('class-zoom', 1), (v) => { lsSet('class-zoom', v); applyPrefs(); }))],
-    () => [el('h2', { textContent: 'Cihazın' }), el('p', { className: 'muted', textContent: 'Yapay zekânın bu cihazda nasıl çalışacağını belirlemek için kısa bir kontrol.' }),
-      el('div', { className: 'suChips' }, chip(wasm, 'WebAssembly'), chip(gpu, 'WebGPU'), chip(mem === 0 || mem > 4, mem ? `Bellek ≈ ${mem} GB` : 'Bellek bilinmiyor'), chip(true, `${navigator.hardwareConcurrency || '?'} çekirdek`), chip(true, `${innerWidth}×${innerHeight}`)),
-      el('p', { className: 'stNote', textContent: rec })],
-    () => [el('h2', { textContent: 'Yapay zekâ motoru' }), el('p', { className: 'muted', textContent: 'Birini seç; sonra Ayarlar’dan değiştirebilirsin.' }), ...engineCard(() => {})],
-    () => [el('h2', { textContent: 'Hazırsın' }), el('p', { className: 'muted', textContent: 'İlk not defterini oluştur, bir PDF ya da metin ekle ve soru sor. Ayarlar her zaman sağ üstteki dişlide.' }),
-      el('div', { className: 'stBtns' }, btn('Yeni not defteri oluştur', () => { finish(); A().createNb(); }, 'primary'), btn('Ana sayfaya dön', () => finish()))],
-  ];
-  const dots = el('div', { className: 'suDots' }, ...steps.map(() => el('i')));
-  const back = btn('Geri', () => go(step - 1)), next = btn('İleri', () => go(step + 1), 'primary'), skip = btn('Atla', () => finish());
-  const box = el('div', { className: 'suBox' });
-  function finish() { lsSet('class-setup-done', VERSION); d.close(); }
-  function go(s) {
-    step = Math.max(0, Math.min(steps.length - 1, s)); box.replaceChildren(...steps[step]());
-    [...dots.children].forEach((x, i) => x.classList.toggle('on', i === step)); back.hidden = step === 0; next.hidden = step === steps.length - 1; skip.textContent = step === steps.length - 1 ? 'Kapat' : 'Atla';
-  }
-  body.replaceChildren(el('div', { className: 'suHead' }, el('span', { className: 'suLogo', textContent: 'C' }), dots), box, el('div', { className: 'suNav' }, back, skip, next));
-  d.addEventListener('close', () => lsSet('class-setup-done', VERSION), { once: true });
-  go(0); if (!d.open) d.showModal();
-}
+/* ---------- Kurulum (ilk açılış) ----------
+   Eskiden 4 adımlı tam ekran sihirbazdı; artık sorular sohbette sorulur ve yazıyla cevaplanır (app.js → startOnboarding).
+   "Kurulumu yeniden başlat" soruları baştan sorar (açık defterde, yoksa son defterde). */
+function openSetup() { const d = $('#setDlg'); if (d?.open) d.close(); return A().onboard?.start({ again: true }); }
 
 /* ---------- başlangıç ---------- */
 function boot() {
   restoreEngine();
   const g = $('#gearBtn'); if (g) { g.onclick = (e) => { e.preventDefault(); e.stopImmediatePropagation(); openSettings(); }; g.title = 'Ayarlar'; g.setAttribute('aria-label', 'Ayarlar'); }
   const tb = $('#tuneBtn'); if (tb) tb.onclick = () => openSettings('engine');
-  window.defterSettings = { open: openSettings, setup: openSetup };
-  if (!lsGet('class-setup-done', 0) && !new URLSearchParams(location.search).has('nosetup')) {
-    const ck = $('#cookieDlg'); const start = () => setTimeout(() => { if (!document.querySelector('dialog[open]')) openSetup(); }, 400);
-    if (ck?.open) ck.addEventListener('close', start, { once: true }); else start();
-  }
+  /* zoom: sohbetteki kurulum sorusu da aynı ayarı kullanır */
+  window.defterSettings = { open: openSettings, setup: openSetup, zoom: (v) => { lsSet('class-zoom', v); applyPrefs(); } };
 }
 if (window.defterApp) boot(); else document.addEventListener('defter-ready', boot, { once: true });

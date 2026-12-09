@@ -28,6 +28,7 @@ import { mountSrcEdit } from './srcedit.js';
 import { extractDoi, citeHtml } from './citation.js';
 import { researchNode, SI as SCI_IC } from './research-ui.js';
 import { openBubble, closeBubble } from './bubble.js';
+import { STEPS as ONB, matchOption, isSkip, isFinish, providerFrom, numberOf } from './onboard.js';
 import { sciIntent, MODES as SCI_MODES } from './scholar.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1974,6 +1975,12 @@ $('#composer').onsubmit = async (e) => {
   const sw = t ? parseSideSwitch(t) : '';
   if (sw && waiting) { clearQ(); waiting.go(sw); return; }
   if (sw) { clearQ(); await switchSide(sw, t); return; }
+  /* sohbette bekleyen soruya yazıyla cevap: ilk açılış soruları, sağlayıcı kartı, model seçimi kartı */
+  if (t && !pending.length && typedAnswer(t)) { clearQ(); return; }
+  if (t && !pending.length && window.defterModels?.inChat?.()) {
+    const r = await window.defterModels.answer(t);
+    if (r) { clearQ(); userSaid(t); classSay(r, 'Model'); return; }
+  }
   { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }
   if (t && godmodeIntent(t) && naturalCmd(t)) return; /* "godmode: …" diğer komut ayrıştırıcılarından önce */
   if (t && !pending.length) { const j = await jarvisCmd(t); if (j?.rest) t = j.rest; else if (j !== null) return; } /* komutlar yapıldı; kalan istek aşağıda sohbete gider */
@@ -2725,11 +2732,13 @@ const localNote = (id) => id === 'ollama' ? `\n\nOllama’yı tarayıcıdan kull
   : id === 'lmstudio' ? '\n\nLM Studio’da yerel sunucuyu başlat ve sunucu ayarlarından CORS’u aç. Model adını görmek için “modelleri listele” yaz.' : '';
 const providerDone = (id) => `Sohbet artık **${provName(id)} · ${CFG.api.model || 'model seçilmedi'}** ile çalışıyor. Modeli değiştirmek için “modelleri listele” yaz.${localNote(id)}`;
 /* Sağlayıcı seçme kartı (eskiden Ayarlar › Yapay zekâ motoru'ndaki API kutusu) */
+let provPick = null;
 function providerCard(said) {
   if (said) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said });
   pushCard({ title: 'Yapay zekâ sağlayıcısı', via: 'Ayarlar', cls: 'ccProv' }, (node, m) => {
     const cur = curProvider();
     const choose = (id) => {
+      if (provPick?.m === m) provPick = null;
       if (id === 'other') { settleCard(m, 'OpenAI uyumlu bir sunucunun adresini yaz: “api adresi https://sunucu/v1 yap”. Anahtar gerekiyorsa sonra “api anahtarımı kaydet” yaz.', { via: 'Ayarlar' }); return; }
       const p = presetOf(id); const key = CFG.apiKeys?.[id] || (CFG.api.provider === id ? CFG.api.key : '');
       if (p.key && !key) { dropCard(m); keyCard(id); return; }
@@ -2737,9 +2746,22 @@ function providerCard(said) {
     };
     node.append(el('b', { className: 'ccTitle', textContent: 'Sohbet hangi yapay zekâyla çalışsın?' }),
       el('small', { className: 'ccWho', textContent: 'API’dekiler (Gemini, OpenAI, OpenRouter, Groq) anahtarla çalışır; anahtar yoksa sorulur. Ollama ve LM Studio bilgisayarında, internetsiz çalışır.' }),
-      el('div', { className: 'ccSeg', role: 'group', ariaLabel: 'Sağlayıcı' }, ...PROVIDER_PRESETS.map((p) => el('button', { type: 'button', className: 'ccOpt' + (p.id === cur ? ' on' : ''), textContent: p.name, ariaPressed: String(p.id === cur), onclick: () => choose(p.id) }))),
-      el('div', { className: 'ccBtns' }, cardBtn('Vazgeç', () => { dropCard(m); renderChat(); persistChat(); }, 'ghost')));
+      el('div', { className: 'ccSeg', role: 'group', ariaLabel: 'Sağlayıcı' }, ...PROVIDER_PRESETS.map((p, k) => el('button', { type: 'button', className: 'ccOpt' + (p.id === cur ? ' on' : ''), ariaPressed: String(p.id === cur), onclick: () => choose(p.id) }, el('span', { className: 'ccNo', textContent: String(k + 1) }), p.name))),
+      el('small', { className: 'ccTip', textContent: 'Numarasını ya da adını yazman yeter: “1”, “gemini”, “openai”, “groq”, “ollama”, “lm studio”, “diğer”…' }),
+      el('div', { className: 'ccBtns' }, cardBtn('Vazgeç', () => { if (provPick?.m === m) provPick = null; dropCard(m); renderChat(); persistChat(); }, 'ghost')));
+    provPick = { m, choose };
   });
+}
+/* Bekleyen bir soru kartına yazılmış cevap mı? (ilk açılış soruları, sağlayıcı kartı, çerez notu) — öyleyse uygular */
+const COOKIE_TEXT = 'Tercihlerini hatırlamak ve Class’ı kullanma deneyimini iyileştirmek için tarayıcında yerel depolama (IndexedDB, OPFS) ve çerezler kullanılır. Not defterlerin, kaynakların ve indirdiğin modeller yalnız bu cihazda saklanır, hiçbir sunucuya gönderilmez.';
+function typedAnswer(t) {
+  if (onbAnswer(t)) return true;
+  if (provPick && chat.includes(provPick.m) && cardDom.has(provPick.m.id)) {
+    const n = numberOf(t); const id = n ? PROVIDER_PRESETS[n - 1]?.id : providerFrom(t);
+    if (id) { const c = provPick.choose; userSaid(t, provPick.m); c(id); return true; }
+  }
+  if (/^(cerez|cerezler|cerez politikasi|gizlilik|gizlilik politikasi)$/.test(t.toLocaleLowerCase('tr').replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[c]).replace(/[^a-z ]/g, '').trim())) { userSaid(t); classSay('**Çerez politikası:** ' + COOKIE_TEXT, 'Class'); return true; }
+  return false;
 }
 /* Sağlayıcının /models listesi: model seçme kartı (eskiden "Modelleri getir") */
 async function fetchModels() {
@@ -2786,6 +2808,164 @@ function modelPickCard(body, onDrop) {
   m = pushCard({ title: 'Model seçimi', via: 'Model', cls: 'ccPick' }, (node) => node.append(body, el('div', { className: 'ccBtns' }, cardBtn('Kapat', drop, 'ghost'))));
   pickCard = m; show();
   return { alive: () => !!m && chat.includes(m) && cardDom.has(m.id), drop, show };
+}
+/* ---------- İlk açılış soruları sohbette ----------
+   Eskiden ilk açılışta çerez penceresi ve 4 adımlı kurulum sihirbazı (tam ekran) açılıyordu. Artık sorular Class'ın
+   sohbet mesajı olarak gelir: düğmeye dokunmak ya da cevabı yazmak (söylemek) yeter — "koyu", "büyük", "kur",
+   "bu cihazda", "gemini", "2"… "atla" o soruyu geçer, "kurulumu bitir" hepsini. Anlaşılmayan yazı sohbete gider,
+   soru beklemeye devam eder. Defter yoksa "İlk not defterim" açılır; yarıda kalırsa yenileyince kaldığı sorudan sürer.
+   Aynı kart sonradan gelen "uygulama olarak kur" sorusu için de kullanılır (tek soruluk, kurulum sayılmaz). */
+const ONB_NB = 'class-setup-nb', ONB_STEP = 'class-setup-step', SETUP_KEY = 'class-setup-done';
+const lsRaw = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsPut = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} };
+const setupDone = () => { const v = lsRaw(SETUP_KEY); try { return !!v && !!JSON.parse(v); } catch { return !!v; } };
+const onb = { m: null, steps: [], i: 0, mini: false };
+const onbAlive = () => !!onb.m && chat.includes(onb.m) && cardDom.has(onb.m.id);
+const ONB_Q = {
+  theme: 'Koyu mu, açık mı, yoksa cihazının ayarına mı uysun?',
+  zoom: 'Yazılar ve düğmeler ne büyüklükte olsun?',
+  install: 'Class’ı ana ekrana uygulama olarak kurayım mı? Kendi penceresinde, tam ekran açılır; internetsiz de çalışır.',
+  engine: 'Sohbet hangi yolla çalışsın?',
+};
+const ONB_TIP = {
+  theme: '“koyu”, “açık” ya da “cihaz” yazman yeter.',
+  zoom: '“büyük”, “çok büyük”, “normal” ya da “küçük” yazman yeter.',
+  install: '“kur” ya da “şimdi değil” yazman yeter.',
+  engine: '“bu cihazda”, “gemini”, “yerel sunucu” ya da numarasını (1–4) yazman yeter.',
+};
+const ONB_SUB = {
+  device: () => { const mem = navigator.deviceMemory || 0; return `Model bir kez iner, sonra internetsiz çalışır. ${MOBILE || (mem && mem <= 4) ? 'Bu cihaza öneri: Gemma 3 270M (≈240 MB).' : 'Bu cihaza öneri: Gemma 3 1B (≈750 MB) ya da Gemma 3 270M (≈240 MB).'}` },
+  api: () => 'Gemini, OpenAI, OpenRouter ya da Groq anahtarıyla; cihazı yormaz. Ollama ve LM Studio da burada.',
+  server: () => 'Class’ı bilgisayarında başlatıcıyla (windows.bat / linux.sh / mac.sh) açtıysan; GPU kullanır.',
+  later: () => 'Şimdilik model yok; istediğin an “model seç” yaz.',
+};
+function onbDevice() {
+  const mem = navigator.deviceMemory || 0, wasm = wasmWorks?.() ?? typeof WebAssembly === 'object', gpu = !!navigator.gpu;
+  return `Bu cihaz: ${MOBILE ? 'telefon' : 'bilgisayar'} · ${mem ? `≈${mem} GB bellek` : 'bellek bilinmiyor'} · ${navigator.hardwareConcurrency || '?'} çekirdek · WebAssembly ${wasm ? 'var' : 'yok'} · WebGPU ${gpu ? 'var' : 'yok'}`;
+}
+const classSay = (text, via = 'Kurulum') => { chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); };
+/* Soru kartına yazıyla cevap (before = kart): cevap kartın üstüne yazılır, kart da sonucuna dönüşür → "koyu" ardından "Görünüm: Koyu ✓" */
+const userSaid = (t, before) => { const u = { id: uid(), at: Date.now(), role: 'user', cmd: true, text: redactSecrets(t) }; const k = before ? chat.indexOf(before) : -1; if (k >= 0) chat.splice(k, 0, u); else chat.push(u); };
+function onbShow(m) { requestAnimationFrame(() => { const n = m && $(`#msgs .msg[data-mid="${m.id}"]`); if (n) n.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); }
+function onbAsk(i) {
+  onb.i = i; const id = onb.steps[i];
+  if (!id) { onbFinish(); return; }
+  if (!onb.mini) lsPut(ONB_STEP, id); /* yenilenirse kaldığı sorudan sürer (sıra değil ad: kurulum sorusu bu kez olmayabilir) */
+  const S = ONB[id];
+  const n = onb.mini ? '' : `${i + 1}/${onb.steps.length} · `;
+  onb.m = pushCard({ title: S.title, via: onb.mini ? 'Class' : 'Kurulum', cls: 'ccOnb' }, (node, m) => {
+    const opts = S.options.map((o, k) => el('button', { type: 'button', className: 'ccOpt' + (id === 'theme' && o.v === getTheme() ? ' on' : ''), onclick: () => onbChoose(o, '') },
+      el('span', { className: 'ccNo', textContent: String(k + 1) }), el('b', { textContent: o.label }), id === 'engine' ? el('small', { textContent: ONB_SUB[o.v]() }) : ''));
+    node.append(el('b', { className: 'ccTitle', textContent: n + S.title }), el('p', { className: 'ccWho', textContent: ONB_Q[id] }),
+      id === 'engine' ? el('small', { className: 'ccFiles', textContent: onbDevice() }) : '',
+      el('div', { className: 'ccSeg ccOnbOpts' + (id === 'engine' ? ' col' : ''), role: 'group', ariaLabel: S.title }, ...opts),
+      el('small', { className: 'ccTip', textContent: ONB_TIP[id] + (onb.mini ? '' : ' “atla” bu soruyu, “kurulumu bitir” hepsini geçer.') }),
+      onb.mini ? '' : el('div', { className: 'ccBtns' }, cardBtn('Atla', () => onbSkip(), 'ghost'), cardBtn('Kurulumu bitir', () => onbStopAll(), 'ghost')));
+  });
+  onbShow(onb.m);
+}
+function onbSettle(text) { const m = onb.m; onb.m = null; if (m && chat.includes(m)) settleCard(m, text, { via: onb.mini ? 'Class' : 'Kurulum' }); }
+async function onbChoose(o, typed) {
+  if (!onbAlive()) return;
+  const id = onb.steps[onb.i], S = ONB[id];
+  if (id === 'theme') setTheme(o.v);
+  if (id === 'zoom') window.defterSettings?.zoom?.(o.v);
+  if (id === 'install') {
+    if (o.v === 'no') { lsPut('defter-install-no', String(Date.now())); onbSettle(`**${S.title}:** ${o.label} ✓ (7 gün sonra yeniden sorulur; istersen ⋮ → Uygulama olarak kur)`); }
+    else {
+      onbSettle(`**${S.title}:** ${o.label} ✓`);
+      const r = await window.defterShell?.promptInstall?.();
+      if (r === 'ios') classSay('Safari’de **Paylaş** düğmesine, sonra **Ana Ekrana Ekle**’ye dokun.', onb.mini ? 'Class' : 'Kurulum');
+      else if (r === 'manual') classSay('Tarayıcı menüsünden **Uygulamayı yükle** ya da **Ana ekrana ekle**’yi seç.', onb.mini ? 'Class' : 'Kurulum');
+      else if (r === 'no') classSay('Kurulum iptal edildi; istersen ⋮ → Uygulama olarak kur.', onb.mini ? 'Class' : 'Kurulum');
+    }
+    onbAsk(onb.i + 1); return;
+  }
+  if (id === 'engine') { onbSettle(`**${S.title}:** ${o.label} ✓`); onbEngine(o.v, typed); return; }
+  onbSettle(`**${S.title}:** ${o.label} ✓`);
+  onbAsk(onb.i + 1);
+}
+function onbSkip() {
+  if (!onbAlive()) return;
+  const id = onb.steps[onb.i];
+  onbSettle(`**${ONB[id].title}:** atlandı`);
+  if (id === 'engine') { onbEngine('later', ''); return; }
+  onbAsk(onb.i + 1);
+}
+function onbStopAll() { if (!onbAlive()) return; onbSettle(`**${ONB[onb.steps[onb.i]].title}:** atlandı · kurulum bitti`); onbFinish(); }
+const ONB_DONE = '**Hazırsın.** Kaynak eklemek için **+ → Dosya ekle**, ya da doğrudan bir soru yaz. Ayarları da yazarak değiştirebilirsin: “koyu temaya geç”, “model seç”, “ayarlarımı göster”, “neler yapabilirsin”.';
+function onbFinish(extra = '') {
+  const mini = onb.mini; onb.m = null; onb.mini = false;
+  if (mini) return;
+  lsPut(SETUP_KEY, JSON.stringify('25')); lsPut(ONB_STEP, null); lsPut(ONB_NB, null);
+  classSay(ONB_DONE + (extra ? '\n\n' + extra : ''));
+}
+async function onbEngine(v, typed) {
+  const prov = typed ? providerFrom(typed) : '';
+  if (v === 'device') {
+    onbFinish('Son adım: aşağıdaki listeden bir model seç — **numarasını ya da adını yazman** yeter (ör. “1” ya da “gemma 270m”).'); window.defterModels?.open('chat', { side: 'local', task: 'Sohbet' });
+    const r = typed ? await window.defterModels?.pick?.(typed) : null; if (r) classSay(r, 'Model'); /* "gemma 270m" yazıldıysa o model hemen seçilir */
+    return;
+  }
+  if (v === 'api') {
+    onbFinish(prov ? '' : 'Son adım: aşağıdan sağlayıcıyı seç — adını yazman yeter (ör. “gemini”). Anahtarı sohbete yapıştırırsan kaydedilir, mesaj olarak görünmez.');
+    if (prov && prov !== 'other') window.defterApp.connectProvider(prov); else providerCard();
+    return;
+  }
+  if (v === 'server') {
+    let ok = false; try { ok = !!(await window.defterHub?.server?.())?.ok; } catch {}
+    if (ok) { onbFinish('Yerel sunucu bağlı. Son adım: aşağıdan sunucudaki bir modeli seç — numarasını ya da adını yaz.'); window.defterModels?.open('chat', { side: 'local', task: 'Sohbet' }); }
+    else onbFinish('Yerel sunucu şu an bağlı değil. Class’ı bilgisayarında başlatıcıyla (windows.bat / linux.sh / mac.sh) açınca modelleri burada görünür. O zamana kadar “model seç” yazıp başka bir yol seçebilirsin.');
+    return;
+  }
+  onbFinish('Model seçmedin; komutlar (tema, not, hatırlatıcı…) modelsiz çalışır. Sohbet için istediğin an “model seç” yaz.');
+}
+/** Yazılan cevap bekleyen soruya mı? Öyleyse uygular ve true döner. */
+function onbAnswer(t) {
+  if (!onbAlive()) return false;
+  if (!onb.mini && isFinish(t)) { userSaid(t, onb.m); onbStopAll(); return true; }
+  if (!onb.mini && isSkip(t)) { userSaid(t, onb.m); onbSkip(); return true; }
+  const o = matchOption(onb.steps[onb.i], t); if (!o) return false;
+  userSaid(t, onb.m); onbChoose(o, t); return true;
+}
+async function startOnboarding({ again = false } = {}) {
+  try { localStorage.setItem(CK, '1'); } catch {}
+  if (onbAlive()) { onbShow(onb.m); return; }
+  if (!nb) {
+    const keep = lsRaw(ONB_NB);
+    const pickNb = (keep && notebooks.find((x) => x.id === keep)) || notebooks.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    if (pickNb) await openNb(pickNb.id); else await createNb({ title: 'İlk not defterim', quiet: true });
+  }
+  if (!nb) return;
+  lsPut(ONB_NB, nb.id);
+  if (thr) closeThread();
+  if (pane !== 'chat') setPane('chat');
+  if (matchMedia('(max-width:900px)').matches) setTab('chat');
+  onb.mini = false;
+  const declined = Date.now() - (+lsRaw('defter-install-no') || 0) < 7 * 864e5;
+  onb.steps = ['theme', 'zoom', ...(window.defterShell?.canInstall?.() && !declined ? ['install'] : []), 'engine'];
+  const keep = lsRaw(ONB_STEP), k = onb.steps.indexOf(keep);
+  const from = again || !keep ? 0 : k >= 0 ? k : onb.steps.indexOf('engine');
+  if (from === 0) classSay('**Merhaba, ben Class.** Kaynaklarını (PDF, Word, ses, web sayfası…) ekle, onlarla sohbet et; özet, quiz, bilgi kartı ve zihin haritası çıkar.\n\n' +
+    `Başlamadan ${onb.steps.length} kısa soru soracağım. Cevabı **yazman** yeter; düğmeler de var.\n\n` +
+    '**Gizlilik:** Defterlerin, kaynakların ve indirdiğin modeller yalnız bu cihazda saklanır (tarayıcının yerel depolaması ve çerezler); hiçbir sunucuya gönderilmez. Ayrıntı için “çerez politikası” yaz.', 'Class');
+  onbAsk(from);
+}
+/* Kurulumu bitmiş ama çerez notunu hiç görmemiş kullanıcı (eski sürümden): sohbette bir kez kısa not */
+function cookieNoteOnce() {
+  if (lsRaw('defter_cookie_ok_v1') === '1' || onbAlive() || !setupDone() || !nb) return;
+  lsPut('defter_cookie_ok_v1', '1');
+  classSay('**Gizlilik:** Defterlerin, kaynakların ve indirdiğin modeller yalnız bu cihazda saklanır (tarayıcının yerel depolaması ve çerezler); hiçbir sunucuya gönderilmez. Ayrıntı için “çerez politikası” yaz.', 'Class');
+}
+/* shell.js: tarayıcı "kurulabilir" deyince soru sohbette sorulur. Kurulum sürüyorsa sorulara eklenir; defter açık değilse false (eski alt sayfa). */
+function askInstall() {
+  if (!setupDone() && !params.has('nosetup') && !onbAlive()) return true; // açılış soruları başlayınca kendisi sorar
+  if (!nb) return false;
+  if (onbAlive() && !onb.mini) { const e = onb.steps.indexOf('engine'); if (!onb.steps.includes('install') && onb.i < e) onb.steps.splice(e, 0, 'install'); return true; }
+  if (onbAlive()) return true;
+  // Başka bir soru cevap bekliyorsa ("1" yazınca karışmasın) biraz sonra yeniden dene.
+  if (askCard?.m && chat.includes(askCard.m) || provPick && chat.includes(provPick.m) || window.defterModels?.inChat?.()) { setTimeout(() => { if (window.defterShell?.canInstall?.()) askInstall(); }, 20000); return true; }
+  onb.mini = true; onb.steps = ['install']; onbAsk(0); return true;
 }
 const MEDIA_LABEL = { image: 'Görsel modeli', tts: 'Ses modeli', stt: 'Yazıya dök modeli', voice: 'Birinci ses', voice2: 'İkinci ses' };
 async function settingsSummary() {
@@ -3043,9 +3223,10 @@ function renderHomeSide(counts = {}) {
     requestAnimationFrame(() => tagsBox._carSync?.());
   }
 }
-async function createNb() {
-  const n = { id: uid(), title: 'Adsız not defteri', icon: ICONS[notebooks.length % ICONS.length], createdAt: Date.now(), updatedAt: Date.now() };
-  notebooks.push(n); await DB.put('notebooks', n); await openNb(n.id); $('#srcDlg').showModal();
+async function createNb(opt) {
+  const o = opt && typeof opt === 'object' ? opt : {};
+  const n = { id: uid(), title: o.title || 'Adsız not defteri', icon: ICONS[notebooks.length % ICONS.length], createdAt: Date.now(), updatedAt: Date.now() };
+  notebooks.push(n); await DB.put('notebooks', n); await openNb(n.id); if (!o.quiet) $('#srcDlg').showModal();
 }
 async function renameNb(n) {
   const t = prompt('Not defteri başlığı', n.title); if (t === null) return;
@@ -3079,6 +3260,7 @@ async function openNb(id) {
   cancelReply(); pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = []; renderPending();
   setTab('chat'); renderSources(); renderNotes(); renderOutputs(); renderChat(); updateHistN();
   loadTodos().then(() => { if (nb === n && chat.some((m) => m.kind === 'todo')) renderChat(); }).catch(() => {});
+  cookieNoteOnce();
 }
 function goHome(force = false) {
   if (busy && !force) return;
@@ -3312,13 +3494,9 @@ function fsGrip(d) {
 document.querySelectorAll('dialog.fs, dialog.spot').forEach(fsGrip);
 new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.matches?.('dialog.fs, dialog.spot')) { fsGrip(n); if (n.matches('dialog.fs')) n.querySelector(':scope > .fsBar') || fsInit(n); } }).observe(document.body, { childList: true });
 const CK = 'defter_cookie_ok_v1';
-(() => {
-  let seen = false; try { seen = localStorage.getItem(CK) === '1'; } catch {}
-  const d = $('#cookieDlg'); if (seen) return;
-  const ok = () => { try { localStorage.setItem(CK, '1'); } catch {} };
-  d.addEventListener('close', ok); $('#ckOk').onclick = () => d.close();
-  d.showModal(); $('#ckOk').focus();
-})();
+/* Çerez notu artık pencere değil: ilk açılışta karşılama mesajında, kurulumu önceden bitmiş olana bir defter açılınca
+   sohbette bir kez (cookieNoteOnce). #cookieDlg yalnız menüden / aramadan “Çerez politikası” açılınca kullanılır. */
+$('#ckOk').onclick = () => $('#cookieDlg').close();
 
 /* ---------------- Başlangıç ---------------- */
 (async () => {
@@ -3333,6 +3511,8 @@ const CK = 'defter_cookie_ok_v1';
     if (MOBILE) { $('#nctx').value = '2048'; $('#useGpu').checked = false; }
     const m = location.hash.match(/^#nb-(.+)$/);
     if (m && notebooks.some((x) => x.id === m[1])) await openNb(m[1]); else { setView('home'); await renderHome(); }
+    /* ilk açılış soruları sohbette (eski kurulum sihirbazı ve çerez penceresi yerine) */
+    if (!setupDone() && !params.has('nosetup')) await startOnboarding();
     if (!crossOriginIsolated && !params.has('nocoi')) toast('Not: çok çekirdekli mod için sayfa bir kez yenilenebilir (service worker).');
     const cap = capabilityNote();
     const mobileNote = MOBILE ? ' Mobilde Gemma 3 270M IT (240 MB) veya Qwen2.5 0.5B, 2048 bağlam ve CPU modu önerilir.' : '';
@@ -3423,7 +3603,7 @@ async function addSourceExt(title, text, kind, lang, extra) { if (!nb) throw new
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard(); return true; }, modelPickCard, onModelLoad: (f) => { dlSubs.add(f); return () => dlSubs.delete(f); },
+window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard(); return true; }, modelPickCard, onboard: { start: (o) => startOnboarding(o), alive: () => onbAlive(), answer: (t) => onbAnswer(t) }, askInstall, onModelLoad: (f) => { dlSubs.add(f); return () => dlSubs.delete(f); },
   /* Model seçimindeki "Bağla / Geç": anahtar yoksa güvenli anahtar kartı, varsa doğrudan geçiş (sonuç sohbete yazılır) */
   connectProvider: (id) => {
     const p = presetOf(id); if (!nb || !p) return false;

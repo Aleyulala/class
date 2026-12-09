@@ -32,11 +32,20 @@ function installSheet(manual) {
   if (window.defterSheet?.sheetize) window.defterSheet.sheetize(sheet.querySelector('.sheet'), { close: no });
   document.body.append(sheet); sheet.querySelector('.btn.primary, .btn')?.focus();
 }
+const canInstall = () => !standalone() && (!!deferred || isIOS());
+/* Sohbetteki "Uygulama olarak kurulsun mu?" sorusu için: 'ok' | 'no' | 'ios' | 'manual' | 'done' */
+async function promptInstall() {
+  if (standalone()) return 'done';
+  if (deferred) { const d = deferred; deferred = null; try { d.prompt(); const c = await d.userChoice; return c?.outcome === 'accepted' ? 'ok' : 'no'; } catch { return 'manual'; } }
+  return isIOS() ? 'ios' : 'manual';
+}
+/* Soru önce sohbette sorulur (defter açıksa); defter açık değilse eski alt sayfa. Kurulamayan tarayıcıda kendiliğinden sorulmaz (⋮ menüsünde durur). */
 function maybeAsk() {
-  if (standalone() || sheet ) return;
+  if (!canInstall() || sheet) return;
   if (Date.now() - lsGet('defter-install-no', 0) < 7 * 864e5) return;
+  if (A()?.askInstall?.()) return;
   if (document.querySelector('dialog[open]')) { setTimeout(maybeAsk, 2500); return; }
-  setTimeout(() => { if (!document.querySelector('dialog[open]')) installSheet(false); else maybeAsk(); }, 2500);
+  setTimeout(() => { if (!canInstall() || sheet || A()?.askInstall?.()) return; if (!document.querySelector('dialog[open]')) installSheet(false); else maybeAsk(); }, 2500);
 }
 if (isIOS()) setTimeout(maybeAsk, 3000);
 
@@ -302,7 +311,7 @@ function boot() {
   new MutationObserver(() => renderRail()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   new MutationObserver(() => renderRail()).observe(cols(), { attributes: true, attributeFilter: ['hidden'] });
   window.defterShell = {
-    toggleWm: () => setWm(!dockOn()), install: () => installSheet(true), standalone, wide,
+    toggleWm: () => setWm(!dockOn()), install: () => installSheet(true), canInstall, promptInstall, standalone, wide,
     menuItems: () => [
       '-',
       ...(D()?.wide() ? [{ icon: 'win', label: 'Pencere düzeni', sub: dockOn() ? 'Açık: sekmeleri sürükle, yüzdür, yerleştir' : 'Krita gibi sekmeli ve yüzen pencereler', check: dockOn(), run: () => setWm(!dockOn()) }] : []),

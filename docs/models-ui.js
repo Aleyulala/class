@@ -3,6 +3,7 @@
    Yalnız gerçekten bilinen bilgi gösterilir: fiyat ve çıkış tarihi yalnız sağlayıcı verirse (ör. OpenRouter),
    yetenek etiketleri yalnız doğrulanınca. Canlı ses adayları kaynaklı doğrulama durumuyla, seçilemez biçimde listelenir. */
 import { isLocalBase, SIDE_NAME } from './providers.js';
+import { fold, numberOf, pickByText, searchWords, hasWords } from './onboard.js';
 
 const A = () => window.defterApp;
 const el = (tag, props = {}, ...kids) => {
@@ -206,7 +207,7 @@ async function visionTest(btn) {
 const CATS = [['all', 'Tümü'], ['featured', 'Öne çıkan'], ['chat', 'Sohbet'], ['gemma', 'Gemma'], ['live', 'Canlı'], ['image', 'Görsel'], ['video', 'Video'], ['audio', 'Ses'], ['music', 'Müzik'], ['agents', 'Görevler']];
 /* Taraf: ajan = yerel (tarayıcıdaki GGUF, yerel sunucu, Ollama / LM Studio); yapay zekâ = çevrimiçi API. Kategoriyle birlikte süzer. */
 const SIDES = [['', 'Hepsi', 'Ajan ve yapay zekâ'], ['local', 'Ajan', 'Yerel: GGUF (tarayıcı), yerel sunucu, Ollama / LM Studio — görsel, yazı ya da ses'], ['ai', 'Yapay zekâ', 'Çevrimiçi: Gemini, OpenAI, OpenRouter, Groq…']];
-function card(it) {
+function card(it, i) {
   const f = favs().has(it.key);
   const bm = lsGet(BENCH, {}); const app = A(); const curKey = app ? `${app.engine.kind}:${app.engine.label}` : '';
   const isCur = (it.badges || []).includes('Kullanılıyor');
@@ -215,7 +216,7 @@ function card(it) {
     el('div', { className: 'msTop' },
       el('span', { className: 'msIc', html: it.icon || IC.spark }),
       el('div', { className: 'msName' },
-        el('div', { className: 'msT' }, el('b', { text: it.name }), ...(it.badges || []).map((x) => el('span', { className: 'msB' + (x === 'Ajan' ? ' sdL' : x === 'Yapay zekâ' ? ' sdA' : /Kullanılıyor|Çalışıyor|Yüklü$|Önerilen|✓|uygun|Bağlı$|Son model/.test(x) ? ' ok' : /Doğrulanmadı|yok|Bağlantı|ağır|çalışmaz/.test(x) ? ' warn' : ''), text: x }))),
+        el('div', { className: 'msT' }, S.card?.alive() ? el('span', { className: 'msNo', 'aria-hidden': 'true', text: String(i + 1) }) : null, el('b', { text: it.name }), ...(it.badges || []).map((x) => el('span', { className: 'msB' + (x === 'Ajan' ? ' sdL' : x === 'Yapay zekâ' ? ' sdA' : /Kullanılıyor|Çalışıyor|Yüklü$|Önerilen|✓|uygun|Bağlı$|Son model/.test(x) ? ' ok' : /Doğrulanmadı|yok|Bağlantı|ağır|çalışmaz/.test(x) ? ' warn' : ''), text: x }))),
         el('code', { text: it.id })),
       el('div', { className: 'msActs' },
         el('button', { type: 'button', className: 'msA' + (f ? ' on' : ''), title: f ? 'Yıldızı kaldır' : 'Yıldızla', 'aria-label': 'Yıldızla', 'aria-pressed': String(f), html: IC.star, onclick: () => { toggleFav(it.key); render(); } }),
@@ -234,14 +235,14 @@ function card(it) {
 /* cihaza uygun olan önde, ağır olan sonda; API listesi araya karışmasın diye yollar ve tarayıcı modelleri ondan önce */
 const rank = (it) => (it.fit === true ? 2 : it.fit === false ? -1 : 0) + ((it.badges || []).includes('Önerilen') ? 1 : 0) + (String(it.key).startsWith('api:') ? -0.5 : 0);
 function filtered() {
-  const q = S.q.value.trim().toLocaleLowerCase('tr'); const f = favs();
+  const ws = fold(S.q.value).split(' ').filter(Boolean); const f = favs();
   return S.items.filter((it) => {
     if (S.cat === 'featured' && !(it.featured || f.has(it.key) || (it.badges || []).includes('Kullanılıyor'))) return false;
     if (S.cat === 'fav' && !f.has(it.key)) return false;
     if (S.cat === 'gemma' && !/gemma/i.test(it.name + it.id)) return false;
     if (S.side && it.side !== S.side) return false;
     if (!['all', 'featured', 'fav', 'gemma'].includes(S.cat) && !(it.cat || []).includes(S.cat)) return false;
-    return !q || `${it.name} ${it.id} ${it.desc}`.toLocaleLowerCase('tr').includes(q);
+    return !ws.length || hasWords(`${it.name} ${it.id} ${it.desc}`, ws); /* Türkçe harf ve ek fark etmez: "gemmayı" → Gemma */
   }).sort((a, b) => (f.has(b.key) - f.has(a.key)) || ((b.badges || []).includes('Kullanılıyor') - (a.badges || []).includes('Kullanılıyor'))
     || (rank(b) - rank(a)));
 }
@@ -254,18 +255,21 @@ function render() {
   const rows = filtered();
   const what = S.side ? SIDE_NAME[S.side].toLocaleLowerCase('tr') : 'model';
   S.head.replaceChildren(el('b', { text: S.task ? `${S.task} için ${what} seç` : 'Model seçimi' }), el('small', { text: `${devLine()} — ${DEV.phone ? 'telefonuna' : 'bilgisayarına'} uygun olanlar önde.` }),
+    S.card?.alive() ? el('small', { className: 'msHint', text: 'Numarasını ya da adını yazman yeter: “1”, “gemma 270m”, “önerilen”. “ajan”, “yapay zekâ”, “görsel”, “hepsi” listeyi değiştirir; “kapat” kapatır.' }) : null,
     el('div', { className: 'msSide', role: 'group', 'aria-label': 'Kim yapsın' }, ...SIDES.map(([id, label, tip]) => el('button', { type: 'button', className: 'msSideB' + (S.side === id ? ' on' : ''), 'aria-pressed': String(S.side === id), title: tip, text: label, onclick: () => { S.side = id; render(); } }))));
   S.list.replaceChildren(...(S.loading ? [el('p', { className: 'msEmpty', text: 'Modeller yükleniyor…' })] : []),
-    ...rows.map(card),
+    ...rows.map((it, i) => card(it, i)),
     ...(!S.loading && !rows.length ? [el('p', { className: 'msEmpty', text: S.cat === 'fav' ? 'Henüz yıldızlı model yok.' : S.side ? `Bu kategoride ${SIDE_NAME[S.side].toLocaleLowerCase('tr')} yok.` : 'Bu kategoride model yok.' })] : []),
     el('div', { className: 'msFoot' },
       el('button', { type: 'button', className: 'btn sm', text: 'Kendi GGUF dosyamı içe aktar', onclick: () => { close(); A().openModel?.(); setTimeout(() => { const d = document.querySelector('#modelDlg details'); if (d) d.open = true; document.getElementById('ggufFile')?.focus(); }, 80); } }),
       el('button', { type: 'button', className: 'btn sm', text: 'API sağlayıcısı ekle', onclick: () => { close(); if (!A().pickProvider?.()) toast('Bir not defteri aç, sohbete “sağlayıcı seç” yaz.'); } })));
 }
-async function load() {
+function load() {
   S.loading = true; render();
-  const parts = await Promise.all([routeItems(), browserItems(), serverItems(), apiItems(), mediaItems(), agentItems(), liveItems()].map((p) => Promise.resolve(p).catch(() => [])));
-  S.items = parts.flat(); S.loading = false; render();
+  return (S.loadP = (async () => {
+    const parts = await Promise.all([routeItems(), browserItems(), serverItems(), apiItems(), mediaItems(), agentItems(), liveItems()].map((p) => Promise.resolve(p).catch(() => [])));
+    S.items = parts.flat(); S.loading = false; render();
+  })());
 }
 function build() {
   if (S.body) return;
@@ -310,7 +314,55 @@ export function open(cat, { task = '', side = '' } = {}) {
   else if (S.d?.open) S.d.close();
   load(); setTimeout(() => { if (!DEV.phone && !inChat) S.q.focus(); }, 60);
 }
-window.defterModels = { open, close, isOpen, reload: load, device: () => ({ ...DEV }), fits };
+/* ---------- sohbette yazıyla seçim ----------
+   Kart sohbetteyken yazılan cevap: numara ("2", "ikinci"), ad ("gemma 270m"), "önerilen" / "sen seç",
+   taraf ("ajan", "yapay zekâ"), kategori ("görsel", "ses"…), "hepsi", "kapat". Anlaşılmayan yazı null döner ve sohbete gider. */
+const inChat = () => !!S.card?.alive();
+const listText = (rows) => rows.slice(0, 8).map((it, i) => `${i + 1}. ${it.name}${it.size ? ` (${it.size.replace(/^≈\s*/, '≈')})` : ''}`).join('\n') + (rows.length > 8 ? `\n… ve ${rows.length - 8} tane daha (kartta)` : '');
+function choose(it) {
+  if ((it.badges || []).includes('Kullanılıyor')) return `**${it.name}** zaten kullanılıyor.`;
+  if (!it.act) return `**${it.name}** buradan seçilemiyor: ${it.desc || 'bilgi kartı'}`;
+  const act = it.act;
+  /* cevap önce sohbete yazılsın, iş (indirme, anahtar kartı) sonra başlasın */
+  setTimeout(async () => { try { await act.run(); } catch (e) { toast(e.message || String(e)); } if (S.card?.alive()) render(); }, 30);
+  return `**${it.name}** seçildi — ${act.label.toLocaleLowerCase('tr')}…`;
+}
+const viewNote = (what) => { const rows = filtered(); return rows.length ? `${what} (${rows.length}):\n${listText(rows)}\n\nNumarasını ya da adını yaz.` : `${what}: bu süzgeçte model yok. “hepsi” yaz.`; };
+async function answer(text) {
+  if (!inChat()) return null;
+  const t = fold(text); if (!t || t.length > 80) return null;
+  if (/^(kapat|vazgec|iptal|bosver|model secme|simdi degil|sonra)$/.test(t)) { close(); return 'Model seçimi kapatıldı. İstediğinde “model seç” yaz.'; }
+  if (S.loading) await S.loadP?.catch(() => {});
+  if (!inChat()) return null;
+  if (/^(ajan(lar)?|yerel|cevrimdisi|bu cihazda)$/.test(t)) { S.side = 'local'; render(); return viewNote('Ajanlar (yerel)'); }
+  if (/^(yapay zeka|cevrimici|online|api|bulut)$/.test(t)) { S.side = 'ai'; render(); return viewNote('Yapay zekâ (çevrimiçi)'); }
+  if (/^(hepsi|tumu|hepsini goster|tumunu goster|hepsini|tum modeller)$/.test(t)) { S.side = ''; S.cat = 'all'; S.q.value = ''; render(); return viewNote('Bütün modeller'); }
+  const cat = CATS.find(([id, label]) => id !== 'all' && (fold(label) === t || fold(label) + ' modelleri' === t));
+  if (cat) { S.cat = cat[0]; S.q.value = ''; render(); return viewNote(`${cat[1]} modelleri`); }
+  const n = numberOf(text);
+  if (n) { const rows = filtered(); const it = rows[n - 1]; return it ? choose(it) : `Listede ${rows.length} model var; 1–${rows.length} arası bir numara yaz.`; }
+  if (/^(onerilen(i)?|onerilen model|sen sec|sen karar ver|fark etmez|farketmez|en uygun(u)?|uygun olan(i)?)$/.test(t)) {
+    const rows = filtered().filter((x) => x.act && x.fit !== false);
+    const it = rows.find((x) => (x.badges || []).includes('Önerilen')) || rows.find((x) => x.fit === true) || rows[0];
+    return it ? choose(it) : 'Bu listede önerebileceğim model yok; “hepsi” yaz.';
+  }
+  const view = filtered().filter((x) => x.act);
+  let r = pickByText(view, text); if (r.kind === 'none') r = pickByText(S.items.filter((x) => x.act), text);
+  if (r.kind === 'one') return choose(r.item);
+  if (r.kind === 'many') { S.cat = 'all'; S.side = ''; S.q.value = searchWords(text).join(' '); render(); return viewNote(`“${S.q.value}” için birden çok model var`); }
+  return null;
+}
+/** Yalnız adla seçim (ilk açılışta "gemma 270m" gibi): tek model bulunursa seçer, yoksa null — liste değişmez. */
+async function pick(text) {
+  if (!inChat()) return null;
+  await S.loadP?.catch(() => {});
+  const items = S.items.filter((x) => x.act && x.side === 'local');
+  /* "bu cihazda gemma 270m": hiçbir modelde geçmeyen sözler ("cihazda") atılır, kalanla aranır */
+  const ws = searchWords(text).filter((w) => items.some((it) => hasWords(`${it.name} ${it.id}`, [w])));
+  const r = ws.length ? pickByText(items, ws.join(' ')) : { kind: 'none' };
+  return r.kind === 'one' ? choose(r.item) : null;
+}
+window.defterModels = { open, close, isOpen, inChat, answer, pick, reload: load, device: () => ({ ...DEV }), fits };
 /* Sohbet kutusundaki "Model" düğmesi bu ekranı açar (alttaki "API sağlayıcısı ekle" sohbette sağlayıcı kartını açar).
    settings.js düğmeye sonradan kendi işleyicisini bağladığı için tıklama belge düzeyinde, yakalama aşamasında alınır. */
 document.addEventListener('click', (e) => { if (e.target?.closest?.('#tuneBtn')) { e.preventDefault(); e.stopPropagation(); open(); } }, true);
