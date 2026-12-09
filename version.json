@@ -1,9 +1,9 @@
 {
-  "version": "2.1.2",
-  "buildNumber": 212,
+  "version": "2.1.3",
+  "buildNumber": 213,
   "channel": "stable",
   "releasedAt": "2026-12-09",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Defter ekranı yenilendi: üst çubuk ve kenar tek parça zemin, Kaynaklar ve Notlar kutusuz sade kenar menüsü, sohbet tek belirgin yüzey; yazma kutusu mesaj sütunuyla hizalı yüzen kart, boş defterde (bilgisayar) karşılama ile yazma kutusu ortada."
+  "notes": "Yeni komut: “bilgi sistemi çıkar” — kaynaklardan 4 bölümlük rapor (yönetici sentezi, uygulanabilir mimari, çelişkiler ve boşluklar, hemen uygulanacak çıktı); her iddia [1] [2] gibi kaynak numarasına bağlanır, Class olmayan kaynak numaralarını ve atıfsız bölümleri işaretler. Uzun İngilizce NotebookLM istemi yapıştırılınca da çalışır. Sohbette tablolar artık tablo olarak çizilir."
 }

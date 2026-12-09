@@ -19,6 +19,7 @@ import { editRequest } from './agents/intent.js';
 import { parseJarvis, planFor, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
 import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent } from './agents/route.js';
 import { syncNote } from './srcadd.js';
+import { ksysPasted, ksysTarget, ksysMessages, ksysAudit } from './agents/ksys.js';
 import { explainError, errorMarkdown } from './errtext.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 import { srcClass, srcUrl, srcLink, srcMeta, srcMatch } from './srcmeta.js';
@@ -83,8 +84,9 @@ const SIC = {
   sss: sic('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .9-1 1.6v.4M12 17h.01"/>'),
   rehber: sic('<path d="M4 19V6a3 3 0 0 1 3-3h13v14H7a3 3 0 0 0-3 3 2 2 0 0 0 2 2h14"/><path d="M9 7.5h7M9 11h4.5"/>'),
   note: sic('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="m14.5 7.5 3 3"/>'),
+  sistem: sic('<rect x="9" y="3" width="6" height="4.5" rx="1.2"/><rect x="3" y="16.5" width="6" height="4.5" rx="1.2"/><rect x="15" y="16.5" width="6" height="4.5" rx="1.2"/><path d="M12 7.5V12M6 16.5V12h12v4.5"/>'),
 };
-const NOTE_IC = { '📄': 'ozet', '💡': 'fikir', '❓': 'sss', '📚': 'rehber' };
+const NOTE_IC = { '📄': 'ozet', '💡': 'fikir', '❓': 'sss', '📚': 'rehber', '🧭': 'sistem' };
 /* Kaynak kartı simgeleri (tür sınıfı: srcmeta.js srcClass; renkleri style.css [data-k]) */
 const KIC = {
   pdf: sic('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M8.5 13h7M8.5 16.5h4.5"/>'),
@@ -238,7 +240,15 @@ function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;
 function md(text) {
   const lines = String(text ?? '').split('\n'); let html = '', list = null, fence = '', codeLines = [];
   const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[(\d{1,2})\]/g, '<span class="cite-chip" role="button" tabindex="0" data-n="$1" title="Kaynağı göster">$1</span>');
-  const close = () => { if (list) { html += `</${list}>`; list = null; } };
+  let tbl = null; /* markdown tablosu: | a | b | satırları (ikinci satır |---|---| ise ilk satır başlık) */
+  const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+  const flushTbl = () => {
+    if (!tbl) return; const [head, ...rows] = tbl.hasHead ? tbl.rows : [null, ...tbl.rows];
+    html += '<div class="mdTbl"><table>' + (head ? `<thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead>` : '') +
+      `<tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    tbl = null;
+  };
+  const close = () => { if (list) { html += `</${list}>`; list = null; } flushTbl(); };
   const renderCode = (hint, code) => {
     const key = String(hint || '').toLowerCase();
     const lang = LANGUAGES.find((l) => l.id === key || l.label.toLowerCase() === key || l.ext.includes(key)) || detectLanguage('', code);
@@ -253,6 +263,13 @@ function md(text) {
     }
     if (fence) { codeLines.push(raw.replace(/\r$/, '')); continue; }
     const l = raw.trimEnd(); let m;
+    if (/^\s*\|.*\|\s*$/.test(l)) {
+      if (list) { html += `</${list}>`; list = null; }
+      if (/^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{0,}:?\s*\|?\s*$/.test(l) && tbl && tbl.rows.length === 1) { tbl.hasHead = true; continue; }
+      (tbl ||= { rows: [], hasHead: false }).rows.push(cells(l)); continue;
+    }
+    if (tbl && !l.trim()) continue; /* tablo satırları arasındaki boş satır tabloyu bölmez */
+    flushTbl();
     if ((m = l.match(/^\s*#{1,4}\s+(.*)/))) { close(); html += `<h4>${inline(m[1])}</h4>`; }
     else if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += `<li>${inline(m[1])}</li>`; }
     else if ((m = l.match(/^\s*(\d+)[.)]\s+(.*)/))) { if (list !== 'ol') { close(); html += '<ol>'; list = 'ol'; } html += `<li>${inline(m[2])}</li>`; }
@@ -718,7 +735,7 @@ const cic = {
   web: sic('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
 };
 const CMDS = [['zihin haritası çıkar', SIC.map], ['sesli özet hazırla', SIC.podcast], ['bilgi kartları yap', SIC.cards], ['quiz hazırla', SIC.quiz], ['görsel özet oluştur', SIC.infographic],
-  ['ana fikirleri çıkar', SIC.fikir], ['SSS hazırla', SIC.sss], ['çalışma rehberi hazırla', SIC.rehber], ['kaynaklardan özet çıkar', SIC.ozet], ['deniz kenarında gün batımı videosu oluştur', cic.video],
+  ['ana fikirleri çıkar', SIC.fikir], ['SSS hazırla', SIC.sss], ['çalışma rehberi hazırla', SIC.rehber], ['bilgi sistemi çıkar', SIC.sistem], ['kaynaklardan özet çıkar', SIC.ozet], ['deniz kenarında gün batımı videosu oluştur', cic.video],
   ['sakin piyano müziği yap', cic.music], ['bir kedi resmi çiz', cic.image], ['son cevabı seslendir', cic.speak], ["web'de yapay zeka haberleri ara", cic.web]];
 function sendCmd(t) {
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
@@ -1120,7 +1137,7 @@ function msgNode(m, i) {
     const bar = threadBar(m); if (bar) d.append(bar);
     d.classList.add('tpCard');
     d.addEventListener('click', (e) => {
-      if (e.target.closest('a,button,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mSlide,.atts,.sldTrack,.rxPop,.gmMsgCard,.m3uCard,[contenteditable]')) return;
+      if (e.target.closest('a,button,[role="button"],.cite-chip,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mdTbl,.mSlide,.atts,.sldTrack,.rxPop,.gmMsgCard,.m3uCard,[contenteditable]')) return;
       if (String(window.getSelection?.() || '').trim()) return; /* yazı seçiliyorsa açma */
       openThread(m.id);
     });
@@ -1612,21 +1629,35 @@ const STUDIO = [
   { id: 'fikir', ic: '💡', label: 'Ana fikirler', sub: 'Madde madde', p: 'Kaynaklardaki ana fikirleri ve önemli bulguları numaralı bir liste olarak çıkar. Her madde tek cümle olsun.' },
   { id: 'sss', ic: '❓', label: 'SSS', sub: 'Sık sorulan sorular', p: 'Bu kaynaklardan 6 adet sık sorulan soru ve kısa cevaplarını üret. Biçim: "S:" ve "C:".' },
   { id: 'rehber', ic: '📚', label: 'Çalışma rehberi', sub: 'Kavramlar + sorular', p: 'Bir çalışma rehberi hazırla: (1) Anahtar kavramlar ve kısa tanımları, (2) Tekrar için 5 kısa cevaplı soru, (3) Düşündürücü 2 soru.' },
+  /* Bilgi sistemi: 4 bölüm (yönetici sentezi, uygulanabilir mimari, çelişkiler ve boşluklar, hemen uygulanacak çıktı), her iddia [n] kaynak atıflı;
+     istem ve denetim agents/ksys.js'de. Hedef isteğe bağlı: "Google TV için bilgi sistemi çıkar". */
+  { id: 'sistem', ic: '🧭', label: 'Bilgi sistemi', sub: '4 bölüm, kaynak atıflı', p: '', maxTokens: 2000 },
 ];
-function studioMsgs(t) {
+function studioMsgs(t, said = '') {
+  if (t.id === 'sistem') return ksysStudio(said);
   const on = enabledSources(); const cap = budgetChars(400); const per = Math.floor(cap / on.length);
   const body = on.map((s) => `### ${s.title}\n${s.text.slice(0, per)}`).join('\n\n');
   const sys = `Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca verilen kaynaklara dayan, Türkçe yaz, uydurma.\n\nKAYNAKLAR:\n${body}`;
   return { messages: [{ role: 'system', content: sys }, { role: 'user', content: t.p }], cut: on.some((s) => s.text.length > per), title: `${t.label} — ${on.map((s) => s.title).join(', ').slice(0, 50)}`,
     demoText: `Demo kipi — "${t.label}" çıktısı gerçek model ile üretilir.\n\n` + on.map((s) => `- ${s.title}: ${s.text.replace(/\s+/g, ' ').slice(0, 140)}…`).join('\n') };
 }
+/* Bilgi sistemi isteği: numaralı kaynaklar + 4 bölümlü görev (agents/ksys.js); atıflar sohbette tıklanabilir [n] */
+function ksysStudio(said) {
+  const on = enabledSources(); const target = ksysTarget(said);
+  const { messages, cites, cut } = ksysMessages(on, { target, cap: budgetChars(2400) });
+  return { messages, cites, cut, title: `Bilgi sistemi${target ? ' · ' + target : ''} — ${on.map((s) => s.title).join(', ').slice(0, 50)}`,
+    demoText: 'Demo kipi — "Bilgi sistemi" gerçek model ile üretilir.\n\n' + on.map((s, i) => `- [${i + 1}] ${s.title}`).join('\n') };
+}
+/* modelin bilgi sistemi çıktısı denetlenir: olmayan kaynak numaraları işaretlenir, eksik/atıfsız bölümler "doğrulanmamış" diye yazılır */
+function ksysFinish(text, n) { const a = ksysAudit(text, n); return `${a.text.trim()}\n\n---\n${a.summary}`; }
 async function studio(t, said) {
   if (busy || needModel()) return;
   if (!enabledSources().length) { toast('Önce en az bir kaynak ekle ve seç.'); setTab('sources'); return; }
-  const { messages, cut, title, demoText } = studioMsgs(t);
+  const { messages, cut, title, demoText, cites = [] } = studioMsgs(t, said);
   setTab('chat');
   $('#ctxInfo').textContent = cut ? 'Kaynaklar uzun olduğu için her biri baştan kısaltıldı.' : '';
-  const r = await run({ userText: t.label, shownText: said || t.label, cmd: true, messages, cites: [], title, maxTokens: 900, demo: demoText });
+  const r = await run({ userText: t.label, shownText: said || t.label, cmd: true, messages, cites, title, maxTokens: t.maxTokens || 900, demo: demoText });
+  if (t.id === 'sistem' && r && !r.err && r.text.trim() && engine.kind !== 'demo' && !/^\((?:Boş cevap|Durduruldu)/.test(r.text)) { r.text = ksysFinish(r.text, cites.length); renderChat(); persistChat(); }
   if (r && !r.err && r.text.trim() && engine.kind !== 'demo') await saveNote(title, r.text, t.ic);
 }
 
@@ -1634,7 +1665,8 @@ async function studio(t, said) {
 document.addEventListener('click', (e) => { const c = e.target.closest('.cite-chip'); if (c) showCite(c); });
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('cite-chip')) { e.preventDefault(); showCite(e.target); } });
 function showCite(c) {
-  const idx = [...$('#msgs').children].indexOf(c.closest('.msg')); const m = chat[idx]; const ci = m?.cites?.find((x) => x.n === +c.dataset.n);
+  /* mesaj kimliğiyle bul: sıra numarası, gizli/konu içi mesajlar yüzünden ekrandaki sırayla örtüşmeyebilir */
+  const node = c.closest('.msg'); const m = byId(node?.dataset.mid) || chat[[...$('#msgs').children].indexOf(node)]; const ci = m?.cites?.find((x) => x.n === +c.dataset.n);
   if (!ci) return;
   const src = sources.find((s) => s.title === ci.title && s.text === ci.text);
   const body = $('#citeBody');
@@ -2262,6 +2294,8 @@ async function chatImageFile({ m, a }) {
 const STUDIO_AGENT = { image: 'Görsel ajanı', tts: 'Seslendirme ajanı', music: 'Müzik ajanı', video: 'Video ajanı', web: 'Web araştırma ajanı', stt: 'Yazıya dökme ajanı' };
 function routeCmd(t) {
   { const g = godmodeIntent(t) || (t.length <= 400 ? godmodeIntent(trRestore(t)) : null); if (g) return godmodeCmd(g, t); }
+  /* yapıştırılan uzun "bilgi sistemi" istemi (yönetici sentezi, çelişkiler ve boşluklar…): 400 karakteri aşsa da araca gider */
+  if (!pending.length && ksysPasted(t)) return want('Bilgi sistemi', () => { clearQ(); studio(STUDIO.find((x) => x.id === 'sistem'), t); });
   if (t.length > 400) return false;
   t = trRestore(t); /* "gorsel ciz", "ozet cikar" gibi Türkçe karaktersiz komut sözcükleri onarılır (agents/trfix.js) */
   const gm = t.match(/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*([\s\S]+)$/i);
@@ -3038,11 +3072,12 @@ async function makeRich(type, said) {
 async function studyMaterial(id, signal, set) {
   if (TYPES[id]) { const out = await richCore(id, signal, set); setTimeout(() => studioFollow(out), 0); return { ...richMsg(out), title: out.title }; }
   const t = STUDIO.find((x) => x.id === id); if (!t) throw new Error('Bilinmeyen araç: ' + id);
-  const { messages, title, demoText } = studioMsgs(t); let text = '';
-  await chatStream(messages, { maxTokens: 900, signal, demo: demoText, onToken: (x) => { text += x; set(`${t.label} yazılıyor… ${text.length} karakter`); } });
+  const { messages, title, demoText, cites = [] } = studioMsgs(t); let text = '';
+  await chatStream(messages, { maxTokens: t.maxTokens || 900, signal, demo: demoText, onToken: (x) => { text += x; set(`${t.label} yazılıyor… ${text.length} karakter`); } });
   if (!text.trim()) throw new Error('Boş çıktı geldi.');
+  if (t.id === 'sistem' && engine.kind !== 'demo') text = ksysFinish(text, cites.length);
   if (engine.kind !== 'demo') await saveNote(title, text, t.ic);
-  return { text: `**${t.label}**\n\n${text}`, title };
+  return { text: `**${t.label}**\n\n${text}`, title, ...(cites.length ? { cites } : {}) };
 }
 /* Araçlar → Stüdyo: Sesli özet Ses stüdyosunda iki sesli dosyaya, Görsel özet Görsel stüdyosunda resme dönüşür; sonuç sohbete düşer.
    Yerel sunucu da API modeli de yoksa atlanır (Sesli özet yine tarayıcının sesiyle dinlenebilir). */

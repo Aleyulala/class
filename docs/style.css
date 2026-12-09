@@ -2700,3 +2700,10 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
   :root body.in-nb #panelChat.chEmpty>.chBody{flex:0 1 auto}
   :root body.in-nb #panelChat.chEmpty .chBody .msgs>.welcome{margin-block:0;padding-bottom:8px}
 }
+/* v135 · sohbette markdown tablosu (bilgi sistemi: Bileşen | Girdi | Çıktı | Bağımlılık); telefonda yana kayar */
+.mBd .mdTbl{max-width:100%;overflow-x:auto;margin:.5em 0;border:1px solid var(--line);border-radius:10px}
+.mBd .mdTbl table{width:100%;border-collapse:collapse;font-size:13.5px;line-height:1.45}
+.mBd .mdTbl th,.mBd .mdTbl td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+.mBd .mdTbl tr+tr td,.mBd .mdTbl tbody tr:first-child td{border-top:0}
+.mBd .mdTbl tbody tr:last-child td{border-bottom:0}
+.mBd .mdTbl th{background:var(--p2);font-weight:600;white-space:nowrap}
