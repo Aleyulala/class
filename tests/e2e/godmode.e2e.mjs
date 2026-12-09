@@ -51,14 +51,15 @@ test('GodMode yazıyla: onay kartı, gerçek modeller, sahte yanıt yok', { skip
   const lastText = () => page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1)?.textContent || '');
   const idle = () => page.waitForFunction(() => !document.querySelector('#msgs .msg.live') && document.getElementById('stop')?.hidden !== false);
 
-  await t.test('Modeller ekranında ve model penceresinde GodMode yok', async () => {
+  await t.test('Modeller ekranında (sohbetteki model kartı) GodMode yok', async () => {
     assert.equal(await page.locator('#godmodeLegacyBtn').count(), 0);
     await page.evaluate(() => window.defterModels.open());
-    await page.waitForSelector('#modelsDlg[open] .msList');
-    const r = await page.evaluate(() => ({ chips: [...document.querySelectorAll('#modelsDlg .msChip')].map((x) => x.textContent), text: document.getElementById('modelsDlg').textContent }));
+    await page.waitForSelector('#msgs .ccPick .msList .msCard');
+    const r = await page.evaluate(() => ({ chips: [...document.querySelectorAll('#msgs .ccPick .msChip')].map((x) => x.textContent), text: document.querySelector('#msgs .ccPick').textContent }));
     assert.ok(!r.chips.some((x) => /god/i.test(x)), `kategori yok (${r.chips.join(', ')})`);
     assert.doesNotMatch(r.text, /GodMode/i);
-    await page.evaluate(() => document.getElementById('modelsDlg').close());
+    await page.evaluate(() => window.defterModels.close());
+    assert.equal(await page.locator('#msgs .ccPick').count(), 0, 'Kapat sonrası kart sohbetten kalkar');
     assert.equal(await page.evaluate(() => window.defterApp.engine.kind), 'demo', 'GodMode bir motor değil');
   });
 

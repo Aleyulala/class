@@ -155,7 +155,7 @@ async function run(c, { voice = false } = {}) {
     case 'newNb': await app?.createNb?.(); return { text: 'Yeni defter açıldı.', quiet: true };
     case 'newChat': await app?.newChat?.(); return { text: 'Yeni sohbet açıldı.', quiet: true };
     case 'settings': { window.defterSettings?.open?.(); const ok = dlgOpen('setDlg'); return { text: ok ? 'Ayarlar açıldı.' : 'Ayarlar açılamadı.', quiet: ok, ok, undo: ok ? () => document.getElementById('setDlg')?.close() : null }; }
-    case 'models': { window.defterModels?.open?.('chat'); const ok = dlgOpen('modelsDlg'); return { text: ok ? 'Modeller açıldı.' : 'Modeller açılamadı.', quiet: ok, ok, undo: ok ? () => window.defterModels?.close?.() : null }; }
+    case 'models': { window.defterModels?.open?.('chat'); const ok = !!window.defterModels?.isOpen?.(); return { text: ok ? 'Modeller açıldı.' : 'Modeller açılamadı.', quiet: ok, ok, undo: ok ? () => window.defterModels?.close?.() : null }; }
     case 'sources': app?.setTab?.('sources'); return { text: 'Kaynaklar.', quiet: true };
     case 'chat': app?.setTab?.('chat'); return { text: 'Sohbet.', quiet: true };
     case 'top': case 'bottom': { const m = $('#msgs'); const sc = m?.closest('.scroll, .chatScroll') || m; (sc || document.scrollingElement)?.scrollTo?.({ top: c.act === 'top' ? 0 : 1e9, behavior: 'smooth' }); return { text: '', quiet: true }; }

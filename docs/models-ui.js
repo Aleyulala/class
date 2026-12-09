@@ -48,7 +48,7 @@ const LIVE = [
   { name: 'Gemma 3n (ses)', id: 'google/gemma-3n', url: 'https://ai.google.dev/gemma/docs/gemma-3n/model_card', desc: 'Ses ve görüntü girişi (≤30 sn klip), yalnız metin çıkışı: çift yönlü değil. Türkçe ses kalitesi doğrulanmadı. Metin modeli olarak Tarayıcı / Yerel listesinde.', badges: ['Yalnız ses girişi', 'Doğrulanmadı'] },
 ];
 
-const S = { d: null, list: null, chips: null, q: null, cat: 'featured', side: '', items: [], loading: false, task: '', head: null };
+const S = { d: null, body: null, card: null, list: null, chips: null, q: null, prog: null, cat: 'featured', side: '', items: [], loading: false, task: '', head: null };
 
 /* ---------- cihaz: telefon mu bilgisayar mı, ne kadar bellek (tarayıcının bildirdiği kadar) ---------- */
 const DEV = (() => {
@@ -101,7 +101,7 @@ function browserItems() {
     desc: `${p.note}. Ajan olarak tarayıcıda (WebAssembly, GGUF) çalışır; bir kez indirilir, sonra çevrimdışı ve her açılışta kaldığı yerden açılır.`, size: (p.note.match(/≈[\d.,]+\s*[MG]B/) || [''])[0],
     badges: ['Ajan', i === 1 ? 'Önerilen' : '', p.vision ? 'Görür' : '', 'Tarayıcı · GGUF', fitBadge(fit), using ? 'Kullanılıyor' : last?.url?.endsWith('/' + p.file) ? 'Son model' : ''].filter(Boolean),
     link: `https://huggingface.co/${p.repo}`, featured: fit !== false && i <= 3,
-    act: { label: 'İndir ve kullan', run: () => A().loadPreset(p.id) },
+    act: { label: 'İndir ve kullan', run: () => A().loadPreset(p.id, { inline: !!S.card?.alive() }) },
   }; });
 }
 async function serverItems() {
@@ -246,7 +246,7 @@ function filtered() {
     || (rank(b) - rank(a)));
 }
 function render() {
-  if (!S.d) return;
+  if (!S.body) return;
   const f = favs();
   S.chips.replaceChildren(
     el('button', { type: 'button', className: 'msChip msCount' + (S.cat === 'fav' ? ' on' : ''), title: 'Yıldızlılar', onclick: () => { S.cat = 'fav'; render(); } }, el('span', { text: String(f.size) })),
@@ -268,8 +268,7 @@ async function load() {
   S.items = parts.flat(); S.loading = false; render();
 }
 function build() {
-  if (S.d) return;
-  const d = el('dialog', { className: 'fs set msDlg', id: 'modelsDlg', 'data-title': '#Model seçimi', 'aria-label': 'Model seçimi' });
+  if (S.body) return;
   S.q = el('input', { type: 'search', className: 'msQ', placeholder: 'Model ya da ajan ara', 'aria-label': 'Model ya da ajan ara' });
   S.q.oninput = () => render();
   S.chips = el('div', { className: 'msChips', role: 'toolbar', 'aria-label': 'Kategoriler' });
@@ -283,17 +282,35 @@ function build() {
     S.chips.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && S.chips.scrollWidth > S.chips.clientWidth) { S.chips.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); }
   S.list = el('div', { className: 'msList' });
   S.head = el('div', { className: 'msH msTask' });
-  const body = el('div', { className: 'dlg msBody' }, S.head, el('div', { className: 'msSearch', role: 'search' }, el('span', { className: 'msSi', html: IC.search }), S.q), S.chips, S.list);
-  const bar = el('div', { className: 'fsBar' }, el('b', { text: '#Model seçimi' }), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: sv('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => close() }));
-  d.append(body, bar); document.body.append(d);
-  d.addEventListener('click', (e) => { if (e.target === d) close(); });
-  S.d = d;
+  /* İndirme ilerlemesi (tarayıcı modeli): pencere açılmadan bu kutunun içinde görünür */
+  const fill = el('i'); const ptx = el('span', { className: 'msPt' });
+  S.prog = el('div', { className: 'msProg', role: 'status', 'aria-live': 'polite', hidden: '' }, el('div', { className: 'msPb' }, fill), ptx);
+  S.prog.set = (text, pct) => { S.prog.hidden = !text; ptx.textContent = text || ''; if (pct != null) fill.style.width = pct + '%'; };
+  S.body = el('div', { className: 'msBody' }, S.head, S.prog, el('div', { className: 'msSearch', role: 'search' }, el('span', { className: 'msSi', html: IC.search }), S.q), S.chips, S.list);
+  /* Tarayıcı modeli indirilirken app.js ilerlemeyi buraya bildirir */
+  A()?.onModelLoad?.((text, pct, done) => { S.prog.set(done && text === 'Hazır.' ? '' : text, pct); if (done && S.card?.alive()) load(); });
 }
-function close() { if (S.d?.open) S.d.close(); }
-/** Model seçimi; cat verilirse o işin kategorisinde, task verilirse başlıkta "X için model seç" yazar;
+/* Not defteri açık değilse (ana sayfa) eski tam ekran pencere kullanılır */
+function dialog() {
+  if (S.d) return S.d;
+  const d = el('dialog', { className: 'fs set msDlg', id: 'modelsDlg', 'data-title': '#Model seçimi', 'aria-label': 'Model seçimi' });
+  const bar = el('div', { className: 'fsBar' }, el('b', { text: '#Model seçimi' }), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: sv('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => close() }));
+  d.append(el('div', { className: 'dlg msWrap' }), bar); document.body.append(d);
+  d.addEventListener('click', (e) => { if (e.target === d) close(); });
+  return (S.d = d);
+}
+function close() { const c = S.card; S.card = null; c?.drop(); if (S.d?.open) S.d.close(); }
+const isOpen = () => !!(S.card?.alive() || S.d?.open);
+/** Model seçimi (sohbette kart, not defteri yoksa pencere); cat verilirse o işin kategorisinde, task verilirse başlıkta "X için model seç" yazar;
     side ('local' ajan / 'ai' yapay zekâ) verilirse yalnız o taraf gösterilir (üstteki düğmelerle değişir). */
-export function open(cat, { task = '', side = '' } = {}) { build(); S.cat = cat || 'featured'; S.task = task; S.side = side || ''; if (!S.d.open) S.d.showModal(); S.q.value = ''; load(); setTimeout(() => { if (!DEV.phone) S.q.focus(); }, 60); }
-window.defterModels = { open, close, reload: load, device: () => ({ ...DEV }), fits };
+export function open(cat, { task = '', side = '' } = {}) {
+  build(); S.cat = cat || 'featured'; S.task = task; S.side = side || ''; S.q.value = '';
+  const inChat = S.card?.alive() ? S.card.show() : (S.card = A()?.modelPickCard?.(S.body, () => { S.card = null; }) || null);
+  if (!inChat) { S.card = null; const d = dialog(); d.querySelector('.msWrap').append(S.body); if (!d.open) d.showModal(); }
+  else if (S.d?.open) S.d.close();
+  load(); setTimeout(() => { if (!DEV.phone && !inChat) S.q.focus(); }, 60);
+}
+window.defterModels = { open, close, isOpen, reload: load, device: () => ({ ...DEV }), fits };
 /* Sohbet kutusundaki "Model" düğmesi bu ekranı açar (alttaki "API sağlayıcısı ekle" sohbette sağlayıcı kartını açar).
    settings.js düğmeye sonradan kendi işleyicisini bağladığı için tıklama belge düzeyinde, yakalama aşamasında alınır. */
 document.addEventListener('click', (e) => { if (e.target?.closest?.('#tuneBtn')) { e.preventDefault(); e.stopPropagation(); open(); } }, true);

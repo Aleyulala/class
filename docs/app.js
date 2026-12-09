@@ -1132,7 +1132,7 @@ function msgNode(m, i) {
     const bar = threadBar(m); if (bar) d.append(bar);
     d.classList.add('tpCard');
     d.addEventListener('click', (e) => {
-      if (e.target.closest('a,button,[role="button"],.cite-chip,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mdTbl,.mSlide,.atts,.sldTrack,.rxPop,.gmMsgCard,.m3uCard,[contenteditable]')) return;
+      if (e.target.closest('a,button,[role="button"],.cite-chip,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mdTbl,.mSlide,.atts,.sldTrack,.rxBub,.gmMsgCard,.m3uCard,[contenteditable]')) return;
       if (String(window.getSelection?.() || '').trim()) return; /* yazı seçiliyorsa açma */
       openThread(m.id);
     });
@@ -1142,13 +1142,8 @@ function msgNode(m, i) {
   const rxWrap = el('span', { className: 'rxWrap' });
   if (m.rx) rxWrap.append(el('button', { type: 'button', className: 'rxPill', title: 'Tepkiyi kaldır', ariaLabel: 'Tepkiyi kaldır', onclick: () => setRx(m, m.rx) }, el('span', { className: 'rxEmo', textContent: m.rx }), el('span', { className: 'rxCount', textContent: '1' })));
   const trig = el('button', { type: 'button', className: 'rxBtn', title: 'Tepki Ekle', ariaLabel: 'Tepki ekle', innerHTML: IC.smile, ariaExpanded: 'false' });
-  const pop = el('div', { className: 'rxPop', role: 'menu' }, ...RX.map((e) => el('button', { type: 'button', className: 'rxOpt' + (m.rx === e ? ' on' : ''), textContent: e, ariaLabel: 'Tepki: ' + e, onclick: () => setRx(m, e) })));
-  trig.onclick = (e) => {
-    e.stopPropagation();
-    closeRx();
-    showMenu(trig, [], { title: 'Tepki ekle', body: el('div', { className: 'rxGrid' }, ...RX.map((x) => el('button', { type: 'button', className: 'rxOpt' + (m.rx === x ? ' on' : ''), textContent: x, ariaLabel: 'Tepki: ' + x, onclick: () => { closeMenu(); setRx(m, x); } }))) });
-  };
-  rxWrap.append(trig, pop);
+  trig.onclick = (e) => { e.stopPropagation(); openRx(trig, m); };
+  rxWrap.append(trig);
   const reply = el('button', { type: 'button', className: 'rxBtn ghost', title: 'Yanıtla', ariaLabel: 'Yanıtla', innerHTML: IC.reply, onclick: () => startReply(m) });
   const lnk = el('button', { type: 'button', className: 'rxBtn ghost', title: 'Mesaj bağlantısını kopyala', ariaLabel: 'Mesaj bağlantısını kopyala', innerHTML: LK });
   lnk.onclick = () => { navigator.clipboard?.writeText(location.href.split('#')[0] + '#msg-' + m.id).then(() => { lnk.innerHTML = IC.check; setTimeout(() => (lnk.innerHTML = LK), 1200); }).catch(() => {}); };
@@ -1163,9 +1158,44 @@ function msgNode(m, i) {
   d.append(acts);
   return d;
 }
-function closeRx() { document.querySelectorAll('.rxPop.open').forEach((p) => { p.classList.remove('open'); p.previousElementSibling?.setAttribute('aria-expanded', 'false'); }); }
-document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.rxWrap')) closeRx(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.rxPop.open')) { e.stopPropagation(); closeRx(); } }, true);
+/* Tepki balonu (Discord gibi): 😊 düğmesinin hemen üstünde (yer yoksa altında) küçük bir emoji şeridi açılır.
+   Sayfanın üstünde durur (body'ye eklenir), böylece sohbetin kaydırma alanı onu kesmez; ekran kenarına taşmaz. */
+let rxBub = null;
+function closeRx() { if (!rxBub) return; rxBub.t.setAttribute('aria-expanded', 'false'); rxBub.el.remove(); rxBub = null; }
+function placeRx() {
+  if (!rxBub) return;
+  const { el: b, t } = rxBub; if (!t.isConnected) { closeRx(); return; }
+  const r = t.getBoundingClientRect(), W = innerWidth, H = innerHeight, g = 8;
+  const bw = b.offsetWidth, bh = b.offsetHeight;
+  const mine = !!t.closest('.msg.me');
+  let left = mine ? r.right - bw : r.left; left = Math.max(g, Math.min(W - bw - g, left));
+  const up = r.top - bh - g >= g;
+  const top = up ? r.top - bh - g : Math.min(H - bh - g, r.bottom + g);
+  b.style.left = left + 'px'; b.style.top = top + 'px';
+  b.style.setProperty('--ax', Math.max(14, Math.min(bw - 14, r.left + r.width / 2 - left)) + 'px');
+  b.classList.toggle('up', up); b.classList.toggle('down', !up);
+}
+function openRx(t, m) {
+  if (rxBub?.t === t) { closeRx(); return; }
+  closeRx(); closeMenu();
+  const b = el('div', { className: 'rxBub', role: 'menu', ariaLabel: 'Tepki ekle' }, ...RX.map((x) => el('button', { type: 'button', role: 'menuitemradio', className: 'rxOpt' + (m.rx === x ? ' on' : ''), ariaChecked: String(m.rx === x), textContent: x, ariaLabel: 'Tepki: ' + x, title: x, onclick: (e) => { e.stopPropagation(); closeRx(); setRx(m, x); } })));
+  document.body.append(b); rxBub = { el: b, t }; t.setAttribute('aria-expanded', 'true'); placeRx();
+  if (!matchMedia('(pointer: coarse)').matches) (b.querySelector('.rxOpt.on') || b.querySelector('.rxOpt')).focus({ preventScroll: true });
+}
+document.addEventListener('pointerdown', (e) => { if (rxBub && !e.target.closest('.rxBub') && e.target.closest('.rxBtn') !== rxBub.t) closeRx(); }, true);
+/* Klavye: Esc yalnız balonu kapatır (nav.js'in Esc = geri kısayoluna gitmez), ← → emojiler arasında gezer, Tab çıkar */
+document.addEventListener('keydown', (e) => {
+  if (!rxBub) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); const t = rxBub.t; closeRx(); t.focus({ preventScroll: true }); return; }
+  if (!rxBub.el.contains(e.target)) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault(); e.stopImmediatePropagation();
+    const all = [...rxBub.el.querySelectorAll('.rxOpt')]; const k = all.indexOf(document.activeElement);
+    all[(k + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length]?.focus();
+  } else if (e.key === 'Tab') closeRx();
+}, true);
+document.addEventListener('scroll', (e) => { if (rxBub && !rxBub.el.contains(e.target)) closeRx(); }, true);
+addEventListener('resize', () => closeRx());
 function setRx(m, e) { m.rx = m.rx === e ? '' : e; if (!m.rx) delete m.rx; const y = $('#msgs').scrollTop; renderChat(); $('#msgs').scrollTop = y; persistChat(); }
 
 /* Yanıtla (XML: bttNativeReply): ana akışta mesajın konusunu açar ve yazma kutusuna geçer;
@@ -1220,7 +1250,7 @@ function setModelUi(state, label) {
 /* ---------------- Üretim akışı ---------------- */
 function needModel() {
   if (['wllama', 'demo', 'server', 'openai'].includes(engine.kind)) return false;
-  toast('Model seçilmedi; model penceresi açıldı. Modelsiz denemek için Demo kipini seçebilirsin.');
+  toast(nb ? 'Model seçilmedi; model seçimi sohbette açıldı. Modelsiz denemek için Demo kipini seçebilirsin.' : 'Model seçilmedi; model penceresi açıldı. Modelsiz denemek için Demo kipini seçebilirsin.');
   (window.defterModels ? window.defterModels.open() : $('#modelDlg').showModal()); return true;
 }
 /* ---------------- Konular (sohbet geçmişi): defter başına önceki sohbetler ----------------
@@ -1839,28 +1869,31 @@ function restoreLastModel({ quiet = false } = {}) {
     .finally(() => { restoring = null; });
   return restoring;
 }
-$('#loadBtn').onclick = async () => {
+/* İndirme ilerlemesi hem eski pencereye hem sohbetteki model seçimi kartına gider */
+const dlSubs = new Set();
+function dlSay(text, pct, done = false) { $('#dlText').textContent = text; if (pct != null) $('#dlFill').style.width = pct + '%'; dlSubs.forEach((f) => { try { f(text, pct, done); } catch {} }); }
+async function loadModel() {
   const btn = $('#loadBtn'); const nctx = +$('#nctx').value; const useGpu = $('#useGpu').checked;
   const file = $('#ggufFile').files[0]; const url = $('#hfUrl').value.trim(); const repo = $('#hfRepo').value.trim(); const hfile = $('#hfFile').value.trim();
   const preset = PRESETS.find((p) => p.id === document.querySelector('input[name=preset]:checked')?.value);
-  { const cap = capabilityNote(); if (cap.blocked) { $('#dlText').textContent = cap.text; return; } }
-  btn.disabled = true; $('#dlBar').hidden = false; $('#dlFill').style.width = '0%'; $('#dlText').textContent = 'Hazırlanıyor…'; setModelUi('busy', 'Model yükleniyor…');
+  { const cap = capabilityNote(); if (cap.blocked) { dlSay(cap.text, null, true); return; } }
+  if (btn.disabled) { toast('Bir model zaten yükleniyor; bitmesini bekle.'); return; } /* sohbetteki karttan ikinci indirme başlatılmasın */
+  btn.disabled = true; $('#dlBar').hidden = false; dlSay('Hazırlanıyor…', 0); setModelUi('busy', 'Model yükleniyor…');
   let downloadedAt = 0;
   const watch = setInterval(() => {
     if (!downloadedAt) return;
     const sec = Math.round((Date.now() - downloadedAt) / 1000);
-    $('#dlText').textContent = sec < 120 ? `İndirildi; model belleğe alınıyor… ${sec} sn` : `Model belleğe alınması uzun sürüyor (${sec} sn). "Kapat" ile çıkıp Demo kipini seçebilir ya da daha küçük model deneyebilirsin.`;
+    dlSay(sec < 120 ? `İndirildi; model belleğe alınıyor… ${sec} sn` : `Model belleğe alınması uzun sürüyor (${sec} sn). "Kapat" ile çıkıp Demo kipini seçebilir ya da daha küçük model deneyebilirsin.`);
   }, 5000);
   try {
     try { await navigator.storage?.persist?.(); } catch {}
-    if (restoring) { $('#dlText').textContent = 'Son model açılıyor; bitince seçtiğin yüklenecek…'; await restoring; }
+    if (restoring) { dlSay('Son model açılıyor; bitince seçtiğin yüklenecek…'); await restoring; }
     if (engine.kind === 'wllama' && engine.wllama) { try { await engine.wllama.exit(); } catch {} engine.wllama = null; engine.kind = 'none'; }
     const w = await getWllama();
     const opts = { n_ctx: nctx, ...(useGpu ? {} : { n_gpu_layers: 0 }), progressCallback: ({ loaded, total }) => {
       const pct = total ? Math.round((loaded / total) * 100) : 0;
       if (total && loaded >= total && !downloadedAt) downloadedAt = Date.now();
-      $('#dlFill').style.width = pct + '%';
-      $('#dlText').textContent = downloadedAt ? 'İndirildi; model belleğe alınıyor…' : `İndiriliyor… %${pct} (${(loaded / 1e9).toFixed(2)} / ${(total / 1e9).toFixed(2)} GB)`;
+      dlSay(downloadedAt ? 'İndirildi; model belleğe alınıyor…' : `İndiriliyor… %${pct} (${(loaded / 1e9).toFixed(2)} / ${(total / 1e9).toFixed(2)} GB)`, pct);
     } };
     let label, mmproj = '';
     if (file) { await w.loadModel([file], opts); label = file.name; }
@@ -1868,18 +1901,19 @@ $('#loadBtn').onclick = async () => {
     /* Hugging Face dosyası doğrudan adresinden: önbellekteki kayıtla aynı adres, böylece sonraki açılışta indirmeden açılır */
     else if (repo && hfile) { await w.loadModelFromUrl(hfUrl(repo, hfile), opts); label = `${repo}/${hfile}`; }
     else if (preset.vision) {
-      $('#dlText').textContent = 'Görüntü kodlayıcı aranıyor…';
+      dlSay('Görüntü kodlayıcı aranıyor…');
       mmproj = await resolveMmproj(preset.repo);
       await w.loadModelFromUrl({ url: hfUrl(preset.repo, preset.file), mmprojUrl: hfUrl(preset.repo, mmproj) }, opts); label = preset.name;
     }
     else { await w.loadModelFromUrl(hfUrl(preset.repo, preset.file), opts); label = preset.name; }
-    engine.kind = 'wllama'; engine.nctx = nctx; engine.label = label; engine.hardStopped = false; CFG.engine = 'wllama'; saveCfg(); setModelUi('ok', label); $('#dlText').textContent = 'Hazır.'; $('#modelDlg').close();
+    engine.kind = 'wllama'; engine.nctx = nctx; engine.label = label; engine.hardStopped = false; CFG.engine = 'wllama'; saveCfg(); setModelUi('ok', label); dlSay('Hazır.', 100, true); $('#modelDlg').close();
     /* diskten seçilen dosya geri açılamaz: kayıtta kaynak tutulmaz (yoksa önbellekteki hazır model yanlışlıkla açılırdı) */
     lastModelRec = file ? { label, nctx, useGpu, local: true } : { label, nctx, useGpu, preset: preset?.id, repo, file: hfile, url, ...(mmproj ? { mmproj } : {}) };
     DB.set('lastModel', lastModelRec);
-  } catch (e) { setModelUi(engine.kind === 'wllama' ? 'ok' : '', engine.kind === 'wllama' ? engine.label : 'Model yüklenmedi'); $('#dlText').textContent = /WebAssembly/i.test(String(e && e.message || e)) ? NO_WASM : `Yüklenemedi: ${e.message || e}`; }
+  } catch (e) { setModelUi(engine.kind === 'wllama' ? 'ok' : '', engine.kind === 'wllama' ? engine.label : 'Model yüklenmedi'); dlSay(/WebAssembly/i.test(String(e && e.message || e)) ? NO_WASM : `Yüklenemedi: ${e.message || e}`, null, true); }
   finally { clearInterval(watch); btn.disabled = false; }
-};
+}
+$('#loadBtn').onclick = () => loadModel();
 
 /* ---------------- Sohbet formu / sekmeler / dışa aktarım ---------------- */
 const q = $('#q');
@@ -2084,11 +2118,38 @@ function sciPlaceholder() {
   $('#q').placeholder = last?.kind === 'research' ? 'Devam sorusu sor…' : sciMode === 'deep' ? 'Derin araştırma: bilimsel bir soru sor…' : 'Bilimsel bir soru sor…';
 }
 function setSciMode(v) { sciMode = v; try { localStorage.setItem('class-sci', v); } catch {} sciPlaceholder(); if (v === 'off') renderSources(); }
-{ const b = $('#sciBtn'); if (b) { b.querySelector('i').outerHTML = SCI_IC.flask; b.onclick = () => showMenu(b, [
-  { label: 'Kapalı', sub: 'Normal sohbet', run: () => setSciMode('off') },
-  { label: 'Hızlı araştırma', sub: '2 arama · OpenAlex · makale özetleri', run: () => setSciMode('fast') },
-  { label: 'Derin +', sub: '3 sorgu · OpenAlex + Europe PMC · açık erişim tam metin', run: () => setSciMode('deep') },
-], { title: 'Bilimsel araştırma' }); sciPlaceholder(); } }
+/* Bilim düğmesi: kip seçimi sohbette bir kart olarak açılır (eskiden ayrı menü). Seçim sohbete kısa bir not olarak düşer. */
+const SCI_OPTS = [
+  ['off', 'Kapalı', 'Normal sohbet'],
+  ['fast', 'Hızlı araştırma', '2 arama · OpenAlex · makale özetleri'],
+  ['deep', 'Derin +', '3 sorgu · OpenAlex + Europe PMC · açık erişim tam metin'],
+];
+const SCI_DONE = {
+  off: 'Bilimsel araştırma **kapalı**: normal sohbete dönüldü.',
+  fast: 'Bilimsel araştırma **Hızlı** açık: yazdığın her soru OpenAlex’te 2 aramayla aranır. Cevap, makalelere atıflı olarak ve kaynak kartlarıyla bu sohbette gelir.',
+  deep: 'Bilimsel araştırma **Derin +** açık: her soru için 3 sorgu OpenAlex ve Europe PMC’de aranır, bulunursa açık erişim tam metin okunur. Cevap ve kaynak kartları bu sohbette gelir.',
+};
+let sciCardM = null;
+function sciCard() {
+  if (!nb) return false;
+  if (thr) closeThread();
+  if (pane !== 'chat') setPane('chat');
+  if (sciCardM && chat.includes(sciCardM)) dropCard(sciCardM);
+  const m = pushCard({ title: 'Bilimsel araştırma', via: 'Bilimsel araştırma', cls: 'ccSci' }, (node, m) => {
+    const pick = (v) => { if (!chat.includes(m)) return; setSciMode(v); sciCardM = null; settleCard(m, SCI_DONE[v], { via: 'Bilimsel araştırma' }); };
+    node.append(el('b', { className: 'ccTitle', textContent: 'Bilimsel araştırma kipi' }),
+      el('small', { className: 'ccWho', textContent: 'Açıkken yazdığın her soru makale veri tabanlarında aranır; cevap makalelere atıflı gelir.' }),
+      el('div', { className: 'sciPicks', role: 'radiogroup', ariaLabel: 'Araştırma kipi' }, ...SCI_OPTS.map(([v, label, sub]) => el('button', { type: 'button', role: 'radio', className: 'sciPick' + (sciMode === v ? ' on' : ''), ariaChecked: String(sciMode === v), onclick: () => pick(v) },
+        el('span', { className: 'sciPickIc', innerHTML: v === 'off' ? IC.chat : SCI_IC.flask }),
+        el('span', { className: 'sciPickTx' }, el('b', { textContent: label }), el('small', { textContent: sub })),
+        el('span', { className: 'sciPickOn', innerHTML: sciMode === v ? IC.check : '' })))),
+      el('div', { className: 'ccBtns' }, cardBtn('Kapat', () => { dropCard(m); if (sciCardM === m) sciCardM = null; renderChat(); }, 'ghost')));
+  });
+  sciCardM = m;
+  requestAnimationFrame(() => $(`#msgs .msg[data-mid="${m.id}"]`)?.scrollIntoView({ block: 'nearest' }));
+  return true;
+}
+{ const b = $('#sciBtn'); if (b) { b.querySelector('i').outerHTML = SCI_IC.flask; b.onclick = () => { if (!sciCard()) showMenu(b, SCI_OPTS.map(([v, label, sub]) => ({ label, sub, check: sciMode === v, run: () => setSciMode(v) })), { title: 'Bilimsel araştırma' }); }; sciPlaceholder(); } }
 const slimPaper = (p) => ({ ...p, abstract: String(p.abstract || '').slice(0, 1500) });
 async function sciAsk(t, mode = 'fast') {
   const { research } = await import('./scholar.js');
@@ -2659,6 +2720,22 @@ function modelsCard(said) {
       (e) => settleCard(m, `Modeller getirilemedi: ${e instanceof TypeError ? 'ağ ya da CORS engeli (adres doğru mu, sunucu açık mı?)' : e.message}${localNote(prov)}`, { via: 'Ayarlar', err: true }));
   });
 }
+/* Model seçimi sohbette: models-ui.js'nin listesi (arama, kategoriler, model kartları) bir sohbet kartına yerleşir.
+   Eskiden tam ekran "#Model seçimi" penceresiydi. Kart geçmişe kaydedilmez; aynı anda tek kart durur. */
+let pickCard = null;
+function modelPickCard(body, onDrop) {
+  if (!nb) return null;
+  if (thr) closeThread();
+  if (pane !== 'chat') setPane('chat');
+  if (matchMedia('(max-width:900px)').matches && $('#cols')?.dataset.tab !== 'chat') setTab('chat');
+  if (pickCard && chat.includes(pickCard)) dropCard(pickCard);
+  let m = null;
+  const drop = () => { if (m && chat.includes(m)) { dropCard(m); renderChat(); } if (pickCard === m) pickCard = null; onDrop?.(); };
+  const show = () => { requestAnimationFrame(() => { const n = m && $(`#msgs .msg[data-mid="${m.id}"]`); if (n) n.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); return true; };
+  m = pushCard({ title: 'Model seçimi', via: 'Model', cls: 'ccPick' }, (node) => node.append(body, el('div', { className: 'ccBtns' }, cardBtn('Kapat', drop, 'ghost'))));
+  pickCard = m; show();
+  return { alive: () => !!m && chat.includes(m) && cardDom.has(m.id), drop, show };
+}
 const MEDIA_LABEL = { image: 'Görsel modeli', tts: 'Ses modeli', stt: 'Yazıya dök modeli', voice: 'Birinci ses', voice2: 'İkinci ses' };
 async function settingsSummary() {
   const H = window.defterHub; let srv = { ok: false }; try { srv = (await H?.server?.()) || srv; } catch {}
@@ -2985,7 +3062,7 @@ $('#nbSearch').onkeydown = (e) => { if (e.key === 'Escape') $('#searchClose').cl
 $('#gearBtn').onclick = () => {
   const th = getTheme();
   showMenu($('#gearBtn'), [
-    { icon: 'cpu', label: engine.kind === 'none' ? 'Model seç' : 'Modeli değiştir', sub: engine.kind === 'none' ? 'Henüz model yüklenmedi' : engine.label, run: () => $('#modelDlg').showModal() },
+    { icon: 'cpu', label: engine.kind === 'none' ? 'Model seç' : 'Modeli değiştir', sub: engine.kind === 'none' ? 'Henüz model yüklenmedi' : engine.label, run: () => (window.defterModels ? window.defterModels.open() : $('#modelDlg').showModal()) },
     '-',
     { icon: 'sun', label: 'Açık mod', check: th === 'light', run: () => setTheme('light') },
     { icon: 'moon', label: 'Koyu mod', check: th === 'dark', run: () => setTheme('dark') },
@@ -3277,9 +3354,11 @@ async function submitText(t, { voice } = {}) {
   return m?.err ? '' : (m?.text || '');
 }
 /* Model seçimi ekranından tarayıcı modeli yükleme: mevcut model penceresinin ilerleme göstergesiyle */
-function loadPreset(id) {
+function loadPreset(id, { inline = false } = {}) {
   const r = document.querySelector(`input[name=preset][value="${id}"]`); if (!r) throw new Error('Model bulunamadı.');
-  r.checked = true; $('#modelDlg').showModal(); $('#loadBtn').click();
+  r.checked = true;
+  if (inline) return loadModel(); /* sohbetteki model kartından: ilerleme kartın içinde görünür, pencere açılmaz */
+  $('#modelDlg').showModal(); $('#loadBtn').click();
 }
 /* Görevler (çevrimdışı çalışma alanı): defterin kaynakları dosya gibi okunur; onaylanan değişiklik kaynağa yazılır */
 const nbSourceFiles = () => (nb ? sources.map((s) => ({ title: s.title, text: s.text })) : []);
@@ -3293,7 +3372,7 @@ async function addSourceExt(title, text, kind, lang, extra) { if (!nb) throw new
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard(); return true; },
+window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard(); return true; }, modelPickCard, onModelLoad: (f) => { dlSubs.add(f); return () => dlSubs.delete(f); },
   /* Model seçimindeki "Bağla / Geç": anahtar yoksa güvenli anahtar kartı, varsa doğrudan geçiş (sonuç sohbete yazılır) */
   connectProvider: (id) => {
     const p = presetOf(id); if (!nb || !p) return false;

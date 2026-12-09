@@ -36,18 +36,23 @@ test('Mini model: indir → yükle → sohbette yanıt → yenileyince önbellek
   await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); });
   if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
 
-  await t.test('Modeller penceresinde “İndir ve kullan” → tarayıcıda yüklenir, model bir kez iner', async () => {
+  await t.test('Sohbetteki model kartında “İndir ve kullan” → tarayıcıda yüklenir, model bir kez iner', async () => {
     await page.click('#tuneBtn');
-    const card = page.locator('dialog[open] :is(article,li,div)').filter({ hasText: /^.{0,6}Gemma 3 270M IT/ }).filter({ has: page.locator('button', { hasText: 'İndir ve kullan' }) }).last();
+    await page.waitForSelector('#msgs .ccPick .msCard');
+    assert.equal(await page.locator('dialog[open]').count(), 0, 'model seçimi pencere değil, sohbette kart');
+    const card = page.locator('#msgs .ccPick :is(article,li,div)').filter({ hasText: /^.{0,6}Gemma 3 270M IT/ }).filter({ has: page.locator('button', { hasText: 'İndir ve kullan' }) }).last();
     await card.locator('button', { hasText: 'İndir ve kullan' }).first().click();
     await page.waitForFunction(() => window.defterApp.engine.kind === 'wllama', null, { timeout: 60000 });
     assert.match(await page.evaluate(() => window.defterApp.engine.label), /Gemma 3 270M IT/);
     assert.deepEqual([...new Set(model)], ['gemma-3-270m-it-Q4_K_M.gguf']);
     assert.equal(served, TINY.length, 'model dosyası bir kez iner (iki kez değil)');
+    assert.equal(await page.locator('dialog[open]').count(), 0, 'indirme ilerlemesi kartta; pencere açılmaz');
+    await page.waitForSelector('#msgs .ccPick .msCard.on');
+    assert.equal(await page.locator('#msgs .ccPick .msProg').isHidden(), true, 'bitince ilerleme çubuğu gizlenir');
   });
 
   await t.test('sohbete yazınca yerel model yanıt üretir (hata yok)', async () => {
-    await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); });
+    await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); window.defterModels.close(); });
     await page.fill('#q', 'merhaba'); await page.press('#q', 'Enter');
     await page.waitForFunction(() => !document.querySelector('#msgs .mLive') && document.querySelectorAll('#msgs > .msg').length >= 2, null, { timeout: 60000 });
     const last = await page.evaluate(() => { const m = [...document.querySelectorAll('#msgs > .msg')].at(-1); return { err: m.classList.contains('err'), me: m.classList.contains('me'), text: m.querySelector('.mBd')?.innerText.trim() || '' }; });

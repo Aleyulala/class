@@ -1,9 +1,9 @@
 {
-  "version": "2.1.4",
-  "buildNumber": 214,
+  "version": "2.1.5",
+  "buildNumber": 215,
   "channel": "stable",
   "releasedAt": "2026-12-09",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Sohbetin solundaki dikey düğmeler kalktı: Sohbet, Son Aktiviteler, Tartışma Konuları, Geri al ve Jarvis işleri artık üstteki ⋮ menüsünde. Mesajlar tüm genişliği kullanıyor; Son Aktiviteler / Tartışma Konuları ekranında “Sohbete dön” düğmesi var. Telefonda “Komut/Soru” etiketi ile tarihin üst üste binmesi düzeldi."
+  "notes": "Model seçimi artık sohbetin içinde bir kart olarak açılıyor (Model düğmesi, modelsiz gönderim, “modelleri aç”); tarayıcı modeli indirilirken ilerleme de kartta görünür. Bilim düğmesi Kapalı / Hızlı / Derin + seçimini sohbette kart olarak gösteriyor. 😊 tepki düğmesi ayrı menü yerine düğmenin yanında küçük bir emoji balonu açıyor; balon açıkken Esc yalnız balonu kapatıyor."
 }
