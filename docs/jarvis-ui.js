@@ -3,7 +3,7 @@
      sorulduğunda o anki kare modele gider (ve cevapta küçük resim olarak görünür). Kapatınca akış hemen durur.
    - Kare değişmediyse yeniden kodlanmaz (değişim algılama 48×27 gri kare üzerinden), böylece soru anında gider.
    - Telefon tarayıcılarının çoğunda ekran paylaşımı yoktur; kamera çalışır. Bu açıkça söylenir. */
-import { HELP, timeText, dateText, fmtNum, fmtDuration, frameDiff, toGray } from './jarvis.js';
+import { HELP, timeText, dateText, fmtNum, fmtDuration, frameDiff, toGray, memAdd, memFind, memoryPrompt, describe } from './jarvis.js';
 
 const A = () => window.defterApp;
 const $ = (s) => document.querySelector(s);
@@ -98,6 +98,17 @@ function beep() {
   try { const C = window.AudioContext || window.webkitAudioContext; const a = new C(); const o = a.createOscillator(); const g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.35); setTimeout(() => a.close(), 600); } catch { /* yok say */ }
 }
 
+/* ---------- hafıza: kullanıcının "hatırla" dediği bilgiler (kv deposunda "jarvis:memory"; yedeğe dahil, yalnız bu cihazda) ---------- */
+let mem = null;
+async function memLoad() { if (mem) return mem; const db = A()?.db; if (!db) return []; mem = (await db.get('jarvis:memory').catch(() => null)) || []; return mem; }
+async function memSave(list) { mem = list; await A()?.db?.set('jarvis:memory', list); }
+(function warm(k = 0) { if (A()?.db) memLoad().catch(() => {}); else if (k < 150) setTimeout(() => warm(k + 1), 100); })();
+
+/* ---------- işlem geçmişi ve geri alma (bu oturumda) ---------- */
+const history = []; /* { at, said, steps: [{ act, label, ok, undo }], undone } */
+const hhmm = (t) => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+let epoch = 0; /* "dur" her seferinde artırır; süren plan kalan adımları atlar */
+
 /* ---------- zamanlayıcılar (sayfa açık kaldıkça) ---------- */
 const timers = new Map(); let tid = 0;
 function startTimer(seconds, label) {
@@ -107,48 +118,110 @@ function startTimer(seconds, label) {
     timers.delete(id);
     const msg = `Süre doldu: ${fmtDuration(seconds)}${what}.`;
     beep(); speak(label ? `Süre doldu. ${label}` : 'Süre doldu.');
-    A()?.say?.(msg) ?? toast(msg);
+    if (A()?.say) A().say(msg); else toast(msg);
     try { if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification('Class · Jarvis', { body: msg }); } catch { /* yok say */ }
   }, seconds * 1000));
-  return `Tamam: ${fmtDuration(seconds)} sonra haber vereceğim${what}. Sayfa açık kalmalı; kapatırsan zamanlayıcı da durur.`;
+  return { id, text: `Tamam: ${fmtDuration(seconds)} sonra haber vereceğim${what}. Sayfa açık kalmalı; kapatırsan zamanlayıcı da durur.` };
 }
+const dlgOpen = (id) => !!document.getElementById(id)?.open;
 
 /* ---------- komutları yap ---------- */
 async function run(c, { voice = false } = {}) {
   const app = A();
   switch (c.act) {
     case 'stop': {
-      app?.abortTasks?.('Jarvis: dur'); try { speechSynthesis?.cancel(); } catch { /* yok say */ }
+      epoch++; app?.abortTasks?.('Jarvis: dur'); try { speechSynthesis?.cancel(); } catch { /* yok say */ }
       for (const t of timers.values()) clearTimeout(t); const n = timers.size; timers.clear();
       return { text: `Durdum.${n ? ` ${n} zamanlayıcı da iptal edildi.` : ''}`, quiet: !voice };
     }
     case 'help': return { text: HELP };
-    case 'theme': app?.setTheme?.(c.theme); return { text: c.theme === 'dark' ? 'Koyu temaya geçtim.' : 'Açık temaya geçtim.', quiet: !voice };
-    case 'screenOn': return watch('screen');
-    case 'camOn': return watch('cam');
+    case 'theme': {
+      const prev = app?.getTheme?.(); app?.setTheme?.(c.theme);
+      const ok = document.documentElement.getAttribute('data-theme') === c.theme;
+      return { text: ok ? (c.theme === 'dark' ? 'Koyu temaya geçtim.' : 'Açık temaya geçtim.') : 'Tema değişmedi.', quiet: !voice && ok, ok, undo: prev && prev !== c.theme ? () => app.setTheme(prev) : null };
+    }
+    case 'screenOn': case 'camOn': { const r = await watch(c.act === 'camOn' ? 'cam' : 'screen'); const ok = !!stream; return { ...r, ok, undo: ok ? () => unwatch(true) : null }; }
     case 'screenOff': case 'camOff': return stream ? unwatch(false) : { text: 'Zaten bir şey izlemiyordum.', quiet: !voice };
-    case 'voiceOn': if (!voice) window.defterVoice?.start?.(); return { text: voice ? 'Sesli sohbet zaten açık.' : 'Sesli sohbet açılıyor.', quiet: !voice };
+    case 'voiceOn': if (!voice) window.defterVoice?.start?.(); return { text: voice ? 'Sesli sohbet zaten açık.' : 'Sesli sohbet açılıyor.', quiet: !voice, undo: voice ? null : () => window.defterVoice?.stop?.() };
     case 'voiceOff': window.defterVoice?.stop?.(); return { text: 'Sesli sohbet kapandı.', quiet: true };
-    case 'readLast': { const t = app?.lastAnswer?.(); if (!t) return { text: 'Okunacak bir cevap yok.' }; if (voice) return { text: String(t).slice(0, 1200) }; speak(String(t).slice(0, 1200)); return { text: 'Son cevabı okuyorum.', quiet: true }; }
-    case 'copyLast': { const t = app?.lastAnswer?.(); if (!t) return { text: 'Kopyalanacak bir cevap yok.' }; try { await navigator.clipboard.writeText(String(t)); return { text: 'Son cevap panoya kopyalandı.', quiet: !voice }; } catch { return { text: 'Pano izni yok; cevabı uzun basıp kopyalayabilirsin.' }; } }
+    case 'readLast': { const t = app?.lastAnswer?.(); if (!t) return { text: 'Okunacak bir cevap yok.', ok: false }; if (voice) return { text: String(t).slice(0, 1200) }; speak(String(t).slice(0, 1200)); return { text: 'Son cevabı okuyorum.', quiet: true }; }
+    case 'copyLast': { const t = app?.lastAnswer?.(); if (!t) return { text: 'Kopyalanacak bir cevap yok.', ok: false }; try { await navigator.clipboard.writeText(String(t)); return { text: 'Son cevap panoya kopyalandı.', quiet: !voice }; } catch { return { text: 'Pano izni yok; cevabı uzun basıp kopyalayabilirsin.', ok: false }; } }
     case 'time': return { text: timeText() };
     case 'date': return { text: dateText() };
     case 'calc': return { text: `${fmtNum(c.value)}` };
-    case 'timer': return { text: startTimer(c.seconds, c.label) };
+    case 'timer': { const { id, text } = startTimer(c.seconds, c.label); return { text, ok: timers.has(id), undo: () => { clearTimeout(timers.get(id)); timers.delete(id); } }; }
+    case 'timerOff': { const n = timers.size; for (const t of timers.values()) clearTimeout(t); timers.clear(); return { text: n ? `${n} zamanlayıcı iptal edildi.` : 'Kurulu zamanlayıcı yoktu.' }; }
     case 'home': app?.goHome?.(); return { text: 'Ana sayfa.', quiet: true };
     case 'newNb': await app?.createNb?.(); return { text: 'Yeni defter açıldı.', quiet: true };
     case 'newChat': await app?.newChat?.(); return { text: 'Yeni sohbet açıldı.', quiet: true };
-    case 'settings': window.defterSettings?.open?.(); return { text: 'Ayarlar açıldı.', quiet: true };
-    case 'models': window.defterModels?.open?.('chat'); return { text: 'Modeller açıldı.', quiet: true };
+    case 'settings': { window.defterSettings?.open?.(); const ok = dlgOpen('setDlg'); return { text: ok ? 'Ayarlar açıldı.' : 'Ayarlar açılamadı.', quiet: ok, ok, undo: ok ? () => document.getElementById('setDlg')?.close() : null }; }
+    case 'models': { window.defterModels?.open?.('chat'); const ok = dlgOpen('modelsDlg'); return { text: ok ? 'Modeller açıldı.' : 'Modeller açılamadı.', quiet: ok, ok, undo: ok ? () => window.defterModels?.close?.() : null }; }
     case 'sources': app?.setTab?.('sources'); return { text: 'Kaynaklar.', quiet: true };
     case 'chat': app?.setTab?.('chat'); return { text: 'Sohbet.', quiet: true };
     case 'top': case 'bottom': { const m = $('#msgs'); const sc = m?.closest('.scroll, .chatScroll') || m; (sc || document.scrollingElement)?.scrollTo?.({ top: c.act === 'top' ? 0 : 1e9, behavior: 'smooth' }); return { text: '', quiet: true }; }
-    case 'fullscreen': try { await document.documentElement.requestFullscreen(); } catch { return { text: 'Tarayıcı tam ekrana izin vermedi.' }; } return { text: '', quiet: true };
+    case 'fullscreen': try { await document.documentElement.requestFullscreen(); } catch { return { text: 'Tarayıcı tam ekrana izin vermedi.', ok: false }; } return { text: '', quiet: true, undo: () => document.fullscreenElement && document.exitFullscreen() };
     case 'exitFullscreen': try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* yok say */ } return { text: '', quiet: true };
     case 'note': case 'todoAdd': case 'todoList': case 'todoDone': case 'todoDel': case 'todoClear': case 'todoPlan': return (await app?.todoOp?.(c)) || { text: 'Not defteri hazır değil.' };
     case 'openUrl': window.open(c.url, '_blank', 'noopener'); return { text: `Açıldı: ${c.url}`, quiet: true };
+    case 'memAdd': {
+      const r = memAdd(await memLoad(), c.text); if (!r.added) return { text: 'Bunu zaten hatırlıyorum.' };
+      await memSave(r.list); const id = r.added.id; const ok = (await memLoad()).some((x) => x.id === id);
+      return { text: `Aklımda: “${r.added.text}”. Sohbette gerektiğinde kullanırım; silmek için “unut: …” yaz.`, ok, undo: async () => memSave((await memLoad()).filter((x) => x.id !== id)) };
+    }
+    case 'memList': { const l = await memLoad(); return { text: l.length ? `**Hatırladıklarım** (${l.length} bilgi; yalnız bu cihazda):\n${l.map((x, i) => `${i + 1}. ${x.text}`).join('\n')}\n\nSilmek için “unut: …”, hepsini silmek için “hafızanı temizle” yaz.` : 'Hafızam boş. “hatırla: …” diye yazarsan aklımda tutarım.' }; }
+    case 'memDel': {
+      const l = await memLoad(); const it = memFind(l, c.ref);
+      if (!it) return { text: `“${c.ref === -1 ? 'son bilgi' : c.ref}” hafızamda yok. Hatırladıklarımı görmek için “neleri hatırlıyorsun” yaz.`, ok: false };
+      const at = l.indexOf(it); await memSave(l.filter((x) => x.id !== it.id));
+      return { text: `Unuttum: “${it.text}”.`, undo: async () => { const n = (await memLoad()).slice(); n.splice(Math.min(at, n.length), 0, it); await memSave(n); } };
+    }
+    case 'memClear': {
+      const l = await memLoad(); if (!l.length) return { text: 'Hafızam zaten boş.' };
+      if (!confirm(`Hafızadaki ${l.length} bilgi silinsin mi?`)) return { text: 'Hafıza silinmedi.', ok: false };
+      await memSave([]); return { text: `${l.length} bilgi silindi.`, undo: () => memSave(l) };
+    }
+    case 'undo': {
+      const e = [...history].reverse().find((h) => !h.undone && h.steps.some((x) => x.ok && x.undo));
+      if (!e) return { text: 'Geri alınacak bir işim yok. Gezinme, saat, hesap gibi işler zaten geri alınmaz.', ok: false };
+      const done = [], no = [];
+      for (const x of [...e.steps].reverse()) {
+        if (!x.ok) continue;
+        if (!x.undo) { no.push(x.label); continue; }
+        try { await x.undo(); done.push(x.label); } catch (er) { no.push(`${x.label} (${er?.message || er})`); }
+      }
+      e.undone = true;
+      return { text: `Geri aldım (“${e.said}”): ${done.join(', ') || 'hiçbiri'}.${no.length ? ` Geri alınamayanlar: ${no.join(', ')}.` : ''}`, ok: done.length > 0 };
+    }
+    case 'log': {
+      const xs = history.slice(-10).reverse();
+      if (!xs.length) return { text: 'Bu oturumda henüz bir iş yapmadım.' };
+      return { text: `**Son yaptıklarım** (bu oturumda, yeniden eskiye):\n${xs.map((h) => `- ${hhmm(h.at)} · “${h.said}”: ${h.steps.map((x) => `${x.ok ? '✓' : '✗'} ${x.label}`).join(', ')}${h.undone ? ' (geri alındı)' : ''}`).join('\n')}` };
+    }
     default: return null;
   }
+}
+
+/* ---------- plan: adımları sırayla yap, her adımı kontrol et, geçmişe yaz ----------
+   onStep(rows): her durum değişiminde çağrılır (sohbetteki canlı plan kartı için).
+   Satır durumu: wait (bekliyor) · run (yapılıyor) · ok (yapıldı, kontrol edildi) · err (yapılamadı) · skip ("dur" dendi). */
+async function runPlan(steps, { voice = false, said = '', onStep } = {}) {
+  let my = epoch;
+  const rows = steps.map((c) => ({ act: c.act, label: describe(c), st: 'wait', note: '', heard: c.heard || '' }));
+  const recs = [];
+  for (let i = 0; i < steps.length; i++) {
+    if (epoch !== my) { for (let k = i; k < rows.length; k++) rows[k].st = 'skip'; onStep?.(rows); break; }
+    rows[i].st = 'run'; onStep?.(rows);
+    let out;
+    try { out = await run(steps[i], { voice }); } catch (e) { out = { text: String(e?.message || e), ok: false }; }
+    if (!out) out = { text: 'Bu komutu yapamadım.', ok: false };
+    if (steps[i].act === 'stop') my = epoch; /* "dur" planın kendi adımıysa kalanlar sürer */
+    const ok = out.ok !== false;
+    Object.assign(rows[i], { st: ok ? 'ok' : 'err', note: out.text || '', quiet: !!out.quiet, extra: out.extra || null });
+    recs.push({ act: steps[i].act, label: rows[i].label, ok, undo: out.undo || null });
+    onStep?.(rows);
+  }
+  if (!steps.every((c) => c.act === 'log' || c.act === 'undo')) { history.push({ at: Date.now(), said: String(said || '').slice(0, 140), steps: recs }); if (history.length > 30) history.shift(); }
+  return rows;
 }
 
 /* ---------- görünüm ---------- */
@@ -169,4 +242,5 @@ css.textContent = `#jvBox{position:fixed;right:12px;bottom:150px;z-index:60;disp
 @media (max-width:520px){#jvBox{left:12px;right:12px}#jvBox video{width:88px;height:50px}#jvBox .jvBtns{flex-direction:row;flex-wrap:wrap}}`;
 document.head.append(css);
 
-window.defterJarvis = { run, watch, unwatch: () => unwatch(true), watching: () => !!stream, kind: () => kind, frame, timers: () => timers.size };
+window.defterJarvis = { run, runPlan, watch, unwatch: () => unwatch(true), watching: () => !!stream, kind: () => kind, frame, timers: () => timers.size,
+  memory: () => memLoad(), memoryText: () => memoryPrompt(mem || []), history: () => history.map((h) => ({ ...h, steps: h.steps.map(({ undo, ...x }) => ({ ...x, undoable: !!undo })) })) };

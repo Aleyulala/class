@@ -2566,3 +2566,21 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .mErrDet[open] summary::before{transform:rotate(45deg)}
 .mErrDet p{margin:8px 0 0;padding:8px 10px;border-radius:8px;background:var(--pkB);font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
 @media (pointer:coarse){.mErrDet summary{min-height:44px}}
+/* v131 · Jarvis plan kartı: adımlar zaman çizelgesi gibi alt alta; durum simgesi + ad + sonuç */
+.jPlan{display:flex;flex-direction:column;gap:8px}
+.jPlan .jpHead p{margin:0}
+.jpList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.jpList li{position:relative;display:flex;gap:10px;align-items:flex-start;padding:7px 0 7px}
+.jpList li+li::before{content:"";position:absolute;left:9.5px;top:-7px;height:14px;width:1px;background:var(--line)}
+.jpIc{flex:none;width:20px;height:20px;display:grid;place-items:center;color:var(--mu);--jp-on:var(--p)}
+.jpIc svg{width:20px;height:20px;display:block}
+.jp-run .jpIc{color:var(--ac)}.jp-ok .jpIc{color:var(--ok)}.jp-err .jpIc{color:var(--er)}.jp-skip .jpIc{color:var(--mu);opacity:.7}
+.jpSpin{animation:jpSpin 1s linear infinite;transform-origin:50% 50%}
+@keyframes jpSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.jpSpin{animation:none}}
+.jpTx{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0;flex:1}
+.jpTx>b{font-weight:600;font-size:13.5px;overflow-wrap:anywhere}
+.jpSt{font-size:11.5px;color:var(--mu)}
+.jp-err .jpSt{color:var(--er)}.jp-skip>.jpTx>b{color:var(--mu);text-decoration:line-through}
+.jpNote{flex-basis:100%;font-size:12.5px;color:var(--mu);line-height:1.45;overflow-wrap:anywhere}
+.jpNote p{margin:2px 0}.jpNote ul,.jpNote ol{margin:2px 0;padding-left:18px}

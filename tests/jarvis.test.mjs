@@ -105,3 +105,53 @@ test('yapılacak listesi işlemleri', () => {
   list[0].done = true; assert.equal(todoMarkdown(list), '- [x] süt al\n- [ ] ekmek al\n- [ ] fatura öde');
   assert.deepEqual(planSteps('İşte plan:\n1. Konu seç\n2. **Kaynak tara**\n- Taslak yaz\n\nUmarım işe yarar'), ['Konu seç', 'Kaynak tara', 'Taslak yaz']);
 });
+
+import { parseSmart, fuzzyParse, near1, fold, parseChain, planFor, describe, parseMemory, memAdd, memFind, memoryPrompt } from '../docs/jarvis.js';
+const steps = (t) => planFor(t)?.steps.map(describe) || null;
+test('birleşik komutlar sırayla yapılacak adımlara ayrılır', () => {
+  assert.deepEqual(steps('koyu temaya geç, 5 dakika sonra çayı hatırlat ve ayarları aç'), ['Koyu temaya geç', '5 dakika sonra hatırlat (çayı)', 'Ayarları aç']);
+  assert.deepEqual(steps('Jarvis, saat kaç ve bugün günlerden ne'), ['Saati söyle', 'Tarihi söyle']);
+  assert.deepEqual(steps('10 dakika sonra hatırlat ardından kamerayı aç'), ['10 dakika sonra hatırlat', 'Kamerayı aç']);
+  assert.deepEqual(steps('yapılacaklara ekle: süt al ve koyu temaya geç'), ['Yapılacaklara ekle: süt al', 'Koyu temaya geç']);
+  /* tek komutun içeriği "ve" ile bölünmez */
+  assert.deepEqual(planFor('not al: toplantı salı ve perşembe').steps.map((x) => x.text), ['toplantı salı ve perşembe']);
+  assert.deepEqual(planFor('5 dakika sonra çayı hatırlat').steps.map((x) => x.seconds), [300]);
+  /* komut + sohbet isteği: komut hemen yapılır, kalan cümle sohbete gider */
+  assert.deepEqual(parseChain('Jarvis, koyu temaya geç ve bana fotosentezi anlat'), { steps: [{ act: 'theme', theme: 'dark', said: 'koyu temaya geç' }], rest: 'bana fotosentezi anlat' });
+  for (const t of ['bir ve iki arasındaki fark', 'kediler ve köpekler hakkında bilgi ver', 'yapılacaklar ve notlar nasıl çalışır', 'saat kaçta ve nerede buluşalım', 'dur durak nedir', 'ayarlar neden açılmıyor ve ne yapmalıyım']) assert.equal(planFor(t), null, t);
+});
+test('Türkçe karaktersiz ve tek harf hatalı yazım anlaşılır, ama başka sözcüğe kaydırılmaz', () => {
+  assert.equal(fold('Çağış ÜÖ'), 'cagis uo');
+  assert.ok(near1('temya', 'temaya')); assert.ok(near1('ayarlrı', 'ayarları')); assert.ok(near1('kapta', 'kapat')); assert.ok(!near1('kedi', 'kapat'));
+  assert.deepEqual(parseSmart('ayarlari ac'), { act: 'settings', heard: 'ayarları aç' });
+  assert.equal(parseSmart('koyu temaya gec').theme, 'dark');
+  assert.equal(parseSmart('modelleri ac').act, 'models');
+  assert.equal(parseSmart('saat kac').act, 'time');
+  assert.equal(parseSmart('kamerayi kapta').act, 'camOff');
+  assert.deepEqual(steps('koyu temaya gec, 5 dakika sonra cayi hatirlat ve ayarlari ac'), ['Koyu temaya geç', '5 dakika sonra hatırlat (cayi)', 'Ayarları aç']);
+  /* "hazırla" → "hatırla" gibi gerçek bir sözcüğü başka komuta çevirmez; içerik kaydeden komutlar düzeltmeyle çalışmaz */
+  for (const t of ['sesli özet hazırla', 'ezber kartı hazırla', 'okul için afiş hazırla', 'on tane soru hazirla', 'kedi resmi ciz', 'ayarlar neden acilmiyor']) assert.equal(parseSmart(t), null, t);
+  assert.equal(fuzzyParse('ayarları aç'), null, 'doğru yazılmışsa düzeltme yok');
+});
+test('hafıza: hatırla / neleri hatırlıyorsun / unut', () => {
+  assert.deepEqual(parseJarvis('hatırla: En sevdiğim renk mavi'), { act: 'memAdd', text: 'En sevdiğim renk mavi' });
+  assert.deepEqual(parseJarvis('Jarvis, bunu aklında tut: kahveyi şekersiz içerim'), { act: 'memAdd', text: 'kahveyi şekersiz içerim' });
+  assert.deepEqual(parseJarvis('benim adım Ali, bunu hatırla'), { act: 'memAdd', text: 'benim adım Ali' });
+  assert.equal(parseJarvis('neleri hatırlıyorsun').act, 'memList'); assert.equal(parseJarvis('hakkımda ne biliyorsun').act, 'memList'); assert.equal(parseJarvis('hafızanı göster').act, 'memList');
+  assert.deepEqual(parseJarvis('unut: renk'), { act: 'memDel', ref: 'renk' });
+  assert.deepEqual(parseJarvis('bunu unut'), { act: 'memDel', ref: -1 });
+  assert.deepEqual(parseJarvis('hafızanı temizle'), { act: 'memClear' });
+  for (const t of ['anahtarı unut', 'beni hatırla', '5 dakika sonra çayı hatırla', 'hatırla', 'unutma beni']) assert.ok(!/^mem/.test(parseJarvis(t)?.act || ''), t);
+  let { list, added } = memAdd([], 'renk mavi', 1); assert.equal(added.text, 'renk mavi');
+  ({ list, added } = memAdd(list, 'Renk mavi', 2)); assert.equal(added, null, 'aynı bilgi iki kez yazılmaz');
+  ({ list } = memAdd(list, 'adım Ali', 3));
+  assert.equal(memFind(list, -1).text, 'adım Ali'); assert.equal(memFind(list, 'renk').text, 'renk mavi'); assert.equal(memFind(list, 1).text, 'renk mavi');
+  assert.match(memoryPrompt(list), /HATIRLA[\s\S]*- renk mavi\n- adım Ali$/);
+  assert.equal(memoryPrompt([]), '');
+});
+test('geri al, işlem geçmişi ve zamanlayıcı iptali komutları', () => {
+  assert.equal(act('geri al'), 'undo'); assert.equal(act('son işlemi geri al'), 'undo'); assert.equal(act('eski haline getir'), 'undo');
+  assert.equal(act('ne yaptın'), 'log'); assert.equal(act('son işlemleri göster'), 'log');
+  assert.equal(act('zamanlayıcıyı iptal et'), 'timerOff'); assert.equal(act('alarmları kapat'), 'timerOff');
+  assert.equal(parseJarvis('geri alma tuşu nerede'), null);
+});

@@ -89,6 +89,13 @@ export function createAgent(d) {
         if (add_as_source) { await d.addSource(p.title, `Kaynak: ${u}\n\n${p.text}`, 'Web', '', { silent: true }); x.steps.push(`Kaynak eklendi: ${str(p.title, 60)}`); } else x.steps.push(`Sayfa okundu: ${str(p.title, 60)}`);
         return `${p.title}\n\n${str(p.text, 6000)}`;
       } },
+    { name: 'app_control', label: 'Jarvis', desc: 'Uygulamada iş yapar: tema, ayar/model ekranı, zamanlayıcı, not, yapılacaklar, hafıza, geri al. command: kısa Türkçe komut; birkaç iş virgülle. Ör: "koyu temaya geç, 10 dakika sonra su içmeyi hatırlat" · "süt al yapılacaklara ekle" · "hatırla: adı Ali". Yapılamayan adımı dürüstçe söyle.',
+      params: { command: ['string', 'Kısa Türkçe komut'] }, need: ['command'], avail: (c) => c.jarvis,
+      run: async ({ command }, x) => {
+        const r = await d.jarvis(str(command, 400));
+        for (const s of r.steps || []) x.steps.push(s.ok ? s.label : `${s.label}: yapılamadı`);
+        return r.text;
+      } },
     { name: 'save_note', label: 'Not', desc: 'Bir metni not defterinin notlarına kaydeder.',
       params: { title: ['string', 'Not başlığı'], text: ['string', 'Not içeriği'] }, need: ['title', 'text'], avail: () => true,
       run: async ({ title, text }, x) => { await d.saveNote(str(title, 120) || 'Not', str(text, 20000)); x.steps.push(`Nota kaydedildi: ${str(title, 60)}`); return 'Not kaydedildi.'; } },
@@ -101,7 +108,9 @@ export function createAgent(d) {
     let srv = false; try { srv = !!(await H()?.server())?.ok; } catch {}
     const api = H()?.gen?.apiCaps?.() || {};
     const browserTts = typeof speechSynthesis !== 'undefined';
-    return { sources: d.sources().length > 0, image: true, tts: srv || !!api.tts || browserTts, music: srv, video: srv, web: srv };
+    /* küçük bağlamlı yerel modelde (telefon, 2048) araç listesi yeri doldurur: uygulama yönetimi anlık komutlara kalır */
+    const smallLocal = d.engine?.kind !== 'openai' && (d.engine?.nctx || 0) > 0 && d.engine.nctx <= 2048;
+    return { sources: d.sources().length > 0, image: true, tts: srv || !!api.tts || browserTts, music: srv, video: srv, web: srv, jarvis: typeof d.jarvis === 'function' && !smallLocal };
   }
 
   const sysText = (tools, native) => [
