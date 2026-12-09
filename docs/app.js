@@ -1196,6 +1196,39 @@ document.addEventListener('keydown', (e) => {
 }, true);
 document.addEventListener('scroll', (e) => { if (rxBub && !rxBub.el.contains(e.target)) closeRx(); }, true);
 addEventListener('resize', () => closeRx());
+/* + balonu (sohbet kutusu): Dosya ekle / Kamera / Ekran / Model / Bilim tek düğmede (Discord'daki + gibi).
+   Düğmenin hemen üstünde açılır; dışarı dokununca, Esc ile ya da bir seçenek seçilince kapanır. ↑ ↓ ile gezilir.
+   Model ve Bilim seçimi sohbette kart olarak açıldığı için alt çubukta ayrı düğmeleri yok. */
+const plusBtn = $('#plusBtn'), plusPop = $('#plusPop');
+const plusItems = () => (plusPop ? [...plusPop.querySelectorAll('.plusItem')].filter((b) => !b.hidden && !b.disabled) : []);
+function closePlus(focus = false) {
+  if (!plusPop || plusPop.hidden) return;
+  plusPop.hidden = true; plusBtn.setAttribute('aria-expanded', 'false'); plusBtn.classList.remove('on');
+  if (focus) plusBtn.focus({ preventScroll: true });
+}
+function openPlus() {
+  closeRx(); closeMenu();
+  plusPop.hidden = false; plusBtn.setAttribute('aria-expanded', 'true'); plusBtn.classList.add('on');
+  /* dar ekranda balon sağa taşmasın */
+  plusPop.style.removeProperty('--px'); const r = plusPop.getBoundingClientRect(); const over = r.right - (innerWidth - 8);
+  if (over > 0) plusPop.style.setProperty('--px', -Math.ceil(over) + 'px');
+  if (!matchMedia('(pointer: coarse)').matches) plusItems()[0]?.focus({ preventScroll: true });
+}
+if (plusBtn && plusPop) {
+  plusBtn.onclick = (e) => { e.stopPropagation(); plusPop.hidden ? openPlus() : closePlus(); };
+  /* seçenek seçilince balon kapanır (yakalama evresinde: models-ui'nin Model dinleyicisinden önce çalışır) */
+  document.addEventListener('click', (e) => { if (!plusPop.hidden && e.target.closest?.('#plusPop .plusItem')) closePlus(); }, true);
+  document.addEventListener('pointerdown', (e) => { if (!plusPop.hidden && !e.target.closest('.plusWrap')) closePlus(); }, true);
+  document.addEventListener('keydown', (e) => {
+    if (plusPop.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closePlus(true); return; }
+    if (!plusPop.contains(e.target)) return;
+    const all = plusItems(), k = all.indexOf(document.activeElement);
+    const go = { ArrowDown: k + 1, ArrowUp: k - 1 + all.length, Home: 0, End: all.length - 1 }[e.key];
+    if (go != null) { e.preventDefault(); e.stopImmediatePropagation(); all[go % all.length]?.focus(); }
+    else if (e.key === 'Tab') closePlus();
+  }, true);
+}
 function setRx(m, e) { m.rx = m.rx === e ? '' : e; if (!m.rx) delete m.rx; const y = $('#msgs').scrollTop; renderChat(); $('#msgs').scrollTop = y; persistChat(); }
 
 /* Yanıtla (XML: bttNativeReply): ana akışta mesajın konusunu açar ve yazma kutusuna geçer;
@@ -1239,10 +1272,12 @@ const engineWatch = new Set();
 function setModelUi(state, label) {
   $('#modelDot').className = `dot ${state}`; $('#modelLabel').textContent = label;
   const side = state === 'ok' ? engineSide(engine.kind, CFG.api.base) : '';
-  const chip = $('#tuneBtn'); /* çipte yazı yok (yalnız simge); kimin çalıştığı ipucunda ve ekran okuyucuda */
+  const chip = $('#tuneBtn'); /* + balonundaki "Model seç": alt satırında şu an çalışan model (Ajan / Yapay zekâ) */
   if (chip) {
-    const t = side ? `${SIDE_NAME[side]} · ${String(label || '').replace(/^(API|Yerel sunucu) · /, '')}${side === 'local' ? ' (cihazında / yerel ağda)' : ' (çevrimiçi)'} — model seçimi` : state === 'busy' || (label && label !== 'Model yüklenmedi') ? `${label} — model seçimi` : 'Model ve ayarlar';
-    chip.title = t; chip.setAttribute('aria-label', t); chip.dataset.side = side;
+    const name = String(label || '').replace(/^(API|Yerel sunucu) · /, '');
+    const t = side ? `${SIDE_NAME[side]} · ${name}${side === 'local' ? ' (cihazında / yerel ağda)' : ' (çevrimiçi)'} — model seçimi` : state === 'busy' || (label && label !== 'Model yüklenmedi') ? `${label} — model seçimi` : 'Model seçimi';
+    chip.title = t; chip.dataset.side = side;
+    const sub = $('#tuneSub'); if (sub) sub.textContent = side ? `${SIDE_NAME[side]} · ${name}` : label || 'Model yüklenmedi';
   }
   engineWatch.forEach((f) => { try { f(); } catch {} });
 }
@@ -2103,17 +2138,25 @@ async function sendPlain(t) {
 $('#attBtn').onclick = () => $('#chatFile').click();
 
 /* ---------------- Bilimsel araştırma kipi (OpenAlex + Europe PMC) ----------------
-   Sohbet kutusundaki Bilim düğmesi: Kapalı / Hızlı (2 arama) / Derin + (3 sorgu × 2 veri tabanı + açık erişim tam metin).
+   + balonundaki Bilimsel araştırma (açıkken alt çubuktaki durum çipi): Kapalı / Hızlı (2 arama) / Derin + (3 sorgu × 2 veri tabanı + açık erişim tam metin).
    Seçim yalnız bu cihazda hatırlanır. Açıkken yazılan her soru araştırmaya gider (yine onay kartıyla). */
 const sciDeps = { md, showMenu, toast: (t) => toast(t), notify, addSource: (t, x, k, l, e) => addSource(t, x, k, l, { ...e, silent: true }), persist: () => persistChat(), openPdf: (o) => import('./pdfview.js').then((x) => x.openPdf(o)) };
+/* Bilim kipi + balonunda seçilir; açıkken sohbet kutusunun alt çubuğunda küçük bir durum çipi görünür (dokununca kip kartı açılır). */
 function sciPlaceholder() {
-  const b = $('#sciBtn'); if (!b) return;
-  b.classList.toggle('on', sciMode !== 'off'); b.setAttribute('aria-pressed', String(sciMode !== 'off'));
-  b.querySelector('span').textContent = sciMode === 'deep' ? 'Derin +' : 'Bilim';
-  b.classList.toggle('deep', sciMode === 'deep');
-  b.title = sciMode === 'off' ? 'Bilimsel araştırma kipi (kapalı)' : `Bilimsel araştırma: ${sciMode === 'deep' ? 'Derin +' : 'Hızlı'}`;
-  b.setAttribute('aria-label', b.title);
-  if (sciMode === 'off') return;
+  const on = sciMode !== 'off', name = sciMode === 'deep' ? 'Derin +' : 'Hızlı';
+  const b = $('#sciBtn');
+  if (b) {
+    b.classList.toggle('on', on);
+    const s = $('#sciSub'); if (s) s.textContent = on ? `Açık · ${name}` : 'Kapalı';
+    b.title = on ? `Bilimsel araştırma: ${name}` : 'Bilimsel araştırma kipi (kapalı)';
+  }
+  const c = $('#sciChip');
+  if (c) {
+    c.hidden = !on; c.classList.toggle('deep', sciMode === 'deep'); c.setAttribute('aria-pressed', String(on));
+    c.querySelector('span').textContent = name;
+    c.title = `Bilimsel araştırma açık: ${name}. Değiştirmek ya da kapatmak için dokun.`; c.setAttribute('aria-label', c.title);
+  }
+  if (!on) return;
   const last = [...chat].reverse().find((m) => m.role !== 'user' && !m.card);
   $('#q').placeholder = last?.kind === 'research' ? 'Devam sorusu sor…' : sciMode === 'deep' ? 'Derin araştırma: bilimsel bir soru sor…' : 'Bilimsel bir soru sor…';
 }
@@ -2149,7 +2192,12 @@ function sciCard() {
   requestAnimationFrame(() => $(`#msgs .msg[data-mid="${m.id}"]`)?.scrollIntoView({ block: 'nearest' }));
   return true;
 }
-{ const b = $('#sciBtn'); if (b) { b.querySelector('i').outerHTML = SCI_IC.flask; b.onclick = () => { if (!sciCard()) showMenu(b, SCI_OPTS.map(([v, label, sub]) => ({ label, sub, check: sciMode === v, run: () => setSciMode(v) })), { title: 'Bilimsel araştırma' }); }; sciPlaceholder(); } }
+for (const b of [$('#sciBtn'), $('#sciChip')]) {
+  if (!b) continue;
+  b.querySelector('i').innerHTML = SCI_IC.flask;
+  b.onclick = () => { if (!sciCard()) showMenu(b, SCI_OPTS.map(([v, label, sub]) => ({ label, sub, check: sciMode === v, run: () => setSciMode(v) })), { title: 'Bilimsel araştırma' }); };
+}
+sciPlaceholder();
 const slimPaper = (p) => ({ ...p, abstract: String(p.abstract || '').slice(0, 1500) });
 async function sciAsk(t, mode = 'fast') {
   const { research } = await import('./scholar.js');

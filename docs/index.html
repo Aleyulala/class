@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CLASS</title>
 <meta name="description" content="Kaynaklarını yükle, onlarla sohbet et, özet ve çalışma rehberi çıkar. Her şey tarayıcında çalışır, hiçbir veri dışarı gitmez.">
-<link rel="stylesheet" href="style.css?v=137">
+<link rel="stylesheet" href="style.css?v=138">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e1e1e">
 <!-- Sekme simgesi: Saved ile birebir aynı (katman logosu, açık/koyu temaya uyar) -->
@@ -137,10 +137,18 @@
         <span class="srcBadge" id="srcBadge" title="Kullanılan kaynak sayısı"><i data-ic="doc"></i><b id="srcBadgeN">0</b></span>
       </div>
       <div class="cmpFoot">
-        <button class="cmpChip cmpIc" id="tuneBtn" type="button" aria-label="Model ve ayarlar" title="Model ve ayarlar"><i data-ic="tune"></i><span>Model</span></button>
-        <button class="cmpChip cmpIc" id="attBtn" type="button" aria-label="Dosya ekle" title="Dosya ekle (sürükle bırak da olur)"><i data-ic="clip"></i></button>
+        <!-- + düğmesi: Dosya ekle / Kamera / Ekran / Model / Bilim küçük bir balonda (Discord'daki gibi). Model ve Bilim seçimi sohbette kart olarak açılır. -->
+        <div class="plusWrap">
+          <button class="cmpChip cmpIc plusBtn" id="plusBtn" type="button" aria-label="Ekle ve araçlar" title="Ekle ve araçlar" aria-haspopup="menu" aria-expanded="false" aria-controls="plusPop"><i data-ic="plus"></i></button>
+          <div class="plusPop" id="plusPop" role="menu" aria-label="Ekle ve araçlar" hidden>
+            <button class="plusItem" id="attBtn" type="button" role="menuitem" title="Dosya ekle (sürükle bırak da olur)"><i data-ic="clip"></i><span class="plusTx"><b>Dosya ekle</b><small>Sürükle bırak da olur</small></span></button>
+            <div class="plusSep" role="separator"></div>
+            <button class="plusItem" id="tuneBtn" type="button" role="menuitem" title="Model seçimi"><i data-ic="tune"></i><span class="plusTx"><b>Model seç</b><small id="tuneSub">Model yüklenmedi</small></span></button>
+            <button class="plusItem sciBtn" id="sciBtn" type="button" role="menuitem" title="Bilimsel araştırma kipi"><i></i><span class="plusTx"><b>Bilimsel araştırma</b><small id="sciSub">Kapalı</small></span></button>
+          </div>
+        </div>
         <input type="file" id="chatFile" multiple hidden>
-        <button class="cmpChip sciBtn" id="sciBtn" type="button" aria-label="Bilimsel araştırma kipi" aria-pressed="false" title="Bilimsel araştırma kipi"><i></i><span>Bilim</span></button>
+        <button class="cmpChip sciChip" id="sciChip" type="button" hidden><i></i><span>Hızlı</span></button>
         <button class="sendBtn" id="send" type="submit" aria-label="Gönder"><span>Gönder</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
         <button class="sendBtn stop" id="stop" type="button" aria-label="Durdur" hidden><span>Durdur</span></button>
       </div>
@@ -268,11 +276,11 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=134"></script>
+<script type="module" src="app.js?v=135"></script>
 <script type="module" src="agents/index.js?v=91"></script>
 <script type="module" src="devtask-ui.js?v=3"></script>
 <script type="module" src="models-ui.js?v=12"></script>
-<script type="module" src="voice-ui.js?v=4"></script>
+<script type="module" src="voice-ui.js?v=5"></script>
 <script type="module" src="jarvis-ui.js?v=6"></script>
 <script type="module" src="nav.js?v=74"></script>
 <script type="module" src="shell.js?v=92"></script>

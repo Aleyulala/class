@@ -39,7 +39,7 @@ Blogger şablonundaki yorum sistemiyle aynı mantık:
 - **Yazıyla yönetim:** özel komut satırı yok. Cümleyi yazarsın; özet, quiz, görsel, dosya dönüştürme, kod inceleme, seslendirme, web arama ve NotebookLM araçları yazıdan algılanır. Eşleşmeyen cümleler normal sohbete gider. Ekli dosyayla `dosya dönüştür` ya da `kodunu incele` demek ajanı tetikler.
 - **Tepki:** her mesajın altındaki gülen yüz düğmesi emoji menüsünü açar; seçilen tepki mavi rozet olarak kalır, rozete basınca kalkar.
 - **Yanıtla:** mesajı alıntılayarak yazarsın; gönderilen mesajın üstündeki alıntı çubuğuna basınca yanıtlanan mesaja gider ve onu parlatır. Model yanıtlanan mesajı da bağlam olarak görür.
-- **Dosya ekleme:** ataç düğmesi, sürükle bırak ya da yapıştır. Ekler gönderilmeden önce kart olarak önizlenir, ✕ ile kaldırılır; gönderince okunabilen dosyalar (PDF, TXT, MD, HTML, CSV, JSON) not defterine kaynak olarak eklenir.
+- **Dosya ekleme:** sohbet kutusundaki **+** düğmesi → Dosya ekle, sürükle bırak ya da yapıştır. Aynı + balonunda Kamera, Ekranı paylaş, Model seç ve Bilimsel araştırma da var; alt çubukta yalnız +, mikrofon ve Gönder durur (Bilim açıkken küçük bir durum çipi de görünür). Ekler gönderilmeden önce kart olarak önizlenir, ✕ ile kaldırılır; gönderince okunabilen dosyalar (PDF, TXT, MD, HTML, CSV, JSON) not defterine kaynak olarak eklenir.
 
 Geniş ekranda (900 px üstü) sol kenarda kalıcı bir ray durur: kapalıyken yalnız ikonlar (75 px), gruba basınca sağda sol üst köşesi 5 px olan bir çekmece açılır; üstteki menü düğmesi ya da alttaki panel düğmesiyle açılınca ikonların yanında yazılar ve alt menüler görünür (230 px). Telefonda menü eskisi gibi soldan kayan çekmecedir.
 

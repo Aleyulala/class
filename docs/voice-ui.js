@@ -279,12 +279,23 @@ async function screenToggle() {
   const J = window.defterJarvis; if (!J) return grab('screen');
   const r = J.watching() ? (J.unwatch(), { text: 'Ekran paylaşımı kapandı; artık ekranını görmüyorum.' }) : await J.watch('screen');
   if (r?.text) A()?.say?.(r.text);
-  $('#screenBtn')?.classList.toggle('on', J.watching());
+  const sb = $('#screenBtn'); sb?.classList.toggle('on', J.watching());
+  const sm = sb?.querySelector('.plusTx small'); if (sm) sm.textContent = J.watching() ? 'İzleniyor · kapatmak için dokun' : 'Jarvis canlı izler, sorunca bakar';
 }
 function wire() {
   const att = $('#attBtn'); if (!att || $('#micBtn')) return;
   const mk = (id, ic, label, run) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'cmpChip cmpIc'; b.innerHTML = ic; b.title = label; b.setAttribute('aria-label', label); b.onclick = run; return b; };
-  att.after(mk('micBtn', IC.mic, 'Sesli sohbet (mikrofon)', toggleMic), mk('screenBtn', IC.screen, 'Ekranı paylaş (Jarvis: canlı izler, sorunca o anki ekrana bakar)', screenToggle), mk('camBtn', IC.cam, 'Kamera (tek kare ekler)', () => grab('cam')));
+  /* + balonunda satır: simge + ad + kısa açıklama (Kamera, Ekranı paylaş) */
+  const row = (id, ic, name, sub, run) => {
+    const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'plusItem'; b.setAttribute('role', 'menuitem'); b.title = `${name} (${sub})`; b.onclick = run;
+    const t = document.createElement('span'); t.className = 'plusTx'; const n = document.createElement('b'); n.textContent = name; const s = document.createElement('small'); s.textContent = sub; t.append(n, s);
+    const i = document.createElement('i'); i.innerHTML = ic; b.append(i, t); return b;
+  };
+  const wrap = att.closest('.plusWrap');
+  if (wrap) { /* alt çubukta yalnız mikrofon; kamera ve ekran + balonunda */
+    wrap.after(mk('micBtn', IC.mic, 'Sesli sohbet (mikrofon)', toggleMic));
+    att.after(row('camBtn', IC.cam, 'Kamera', 'Tek kare çekip ekler', () => grab('cam')), row('screenBtn', IC.screen, 'Ekranı paylaş', 'Jarvis canlı izler, sorunca bakar', screenToggle));
+  } else att.after(mk('micBtn', IC.mic, 'Sesli sohbet (mikrofon)', toggleMic), mk('screenBtn', IC.screen, 'Ekranı paylaş (Jarvis: canlı izler, sorunca o anki ekrana bakar)', screenToggle), mk('camBtn', IC.cam, 'Kamera (tek kare ekler)', () => grab('cam')));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && session && session.state !== VSTATE.idle) stop(); });
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();

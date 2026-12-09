@@ -37,7 +37,7 @@ test('Mini model: indir → yükle → sohbette yanıt → yenileyince önbellek
   if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
 
   await t.test('Sohbetteki model kartında “İndir ve kullan” → tarayıcıda yüklenir, model bir kez iner', async () => {
-    await page.click('#tuneBtn');
+    await page.click('#plusBtn'); await page.click('#tuneBtn');
     await page.waitForSelector('#msgs .ccPick .msCard');
     assert.equal(await page.locator('dialog[open]').count(), 0, 'model seçimi pencere değil, sohbette kart');
     const card = page.locator('#msgs .ccPick :is(article,li,div)').filter({ hasText: /^.{0,6}Gemma 3 270M IT/ }).filter({ has: page.locator('button', { hasText: 'İndir ve kullan' }) }).last();

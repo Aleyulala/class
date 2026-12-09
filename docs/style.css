@@ -2058,8 +2058,6 @@ html.kbOpen .mobM,html.kbOpen .qeF,html.kbOpen .tTb{display:none!important}
 .rtBtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.rtBtns .btn[hidden]{display:none}
 @media (max-width:640px){.rtBtns{width:100%}.rtBtns .btn{flex:1 1 auto}}
 /* ---------- Bilimsel araştırma: adımlar, yazar-yıl rozetleri, makale kartı ---------- */
-#composer .cmpFoot .sciBtn.on{color:var(--ac);border-color:var(--ac)}
-#composer .cmpFoot .sciBtn svg{width:17px;height:17px}
 .sciMsg{display:flex;flex-direction:column;gap:10px;min-width:0}
 .sciSteps{border:1px solid var(--line);border-radius:12px;background:var(--p2,transparent);font-size:13px}
 .sciSteps>summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;cursor:pointer;list-style:none;color:var(--tx);font-weight:600;min-height:40px;box-sizing:border-box}
@@ -2124,13 +2122,6 @@ dialog.pdfDlg .pdfBody{display:flex;flex-direction:column;gap:8px;min-height:0;f
 .pdfFail{margin:auto;max-width:420px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center;color:var(--tx);font-size:14px;padding:24px 8px}
 .pdfPrint{position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none}
 @media (max-width:430px){.pdfB{width:36px;height:36px}.pdfGrp{padding:1px}.pdfTools{gap:4px}}
-#composer .cmpFoot .sciBtn{flex:none;position:relative}
-#composer .cmpFoot .sciBtn svg{flex:none}
-@media (max-width:600px){
-  :root #composer .cmpFoot .sciBtn{width:var(--cH);padding:0;justify-content:center}
-  #composer .cmpFoot .sciBtn span{display:none}
-  #composer .cmpFoot .sciBtn.deep::after{content:'+';position:absolute;top:2px;right:4px;font-size:12px;font-weight:800;line-height:1;color:var(--ac)}
-}
 .menu .sciCard .sciAct{display:inline-flex;gap:6px;min-height:34px;padding:0 11px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--tx);font-size:12.5px}
 .menu .sciCard .sciAct:hover:not(:disabled),.menu .sciCard .sciAct:focus-visible{color:var(--ac);border-color:var(--ac);background:transparent}
 @media (pointer:coarse){.menu .sciCard .sciAct{min-height:40px}}
@@ -2778,3 +2769,31 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .ccSci>.ccBtns{justify-content:flex-end}
 @media (prefers-reduced-motion:reduce){.sciPick{transition:none}}
 .ccPick .msName code{word-break:normal;overflow-wrap:anywhere}
+
+/* v138 — sohbet kutusu: + balonu (Discord'daki gibi). Dosya ekle / Kamera / Ekran / Model / Bilim tek düğmede;
+   alt çubukta yalnız +, mikrofon, (açıksa) Bilim durum çipi ve Gönder kalır. */
+.plusWrap{position:relative;display:inline-flex;flex:none}
+:root #composer .cmpFoot .plusBtn svg{transition:transform .16s}
+:root #composer .cmpFoot .plusBtn.on{color:var(--ac);border-color:var(--ac)}
+:root #composer .cmpFoot .plusBtn.on svg{transform:rotate(45deg)}
+.plusPop{position:absolute;left:var(--px,0px);bottom:calc(100% + 10px);z-index:40;display:flex;flex-direction:column;gap:2px;width:max-content;min-width:248px;max-width:min(320px,calc(100vw - 32px));padding:6px;border-radius:14px;background:var(--p);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.28),0 1px 3px rgba(0,0,0,.18);transform-origin:18px 100%;animation:rxIn .14s ease-out}
+.plusPop[hidden]{display:none}
+.plusPop::after{content:"";position:absolute;bottom:-6px;left:calc(14px - var(--px,0px));width:10px;height:10px;background:var(--p);border:1px solid var(--line);border-top:0;border-left:0;transform:rotate(45deg)}
+.plusItem{position:relative;z-index:1;display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:6px 12px 6px 10px;border:0;border-radius:10px;background:transparent;color:var(--tx);font:inherit;text-align:left;cursor:pointer;transition:background .12s}
+.plusItem:hover,.plusItem:focus-visible{background:var(--p3);outline:none}
+.plusItem:focus-visible{box-shadow:inset 0 0 0 2px var(--ac)}
+.plusItem>i{flex:none;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--p3);color:var(--tx)}
+.plusItem>i svg{width:18px;height:18px}
+.plusTx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.plusTx b{font-size:14px;font-weight:600;line-height:1.2}
+.plusTx small{font-size:12px;color:var(--mu);line-height:1.3;overflow-wrap:anywhere}
+.plusItem.on>i{background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok)}
+.plusItem.on .plusTx small{color:var(--ok)}
+.plusSep{height:1px;margin:4px 8px;background:var(--line)}
+@media (pointer:coarse){.plusItem{min-height:52px}}
+@media (prefers-reduced-motion:reduce){.plusPop{animation:none}:root #composer .cmpFoot .plusBtn svg{transition:none}.plusItem{transition:none}}
+/* Bilim açıkken alt çubukta durum çipi: "⚗ Hızlı" / "⚗ Derin +" — dokununca kip kartı sohbette açılır */
+:root #composer .cmpFoot .sciChip{flex:none;color:var(--tx);border-color:color-mix(in srgb,var(--ok) 60%,transparent);background:color-mix(in srgb,var(--ok) 12%,var(--cBg))}
+:root #composer .cmpFoot .sciChip:hover,:root #composer .cmpFoot .sciChip:focus-visible{color:var(--tx);border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,var(--cBg))}
+:root #composer .cmpFoot .sciChip[hidden]{display:none}
+:root #composer .cmpFoot .sciChip svg{width:16px;height:16px;flex:none;color:var(--ok)}

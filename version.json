@@ -1,9 +1,9 @@
 {
-  "version": "2.1.5",
-  "buildNumber": 215,
+  "version": "2.1.6",
+  "buildNumber": 216,
   "channel": "stable",
   "releasedAt": "2026-12-09",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Model seçimi artık sohbetin içinde bir kart olarak açılıyor (Model düğmesi, modelsiz gönderim, “modelleri aç”); tarayıcı modeli indirilirken ilerleme de kartta görünür. Bilim düğmesi Kapalı / Hızlı / Derin + seçimini sohbette kart olarak gösteriyor. 😊 tepki düğmesi ayrı menü yerine düğmenin yanında küçük bir emoji balonu açıyor; balon açıkken Esc yalnız balonu kapatıyor."
+  "notes": "Sohbet kutusunun alt çubuğu sadeleşti: Dosya ekle, Kamera, Ekranı paylaş, Model seç ve Bilimsel araştırma tek bir + düğmesinin açtığı küçük balonda (Discord’daki gibi). Alt çubukta yalnız +, mikrofon ve Gönder kalıyor; Bilim açıkken küçük bir durum çipi görünüyor, dokununca kip kartı sohbette açılıyor."
 }
