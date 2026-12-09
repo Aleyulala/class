@@ -1,9 +1,9 @@
 {
-  "version": "2.0.3",
-  "buildNumber": 209,
+  "version": "2.1.0",
+  "buildNumber": 210,
   "channel": "stable",
-  "releasedAt": "2026-11-19",
-  "repo": "DDYapayZeka/SansursuzLokalAIStudyosu-V2",
+  "releasedAt": "2026-12-09",
+  "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "v2.0.3 Google Gemini Duzeltmesi: Gemini anahtariyla sohbette alinan 'Bulut API hatasi (HTTP 404)' giderildi. Google, Gemini 2.5 Flash/Pro modellerini yeni anahtarlara kapatti; listeye Gemini 3.8 Flash, 3.6 Flash, 3.5 Flash-Lite ve 3.1 Pro Preview eklendi, eski bir Gemini modeli 404 verirse otomatik olarak Gemini 3.8 Flash kullaniliyor. Gorsel uretimine Nano Banana 2 (Gemini 3.1 Flash Image) eklendi. Google hata mesajlari (kota, gecersiz anahtar vb.) artik acikca gosteriliyor."
+  "notes": "Sunucu sadeleşti: GodMode, Deepgram seslendirme ve M3U denetimi artık Node sunucusunun içinde (Python gerekmez). Kullanılmayan 56 eski uç kaldırıldı, hata mesajları Türkçe, /api/health gerçek durumu gösteriyor. Güncelleme artık Class'ın kendi deposundan geliyor."
 }

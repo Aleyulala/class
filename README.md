@@ -323,7 +323,7 @@ Bu proje upstream Sansürsüz Lokal AI Stüdyosu'nun kaynak kodundan türetilmi�
 
 Bu sayede upstream güncellemeleri gelse bile Class'ın temel davranışı bozulmaz.
 
-## GodMode: aynı soru bütün modellere (`docs/godmode.js`, isteğe bağlı `server/godmode_gateway.py`)
+## GodMode: aynı soru bütün modellere (`docs/godmode.js`, sunucu tarafı `scripts/server/gateway.cjs`)
 
 [smol-ai/godmode](https://github.com/smol-ai/godmode) fikri: bir soruyu bağlı bütün modellere sorar, yanıtları sohbette yan yana gösterir. Model seçim ekranında **yoktur**; ayrı bir "motor" da değildir. Yalnız yazıyla çalışır:
 
@@ -338,25 +338,25 @@ Bu sayede upstream güncellemeleri gelse bile Class'ın temel davranışı bozul
 
 1. açık model (tarayıcıdaki GGUF, yerel sunucu ya da seçili API sağlayıcısı); Demo kipi katılmaz,
 2. bu tarayıcıda anahtarı kayıtlı çevrimiçi sağlayıcılar ("gemini anahtarımı kaydet"). İstek doğrudan o sağlayıcıya gider, anahtar sunucuya, sohbet kaydına ya da başka bir sağlayıcıya gönderilmez,
-3. yerel sunucu (`npm run serve` / `serve.cjs`) GodMode ağ geçidini çalıştırıyorsa, `.env` içinde anahtarı olan sağlayıcılar. Anahtarlar sunucuda kalır, tarayıcıya yalnızca "anahtar var/yok" bilgisi gelir. Ağ geçidinin yerel sunucuları (Ollama, Colibri) yalnızca `godmode modelleri: ollama` gibi adıyla seçilirse katılır.
+3. yerel sunucu (`serve.cjs`) açıksa, `.env` içinde anahtarı olan sağlayıcılar. Anahtarlar sunucuda kalır, tarayıcıya yalnızca "anahtar var/yok" bilgisi gelir. Ağ geçidinin yerel sunucuları (Ollama, Colibri) yalnızca `godmode modelleri: ollama` gibi adıyla seçilirse katılır.
 
 Hiç model bağlı değilse GodMode bunu açıkça söyler. Bir model hata verirse kartında nedeni ve gerçek çözüm yazar ("… anahtarımı kaydet", "bu modeli çıkar"); sahte bir yanıta geçilmez. Tarayıcıdaki GGUF aynı anda tek iş yapabildiği için sıraya en sona konur.
 
-Ağ geçidinin `mock` sağlayıcısı ve Deepgram örnek dökümü yalnızca geliştirme ve test içindir. `GODMODE_ENABLE_MOCK` varsayılan olarak **kapalıdır**; açılırsa yanıtlar `mock` diye etiketlenir.
+Sunucu tarafında sahte (mock) sağlayıcı yoktur. Bu uçlar (`/api/godmode/*`, `/api/deepgram/tts`, `/api/m3u/*`) Node sunucusunun içinde çalışır; ayrı bir Python süreci gerekmez. Sunucunun bunları kullanması için anahtarı `.env` dosyasına yazman yeter:
 
 ```bash
 cp .env.example .env    # istediğin sağlayıcının anahtarını yaz; boş bırakılanlar katılmaz
-python3 server/godmode_gateway.py --host 127.0.0.1 --port 8787
+node scripts/server/serve.cjs
 ```
 
 ### M3U kanal listesi denetimi (`docs/m3u-ui.js`)
 
 Sohbete `.m3u` / `.m3u8` dosyası bırakmak, `#EXTM3U` içeriği yapıştırmak ya da liste adresi yazmak (`m3u kontrol et https://…/liste.m3u`) önce onay kartı açar. Onaydan sonra kanalların erişilebilirliği denenir ve çalışanlar temiz bir `.m3u` olarak indirilebilir. Yalnızca yayın hakkına sahip olduğun ya da yayıncının herkese açık sunduğu listeleri denetle. Class kanal listesi aramaz ve paylaşmaz.
 
-### Python testleri
+### Testler
 
 ```bash
-python3 -m pytest -q tests_py
+node --test tests/*.test.mjs
 ```
 
 ## Lisans
