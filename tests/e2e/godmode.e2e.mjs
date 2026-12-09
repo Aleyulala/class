@@ -88,12 +88,14 @@ test('GodMode yazıyla: onay kartı, gerçek modeller, sahte yanıt yok', { skip
     await idle();
     const r = await page.evaluate(() => {
       const c = [...document.querySelectorAll('.gmMsgCard')].at(-1);
-      return { names: [...c.querySelectorAll('.gmPaneTitle b')].map((x) => x.textContent), bodies: [...c.querySelectorAll('.gmPaneCardBody')].map((x) => x.textContent),
+      return { names: [...c.querySelectorAll('.gmPaneTitle b')].map((x) => x.textContent), bodies: [...c.querySelectorAll('.gmPaneCardBody')].map((x) => x.textContent), alert: [...c.querySelectorAll('.gmPaneAlert > b, .gmPaneAlert > p')].map((x) => x.textContent).join(' '), det: [...c.querySelectorAll('.gmPaneCardBody .mErrDet')].map((x) => ({ open: x.open, text: x.textContent })),
         stat: c.querySelector('.gmMsgStat').textContent, user: [...document.querySelectorAll('#msgs > .msg.me')].at(-1)?.textContent || '' };
     });
     assert.deepEqual(r.names, ['Gemini', 'OpenRouter', 'Groq · sunucu']);
     assert.match(r.bodies[0], /299 792 km/); assert.match(r.bodies[2], /300 000 km\/s/);
-    assert.match(r.bodies[1], /Yanıt alınamadı \(HTTP_401\)/); assert.match(r.bodies[1], /openrouter anahtarımı kaydet/, 'hata kutusu gerçek çözümü söyler');
+    assert.match(r.alert, /^OpenRouter anahtarı geçersiz/); assert.match(r.alert, /openrouter anahtarımı kaydet/, 'hata kutusu gerçek çözümü söyler');
+    assert.doesNotMatch(r.alert, /HTTP|401|No auth/, 'ham kod ve İngilizce mesaj görünmez');
+    assert.equal(r.det.length, 1); assert.equal(r.det[0].open, false); assert.match(r.det[0].text, /Teknik ayrıntı.*HTTP 401.*No auth credentials found/, 'ham mesaj katlı ayrıntıda durur');
     assert.doesNotMatch(r.bodies.join(' '), /Mock yap|mock/i);
     assert.match(r.stat, /2\/3 model yanıtladı/);
     assert.match(r.user, /godmode: Işık hızı nedir\?/);

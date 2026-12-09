@@ -19,6 +19,7 @@ import { editRequest } from './agents/intent.js';
 import { parseJarvis, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
 import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent } from './agents/route.js';
 import { syncNote } from './srcadd.js';
+import { explainError, errorMarkdown } from './errtext.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 import { srcClass, srcUrl, srcLink, srcMeta, srcMatch } from './srcmeta.js';
 import { notify } from './notify.js';
@@ -327,8 +328,8 @@ async function streamSSE(url, headers, body, { signal, onToken, base }) {
   const send = (model) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(model === body.model ? body : { ...body, model }), signal });
   /* Gemini 2.5 yeni anahtarlara kapalı (404): bir kez yedek modelle dene, kullanıcıya söyle */
   const { res, model: used, fellBack } = await geminiFallback(base, body.model, send);
-  if (fellBack) toast(`${body.model} bu anahtarla kullanılamıyor (HTTP 404); ${used} ile devam edildi. Kalıcı yapmak için sohbete “modeli ${used} yap” yaz.`);
-  if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status }); }
+  if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status, model: body.model, ...(fellBack ? { fallback: used } : {}) }); }
+  if (fellBack) toast(`“${body.model}” bu anahtarla kullanılamıyor; yanıtı “${used}” verdi. Hep bunu kullanmak için sohbete “modeli ${used} yap” yaz.`);
   if (typeof res.body?.getReader !== 'function' || !/event-stream/i.test(res.headers.get('content-type') || '')) {
     const j = await res.json().catch(() => ({}));
     const t = j?.choices?.[0]?.message?.content ?? j?.choices?.[0]?.delta?.content ?? j?.choices?.[0]?.text ?? j?.content ?? j?.response ?? '';
@@ -382,6 +383,15 @@ function hardStopWllama(w = engine.wllama) {
   }
   try { Promise.resolve(w.exit?.()).catch(() => {}); } catch {}
   return true;
+}
+
+/* Hata → sohbet mesajı: ham İngilizce API metni ya da kod yerine ne olduğu + ne yapılacağı (errtext.js);
+   ham mesaj "Teknik ayrıntı" altında katlı durur. */
+const engineCtx = (e) => ({ kind: engine.kind, provider: engine.kind === 'openai' ? CFG.api.provider : '', base: engine.kind === 'openai' ? CFG.api.base : '', model: e?.model || (engine.kind === 'openai' ? CFG.api.model : ''), fallback: e?.fallback });
+function errInto(m, e, ctx = engineCtx(e)) {
+  const x = explainError(e, ctx); m.err = true; m.text = errorMarkdown(x);
+  if (x.detail) m.errDetail = x.detail; else delete m.errDetail;
+  return x;
 }
 
 async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, onUsage, demo, responseFormat, model } = {}) {
@@ -1036,6 +1046,8 @@ function slidesNode(m) {
   track.addEventListener('scroll', () => { const k = Math.round(track.scrollLeft / (track.children[0].offsetWidth + 10)); [...dots.children].forEach((d, x) => d.classList.toggle('on', x === k)); }, { passive: true });
   wrap.append(track, dots); return wrap;
 }
+/** Hata mesajının altında katlı "Teknik ayrıntı": servisin kendi (çoğu zaman İngilizce) mesajı ve kodu; anahtarlar gizli. */
+const errDetailNode = (t) => el('details', { className: 'mErrDet' }, el('summary', { textContent: 'Teknik ayrıntı' }), el('p', { textContent: t }));
 function msgNode(m, i) {
   if (!m.id) m.id = uid();
   const me = m.role === 'user';
@@ -1057,6 +1069,7 @@ function msgNode(m, i) {
   else if (mm.img || mm.audio || mm.video) {}
   else if (me) { if (m.reply && !(m.th && m.reply.id === m.th)) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
   else bd.innerHTML = md(m.text);
+  if (m.err && m.errDetail) bd.append(errDetailNode(m.errDetail));
   if (m.offer && !m.live) bd.append(offerNode(m));
   if (m.live) d.append(el('div', { className: 'mWait', role: 'status', hidden: !m.note }));
   if (!thr && thOk(m)) {
@@ -1333,8 +1346,9 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
   } catch (e) {
     const cancelled = signal.aborted;
     reply.err = !cancelled && !timedOut;
-    const msg = String(e?.message || e);
-    reply.text = timedOut ? (reply.text || 'Model yanıt vermedi.') + '\n\nDaha küçük model, CPU modu ya da yerel sunucu dene.' : cancelled ? (reply.text || 'Yanıt durduruldu.') : `Hata: ${msg}`;
+    if (timedOut) reply.text = (reply.text || 'Model yanıt vermedi.') + '\n\nDaha küçük model, CPU modu ya da yerel sunucu dene.';
+    else if (cancelled) reply.text = reply.text || 'Yanıt durduruldu.';
+    else errInto(reply, e);
   } finally {
     if (ticker) clearInterval(ticker);
     bumpActivity = () => {};
@@ -1406,7 +1420,7 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   const { messages, cites } = buildChatMessages(full, { voice, fileCtx });
   const fitted = await fitSystem(messages);
   const ctl = beginTask('asistan'); if (!ctl) return null;
-  $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası · tek asistan` : 'Tek asistan (çevrimdışı/yerel destekli)';
+  $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası kullanılıyor` : '';
   chat.push({ id: uid(), at: Date.now(), role: 'user', text: question, ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) });
   const node = (m) => $(`#msgs .msg[data-mid="${m.id}"] .mBd`);
   const onLive = {
@@ -1419,7 +1433,7 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   catch (e) {
     last = chat.filter((m) => m.live).pop() || { id: uid(), role: 'assistant', at: Date.now() };
     if (!chat.includes(last)) chat.push(last);
-    if (!ctl.signal.aborted) { last.err = true; last.text = `Hata: ${e.message || e}`; }
+    if (!ctl.signal.aborted) errInto(last, e);
   }
   for (const m of chat) if (m.live && m !== last) delete m.live;
   if (last) { delete last.live; if (!last.err && !last.text.trim()) last.text = ctl.signal.aborted ? '(Durduruldu.)' : 'Tamam.'; }
@@ -1463,7 +1477,7 @@ async function runGodmodeChatTurn(question, { typed, reply: rq, atts, fileCtx } 
     gm.text = ok.length ? ok.map((r) => `**${r.providerLabel}**${r.model ? ` (${r.model})` : ''}:\n\n${r.text}`).join('\n\n---\n\n') : 'GodMode: hiçbir model yanıt veremedi (ayrıntı kartta).';
     if (!ok.length) gm.err = true;
     $('#ctxInfo').textContent = `${ok.length}/${panes.length} model yanıtladı${list.length === 1 ? ' · karşılaştırma için ikinci bir model bağla' : ''}`;
-  } catch (e) { gm.err = true; gm.text = 'GodMode durdu: ' + (e?.message || e); }
+  } catch (e) { errInto(gm, e, { godmode: true, who: 'GodMode' }); }
   finally { delete gm.live; endTask(ctl); renderChat(); persistChat(); }
   return gm;
 }
@@ -2269,7 +2283,7 @@ async function switchSide(side, t) {
     else if (st[side].ok === 'prep' && (await prepareSide(side, st))) line = `Sohbet modeli geçti: **${(await sideState('text'))[side].text || st[side].text}**.`;
     else { window.defterModels?.open('chat', { task: 'sohbet', side }); line = `${name} bağlı değil: ekranda ${side === 'ai' ? 'yapay zekâ (çevrimiçi)' : 'ajan (yerel)'} sohbet modelleri açıldı; birini seçince sohbet de bu tarafa geçer.`; }
     m.text = `Tamam: ${other.toLocaleLowerCase('tr')} yerine **${name}** (${side === 'ai' ? 'çevrimiçi' : 'yerel'}) ile devam.\n\n- ${line}\n- Görsel, seslendirme ve yazıya dökme işlerinde onay kartındaki “tamam” artık ${name.toLocaleLowerCase('tr')} tarafını seçer; o taraf hazır değilse kart hangisinin çalışacağını gösterir.${side === 'ai' ? '\n- Müzik ve video yalnız ajanla (yerel sunucu) yapılabiliyor; onlar değişmedi.' : ''}\n- Geri dönmek için: “${side === 'ai' ? 'yapay zekâ değil ajanla devam et' : 'ajanla değil yapay zekâ ile devam et'}”.`;
-  } catch (e) { m.err = true; m.text = `Geçilemedi: ${e?.message || e}`; }
+  } catch (e) { errInto(m, e); }
   renderChat(); persistChat(); return m.text;
 }
 /* Seçim tanımayan işler (dönüştürme, sistem): yalnız onay sorulur */
@@ -2528,7 +2542,7 @@ function settingsCmd(t) {
     if (!nb) { toast('Ayarları sohbetten değiştirmek için önce bir not defteri aç.'); return true; }
     chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t });
     const m = { id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: '…' }; chat.push(m); renderChat();
-    Promise.resolve().then(fn).then((x) => { m.text = x; }, (e) => { m.err = true; m.text = String(e?.message || e); }).finally(() => { renderChat(); persistChat(); });
+    Promise.resolve().then(fn).then((x) => { m.text = x; }, (e) => { errInto(m, e); }).finally(() => { renderChat(); persistChat(); });
     return true;
   };
   switch (c.op) {

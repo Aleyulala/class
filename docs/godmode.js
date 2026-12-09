@@ -7,6 +7,7 @@
      3) yerel sunucuda (serve.cjs) GodMode ağ geçidi çalışıyorsa, onun .env'deki anahtarlarla çalışan sağlayıcıları
         (anahtarlar sunucuda kalır; tarayıcıya yalnız "anahtar var/yok" bilgisi gelir). */
 import { PROVIDER_PRESETS, isLocalBase } from './providers.js';
+import { explainError } from './errtext.js';
 
 const el = (t, p = {}, ...k) => {
   const e = document.createElement(t);
@@ -92,7 +93,8 @@ async function queryOne(tg, question, { history = [], context = '', signal } = {
     if (tg.kind === 'gateway') {
       const res = await fetch('/api/godmode/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
         body: JSON.stringify({ provider: tg.provider, model: tg.model, workflow: 'chat', systemPrompt: sys, messages: [...history, { role: 'user', content: question }] }) });
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(() => null);
+      if (!data) return { status: 'error', code: 'GATEWAY_OFFLINE', message: `Sunucu JSON yerine başka bir yanıt döndü (HTTP ${res.status}).`, latencyMs: ms() };
       if (!res.ok || !data?.ok) return { status: data?.code === 'QUOTA_EXCEEDED' || res.status === 429 ? 'quota' : 'error', code: data?.code || `HTTP_${res.status}`, message: data?.message || `Sunucu yanıt vermedi (HTTP ${res.status}).`, latencyMs: ms() };
       return { status: 'success', text: String(data.text || '').trim() || '(Boş yanıt)', model: data.model || tg.model, latencyMs: ms() };
     }
@@ -103,14 +105,15 @@ async function queryOne(tg, question, { history = [], context = '', signal } = {
   } catch (e) {
     if (e?.name === 'AbortError' || signal?.aborted) return { status: 'error', code: 'ABORTED', message: 'Durduruldu.', latencyMs: ms() };
     const st = Number(e?.status) || 0;
-    return { status: st === 429 ? 'quota' : 'error', code: st ? `HTTP_${st}` : 'ERR', message: String(e?.message || e), latencyMs: ms() };
+    if (tg.kind === 'gateway' && !st) return { status: 'error', code: 'GATEWAY_OFFLINE', message: String(e?.message || e), latencyMs: ms() };
+    return { status: st === 429 ? 'quota' : 'error', code: st ? `HTTP_${st}` : 'ERR', message: String(e?.message || e), latencyMs: ms(), ...(e?.fallback ? { fallback: e.fallback } : {}) };
   }
 }
 
 /** Soruyu hedeflere paralel sorar; her yanıt geldikçe onUpdate(panes) çağrılır. Tarayıcıdaki GGUF aynı anda tek iş yapabildiği için sona bırakılır. */
 async function runChatTurn(question, { history = [], context = '', signal, onUpdate, list } = {}) {
   const tgs = list || targets();
-  const panes = tgs.map((t, i) => ({ id: 'p' + (i + 1), target: t.id, provider: t.provider || t.id, providerLabel: t.label, model: t.model, side: t.side, status: 'loading', text: '', latencyMs: 0 }));
+  const panes = tgs.map((t, i) => ({ id: 'p' + (i + 1), target: t.id, provider: t.provider || t.id, providerLabel: t.label, model: t.model, side: t.side, base: t.base || '', status: 'loading', text: '', latencyMs: 0 }));
   const push = () => onUpdate?.(panes.map((x) => ({ ...x })));
   push();
   const run = async (i) => { const r = await queryOne(tgs[i], question, { history, context, signal }); Object.assign(panes[i], r, { model: r.model || panes[i].model }); push(); };
@@ -120,14 +123,11 @@ async function runChatTurn(question, { history = [], context = '', signal, onUpd
   return panes;
 }
 
-/* hata kutusunda ne yapılacağı (sahte yanıta geçmek yerine gerçek çözüm) */
-function fixHint(r) {
-  const code = String(r.code || ''); const p = r.provider || '';
-  if (code === 'ABORTED') return '';
-  if (/HTTP_40[13]/.test(code) || /anahtar|api key|unauthor|permission/i.test(r.message || '')) return `Anahtarı yenilemek için sohbete “${nameOf(p).toLocaleLowerCase('tr')} anahtarımı kaydet” yaz.`;
-  if (r.status === 'quota') return 'Kota doldu: bir süre sonra yeniden dene ya da bu modeli çıkar (“godmode modelleri: …”).';
-  if (/GATEWAY|HTTP_50[234]|Failed to fetch|NetworkError/i.test(code + ' ' + (r.message || ''))) return 'Sunucuya ulaşılamadı: yerel sunucunun (npm run serve) açık olduğuna bak ya da bu modeli çıkar (“godmode modelleri: …”).';
-  return 'Bu modeli bu sorudan çıkarmak için “godmode modelleri: …” yaz (örnek: “godmode modelleri: gemini, yerel”).';
+/* hata kutusu: ham kod / İngilizce mesaj yerine ne olduğu ve ne yapılacağı (errtext.js); ham mesaj katlı ayrıntıda */
+function paneError(r) {
+  const st = Number(String(r.code || '').match(/^HTTP_(\d+)$/)?.[1]) || 0;
+  return explainError({ status: st, code: r.code, message: r.message, name: r.code === 'ABORTED' ? 'AbortError' : '' },
+    { provider: r.provider, who: r.providerLabel || nameOf(r.provider), model: r.model, fallback: r.fallback, base: r.base, godmode: true });
 }
 
 async function speakText(text) {
@@ -166,10 +166,10 @@ function renderChatMessage(m, { md, saveNote, toast } = {}) {
     if (r.status === 'loading') body.append(el('span', { className: 'gmSpin', role: 'status', textContent: 'Yanıt bekleniyor…' }));
     else if (r.status === 'success') { const w = el('div', { className: 'gmPaneMd' }); if (typeof md === 'function') w.innerHTML = md(r.text); else w.textContent = r.text; body.append(w); }
     else {
-      const hint = fixHint(r);
-      body.append(el('div', { className: 'gmPaneAlert ' + (r.status === 'quota' ? 'quota' : 'err'), role: 'alert' },
-        el('b', { textContent: r.status === 'quota' ? 'Kota / sınır' : r.code === 'ABORTED' ? 'Durduruldu' : `Yanıt alınamadı (${r.code || 'hata'})` }),
-        el('p', { textContent: r.message || 'Yanıt alınamadı.' }), hint ? el('small', { textContent: hint }) : null));
+      const x = paneError(r);
+      body.append(el('div', { className: 'gmPaneAlert ' + (x.kind === 'quota' ? 'quota' : 'err'), role: 'alert' },
+        el('b', { textContent: x.title }), x.fix ? el('p', { textContent: x.fix }) : null,
+        x.detail ? el('details', { className: 'mErrDet' }, el('summary', { textContent: 'Teknik ayrıntı' }), el('p', { textContent: x.detail })) : null));
     }
     const acts = r.status === 'success' ? el('div', { className: 'gmPaneActs' },
       el('button', { type: 'button', className: 'gmMiniBtn', textContent: 'Kopyala', onclick: async () => { try { await navigator.clipboard.writeText(r.text); toast?.('Yanıt kopyalandı.'); } catch { toast?.('Kopyalanamadı.'); } } }),
