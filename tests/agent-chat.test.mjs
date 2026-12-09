@@ -9,7 +9,7 @@ globalThis.window = {
 
 const chunks = (text, size = 5) => text.match(new RegExp(`[\\s\\S]{1,${size}}`, 'g')) || [];
 
-const setup = (answers) => {
+const setup = (answers, extra = {}) => {
   const streamed = [];
   let turn = 0;
   const notes = [];
@@ -26,6 +26,7 @@ const setup = (answers) => {
       const answer = answers[Math.min(turn++, answers.length - 1)];
       for (const c of chunks(answer)) onToken(c);
     },
+    ...extra,
   });
   const ask = async () => {
     let live = null;
@@ -74,4 +75,32 @@ test('bilinmeyen araç adı düz metin cevap olarak kalır', async () => {
   const answer = '{"name":"hayali_araç","arguments":{}}';
   const { agent } = setup([]);
   assert.equal(agent.findCall(answer), null);
+});
+
+test('model Jarvis komutunu app_control aracıyla çalıştırır; adımlar sonuca yazılır', async () => {
+  const calls = [];
+  const jarvis = async (command) => { calls.push(command); return { text: 'YAPILDI: Koyu temaya geç', steps: [{ ok: true, label: 'Koyu temaya geç' }] }; };
+  const call = 'ARAÇ {"name":"app_control","arguments":{"command":"koyu temaya geç"}}';
+  const { ask, agent } = setup([call, 'Ekranı kararttım.'], { jarvis });
+  assert.ok(agent.tools().includes('app_control'));
+  const { result } = await ask();
+  assert.deepEqual(calls, ['koyu temaya geç']);
+  assert.equal(result.text, 'Ekranı kararttım.');
+  assert.deepEqual(result.steps, ['Koyu temaya geç']);
+});
+test('Jarvis köprüsü yoksa app_control modele sunulmaz', async () => {
+  const seen = [];
+  const { ask } = setup(['Tamam.'], { chatStream: async (messages, { onToken }) => { seen.push(messages[0].content); onToken('Tamam.'); } });
+  await ask();
+  assert.ok(!seen[0].includes('app_control'));
+});
+
+test('küçük bağlamlı yerel modelde (telefon) app_control araç listesine girmez', async () => {
+  const jarvis = async () => ({ text: '', steps: [] });
+  for (const [nctx, want] of [[2048, false], [8192, true]]) {
+    const seen = [];
+    const { ask } = setup(['Tamam.'], { jarvis, engine: { kind: 'wllama', nctx }, chatStream: async (messages, { onToken }) => { seen.push(messages[0].content); onToken('Tamam.'); } });
+    await ask();
+    assert.equal(seen[0].includes('app_control'), want, `nctx ${nctx}`);
+  }
 });

@@ -16,7 +16,7 @@ import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
-import { parseJarvis, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
+import { parseJarvis, planFor, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
 import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent } from './agents/route.js';
 import { syncNote } from './srcadd.js';
 import { explainError, errorMarkdown } from './errtext.js';
@@ -1063,6 +1063,7 @@ function msgNode(m, i) {
   else if (m.kind === 'research') bd.append(researchNode(m, sciDeps));
   else if (m.kind === 'files') bd.append(filesNode(m));
   else if (m.kind === 'todo') bd.append(todoNode(m));
+  else if (m.kind === 'jplan') bd.append(jplanNode(m));
   else if (m.kind === 'godmode') bd.append(window.defterGodmode ? window.defterGodmode.renderChatMessage(m, { md, saveNote, toast, uid }) : el('div', { textContent: m.text }));
   else if (m.kind === 'm3u') bd.append(window.defterM3U ? window.defterM3U.renderCard(m, { saveNote, addSource, toast, persistChat }) : el('div', { textContent: m.text }));
   else if (m.kind === 'cmds' || m.kind === 'topics') bd.append(slideNode(m));
@@ -1147,7 +1148,7 @@ function addPending(files) {
   }
   renderPending(); setTab('chat'); $('#q').focus();
 }
-async function saveNote(title, text, icon) { const n = { id: uid(), nbId: nb.id, title, text, addedAt: Date.now(), ...(icon ? { icon } : {}) }; notes.push(n); await DB.put('notes', n); renderNotes(); touchNb(); toast('Nota kaydedildi'); }
+async function saveNote(title, text, icon) { const n = { id: uid(), nbId: nb.id, title, text, addedAt: Date.now(), ...(icon ? { icon } : {}) }; notes.push(n); await DB.put('notes', n); renderNotes(); touchNb(); toast('Nota kaydedildi'); return n; }
 function toast(t) { $('#ctxInfo').textContent = t; }
 /* Motor değişince: gizli etiket, Model çipinin ipucu (Ajan / Yapay zekâ) ve bekleyen onay kartı güncellenir */
 const engineWatch = new Set();
@@ -1387,7 +1388,7 @@ function buildChatMessages(question, { voice, fileCtx } = {}) {
   /* geçmişte eklenen dosyaların adı da hatırlansın ("o dosyada…") */
   const hist = ctxPool().map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: ((m.role === 'user' && m.atts?.length ? `[Ekler: ${m.atts.map((a) => a.name).join(', ')}] ` : '') + (m.text || '')).slice(0, 1200) }));
   const files = fileCtx ? `\n\nKULLANICININ BU MESAJLA EKLEDİĞİ DOSYALAR (türü dosyanın kendi baytlarından tanındı, uzantıdan değil):\n${fileCtx}\nKullanıcı "bu dosya", "bunu", "ekteki" derse bu dosyaları kastediyor. İçeriği verilmeyen dosyanın içeriğini uydurma; yalnız türünü ve bilinenleri söyle.` : '';
-  const extra = files + (CFG.sys.trim() ? `\n\nKullanıcının ek talimatı: ${CFG.sys.trim().slice(0, 1200)}` : '') + (voice ? VOICE_HINT : '');
+  const extra = files + (CFG.sys.trim() ? `\n\nKullanıcının ek talimatı: ${CFG.sys.trim().slice(0, 1200)}` : '') + (window.defterJarvis?.memoryText?.() || '') + (voice ? VOICE_HINT : '');
   if (!on.length) return { messages: [{ role: 'system', content: 'Yardımsever bir asistansın. Türkçe, kısa ve net cevap ver.' + IMAGE_TOOL_HINT + extra }, ...hist, { role: 'user', content: question }], cites: [] };
   const histChars = hist.reduce((n, h) => n + h.content.length, 0);
   let hits = search(question, on, 8); let used = 0; const picked = [];
@@ -1409,10 +1410,29 @@ function demoAnswer(cites) {
   return 'Demo kipi — gerçek model yüklü değil. Sorunla en çok eşleşen kaynak parçaları:\n\n' + cites.slice(0, 3).map((c) => `- ${c.text.replace(/\s+/g, ' ').slice(0, 220)}… [${c.n}]`).join('\n');
 }
 
+/* Model, Jarvis komutlarını app_control aracıyla çalıştırır (serbest cümle → "koyu temaya geç" gibi komut).
+   Modelin yapamayacağı işler: süren cevabı kesen ("dur"), sohbeti/defteri değiştiren, kullanıcı dokunuşu ya da izin
+   penceresi isteyen (ekran, kamera, tam ekran, sesli sohbet) ve modeli yeniden çağıran (plan) komutlar; bunlar kullanıcıya bırakılır. */
+const MODEL_NO = new Set(['stop', 'home', 'newNb', 'newChat', 'voiceOn', 'voiceOff', 'screenOn', 'camOn', 'fullscreen', 'todoPlan']);
+async function jarvisForModel(command) {
+  const J = window.defterJarvis; if (!J) return { text: 'Jarvis yüklenemedi; bu iş yapılamadı.', steps: [] };
+  const plan = planFor(command);
+  const how = 'Kısa ve kalıba uyan komut yaz: "koyu temaya geç", "ayarları aç", "10 dakika sonra X hatırlat", "not al: …", "… yapılacaklara ekle", "hatırla: …", "geri al".';
+  if (!plan) return { text: `Komut anlaşılmadı: “${command}”. ${how}`, steps: [] };
+  if (plan.rest) return { text: `“${plan.rest}” kısmı komut değil; hiçbir şey yapılmadı. Komutları ayrı yaz, soruyu kendin cevapla. ${how}`, steps: [] };
+  const no = plan.steps.filter((c) => MODEL_NO.has(c.act));
+  if (no.length) return { text: `Bunu sen yapamazsın (kullanıcının kendisi yazmalı ya da dokunmalı): ${no.map((c) => `“${c.said || c.act}”`).join(', ')}. Hiçbir adım yapılmadı; kullanıcıya bu cümleyi yazmasını söyle.`, steps: [] };
+  const rows = await J.runPlan(plan.steps, { said: `(asistan) ${command}` });
+  return {
+    text: rows.map((r) => `${r.st === 'ok' ? 'YAPILDI' : r.st === 'skip' ? 'ATLANDI' : 'YAPILAMADI'}: ${r.label}${r.note ? ` — ${r.note.replace(/[*_`]/g, '').replace(/\s+/g, ' ').slice(0, 400)}` : ''}`).join('\n'),
+    steps: rows.map((r) => ({ ok: r.st === 'ok', label: r.label })),
+  };
+}
 const singleAgent = createAgent({
   CFG, engine, chatStream, chatTask, studyMaterial, addSource, saveNote, toast: (t) => toast(t),
   sources: () => enabledSources(),
   searchMore: (q, n) => search(q, enabledSources(), n),
+  jarvis: jarvisForModel,
 });
 
 async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
@@ -1800,7 +1820,7 @@ $('#composer').onsubmit = async (e) => {
   e.preventDefault();
   if (pane !== 'chat') setPane('chat'); /* Son Aktiviteler / Konular açıkken yazınca sohbete dönülür */
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
-  const t = q.value.trim();
+  let t = q.value.trim();
   if ((!t && !pending.length) || busy) return;
   /* bekleyen ajan onayına yazıyla cevap: "tamam" / "hayır" */
   const waiting = askCard && chat.includes(askCard.m) ? askCard : null;
@@ -1815,7 +1835,7 @@ $('#composer').onsubmit = async (e) => {
   if (sw) { clearQ(); await switchSide(sw, t); return; }
   { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }
   if (t && godmodeIntent(t) && naturalCmd(t)) return; /* "godmode: …" diğer komut ayrıştırıcılarından önce */
-  if (t && !pending.length && (await jarvisCmd(t)) !== null) return;
+  if (t && !pending.length) { const j = await jarvisCmd(t); if (j?.rest) t = j.rest; else if (j !== null) return; } /* komutlar yapıldı; kalan istek aşağıda sohbete gider */
   /* M3U: açık bir denetim kartına devam komutları hemen; yeni denetim (dosya, liste adresi, #EXTM3U) önce onay kartıyla */
   const M3 = window.defterM3U;
   const m3uCtx = (text) => ({ text, pending, clearQ, consumePending: () => { const xs = pending.slice(); pending = []; renderPending(); return xs; }, chat, renderChat, persistChat, enabledSources, saveNote, addSource, toast, uid });
@@ -1849,46 +1869,102 @@ function todoNode(m) {
 }
 const todoCardMsg = (text) => ({ text, extra: { kind: 'todo', todo: todos.map((x) => ({ ...x })) } });
 async function todoOp(c) {
-  if (!nb) return { text: 'Not ve yapılacaklar için önce bir not defteri aç.' };
-  if (c.act === 'note') { await saveNote(c.text.length > 48 ? c.text.slice(0, 46).trimEnd() + '…' : c.text, c.text); return { text: `Not alındı: “${c.text.length > 120 ? c.text.slice(0, 118) + '…' : c.text}”. Notlar’da duruyor.` }; }
+  if (!nb) return { text: 'Not ve yapılacaklar için önce bir not defteri aç.', ok: false };
+  const here = nb;
+  if (c.act === 'note') {
+    const n = await saveNote(c.text.length > 48 ? c.text.slice(0, 46).trimEnd() + '…' : c.text, c.text);
+    return { text: `Not alındı: “${c.text.length > 120 ? c.text.slice(0, 118) + '…' : c.text}”. Notlar’da duruyor.`, ok: !!n && notes.includes(n), undo: n ? () => delNote(n).then(renderNotes) : null };
+  }
   const list = await loadTodos();
+  /* geri alma yalnız aynı defterde ve ilgili maddeye dokunur (sonradan elle yapılan değişiklikler korunur) */
+  const later = (fn) => async () => { if (nb !== here) throw new Error('defter değişti'); await loadTodos(); await saveTodos(fn(todos)); };
   if (c.act === 'todoAdd') {
-    const r = todoAdd(list, c.text); await saveTodos(r.list);
-    return todoCardMsg(r.added.length ? `Yapılacaklara eklendi: ${r.added.map((x) => `**${x.text}**`).join(', ')} · ${todoSummary(r.list)}.` : 'Bu madde zaten listede.');
+    const r = todoAdd(list, c.text); await saveTodos(r.list); const ids = new Set(r.added.map((x) => x.id));
+    return { ...todoCardMsg(r.added.length ? `Yapılacaklara eklendi: ${r.added.map((x) => `**${x.text}**`).join(', ')} · ${todoSummary(r.list)}.` : 'Bu madde zaten listede.'),
+      ok: r.added.every((x) => todos.some((y) => y.id === x.id)), undo: r.added.length ? later((l) => l.filter((x) => !ids.has(x.id))) : null };
   }
   if (c.act === 'todoList') return todoCardMsg(`**Yapılacaklar** · ${todoSummary(list)}`);
   if (c.act === 'todoDone' || c.act === 'todoDel') {
-    const it = todoFind(list, c.ref); if (!it) return todoCardMsg(`“${c.ref}” listede bulunamadı.`);
+    const it = todoFind(list, c.ref); if (!it) return { ...todoCardMsg(`“${c.ref}” listede bulunamadı.`), ok: false };
+    const at = list.indexOf(it);
     await saveTodos(c.act === 'todoDone' ? list.map((x) => (x.id === it.id ? { ...x, done: true } : x)) : list.filter((x) => x.id !== it.id));
-    return todoCardMsg(`${c.act === 'todoDone' ? 'Tamamlandı' : 'Silindi'}: **${it.text}** · ${todoSummary(todos)}.`);
+    return { ...todoCardMsg(`${c.act === 'todoDone' ? 'Tamamlandı' : 'Silindi'}: **${it.text}** · ${todoSummary(todos)}.`),
+      undo: c.act === 'todoDone' ? (it.done ? null : later((l) => l.map((x) => (x.id === it.id ? { ...x, done: false } : x)))) : later((l) => { const n = l.slice(); n.splice(Math.min(at, n.length), 0, it); return n; }) };
   }
   if (c.act === 'todoClear') {
-    if (!c.done && list.length && !confirm(`${list.length} maddelik yapılacaklar listesi silinsin mi?`)) return { text: 'Liste silinmedi.' };
-    const n = list.length; await saveTodos(c.done ? list.filter((x) => !x.done) : []);
-    return todoCardMsg(c.done ? `${n - todos.length} tamamlanan madde silindi · ${todoSummary(todos)}.` : 'Liste temizlendi.');
+    if (!c.done && list.length && !confirm(`${list.length} maddelik yapılacaklar listesi silinsin mi?`)) return { text: 'Liste silinmedi.', ok: false };
+    const n = list.length; const gone = c.done ? list.filter((x) => x.done) : list.slice(); await saveTodos(c.done ? list.filter((x) => !x.done) : []);
+    return { ...todoCardMsg(c.done ? `${n - todos.length} tamamlanan madde silindi · ${todoSummary(todos)}.` : 'Liste temizlendi.'), undo: gone.length ? later((l) => [...gone.filter((x) => !l.some((y) => y.id === x.id)), ...l]) : null };
   }
   if (c.act === 'todoPlan') {
-    if (needModel()) return { text: 'Plan çıkarmak için bir model gerekiyor (yerel GGUF ya da çevrimiçi). Maddeleri kendin de “… yapılacaklara ekle” diye ekleyebilirsin.' };
+    if (needModel()) return { text: 'Plan çıkarmak için bir model gerekiyor (yerel GGUF ya da çevrimiçi). Maddeleri kendin de “… yapılacaklara ekle” diye ekleyebilirsin.', ok: false };
     const out = await complete([{ role: 'system', content: 'Kullanıcının hedefini 3-7 kısa, somut, yapılabilir adıma böl. Her satıra bir adım yaz, numaralandır. Açıklama, giriş ya da kapanış cümlesi yazma. Türkçe.' }, { role: 'user', content: c.goal }], { maxTokens: 300, temperature: 0.3 });
-    const steps = planSteps(out); if (!steps.length) return { text: 'Model kullanılabilir bir plan yazmadı; hedefi biraz daha açık yazıp yeniden dene.' };
-    const r = todoAdd(list, steps.join('\n')); await saveTodos(r.list);
-    return todoCardMsg(`**${c.goal}** için ${r.added.length} adım yapılacaklara eklendi (model yazdı; gözden geçir):`);
+    const steps = planSteps(out); if (!steps.length) return { text: 'Model kullanılabilir bir plan yazmadı; hedefi biraz daha açık yazıp yeniden dene.', ok: false };
+    const r = todoAdd(list, steps.join('\n')); await saveTodos(r.list); const ids = new Set(r.added.map((x) => x.id));
+    return { ...todoCardMsg(`**${c.goal}** için ${r.added.length} adım yapılacaklara eklendi (model yazdı; gözden geçir):`), undo: r.added.length ? later((l) => l.filter((x) => !ids.has(x.id))) : null };
   }
   return null;
 }
 /* ---------- Jarvis: anlık komutlar ve ekran/kamera soruları ----------
    Komutlar modele gitmez (docs/jarvis.js çözer, docs/jarvis-ui.js yapar); cevap hemen yazılır ve sesli sohbette söylenir.
    Ekran ya da kamera izlenirken sorulan her soru o anki kareyle birlikte görebilen modele gider; model göremiyorsa bu açıkça söylenir. */
+/** Jarvis planı: tek komut eskisi gibi anında; birden çok komut sohbette canlı plan kartıyla adım adım.
+    Dönüş: null (komut değil) · metin (yapıldı; sesli sohbette söylenir) · { rest } (komutlar yapıldı, kalan istek sohbete gidecek). */
 async function jarvisCmd(t, { voice = false } = {}) {
-  const c = parseJarvis(t); const J = window.defterJarvis; if (!c || !J) return null;
+  const J = window.defterJarvis; if (!J) return null;
+  const plan = planFor(t); if (!plan) return null;
   clearQ();
-  let out;
-  try { out = await J.run(c, { voice }); } catch (e) { out = { text: String(e?.message || e) }; }
-  const text = typeof out === 'string' ? out : out?.text || '';
-  if (out?.quiet || !text) { if (text && !voice) toast(text); return text; }
-  if (nb) { chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t }); chat.push({ id: uid(), role: 'assistant', via: 'Jarvis', at: Date.now(), text, ...(out?.extra || {}) }); renderChat(); persistChat(); }
-  else if (!voice) toast(text.replace(/[*_`]/g, '').split('\n')[0]);
-  return text;
+  const said = plan.rest ? t.slice(0, Math.max(0, t.lastIndexOf(plan.rest))).replace(/[\s,;]+(?:ve|sonra|ardından|ayrıca|bir\s+de|ve\s+sonra)?\s*$/iu, '').trim() || t : t;
+  const heard = [...new Set(plan.steps.map((c) => c.heard).filter(Boolean))];
+  const heardNote = heard.length ? `“${heard.join('”, “')}” olarak anladım.` : '';
+  /* tek komut */
+  if (plan.steps.length === 1) {
+    const [r] = await J.runPlan(plan.steps, { voice, said });
+    const text = r.note || '';
+    const out = plan.rest ? { rest: plan.rest } : text;
+    if ((r.quiet && r.st === 'ok') || !text) { if (!voice) { const tt = [text.replace(/[*_`]/g, '').split('\n')[0], heardNote].filter(Boolean).join(' '); if (tt) toast(tt); } return plan.rest ? out : text; }
+    if (nb) { chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said }); chat.push({ id: uid(), role: 'assistant', via: 'Jarvis', at: Date.now(), text: heardNote ? `${text}\n\n_${heardNote}_` : text, ...(r.extra || {}) }); renderChat(); persistChat(); }
+    else if (!voice) toast(text.replace(/[*_`]/g, '').split('\n')[0]);
+    return out;
+  }
+  /* birden çok komut: plan kartı. Defter/sohbet değiştiren adım varsa kart iş bitince o anki sohbete yazılır. */
+  const moves = plan.steps.some((c) => ['home', 'newNb', 'newChat'].includes(c.act));
+  const m = { id: uid(), role: 'assistant', via: 'Jarvis', at: Date.now(), kind: 'jplan', text: `**Plan** · ${plan.steps.length} adım`, plan: [] };
+  const slim = (rows) => rows.map((r) => ({ label: r.label, st: r.st, note: r.st === 'ok' && r.quiet ? '' : String(r.note || '').slice(0, 1500) }));
+  let live = !moves && !!nb;
+  if (live) { chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said }, m); renderChat(); }
+  const paint = () => { const bd = $(`#msgs .msg[data-mid="${m.id}"] .mBd`); if (bd) bd.replaceChildren(jplanNode(m)); };
+  const rows = await J.runPlan(plan.steps, { voice, said, onStep: (rs) => { m.plan = slim(rs); if (live) paint(); } });
+  m.plan = slim(rows);
+  const ok = rows.filter((r) => r.st === 'ok').length, bad = rows.filter((r) => r.st === 'err').length, skip = rows.filter((r) => r.st === 'skip').length;
+  const sum = [bad || skip ? `**${rows.length} işten ${ok} tanesi yapıldı.**` : `**${rows.length} işin hepsi yapıldı.**`,
+    bad ? `${bad} iş yapılamadı; nedeni adımın altında.` : '', skip ? `“Dur” dendiği için ${skip} adım yapılmadı.` : '', heardNote,
+    J.history().slice(-1)[0]?.steps.some((x) => x.ok && x.undoable) ? 'Geri almak için “geri al” yaz.' : ''].filter(Boolean).join(' ');
+  m.text = sum;
+  if (!live && nb) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said }, m);
+  if (nb) { renderChat(); persistChat(); } else if (!voice) toast(sum.replace(/[*_`]/g, ''));
+  if (plan.rest) return { rest: plan.rest };
+  const spoken = rows.filter((r) => r.note && !r.quiet).map((r) => r.note.split('\n')[0]);
+  return [sum.replace(/[*_`]/g, ''), ...spoken].join(' ');
+}
+const JP_IC = {
+  wait: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+  run: '<svg viewBox="0 0 20 20" aria-hidden="true" class="jpSpin"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="30 14" stroke-linecap="round"/></svg>',
+  ok: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="currentColor"/><path d="M6.2 10.3l2.4 2.4 5.2-5.4" fill="none" stroke="var(--jp-on,#fff)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  err: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="currentColor"/><path d="M7.2 7.2l5.6 5.6M12.8 7.2l-5.6 5.6" fill="none" stroke="var(--jp-on,#fff)" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  skip: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.5 3"/><path d="M7 10h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+};
+const JP_ST = { wait: 'Bekliyor', run: 'Yapılıyor', ok: 'Yapıldı', err: 'Yapılamadı', skip: 'Atlandı' };
+/** Jarvis plan kartı: her adım için durum simgesi, adı ve (varsa) sonucu. */
+function jplanNode(m) {
+  const head = el('div', { className: 'jpHead' }); head.innerHTML = md(m.text || '');
+  const list = el('ol', { className: 'jpList' }, ...(m.plan || []).map((r) => {
+    const ic = el('span', { className: 'jpIc' }); ic.innerHTML = JP_IC[r.st] || JP_IC.wait;
+    const tx = el('div', { className: 'jpTx' }, el('b', { textContent: r.label }), el('span', { className: 'jpSt', textContent: JP_ST[r.st] || '' }));
+    if (r.note) { const n = el('div', { className: 'jpNote' }); n.innerHTML = md(r.note); tx.append(n); }
+    return el('li', { className: `jp-${r.st}` }, ic, tx);
+  }));
+  return el('div', { className: 'jPlan' }, head, list);
 }
 const SEE_HELP = 'Şu anki model görüntü göremiyor, bu yüzden ekrana bakarak cevap veremem. Yerelde görmek için Modeller’den **Gemma 3 4B IT · Görür** modelini indir (tarayıcıda çalışır; PC önerilir) ya da görüntü girişi doğrulanmış çevrimiçi bir model seç. Komutlar (dur, tema, zamanlayıcı…) modelsiz çalışmaya devam eder.';
 async function screenAsk(t) {
@@ -3104,7 +3180,7 @@ async function submitText(t, { voice } = {}) {
     const m = chat.slice(from).reverse().find((x) => x.role !== 'user' && !x.live); return m?.err ? '' : (m?.text || '');
   }
   { const sl = slideIntent(t); if (sl) return postSlide(sl, t); }
-  { const j = await jarvisCmd(t, { voice: true }); if (j !== null) return String(j).replace(/[*_`]/g, ''); }
+  { const j = await jarvisCmd(t, { voice: true }); if (j?.rest) t = j.rest; else if (j !== null) return String(j).replace(/[*_`]/g, ''); }
   if (settingsCmd(t)) {
     await new Promise((r) => setTimeout(r, 600));
     const m = chat.slice(before).reverse().find((x) => x.role !== 'user');
