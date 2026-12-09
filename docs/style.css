@@ -2584,3 +2584,8 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .jp-err .jpSt{color:var(--er)}.jp-skip>.jpTx>b{color:var(--mu);text-decoration:line-through}
 .jpNote{flex-basis:100%;font-size:12.5px;color:var(--mu);line-height:1.45;overflow-wrap:anywhere}
 .jpNote p{margin:2px 0}.jpNote ul,.jpNote ol{margin:2px 0;padding-left:18px}
+/* v132 · sol ray: 3 sekme + ayraç + Geri al + Daha fazla (aynı düğme ailesi) */
+.chPkr .pkTabs{display:flex;flex-direction:column;align-items:center;gap:4px}
+.chPkr .pkSep{display:block;width:18px;height:1px;margin:3px 0;background:var(--pkL)}
+#chPkr button:disabled{opacity:.38;cursor:default}
+#chPkr button:disabled:hover svg{color:inherit;transform:none}

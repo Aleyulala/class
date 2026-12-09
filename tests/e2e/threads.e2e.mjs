@@ -125,11 +125,12 @@ test('Konu görünümü: mesaja dokununca mesaj ve yanıtları', { skip: !pw && 
 
   await t.test('sol ray (Blogger .cmPkr): Sohbet / Son Aktiviteler / Tartışma Konuları dikey, mesajların solunda; üst şerit yok (Yeni + Konular, Tartışma Konuları sekmesinde)', async () => {
     const r = await page.evaluate(() => {
-      const bs = [...document.querySelectorAll('#chPkr button')]; const rs = bs.map((b) => b.getBoundingClientRect()); const m = document.getElementById('msgs').getBoundingClientRect();
+      const bs = [...document.querySelectorAll('#chPkr [role=tab]')]; const rs = [...document.querySelectorAll('#chPkr button')].map((b) => b.getBoundingClientRect()); const m = document.getElementById('msgs').getBoundingClientRect();
       return { panes: bs.map((b) => b.dataset.pane), sel: bs.map((b) => b.getAttribute('aria-selected')), sameX: new Set(rs.map((x) => Math.round(x.left))).size === 1, down: rs.every((x, i) => !i || x.top > rs[i - 1].top),
         left: rs.every((x) => x.right <= m.left + 1), visible: rs.every((x) => x.width > 0 && x.height > 0), rail: !!document.getElementById('chRail'), dock: !!document.getElementById('chDock'), filters: document.querySelectorAll('[data-f]').length };
     });
     assert.deepEqual(r.panes, ['chat', 'act', 'top']); assert.deepEqual(r.sel, ['true', 'false', 'false']);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#chPkr > button')].map((b) => b.id)), ['pkUndo', 'pkMore'], 'altında Geri al + Daha fazla');
     assert.ok(r.visible, 'ray görünür'); assert.ok(r.sameX && r.down, 'dikey sıra'); assert.ok(r.left, 'mesajların solunda');
     assert.equal(r.rail, false, 'üstte Yeni / Konular şeridi yok'); assert.equal(r.dock, false, 'yüzer kapsül yok');
     assert.equal(r.filters, 0, 'eski süzgeç çipleri yok');

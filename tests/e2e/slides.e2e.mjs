@@ -35,13 +35,13 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
       const tops = new Set(b.map((x) => Math.round(x.getBoundingClientRect().top)));
       const p = document.getElementById('panelChat');
       return { fixed: !!document.getElementById('cmdRail'), n: b.length, first: b[0]?.textContent, icons: b.every((x) => x.querySelector('svg')), rows: tops.size, scrolls: s && s.scrollWidth > s.clientWidth,
-        over: p.scrollWidth - p.clientWidth, top: !!document.getElementById('chRail'), rail: [...document.querySelectorAll('#chPkr button')].map((x) => x.dataset.pane) };
+        over: p.scrollWidth - p.clientWidth, top: !!document.getElementById('chRail'), rail: [...document.querySelectorAll('#chPkr [role=tab]')].map((x) => x.dataset.pane) };
     });
     assert.equal(r.fixed, false, 'sabit komut şeridi yok');
     assert.equal(r.n, 14); assert.equal(r.first, 'zihin haritası çıkar'); assert.ok(r.icons);
     assert.equal(r.rows, 1, 'tek sıra'); assert.ok(r.scrolls, 'yatay kayar'); assert.ok(r.over <= 0, 'panel taşmaz');
     assert.equal(r.top, false, 'üstte şerit yok (Yeni / Konular Tartışma Konuları sekmesinde)');
-    assert.deepEqual(r.rail, ['chat', 'act', 'top'], 'sol rayda 3 düğme');
+    assert.deepEqual(r.rail, ['chat', 'act', 'top'], 'sol rayda 3 sekme');
   });
 
   await t.test('taslak ezilmez; iş sürerken komut gönderilmez', async () => {

@@ -761,17 +761,56 @@ const chatF = { q: '' };
 const nq = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 function chatVisible(m) { if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; return true; }
 function updateChatRail() {
-  document.querySelectorAll('#chPkr button').forEach((b) => { const on = b.dataset.pane === pane; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+  document.querySelectorAll('#chPkr button[data-pane]').forEach((b) => { const on = b.dataset.pane === pane; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
   const c = $('#chCount'); if (c) c.textContent = String(chat.filter((m) => !m.card).length);
 }
 function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } updateChatRail(); }
 $('#chPkr').addEventListener('click', (e) => { const b = e.target.closest('button[data-pane]'); if (b) setPane(b.dataset.pane); });
 $('#chPkr').addEventListener('keydown', (e) => { /* sekme listesi: yukarı / aşağı ok */
   if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return; e.preventDefault();
-  const bs = [...$('#chPkr').querySelectorAll('button')]; const k = bs.indexOf(document.activeElement);
+  if (!e.target.closest('[role=tab]')) return;
+  const bs = [...$('#chPkr').querySelectorAll('button[data-pane]')]; const k = bs.indexOf(document.activeElement);
   const n = e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : (k + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length;
   bs[n].focus(); setPane(bs[n].dataset.pane);
 });
+/* ---------- Ray altı: Geri al + Daha fazla (Jarvis işleri tek dokunuşla; sonuç sohbete yazılır, yazı kutusundaki taslak korunur) ---------- */
+Object.assign(IC, {
+  hist: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'),
+  brain: svg('<path d="M9 4a3 3 0 0 0-3 3v.2A3 3 0 0 0 4 10a3 3 0 0 0 1 2.2A3 3 0 0 0 6 17a3 3 0 0 0 3 3V4z"/><path d="M15 4a3 3 0 0 1 3 3v.2a3 3 0 0 1 2 2.8 3 3 0 0 1-1 2.2 3 3 0 0 1-1 4.8 3 3 0 0 1-3 3V4z"/>'),
+  todo: svg('<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/>'),
+  timerOff: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4M9 2h6M4 4l16 16"/>'),
+  help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.9.7c0 1.8-2.4 2.3-2.4 3.8M12 17.5h.01"/>'),
+  up: svg('<path d="M12 19V5M5 12l7-7 7 7"/>'), down: svg('<path d="M12 5v14M19 12l-7 7-7-7"/>'),
+});
+async function railCmd(text) {
+  if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
+  if (pane !== 'chat') setPane('chat');
+  const draft = q.value; try { await jarvisCmd(text); } finally { if (draft && !q.value) { q.value = draft; q.dispatchEvent(new Event('input')); } }
+}
+/** Geri al düğmesi: geri alınabilecek son iş varsa açık; üstüne gelince ne geri alınacağını söyler. */
+function paintUndo() {
+  const b = $('#pkUndo'); const J = window.defterJarvis; if (!b) return;
+  const e = J ? [...J.history()].reverse().find((h) => !h.undone && h.steps.some((x) => x.ok && x.undoable)) : null;
+  b.disabled = !e; const t = e ? `Geri al: “${e.said.length > 60 ? e.said.slice(0, 58) + '…' : e.said}”` : 'Geri alınacak iş yok';
+  b.title = t; b.setAttribute('aria-label', t);
+}
+$('#pkUndo')?.addEventListener('click', () => railCmd('geri al'));
+$('#pkMore')?.addEventListener('click', (e) => {
+  const dark = getTheme() !== 'light'; const J = window.defterJarvis; const tm = J?.timers?.() || 0;
+  showMenu(e.currentTarget, [
+    { label: 'Son işlemler', sub: 'Bu oturumda Jarvis’in yaptıkları', icon: 'hist', run: () => railCmd('ne yaptın') },
+    { label: 'Hafıza', sub: '“hatırla: …” dediklerin', icon: 'brain', run: () => railCmd('neleri hatırlıyorsun') },
+    { label: 'Yapılacaklar', sub: 'Bu defterin listesi', icon: 'todo', run: () => railCmd('yapılacaklar') },
+    ...(tm ? [{ label: 'Zamanlayıcıları iptal et', sub: `${tm} zamanlayıcı kurulu`, icon: 'timerOff', run: () => railCmd('zamanlayıcıyı iptal et') }] : []),
+    '-',
+    { label: dark ? 'Açık temaya geç' : 'Koyu temaya geç', icon: dark ? 'sun' : 'moon', run: () => railCmd(dark ? 'açık temaya geç' : 'koyu temaya geç') },
+    { label: 'En üste çık', icon: 'up', run: () => { $('#msgs').scrollTo({ top: 0, behavior: 'smooth' }); } },
+    { label: 'En alta in', icon: 'down', run: () => { $('#msgs').scrollTo({ top: $('#msgs').scrollHeight, behavior: 'smooth' }); } },
+    '-',
+    { label: 'Neler yapabilirim?', sub: 'Jarvis komutlarının listesi', icon: 'help', run: () => railCmd('neler yapabilirsin') },
+  ], { title: 'Daha fazla' });
+});
+
 /* ---------- Son Aktiviteler / Tartışma Konuları (XML: #bttPanelActivity, #bttPanelTopics, .btt-panel-card) ----------
    Şablondaki gibi bütün "sayfalar" (bu defterin açık sohbeti + önceki sohbetleri) tek panelde:
    Son Aktiviteler: tüm mesajlar en yeniden eskiye; rozet hangi sohbette olduğunu söyler; dokununca o sohbet açılır ve mesaja gidilir.
@@ -1422,7 +1461,7 @@ async function jarvisForModel(command) {
   if (plan.rest) return { text: `“${plan.rest}” kısmı komut değil; hiçbir şey yapılmadı. Komutları ayrı yaz, soruyu kendin cevapla. ${how}`, steps: [] };
   const no = plan.steps.filter((c) => MODEL_NO.has(c.act));
   if (no.length) return { text: `Bunu sen yapamazsın (kullanıcının kendisi yazmalı ya da dokunmalı): ${no.map((c) => `“${c.said || c.act}”`).join(', ')}. Hiçbir adım yapılmadı; kullanıcıya bu cümleyi yazmasını söyle.`, steps: [] };
-  const rows = await J.runPlan(plan.steps, { said: `(asistan) ${command}` });
+  const rows = await J.runPlan(plan.steps, { said: `(asistan) ${command}` }); paintUndo();
   return {
     text: rows.map((r) => `${r.st === 'ok' ? 'YAPILDI' : r.st === 'skip' ? 'ATLANDI' : 'YAPILAMADI'}: ${r.label}${r.note ? ` — ${r.note.replace(/[*_`]/g, '').replace(/\s+/g, ' ').slice(0, 400)}` : ''}`).join('\n'),
     steps: rows.map((r) => ({ ok: r.st === 'ok', label: r.label })),
@@ -1919,7 +1958,7 @@ async function jarvisCmd(t, { voice = false } = {}) {
   const heardNote = heard.length ? `“${heard.join('”, “')}” olarak anladım.` : '';
   /* tek komut */
   if (plan.steps.length === 1) {
-    const [r] = await J.runPlan(plan.steps, { voice, said });
+    const [r] = await J.runPlan(plan.steps, { voice, said }); paintUndo();
     const text = r.note || '';
     const out = plan.rest ? { rest: plan.rest } : text;
     if ((r.quiet && r.st === 'ok') || !text) { if (!voice) { const tt = [text.replace(/[*_`]/g, '').split('\n')[0], heardNote].filter(Boolean).join(' '); if (tt) toast(tt); } return plan.rest ? out : text; }
@@ -1934,7 +1973,7 @@ async function jarvisCmd(t, { voice = false } = {}) {
   let live = !moves && !!nb;
   if (live) { chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said }, m); renderChat(); }
   const paint = () => { const bd = $(`#msgs .msg[data-mid="${m.id}"] .mBd`); if (bd) bd.replaceChildren(jplanNode(m)); };
-  const rows = await J.runPlan(plan.steps, { voice, said, onStep: (rs) => { m.plan = slim(rs); if (live) paint(); } });
+  const rows = await J.runPlan(plan.steps, { voice, said, onStep: (rs) => { m.plan = slim(rs); if (live) paint(); } }); paintUndo();
   m.plan = slim(rows);
   const ok = rows.filter((r) => r.st === 'ok').length, bad = rows.filter((r) => r.st === 'err').length, skip = rows.filter((r) => r.st === 'skip').length;
   const sum = [bad || skip ? `**${rows.length} işten ${ok} tanesi yapıldı.**` : `**${rows.length} işin hepsi yapıldı.**`,
