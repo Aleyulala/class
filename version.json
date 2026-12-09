@@ -1,9 +1,9 @@
 {
-  "version": "2.1.1",
-  "buildNumber": 211,
+  "version": "2.1.2",
+  "buildNumber": 212,
   "channel": "stable",
   "releasedAt": "2026-12-09",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Sohbet ekranı sadeleşti: senin mesajın sağda balon, Class’ın cevabı balonsuz düz metin; avatarlar ve sol çizgiler kalktı, işlem düğmeleri cevabın altında tek sırada. Boş sohbette kısa karşılama, komutlar tek sıra kayan şerit; yazı varken Gönder öne çıkıyor."
+  "notes": "Defter ekranı yenilendi: üst çubuk ve kenar tek parça zemin, Kaynaklar ve Notlar kutusuz sade kenar menüsü, sohbet tek belirgin yüzey; yazma kutusu mesaj sütunuyla hizalı yüzen kart, boş defterde (bilgisayar) karşılama ile yazma kutusu ortada."
 }
