@@ -27,6 +27,7 @@ import { notify } from './notify.js';
 import { mountSrcEdit } from './srcedit.js';
 import { extractDoi, citeHtml } from './citation.js';
 import { researchNode, SI as SCI_IC } from './research-ui.js';
+import { openBubble, closeBubble } from './bubble.js';
 import { sciIntent, MODES as SCI_MODES } from './scholar.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1724,18 +1725,20 @@ async function studio(t, said) {
 /* ---------------- Atıf ---------------- */
 document.addEventListener('click', (e) => { const c = e.target.closest('.cite-chip'); if (c) showCite(c); });
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('cite-chip')) { e.preventDefault(); showCite(e.target); } });
+/* [n] düğmesi: cevapta kullanılan kaynak parçası, düğmenin hemen yanında küçük bir balonda açılır (Discord'daki gibi;
+   telefonda alttan sayfa açılmaz, okuduğun yer kaybolmaz). "Kaynağın tamamı" kaynağı büyük pencerede açar. */
 function showCite(c) {
   /* mesaj kimliğiyle bul: sıra numarası, gizli/konu içi mesajlar yüzünden ekrandaki sırayla örtüşmeyebilir */
   const node = c.closest('.msg'); const m = byId(node?.dataset.mid) || chat[[...$('#msgs').children].indexOf(node)]; const ci = m?.cites?.find((x) => x.n === +c.dataset.n);
   if (!ci) return;
-  const src = sources.find((s) => s.title === ci.title && s.text === ci.text);
-  const body = $('#citeBody');
-  $('#citeTitle').textContent = `[${ci.n}] ${ci.title}`;
-  $('#citeMeta').hidden = true; $('#citeRef').hidden = true; $('#citeEdit').hidden = true;
-  $('#citeBody').classList.remove('prose');
-  if (src?.lang) body.innerHTML = codeHtml(ci.text, src.lang, src.title);
-  else body.textContent = ci.text;
-  $('#citeDlg').showModal();
+  const src = sources.find((s) => s.title === ci.title && s.text === ci.text) || sources.find((s) => s.title === ci.title);
+  const tx = el('div', { className: 'cbTx' + (src?.lang ? ' code' : '') });
+  if (src?.lang) tx.innerHTML = codeHtml(ci.text, src.lang, src.title); else tx.textContent = ci.text;
+  const box = el('div', { className: 'cbCite' },
+    el('div', { className: 'cbHd' }, el('span', { className: 'sciNum cbNum', textContent: String(ci.n) }), el('span', { className: 'cbHt' }, el('b', { className: 'cbTitle', textContent: ci.title }), el('small', { className: 'cbSub', textContent: 'Cevapta kullanılan bölüm' }))),
+    tx);
+  if (src) box.append(el('div', { className: 'cbActs' }, el('button', { type: 'button', className: 'sciAct', textContent: 'Kaynağın tamamı', onclick: () => { closeBubble(); openSource(src); } })));
+  openBubble(c, box, { label: `Kaynak ${ci.n}: ${ci.title}`, className: 'citeBub' });
 }
 
 /* ---------------- Kaynak ekleme ---------------- */
@@ -2140,7 +2143,7 @@ $('#attBtn').onclick = () => $('#chatFile').click();
 /* ---------------- Bilimsel araştırma kipi (OpenAlex + Europe PMC) ----------------
    + balonundaki Bilimsel araştırma (açıkken alt çubuktaki durum çipi): Kapalı / Hızlı (2 arama) / Derin + (3 sorgu × 2 veri tabanı + açık erişim tam metin).
    Seçim yalnız bu cihazda hatırlanır. Açıkken yazılan her soru araştırmaya gider (yine onay kartıyla). */
-const sciDeps = { md, showMenu, toast: (t) => toast(t), notify, addSource: (t, x, k, l, e) => addSource(t, x, k, l, { ...e, silent: true }), persist: () => persistChat(), openPdf: (o) => import('./pdfview.js').then((x) => x.openPdf(o)) };
+const sciDeps = { md, showMenu, bubble: openBubble, toast: (t) => toast(t), notify, addSource: (t, x, k, l, e) => addSource(t, x, k, l, { ...e, silent: true }), persist: () => persistChat(), openPdf: (o) => { closeBubble(); return import('./pdfview.js').then((x) => x.openPdf(o)); } };
 /* Bilim kipi + balonunda seçilir; açıkken sohbet kutusunun alt çubuğunda küçük bir durum çipi görünür (dokununca kip kartı açılır). */
 function sciPlaceholder() {
   const on = sciMode !== 'off', name = sciMode === 'deep' ? 'Derin +' : 'Hızlı';
@@ -3428,6 +3431,6 @@ window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard()
     if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, newChat, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis') => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  }, chatTask, chatFiles, newChat, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);

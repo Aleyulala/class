@@ -79,9 +79,16 @@ test('Bilgi sistemi: 4 bölüm, kaynak atıflı, denetimli', { skip: !pw && 'pla
     assert.equal(await page.locator('#msgs > .msg:not(.me) .mdTbl th').count(), 4, 'tablo başlıklı çizilir');
     assert.match(a.text, /⚠ Geçersiz atıf: 5 numaralı kaynak — defterde 2 kaynak var; bu iddiaları doğrulanmamış say\./);
     await page.click('#msgs > .msg:not(.me) .cite-chip >> nth=0');
-    await page.waitForSelector('#citeDlg[open]');
+    await page.waitForSelector('.chatBub.citeBub');
     assert.equal(await page.evaluate(() => window.defterApp.thread.current()), null, 'kaynak düğmesi konu görünümünü açmaz');
-    assert.match(await page.textContent('#citeTitle'), /\[1\] fotosentez\.txt/);
+    assert.equal(await page.textContent('.chatBub .cbNum'), '1');
+    assert.equal(await page.textContent('.chatBub .cbTitle'), 'fotosentez.txt');
+    assert.match(await page.textContent('.chatBub .cbTx'), /Klorofil ışığı yakalar/);
+    /* defterdeki kaynak bulunur: "Kaynağın tamamı" büyük pencerede açar, balon kapanır */
+    await page.click('.chatBub .cbActs button:has-text("Kaynağın tamamı")');
+    await page.waitForSelector('#citeDlg[open]');
+    assert.equal(await page.locator('.chatBub').count(), 0);
+    assert.match(await page.textContent('#citeTitle'), /fotosentez\.txt/);
     assert.match(await page.textContent('#citeBody'), /Klorofil ışığı yakalar/);
     await page.evaluate(() => document.getElementById('citeDlg').close());
     if (process.env.SHOT_DIR) {

@@ -30,14 +30,15 @@ function stepsNode(sci, live) {
   return el('details', { className: 'sciSteps', open: !!live }, sum, el('ol', { className: 'sciStepList' }, ...rows));
 }
 
-/** Atıf menüsü: APA / BibTeX / RIS panoya */
-function citeMenu(anchor, p, deps) {
+/** Atıf: kartın içinde APA / BibTeX / RIS satırı açılır (ayrı alt sayfa açılmaz); ikinci dokunuş kapatır */
+function citeRow(btn, card, p, deps) {
+  const open = card.querySelector('.sciCiteRow');
+  if (open) { open.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
   const copy = (txt, name) => navigator.clipboard?.writeText(txt).then(() => deps.toast?.(`${name} atfı kopyalandı`)).catch(() => deps.toast?.('Panoya yazılamadı'));
-  deps.showMenu(anchor, [
-    { label: 'APA 7', sub: citeAPA(p).slice(0, 90), run: () => copy(citeAPA(p), 'APA') },
-    { label: 'BibTeX', sub: 'LaTeX / Zotero', run: () => copy(citeBibTeX(p), 'BibTeX') },
-    { label: 'RIS', sub: 'EndNote / Mendeley', run: () => copy(citeRIS(p), 'RIS') },
-  ], { title: 'Atıf kopyala' });
+  const opt = (label, sub, txt, name) => el('button', { type: 'button', className: 'sciCiteOpt', title: `${label} biçiminde panoya kopyala`, onclick: () => copy(txt, name) }, el('b', { textContent: label }), el('small', { textContent: sub }));
+  card.append(el('div', { className: 'sciCiteRow', role: 'group', 'aria-label': 'Atıf kopyala' },
+    opt('APA 7', 'Word / Docs', citeAPA(p), 'APA'), opt('BibTeX', 'LaTeX / Zotero', citeBibTeX(p), 'BibTeX'), opt('RIS', 'EndNote / Mendeley', citeRIS(p), 'RIS')));
+  btn.setAttribute('aria-expanded', 'true');
 }
 
 /** Makale kartı */
@@ -64,19 +65,21 @@ export function paperCard(p, i, deps, m) {
       deps.notify?.(`“${p.title.slice(0, 80)}” künyesiyle kaynaklara eklendi.`, { kind: 'ok' });
     } catch (e) { bSave.disabled = false; deps.notify?.(`Kaydedilemedi: ${e?.message || e}`, { kind: 'err' }); }
   });
-  const bCite = act('cite', 'Atıf', (e) => citeMenu(e.currentTarget, p, deps));
+  const bCite = act('cite', 'Atıf', (e) => citeRow(e.currentTarget, card, p, deps), { 'aria-expanded': 'false' });
   const bLink = act('link', 'Bağlantı', () => window.open(p.url, '_blank', 'noopener'), p.url ? {} : { disabled: true });
-  return el('article', { className: 'sciCard', 'data-n': String(i + 1) },
+  const card = el('article', { className: 'sciCard', 'data-n': String(i + 1) },
     el('div', { className: 'sciTop' }, el('span', { className: 'sciNum', textContent: String(i + 1) }), ...badges),
     el('b', { className: 'sciTitle', textContent: p.title }),
     el('div', { className: 'sciMeta', textContent: meta }),
     id,
     p.abstract ? el('details', { className: 'sciAbs' }, el('summary', { textContent: 'Özet' }), el('p', { textContent: p.abstract })) : null,
     el('div', { className: 'sciActs' }, bPdf, bSave, bCite, bLink));
+  return card;
 }
 
 /* md() [n] rozetlerini yazar-yıl rozetlerine çevirir; yan yana atıflar tek rozet + "+N" olur */
 function chipify(root, papers, deps, m) {
+  const pop = (anchor, body, title) => (deps.bubble ? deps.bubble(anchor, body, { label: title, className: 'sciBub' }) : deps.showMenu(anchor, [], { title, body }));
   const chips = [...root.querySelectorAll('.cite-chip')];
   const groups = []; let cur = null;
   for (const c of chips) {
@@ -88,11 +91,12 @@ function chipify(root, papers, deps, m) {
     if (!ps.length) { g.forEach((c) => c.remove()); continue; }
     const p = ps[0], idx = papers.indexOf(p);
     const main = el('button', { type: 'button', className: 'sciChip', title: p.title, 'aria-label': `Kaynak ${idx + 1}: ${authorYear(p)}${verified(p) ? ', doğrulandı' : ''}`, innerHTML: `<span>${authorYear(p).replace(/[<&]/g, '')}</span>${verified(p) ? SI.check : ''}` });
-    main.onclick = (e) => deps.showMenu(e.currentTarget, [], { title: `Kaynak ${idx + 1}`, body: paperCard(p, idx, deps, m) });
+    /* çipe dokununca makale kartı, okuduğun cümlenin yanında küçük bir balonda açılır (alttan sayfa değil) */
+    main.onclick = (e) => pop(e.currentTarget, paperCard(p, idx, deps, m), `Kaynak ${idx + 1}: ${authorYear(p)}`);
     const wrap = el('span', { className: 'sciCites' }, main);
     if (ps.length > 1) {
       const more = el('button', { type: 'button', className: 'sciMore', textContent: `+${ps.length - 1}`, 'aria-label': `${ps.length - 1} kaynak daha` });
-      more.onclick = (e) => deps.showMenu(e.currentTarget, [], { title: `${ps.length} kaynak`, body: el('div', { className: 'sciCardList' }, ...ps.map((x) => paperCard(x, papers.indexOf(x), deps, m))) });
+      more.onclick = (e) => pop(e.currentTarget, el('div', { className: 'sciCardList' }, ...ps.map((x) => paperCard(x, papers.indexOf(x), deps, m))), `${ps.length} kaynak`);
       wrap.append(more);
     }
     g[0].replaceWith(wrap); g.slice(1).forEach((c) => c.remove());
