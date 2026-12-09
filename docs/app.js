@@ -629,10 +629,11 @@ function renderChat() {
   thTag();
   box.classList.toggle('inTopic', !!thr); $('#panelChat')?.classList.toggle('inTopic', !!thr); /* konuda üst arama + şerit gizli (XML: bttTopSearchBar) */
   if (pane !== 'chat') renderPane();
+  $('#panelChat')?.classList.toggle('chEmpty', !thr && !chat.length); /* boş sohbette aranacak mesaj yok: üst arama gizli */
   if (thr) { renderThread(box); box.scrollTop = box.scrollHeight; updateChatRail(); return; }
   if (!chat.length) {
-    /* boş sohbette komutlar sohbetin içinde, Konular şeridiyle aynı kaydırmalı sırada; dokununca sohbete gider */
-    const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.' : 'Soldan PDF/metin ekle, bir model seç, sonra soru sor ya da yapılacak işi düz yazıyla iste.') + '</p><p class="small">Araçların hepsi sohbetten çalışır; yazdığın cümle ilgili araca ya da ajana gider (ör. “video oluştur” → Video ajanı). Aşağıdaki komutlara dokununca komut sohbete gönderilir, cevabı da buraya gelir; sonra yine görmek için “komutlar” yazman yeter. Aynı anda tek işlem; Durdur her şeyi keser.</p>' });
+    /* boş sohbet: kısa karşılama + komutlar (dokununca sohbete gider). Uzun açıklama ⋮ Daha fazla → Neler yapabilirim? içinde */
+    const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF ya da metin ekle, sonra soru sor veya yapılacak işi düz yazıyla iste.' : 'Soldan PDF ya da metin ekle, sonra soru sor veya yapılacak işi düz yazıyla iste.') + '</p><p class="small">Bir komuta dokunarak da başlayabilirsin. Hepsinin listesi: <span class="nw">soldaki ⋮ Daha fazla → Neler yapabilirim?</span></p>' });
     w.append(cmdSlide()); box.append(w);
   }
   chat.forEach((m, i) => { if (thRoot(m)) return; const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
@@ -1019,6 +1020,8 @@ function flashMsg(id) {
   t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 3200);
 }
 const LK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 10.9c2.3 2.3 2.3 5.9 0 8.1s-5.9 2.3-8.1 0c-2.2-2.2-2.2-5.8 0-8.1"/><path d="M10.6 13.4c-2.3-2.3-2.3-6.1 0-8.5s6.1-2.3 8.5 0c2.3 2.3 2.3 6.1 0 8.5"/></svg>';
+/* mesaj satırında kısa saat: bugünse yalnız "13:08", değilse "9 Ara 2026 • 13:08"; tam tarih title'da (basılı tut / üzerine gel) */
+function msgClock(t) { if (!t) return ''; const d = new Date(t); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : msgWhen(t); }
 function msgWhen(t) { if (!t) return ''; const d = new Date(t); return `${d.toDateString() === new Date().toDateString() ? 'Bugün' : fmtDate(t)} • ${d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`; }
 /* XML: .cmBd > .cmAv + .cmCh (.aNm + rozet + .cmTi) — avatar, ad, rozet, tarih */
 function liveBadge() {
@@ -1035,7 +1038,7 @@ function msgHead(m, me, i) {
   const nm = me ? el('div', { className: 'mNm' }, el('b', { textContent: 'Sen' }), badge, pin)
     : el('div', { className: 'mNm' }, el('b', { textContent: 'Class' }), ...(m.live ? [liveBadge()] : []), pin);
   return el('div', { className: 'mHd' }, el('span', { className: 'mAv ' + (me ? 'u' : 'a'), textContent: me ? 'S' : 'C', 'aria-hidden': 'true' }),
-    el('div', { className: 'mWho' }, nm, el('time', { className: 'mTi', textContent: msgWhen(m.at) })),
+    el('div', { className: 'mWho' }, nm, el('time', { className: 'mTi', textContent: msgClock(m.at), title: msgWhen(m.at), dateTime: m.at ? new Date(m.at).toISOString() : '' })),
     ...(me ? [] : [badge]), more);
 }
 /* Mesaj işlemleri: sabitle, sesli oku, düzenle, yeniden üret, sil */

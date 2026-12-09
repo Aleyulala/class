@@ -1,9 +1,9 @@
 {
-  "version": "2.1.0",
-  "buildNumber": 210,
+  "version": "2.1.1",
+  "buildNumber": 211,
   "channel": "stable",
   "releasedAt": "2026-12-09",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Sunucu sadeleşti: GodMode, Deepgram seslendirme ve M3U denetimi artık Node sunucusunun içinde (Python gerekmez). Kullanılmayan 56 eski uç kaldırıldı, hata mesajları Türkçe, /api/health gerçek durumu gösteriyor. Güncelleme artık Class'ın kendi deposundan geliyor."
+  "notes": "Sohbet ekranı sadeleşti: senin mesajın sağda balon, Class’ın cevabı balonsuz düz metin; avatarlar ve sol çizgiler kalktı, işlem düğmeleri cevabın altında tek sırada. Boş sohbette kısa karşılama, komutlar tek sıra kayan şerit; yazı varken Gönder öne çıkıyor."
 }

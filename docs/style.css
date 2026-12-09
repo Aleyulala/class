@@ -2589,3 +2589,59 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .chPkr .pkSep{display:block;width:18px;height:1px;margin:3px 0;background:var(--pkL)}
 #chPkr button:disabled{opacity:.38;cursor:default}
 #chPkr button:disabled:hover svg{color:inherit;transform:none}
+
+/* v133 · Sohbet düzeni (OpenHuman sohbet ekranından fikir — kod kopyalanmadı; ölçüler Apple HIG'den):
+   senin mesajın sağda balon, Class'ın cevabı balonsuz düz metin; avatar ve sol çizgiler kalktı;
+   ad · saat · rozet tek ince satır; işlem düğmeleri cevabın hemen altında tek grup; içerik sütunu en çok 780px, ortada. */
+.chBody .msgs>*{width:100%;max-width:780px;margin-inline:auto;box-sizing:border-box}
+.chBody .msgs .msg.c{border-inline-start:0!important;padding:6px 10px;margin-bottom:16px;border-radius:14px!important}
+.chBody .msgs .msg.flash{border-radius:14px!important}
+.chBody .msgs .msg.c.err:not(.me){border-inline-start:3px solid var(--er)!important;border-radius:4px 14px 14px 4px!important}
+.chBody .msgs .msg.c.tpRep{padding-inline-start:14px;border-inline-start:2px solid var(--line)!important;border-radius:0 14px 14px 0!important;margin-inline-start:auto}
+.chBody .msgs .mAv{display:none}
+.chBody .msgs .mHd{gap:8px;margin-bottom:2px;min-height:28px}
+.chBody .msgs .mWho{flex:0 1 auto;flex-direction:row;align-items:baseline;gap:8px}
+.chBody .msgs .mNm{gap:8px}.chBody .msgs .mNm b{font-size:13.5px;font-weight:600}
+.chBody .msgs .mTi{font-size:12px;white-space:nowrap}
+.chBody .msgs .mBadge{padding:1px 8px;font-size:11.5px;line-height:18px;border-radius:9px}
+.chBody .msgs .mMore{width:30px;height:30px;align-self:center}
+.chBody .msgs .mBd{line-height:1.6}
+/* işlemler: kenarlıksız küçük simgeler, hepsi bir arada (tepki düğmesi de aynı aileden) */
+.chBody .msgs .msg.c .acts{margin-top:4px;gap:2px;flex-wrap:wrap}
+.chBody .msgs .msg.c .rxWrap{margin-inline-end:0;gap:2px}
+.chBody .msgs .rxBtn{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--mu)}
+.chBody .msgs .rxBtn:hover,.chBody .msgs .rxBtn:focus-visible{background:var(--btn);color:var(--ac);transform:none}
+.chBody .msgs .rxBtn:active{background:var(--btnh)}
+.chBody .msgs .rxBtn svg{width:17px;height:17px}
+.chBody .msgs .rxPill{height:32px;padding:0 10px}
+/* senin mesajın: sağda balon; altında küçük satır (rozet · saat · ⋮ + işlemler). "Sen" yazısı yalnız ekran okuyucuya */
+.chBody .msgs .msg.c.me:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:2px;padding:0}
+.chBody .msgs .msg.c.me>*{grid-column:1/-1}
+.chBody .msgs .msg.c.me>.mBd{grid-row:1;justify-self:end;max-width:min(85%,600px);padding:10px 14px;border-radius:18px 18px 6px 18px;background:var(--p3);color:var(--tx)}
+.chBody .msgs .msg.c.me>.mHd{grid-row:2;grid-column:1;justify-self:end;margin:2px 0 0}
+.chBody .msgs .msg.c.me>.acts{grid-row:2;grid-column:2;justify-content:flex-end;margin:2px 0 0}
+.chBody .msgs .msg.c.me .mNm>b{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+.chBody .msgs .msg.c.me.tpRep{border-inline-start:0!important;padding-inline-start:0}
+.chBody .msgs .msg.c.me.err>.mBd{box-shadow:inset 0 0 0 1.5px var(--er)}
+@media (hover:hover){
+  .chBody .msgs .msg.c.tpCard:not(.me):hover{background:color-mix(in srgb,var(--tx) 4%,transparent)!important}
+  .chBody .msgs .msg.c.tpCard.me:hover>.mBd{background:var(--btnh)}
+}
+/* boş sohbet: aranacak mesaj yok → üst arama gizli; kısa karşılama; komutlar tek sıra yana kayar */
+#panelChat.chEmpty .chHead{display:none}
+.chBody .msgs>.welcome{max-width:640px;margin-block:auto;padding:16px 8px}
+.chBody .welcome h3{margin:0 0 8px;font-size:22px;line-height:1.3;font-weight:650;color:var(--tx)}
+.chBody .welcome p{margin:0 auto 6px;max-width:48ch;font-size:15px;line-height:1.55}
+.chBody .welcome p.small{font-size:13px}
+#panelChat .welcome .mSlide{margin:18px 0 0} /* tek sıra, yana kayan şerit korunur (önceki karar) */
+/* yazma kutusu: süs kişi simgesi kalktı (yazıya yer); yazı varken Gönder öne çıkar (asıl işlem) */
+#composer .cmpRow>span.cmpIc{display:none}
+:root #composer:has(#q:not(:placeholder-shown)) .cmpFoot #send{background:var(--ac);border-color:var(--ac);color:var(--acfg)}
+:root #composer:has(#q:not(:placeholder-shown)) .cmpFoot #send:hover{filter:brightness(1.08)}
+@media (max-width:900px){
+  .chBody .msgs .mBd{font-size:16px}
+  .chBody .msgs .msg.c{padding:4px 6px}
+  .chBody .msgs .msg.c.me>.mBd{max-width:88%}
+}
+@media (pointer:coarse){.chBody .msgs .mMore{width:40px;height:40px}}
+.chBody .welcome .nw{white-space:nowrap}
