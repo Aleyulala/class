@@ -105,6 +105,19 @@ test('Torrent: oluştur, oku, sohbetten kullan; hatalar anlaşılır', { skip: !
     assert.match(await page.textContent('.tgRead .tgRes'), /cd1b54346a4fe7157b5a6485e63d73dce66eccb2/);
   });
 
+  await t.test('oku: çok dosyalı torrentte liste kendi içinde kaymaz; ilk 12 dosya, “Tümünü göster” / “Daralt”', async () => {
+    const many = await createTorrent(Array.from({ length: 30 }, (_, i) => ({ path: ['klasor', `ders-${String(i + 1).padStart(2, '0')}.txt`], size: 10 + i, read: async (s, e) => new Uint8Array(e - s).fill(65 + (i % 26)) })), { name: 'Kalabalık' });
+    await page.setInputFiles('.tgRead .cvPick input[type=file]', [{ name: 'kalabalik.torrent', mimeType: 'application/x-bittorrent', buffer: Buffer.from(many.torrent) }]);
+    await page.waitForFunction(() => /Kalabalık/.test(document.querySelector('.tgRead .tgRes:not([hidden])')?.textContent || ''));
+    await page.evaluate(() => { const d = document.querySelector('.tgRead .tgDet'); if (d) d.open = true; });
+    const st = () => page.evaluate(() => { const ul = document.querySelector('.tgRead .tgFiles'); const y = getComputedStyle(ul).overflowY; return { files: ul.querySelectorAll('li:not(.tgMore):not(.muted)').length, more: ul.querySelector('.tgMore button')?.textContent || '', scrolls: (y === 'auto' || y === 'scroll') && ul.scrollHeight > ul.clientHeight }; });
+    assert.deepEqual(await st(), { files: 12, more: 'Tümünü göster (30 dosya)', scrolls: false });
+    await page.click('.tgRead .tgFiles .tgMore button');
+    assert.deepEqual(await st(), { files: 30, more: 'Daralt', scrolls: false });
+    await page.click('.tgRead .tgFiles .tgMore button');
+    assert.deepEqual(await st(), { files: 12, more: 'Tümünü göster (30 dosya)', scrolls: false });
+  });
+
   await t.test('sohbet: ekli dosyalar + “bunları torrent yap” → onay → .torrent sohbete düşer; magnet bilgisi yazılır', async () => {
     await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); window.defterSlide?.hideHub?.(); });
     await page.evaluate(() => window.defterApp.attach([new File(['birinci dosya '.repeat(500)], 'bir.txt', { type: 'text/plain' }), new File(['ikinci dosya '.repeat(700)], 'iki.txt', { type: 'text/plain' })]));

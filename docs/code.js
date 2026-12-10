@@ -94,10 +94,17 @@ export function highlightCode(text, language) {
   return out + escapeHtml(src.slice(last));
 }
 
-export function codeHtml(text, language, filename = '') {
+/** Kod kutusu. { fold: true } (sohbet): FOLD_LINES satırdan uzunsa kısaltılmış gelir, altında "Tümünü göster" düğmesi olur —
+    kutunun kendi içinde dikey kaydırma yok (sohbeti kaydıran parmağı / tekerleği yakalamasın diye). key: açık kalanları hatırlamak için. */
+export const FOLD_LINES = 18;
+export function codeKey(text) { let h = 2166136261; const s = String(text ?? ''); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + s.length.toString(36); }
+export function codeHtml(text, language, filename = '', { fold = false, open = false } = {}) {
   const lang = typeof language === 'string' ? byId(language) : language;
   const label = lang?.label || 'Kod';
-  return `<section class="codeBlock" data-lang="${escapeHtml(label)}"><div class="codeHead"><b>${escapeHtml(label)}</b><span>${escapeHtml(filename)}</span></div><pre><code>${highlightCode(text, lang)}</code></pre></section>`;
+  const n = String(text ?? '').replace(/\n$/, '').split('\n').length;
+  const long = fold && n > FOLD_LINES + 4;
+  const more = long ? `<button type="button" class="codeMore" aria-expanded="${open}" data-lines="${n}">${open ? 'Daralt' : `Tümünü göster (${n} satır)`}</button>` : '';
+  return `<section class="codeBlock${long ? ' long' : ''}${long && open ? ' open' : ''}" data-lang="${escapeHtml(label)}"${long ? ` data-k="${codeKey(text)}"` : ''}><div class="codeHead"><b>${escapeHtml(label)}</b><span>${escapeHtml(filename)}</span></div><pre><code>${highlightCode(text, lang)}</code></pre>${more}</section>`;
 }
 
 export function codeStats(text, language) {

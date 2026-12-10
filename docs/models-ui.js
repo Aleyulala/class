@@ -49,7 +49,9 @@ const LIVE = [
   { name: 'Gemma 3n (ses)', id: 'google/gemma-3n', url: 'https://ai.google.dev/gemma/docs/gemma-3n/model_card', desc: 'Ses ve görüntü girişi (≤30 sn klip), yalnız metin çıkışı: çift yönlü değil. Türkçe ses kalitesi doğrulanmadı. Metin modeli olarak Tarayıcı / Yerel listesinde.', badges: ['Yalnız ses girişi', 'Doğrulanmadı'] },
 ];
 
-const S = { d: null, body: null, card: null, list: null, chips: null, q: null, prog: null, cat: 'featured', side: '', items: [], loading: false, task: '', head: null };
+const S = { d: null, body: null, card: null, list: null, chips: null, q: null, prog: null, cat: 'featured', side: '', items: [], loading: false, task: '', head: null, shown: 0, view: '' };
+/* Sohbetteki kartta liste kendi içinde kaymaz (sohbeti kaydıran parmağı yakalıyordu): ilk STEP model görünür, altta "N model daha göster". */
+const STEP = 8;
 
 /* ---------- cihaz: telefon mu bilgisayar mı, ne kadar bellek (tarayıcının bildirdiği kadar) ---------- */
 const DEV = (() => {
@@ -253,12 +255,17 @@ function render() {
     el('button', { type: 'button', className: 'msChip msCount' + (S.cat === 'fav' ? ' on' : ''), title: 'Yıldızlılar', onclick: () => { S.cat = 'fav'; render(); } }, el('span', { text: String(f.size) })),
     ...CATS.map(([id, label]) => el('button', { type: 'button', className: 'msChip' + (S.cat === id ? ' on' : ''), 'aria-pressed': String(S.cat === id), text: label, onclick: () => { S.cat = id; render(); } })));
   const rows = filtered();
+  const inChat = !!S.card?.alive();
+  const view = `${S.cat}|${S.side}|${S.q.value}`; if (view !== S.view) { S.view = view; S.shown = STEP; } /* süzgeç değişince baştan */
+  const vis = inChat ? rows.slice(0, S.shown) : rows; const rest = rows.length - vis.length;
   const what = S.side ? SIDE_NAME[S.side].toLocaleLowerCase('tr') : 'model';
   S.head.replaceChildren(el('b', { text: S.task ? `${S.task} için ${what} seç` : 'Model seçimi' }), el('small', { text: `${devLine()} — ${DEV.phone ? 'telefonuna' : 'bilgisayarına'} uygun olanlar önde.` }),
     S.card?.alive() ? el('small', { className: 'msHint', text: 'Numarasını ya da adını yazman yeter: “1”, “gemma 270m”, “önerilen”. “ajan”, “yapay zekâ”, “görsel”, “hepsi” listeyi değiştirir; “kapat” kapatır.' }) : null,
     el('div', { className: 'msSide', role: 'group', 'aria-label': 'Kim yapsın' }, ...SIDES.map(([id, label, tip]) => el('button', { type: 'button', className: 'msSideB' + (S.side === id ? ' on' : ''), 'aria-pressed': String(S.side === id), title: tip, text: label, onclick: () => { S.side = id; render(); } }))));
   S.list.replaceChildren(...(S.loading ? [el('p', { className: 'msEmpty', text: 'Modeller yükleniyor…' })] : []),
-    ...rows.map((it, i) => card(it, i)),
+    ...vis.map((it, i) => card(it, i)),
+    rest > 0 ? el('button', { type: 'button', className: 'msMore', text: `${Math.min(rest, 12)} model daha göster (${rest} kaldı)`, onclick: () => { S.shown += 12; render(); } }) : null,
+    inChat && S.shown > STEP && !rest && rows.length > STEP ? el('button', { type: 'button', className: 'msMore', text: 'Daralt', onclick: () => { S.shown = STEP; render(); S.card?.show(); } }) : null,
     ...(!S.loading && !rows.length ? [el('p', { className: 'msEmpty', text: S.cat === 'fav' ? 'Henüz yıldızlı model yok.' : S.side ? `Bu kategoride ${SIDE_NAME[S.side].toLocaleLowerCase('tr')} yok.` : 'Bu kategoride model yok.' })] : []),
     el('div', { className: 'msFoot' },
       el('button', { type: 'button', className: 'btn sm', text: 'Kendi GGUF dosyamı içe aktar', onclick: () => { close(); A().openModel?.(); setTimeout(() => { const d = document.querySelector('#modelDlg details'); if (d) d.open = true; document.getElementById('ggufFile')?.focus(); }, 80); } }),

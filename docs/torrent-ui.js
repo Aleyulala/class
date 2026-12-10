@@ -35,10 +35,16 @@ export function mountTorrent(root, H) {
     b.setAttribute('aria-label', `${label} kopyala`);
     return el('div', { className: 'hbRow tgCopy' }, box, b);
   }
+  /* Liste kendi içinde kaymaz (sohbeti kaydıran parmağı yakalamasın): ilk 12 dosya, altta "Tümünü göster" (en çok 200). */
   function fileList(files) {
-    const max = 200; const ul = el('ul', { className: 'tgFiles' });
-    for (const f of files.slice(0, max)) ul.append(el('li', {}, el('span', { textContent: f.path.join('/') }), el('small', { textContent: fmtSize(f.length) })));
-    if (files.length > max) ul.append(el('li', { className: 'muted' }, el('span', { textContent: `… ve ${files.length - max} dosya daha` })));
+    const max = 200, few = 12; const ul = el('ul', { className: 'tgFiles' });
+    const fill = (n) => {
+      ul.replaceChildren(...files.slice(0, n).map((f) => el('li', {}, el('span', { textContent: f.path.join('/') }), el('small', { textContent: fmtSize(f.length) }))));
+      if (files.length > n && n < max) { ul.append(el('li', { className: 'tgMore' }, btn(files.length > max ? `İlk ${max} dosyayı göster (toplam ${files.length})` : `Tümünü göster (${files.length} dosya)`, () => fill(max)))); return; }
+      if (files.length > max) ul.append(el('li', { className: 'muted' }, el('span', { textContent: `… ve ${files.length - max} dosya daha` })));
+      if (n > few) ul.append(el('li', { className: 'tgMore' }, btn('Daralt', () => { fill(few); ul.scrollIntoView?.({ block: 'nearest' }); })));
+    };
+    fill(few);
     return ul;
   }
 

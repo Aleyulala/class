@@ -429,6 +429,7 @@ export function renderCard(msg, { saveNote, addSource, toast, persistChat } = {}
   const st = msg.m3u || (msg.m3u = { title: 'M3U Listesi', channels: [], duplicates: 0, checked: 0, running: false, timeout: 5, filterStatus: 'all', filterGroup: '', query: '', sortBy: 'idx', limit: 100 });
   const root = el('div', { className: 'm3uCard' });
   let previewUrl = '';
+  let shown = 15;
 
   const paint = () => {
     const chs = st.channels || [];
@@ -574,7 +575,8 @@ export function renderCard(msg, { saveNote, addSource, toast, persistChat } = {}
       });
       if (st.sortBy === 'speed') rows = rows.slice().sort((a, b) => (a.latencyMs || 999999) - (b.latencyMs || 999999));
 
-      const cap = st.limit || 100;
+      /* sohbette liste kendi içinde kaymaz: ilk 15 kanal, altta "daha fazla göster" (görünüm sayısı kaydedilmez) */
+      const cap = shown;
       const visible = rows.slice(0, cap);
       listEl = el('div', { className: 'm3uList', role: 'list' },
         ...visible.map((c) => el('div', { className: `m3uRow is-${c.status}`, role: 'listitem' },
@@ -606,8 +608,8 @@ export function renderCard(msg, { saveNote, addSource, toast, persistChat } = {}
                 })
               : null))),
         rows.length > cap
-          ? el('button', { type: 'button', className: 'gmMiniBtn m3uMore', textContent: `Daha fazla göster (${rows.length - cap} kanal daha)`, onclick: () => { st.limit = cap + 120; paint(); } })
-          : null,
+          ? el('button', { type: 'button', className: 'gmMiniBtn m3uMore', textContent: `${Math.min(30, rows.length - cap)} kanal daha göster (${rows.length - cap} kaldı)`, onclick: () => { shown = cap + 30; paint(); } })
+          : cap > 15 && rows.length > 15 ? el('button', { type: 'button', className: 'gmMiniBtn m3uMore', textContent: 'Daralt', onclick: () => { shown = 15; paint(); root.scrollIntoView?.({ block: 'nearest' }); } }) : null,
         !rows.length ? el('p', { className: 'muted m3uEmpty', textContent: 'Seçili filtreye uyan kanal yok.' }) : null);
 
       if (previewUrl) {

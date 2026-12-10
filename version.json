@@ -1,9 +1,9 @@
 {
-  "version": "2.1.9",
-  "buildNumber": 219,
+  "version": "2.1.10",
+  "buildNumber": 220,
   "channel": "stable",
-  "releasedAt": "2026-12-09",
+  "releasedAt": "2026-12-10",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "İlk açılış soruları artık sohbette: çerez penceresi ve tam ekran kurulum sihirbazı kalktı. Class görünüm, yazı boyutu, (tarayıcı izin verirse) uygulama olarak kurma ve yapay zekâ motoru sorularını sohbet mesajı olarak soruyor; düğmeye dokunmak ya da cevabı yazmak yeter (“koyu”, “büyük”, “bu cihazda”, “gemini”, “2”…). “atla” o soruyu, “kurulumu bitir” hepsini geçer. Model seçme kartı ve sağlayıcı kartı da yazıyla çalışıyor: numarasını ya da adını yaz (“1”, “gemma 270m”, “önerilen”)."
+  "notes": "Sohbetin içindeki kendi içinde kayan kutular kalktı: uzun kod, model listesi, M3U kanal listesi ve torrent dosya listesi artık sohbeti kaydırırken parmağı/tekerleği yakalamıyor. Uzun içerik kısaltılmış gelir; “Tümünü göster” ya da “… daha göster” ile açılır, “Daralt” ile kapanır. Kod 18 satırla, model listesi 8 modelle, M3U 15 kanalla, torrent 12 dosyayla başlar."
 }

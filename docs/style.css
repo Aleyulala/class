@@ -1379,7 +1379,7 @@ body .VIpgJd-ZVi9od-aZ2wEe>*,body .VIpgJd-ZVi9od-aZ2wEe .VIpgJd-ZVi9od-aZ2wEe-Jt
 .codeBlock{margin:8px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
 .codeHead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);background:var(--p2);color:var(--mu);font-size:11.5px}
 .codeHead b{color:var(--ac);font-size:12px;letter-spacing:.02em}
-.codeBlock pre{margin:0;padding:12px;overflow:auto;max-height:420px;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2}
+.codeBlock pre{margin:0;padding:12px;overflow-x:auto;overflow-y:hidden;font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2}
 .codeBlock code{background:none;padding:0;color:var(--tx)}
 .tkStr{color:#a5d6ff}.tkCom{color:var(--mu);font-style:italic}.tkKey{color:#c4b5fd}.tkNum{color:#fbbf24}.tkFn{color:#7dd3fc}
 .cite .codeBlock{margin:0}.cite .codeBlock pre{max-height:none;padding:0;background:none}
@@ -1389,7 +1389,7 @@ dialog.dlgFallback{position:fixed;inset:0;margin:auto;z-index:300;box-shadow:0 0
  #composer textarea,dialog.ct .chSearch input,.ctInRow input,.ctInRow textarea,input,textarea,select{font-size:16px}
   :root .ib,.top .ib,.chRail button,.ctGh,.fsBar button,.histItem .x,.cmpChip,:root dialog.ct .ctStep,:root dialog.ct .ctSend,.dkWs,.dkB,.dkI,.rxBtn,.rxPill,.rxOpt{min-width:44px;min-height:44px}
  button,input,select,textarea,.cmpChip{touch-action:manipulation}
- .msgs,.hubSheet,.cSheet,.ctMsgs,.codeBlock pre{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+ .msgs,.hubSheet,.cSheet,.ctMsgs{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 }
 @supports (padding-bottom:env(safe-area-inset-bottom)){
   .hubSheet,.cSheet{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
@@ -2296,7 +2296,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .tgCopy .stIn{min-width:0}
 .tgSteps{display:flex;flex-direction:column;gap:6px;font-size:13.5px}.tgSteps ol{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:4px;line-height:1.5}
 .tgDet summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:4px 0}
-.tgFiles{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:280px;overflow:auto;font-size:13px}
+.tgFiles{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:13px}
 .tgFiles li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line)}
 .tgFiles li span{min-width:0;overflow-wrap:anywhere}.tgFiles li small{flex:none;color:var(--mu)}
 @media (max-width:480px){.tgDl{grid-template-columns:minmax(0,1fr)}.tgDl dd{margin-bottom:6px}}
@@ -2520,7 +2520,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .m3uPlayer{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:12px;background:var(--pkB);border:1px solid var(--pkL)}
 .m3uPlayer video{width:100%;max-height:240px;border-radius:9px;background:#000}
 
-.m3uList{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow-y:auto;padding-inline-end:2px}
+.m3uList{display:flex;flex-direction:column;gap:6px}
 .m3uRow{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:11px;border:1px solid color-mix(in srgb,var(--pkL) 75%,transparent);background:var(--pkB)}
 .m3uDot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--mu)}
 .m3uRow.is-ok .m3uDot{background:var(--ok,#22c55e)}
@@ -2733,7 +2733,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .ccPick .msTask b{font-size:16px}
 .ccPick .msSearch{height:40px;background:var(--p)}
 .ccPick .msChips{margin:10px 0 2px}
-.ccPick .msList{max-height:min(58vh,620px);overflow-y:auto;overscroll-behavior:contain;margin:0 -6px;padding:0 6px;scrollbar-width:thin}
+.ccPick .msList{margin:0 -6px;padding:0 6px}
 .ccPick .msCard{padding:14px 2px}
 .ccPick .msCard:last-of-type{border-bottom:0}
 .ccPick .msFoot{padding:10px 2px 4px;border-top:1px solid var(--line)}
@@ -2743,7 +2743,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .msPb{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .msPb i{display:block;height:100%;width:0;background:var(--ac);border-radius:inherit;transition:width .2s}
 @media (prefers-reduced-motion:reduce){.msPb i{transition:none}}
-@media (max-width:600px){.ccPick{padding:10px 10px 8px}.ccPick .msList{max-height:62vh}}
+@media (max-width:600px){.ccPick{padding:10px 10px 8px}}
 
 /* v137 — Bilim düğmesi: kip seçimi sohbette kart (eskiden ayrı menü) */
 .msg.ccMsg:has(.ccSci){max-width:min(100%,560px)}
@@ -2836,3 +2836,11 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .ccOnb .ccOnbOpts.col .ccOpt small{grid-column:2;color:var(--mu);font-size:12px;line-height:1.4;font-weight:400}
 .ccOnb .ccOnbOpts.col .ccOpt.on small{color:inherit;opacity:.85}
 .msHint{display:block;color:var(--mu);font-size:12px;line-height:1.45}
+/* Sohbette iç içe kayan kutu yok (parmak / tekerlek sohbeti kaydırsın): uzun içerik kısaltılmış gelir, altta "Tümünü göster" / "N daha göster" */
+.codeBlock.long:not(.open) pre{max-height:calc(28.8em + 12px);-webkit-mask-image:linear-gradient(#000 calc(100% - 56px),transparent);mask-image:linear-gradient(#000 calc(100% - 56px),transparent)}
+.codeMore{display:flex;align-items:center;justify-content:center;width:100%;min-height:40px;padding:8px 12px;border:0;border-top:1px solid var(--line);background:var(--p2);color:var(--tx);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.codeMore:hover{background:var(--btn)}.codeMore:focus-visible,.msMore:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+.msMore{display:flex;align-items:center;justify-content:center;width:100%;min-height:42px;margin:6px 0 2px;border:1px dashed var(--line);border-radius:12px;background:var(--p);color:var(--tx);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.msMore:hover{border-style:solid;border-color:var(--ac)}
+.tgMore{list-style:none;padding:6px 0 2px}.tgMore .btn{width:100%}
+.mdTbl,.sldTrack,.msChips,.mBd pre{overflow-y:hidden}

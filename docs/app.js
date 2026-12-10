@@ -13,7 +13,7 @@ import { cloudErrorMessage, geminiFallback, isGeminiBase, engineSide, SIDE_NAME,
 import { parseSettingCommand, findSecret, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, parseSideSwitch, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName, slideIntent, godmodeIntent } from './chatcmd.js';
 import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
 import { createPerf } from './perf.js';
-import { LANGUAGES, detectLanguage, chunkCode, codeHtml } from './code.js';
+import { LANGUAGES, detectLanguage, chunkCode, codeHtml, codeKey } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
 import { parseJarvis, planFor, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
@@ -240,6 +240,15 @@ function search(query, sources, k = 6) {
 }
 
 function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+/* Sohbette uzun kod kutusu kısaltılmış gelir; "Tümünü göster" açar (iç kaydırma yok). Açılanlar sohbet yeniden çizilince de açık kalır. */
+const codeOpen = new Set();
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.codeMore'); const cb = b?.closest('.codeBlock'); if (!cb) return;
+  const open = cb.classList.toggle('open'); const k = cb.dataset.k;
+  if (k) { if (open) codeOpen.add(k); else codeOpen.delete(k); }
+  b.setAttribute('aria-expanded', String(open)); b.textContent = open ? 'Daralt' : `Tümünü göster (${b.dataset.lines} satır)`;
+  if (!open && cb.getBoundingClientRect().top < 0) cb.scrollIntoView({ block: 'start' }); /* daraltınca kutu ekrandan kaçmasın */
+});
 function md(text) {
   const lines = String(text ?? '').split('\n'); let html = '', list = null, fence = '', codeLines = [];
   const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[(\d{1,2})\]/g, '<span class="cite-chip" role="button" tabindex="0" data-n="$1" title="Kaynağı göster">$1</span>');
@@ -255,7 +264,7 @@ function md(text) {
   const renderCode = (hint, code) => {
     const key = String(hint || '').toLowerCase();
     const lang = LANGUAGES.find((l) => l.id === key || l.label.toLowerCase() === key || l.ext.includes(key)) || detectLanguage('', code);
-    html += codeHtml(code, lang, lang?.label || hint || 'Kod');
+    html += codeHtml(code, lang, lang?.label || hint || 'Kod', { fold: true, open: codeOpen.has(codeKey(code)) });
   };
   for (const raw of lines) {
     const fl = raw.match(/^\s*```([\w+-]*)\s*$/);
