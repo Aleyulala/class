@@ -127,10 +127,12 @@ export function createAgent(d) {
     const C = d.CFG; const base = C.api.base.replace(/\/+$/, '');
     const body = { model: C.api.model || undefined, messages, stream: true, temperature: C.temperature, max_tokens: Math.max(C.maxTokens, 900), ...(tools.length ? { tools: tools.map(schema), tool_choice: 'auto' } : {}) };
     const send = (model) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify({ ...body, model }), signal });
-    const { res, model: used, fellBack } = await geminiFallback(base, body.model, send);
+    /* Class yönlendirici açıksa istek bağlı sağlayıcılar arasında yönlendirilir (yedeğe geçiş, soğuma…; app.js routedResponse) */
+    const routed = d.routed?.() ? await d.routedFetch(body, { signal, tools: tools.length > 0 }) : null;
+    const { res, model: used, fellBack } = routed ? { res: routed.res, model: body.model, fellBack: false } : await geminiFallback(base, body.model, send);
     if (fellBack) d.toast?.(`${body.model} bu anahtarla kullanılamıyor (HTTP 404); ${used} ile devam edildi. Kalıcı yapmak için sohbete “modeli ${used} yap” yaz.`);
     if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status }); }
-    let text = ''; const calls = [];
+    let text = '', usage = null; const calls = [];
     const eat = (c) => {
       const x = c?.delta || c?.message || {};
       if (typeof x.content === 'string' && x.content) { text += x.content; onToken(x.content); }
@@ -141,7 +143,7 @@ export function createAgent(d) {
         const a = tc.function?.arguments; if (a != null) cur.args += typeof a === 'string' ? a : JSON.stringify(a);
       }
     };
-    if (typeof res.body?.getReader !== 'function' || !/event-stream/.test(res.headers.get('content-type') || '')) { const j = await res.json(); eat(j.choices?.[0]); }
+    if (typeof res.body?.getReader !== 'function' || !/event-stream/.test(res.headers.get('content-type') || '')) { const j = await res.json(); if (j?.usage) usage = j.usage; eat(j.choices?.[0]); }
     else {
       const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '', end = false;
       while (!end) {
@@ -150,12 +152,13 @@ export function createAgent(d) {
         for (const ev of evs) {
           const data = ev.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n').trim();
           if (!data) continue; if (data === '[DONE]') { end = true; break; }
-          try { eat(JSON.parse(data).choices?.[0]); } catch {}
+          try { const j = JSON.parse(data); if (j.usage) usage = j.usage; eat(j.choices?.[0]); } catch {}
         }
         if (done) break;
       }
       try { rd.cancel(); } catch {}
     }
+    if (routed) d.routeDone?.(routed, text, usage);
     return { text, calls: calls.filter((c) => c.name).map((c, k) => ({ id: c.id || `call_${Date.now()}_${k}`, name: c.name, args: parseArgs(c.args) })) };
   }
   const parseArgs = (s) => { if (s && typeof s === 'object') return s; try { return JSON.parse(s || '{}') || {}; } catch { return {}; } };
@@ -223,7 +226,8 @@ export function createAgent(d) {
   async function run(question, { messages, cites, signal, onLive }) {
     const c = await caps(); const tools = TOOLS.filter((t) => t.avail(c));
     const key = `${d.CFG.api.base}|${d.CFG.api.model}`;
-    let native = d.engine.kind === 'openai' && !nativeOff.has(key);
+    /* yönlendiricide kurul / boru hattı birden çok modele sorar: araç çağrısı yazıyla (ARAÇ satırı) yapılır, yanıtlar birleştirilebilsin */
+    let native = d.engine.kind === 'openai' && !nativeOff.has(key) && !d.routeMulti?.();
     const x = { cites: [...(cites || [])], steps: [], signal };
     const base = messages[0]; const sysBase = base.content;
     const msgs = [...messages]; msgs[0] = { ...base, content: sysText(tools, native) + '\n\n' + sysBase };
@@ -236,7 +240,7 @@ export function createAgent(d) {
         if (native) r = await callNative(msgs, last ? [] : tools, { signal, onToken });
         else r = await callText(last ? [...msgs, { role: 'user', content: 'Araç sınırına ulaşıldı; artık araç kullanmadan kısaca cevap ver.' }] : msgs, { signal, onToken });
       } catch (e) {
-        if (native && !signal?.aborted && [400, 404, 422].includes(e.status) && turn === 0 && tools.length) { nativeOff.add(key); native = false; msgs[0] = { ...base, content: sysText(tools, false) + '\n\n' + sysBase }; live.text = ''; onLive.update(live); continue; }
+        if (native && !signal?.aborted && [400, 404, 422].includes(e.status) && !(e.routed && e.status === 404) && turn === 0 && tools.length) { /* yönlendiricide 404 = model kilidi, araç desteği değil */ nativeOff.add(key); native = false; msgs[0] = { ...base, content: sysText(tools, false) + '\n\n' + sysBase }; live.text = ''; onLive.update(live); continue; }
         throw e;
       }
       if (signal?.aborted) break;

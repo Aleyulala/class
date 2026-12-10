@@ -83,7 +83,7 @@ async function getJSON(url, opt) { const r = await fetch(url, opt); const t = aw
 async function serverStatus() { if (!isLocalHost()) return null; try { return await getJSON('/api/llm/status'); } catch { return null; } }
 async function restoreEngine() {
   const C = A().CFG;
-  if (C.engine === 'openai' && C.api.base) A().setEngine('openai', `API · ${C.api.model || new URL(C.api.base, location.href).host}`, C.ctx);
+  if (C.engine === 'openai' && C.api.base) A().setEngine('openai', C.api.provider === 'router' ? `Yönlendirici · ${C.router?.route || 'auto'}` : `API · ${C.api.model || new URL(C.api.base, location.href).host}`, C.ctx);
   else if (C.engine === 'server') { const s = await serverStatus(); if (s?.ready) A().setEngine('server', 'Yerel sunucu · ' + String(s.settings?.model || '').split(/[\\/]/).pop(), C.ctx); }
   /* tarayıcı modeli: son indirilen GGUF önbellekteyse yeniden indirmeden açılır (?nomodel ile atlanır) */
   else if (C.engine === 'wllama' && A().engine.kind === 'none' && !new URLSearchParams(location.search).has('nomodel')) A().restoreLastModel?.({ quiet: true });

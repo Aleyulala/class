@@ -3,7 +3,7 @@
    sohbet geçmişine yazılmaz, yalnız güvenli karttaki parola alanına taşınır. */
 
 export const PROVIDER_IDS = ['gemini', 'openai', 'openrouter', 'groq', 'ollama', 'lmstudio', 'omniroute', 'hf'];
-export const PROVIDER_NAMES = { gemini: 'Gemini', openai: 'OpenAI', openrouter: 'OpenRouter', groq: 'Groq', ollama: 'Ollama', lmstudio: 'LM Studio', omniroute: 'OmniRoute', hf: 'Hugging Face' };
+export const PROVIDER_NAMES = { gemini: 'Gemini', openai: 'OpenAI', openrouter: 'OpenRouter', groq: 'Groq', ollama: 'Ollama', lmstudio: 'LM Studio', omniroute: 'OmniRoute', hf: 'Hugging Face', router: 'Class yönlendirici' };
 const PROVIDER_RX = [
   ['openrouter', /open\s*router/i],
   ['gemini', /gemini|google(?:\s*ai)?(?:\s*studio)?/i],

@@ -121,7 +121,7 @@ async function serverItems() {
   } catch { return []; }
 }
 async function apiItems() {
-  const C = A()?.CFG; const base = String(C?.api?.base || '').replace(/\/+$/, ''); if (!base) return [];
+  const C = A()?.CFG; const base = String(C?.api?.base || '').replace(/\/+$/, ''); if (!base || C?.api?.provider === 'router') return []; /* yönlendiricide model listesi yok: rota sohbetten seçilir */
   const host = (() => { try { return new URL(base).host; } catch { return base; } })();
   const side = isLocalBase(base) ? 'local' : 'ai'; /* Ollama / LM Studio = ajan, çevrimiçi API = yapay zekâ */
   try {

@@ -2689,6 +2689,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .mBd .mdTbl tr+tr td,.mBd .mdTbl tbody tr:first-child td{border-top:0}
 .mBd .mdTbl tbody tr:last-child td{border-bottom:0}
 .mBd .mdTbl th{background:var(--p2);font-weight:600;white-space:nowrap}
+@media (max-width:640px){.mBd .mdTbl th{white-space:normal}} /* dar ekranda başlık kaydırmaz, alt satıra geçer */
 /* v136 · Sohbetin solundaki dikey düğmeler kalktı (kullanıcı isteği): Sohbet / Son Aktiviteler / Tartışma Konuları / Geri al / Jarvis işleri
    üstteki ⋮ menüsünde. Mesaj sütunu tüm genişliği kullanır; yazma kutusu hizası ray payı olmadan hesaplanır. */
 :root{--chRailW:0px}
@@ -2855,6 +2856,15 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .ccCmd small{grid-column:1/-1;color:var(--mu);font-size:12.5px;line-height:1.4}
 .ccCmd pre{margin:0;padding:8px 10px;border-radius:10px;background:var(--p2);border:1px solid var(--line);font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
 .ccHelp{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.45}
+/* Class yönlendirici: yanıtı kim verdi (mesaj başlığında), durum/kullanım tabloları kartta */
+.mRoute{font-size:11.5px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(260px,46vw);min-width:0}
+.mRoute.fell{color:var(--ac)}
+.ccMd{font-size:13px;line-height:1.5;min-width:0}
+.ccMd p{margin:0 0 8px}
+.ccMd .mdTbl{overflow-x:auto;max-width:100%;margin:4px 0 8px}
+.ccMd table{width:100%;border-collapse:collapse;font-size:12.5px}
+.ccMd th,.ccMd td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.ccMd th{font-weight:600;color:var(--mu)}
 .msHint{display:block;color:var(--mu);font-size:12px;line-height:1.45}
 /* Sohbette iç içe kayan kutu yok (parmak / tekerlek sohbeti kaydırsın): uzun içerik kısaltılmış gelir, altta "Tümünü göster" / "N daha göster" */
 .codeBlock.long:not(.open) pre{max-height:calc(28.8em + 12px);-webkit-mask-image:linear-gradient(#000 calc(100% - 56px),transparent);mask-image:linear-gradient(#000 calc(100% - 56px),transparent)}

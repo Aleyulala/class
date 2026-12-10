@@ -1,9 +1,9 @@
 {
-  "version": "2.1.15",
-  "buildNumber": 225,
+  "version": "2.1.16",
+  "buildNumber": 226,
   "channel": "stable",
   "releasedAt": "2026-12-10",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Sohbetteki kartlar artık soruları tek tek soruyor: cevaplanan soru ✓ satırına dönüşüyor, sonra sıradaki soru geliyor. OmniRoute kurulumu sohbette adım adım: nerede çalışıyor, kurulum komutları, başlatma, bağlantı denemesi, model seçimi, OpenCode bağlantısı."
+  "notes": "Class yönlendirici: OmniRoute’un ana özellikleri kurulum gerekmeden Class’ın içinde ve sohbetten yazıyla. Birden çok sağlayıcı tek model gibi çalışır: otomatik profiller (auto, fast, cheap, coding, smart, free, lkgp), 14 yöntemli zincirler (kurul ve boru hattı dahil), kotaya takılınca yedeğe geçiş, yedek anahtar, kullanım raporu (istek, hız, token, maliyet), token tasarrufu, fiyat güncelleme. Her yanıtın üstünde onu hangi sağlayıcının verdiği yazar."
 }
