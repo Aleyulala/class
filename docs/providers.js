@@ -50,5 +50,7 @@ export const PROVIDER_PRESETS = [
   { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.1-8b-instant', key: 'console.groq.com/keys', media: { stt: 'whisper-large-v3-turbo' } },
   { id: 'ollama', name: 'Ollama (çevrimdışı)', base: 'http://localhost:11434/v1', model: 'gemma3:1b', key: '', media: {} },
   { id: 'lmstudio', name: 'LM Studio (çevrimdışı)', base: 'http://localhost:1234/v1', model: '', key: '', media: {} },
+  /* OmniRoute: bilgisayarda çalışan ağ geçidi, bağlı sağlayıcılar arasından seçer (model "auto"); sohbette adım adım kurulur (omniroute.js) */
+  { id: 'omniroute', name: 'OmniRoute', base: 'http://localhost:20128/v1', model: 'auto', key: '', media: {} },
   { id: 'other', name: 'Diğer', base: '', model: '', key: '', media: {} },
 ];

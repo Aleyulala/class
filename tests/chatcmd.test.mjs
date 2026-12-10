@@ -76,6 +76,7 @@ test('onay cevapları ve ajan adları', () => {
   assert.equal(agentKind('Seslendirme ajanı'), 'tts');
   assert.equal(agentKind('Web araştırma ajanı'), 'web');
   assert.equal(agentKind('Kaynak özeti ajanı'), 'text');
+  assert.equal(agentKind('Bilgi sistemi ajanı'), 'text', 'sohbet modeliyle çalışır; “yerel sunucu gerekiyor” denmez');
   assert.equal(findProvider('LM Studio'), 'lmstudio');
 });
 

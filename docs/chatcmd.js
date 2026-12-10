@@ -2,8 +2,8 @@
    Güvenlik: sohbet kutusuna yapıştırılan API anahtarı findSecret ile yakalanır; anahtar modele gönderilmez,
    sohbet geçmişine yazılmaz, yalnız güvenli karttaki parola alanına taşınır. */
 
-export const PROVIDER_IDS = ['gemini', 'openai', 'openrouter', 'groq', 'ollama', 'lmstudio', 'hf'];
-export const PROVIDER_NAMES = { gemini: 'Gemini', openai: 'OpenAI', openrouter: 'OpenRouter', groq: 'Groq', ollama: 'Ollama', lmstudio: 'LM Studio', hf: 'Hugging Face' };
+export const PROVIDER_IDS = ['gemini', 'openai', 'openrouter', 'groq', 'ollama', 'lmstudio', 'omniroute', 'hf'];
+export const PROVIDER_NAMES = { gemini: 'Gemini', openai: 'OpenAI', openrouter: 'OpenRouter', groq: 'Groq', ollama: 'Ollama', lmstudio: 'LM Studio', omniroute: 'OmniRoute', hf: 'Hugging Face' };
 const PROVIDER_RX = [
   ['openrouter', /open\s*router/i],
   ['gemini', /gemini|google(?:\s*ai)?(?:\s*studio)?/i],
@@ -11,6 +11,7 @@ const PROVIDER_RX = [
   ['groq', /\bgroq/i],
   ['ollama', /\bollama/i],
   ['lmstudio', /lm\s*studio/i],
+  ['omniroute', /omni\s*e?\s*route/i],
   ['hf', /hugging\s*face|\bhf\b/i],
 ];
 /** Metinde geçen sağlayıcı (ilk eşleşen); yoksa ''. */
@@ -148,6 +149,7 @@ export function agentKind(name) {
   if (/yazıya|transkript|whisper/i.test(n)) return 'stt';
   if (/web|arama|araştırma/i.test(n)) return 'web';
   if (/dönüştür|torrent|wayback|^kaynak ajan/i.test(n)) return 'convert'; /* model gerektirmez: tarayıcıda çalışır */
+  if (/bilgi sistemi/i.test(n)) return 'text'; /* kaynaklardan bilgi sistemi sohbet modeliyle yazılır (yerel sunucu gerekmez) */
   if (/model|sistem/i.test(n)) return 'system';
   return 'text';
 }

@@ -30,6 +30,8 @@ import { researchNode, SI as SCI_IC } from './research-ui.js';
 import { openBubble, closeBubble } from './bubble.js';
 import { STEPS as ONB, matchOption, isSkip, isFinish, providerFrom, numberOf } from './onboard.js';
 import { sciIntent, MODES as SCI_MODES } from './scholar.js';
+import { SIDES, usable, sideDecision, recommendedSide, stepMatch } from './steps.js';
+import { OMNI_BASE, OMNI_MODELS, NODE_RANGE, OS_LIST, omniIntent, normBase, isLoopback, mixedBlocked, guessOs, installSteps, startCmd, stopCmd, logCmd, opencodeSteps, classifyProbe, modelIds } from './omniroute.js';
 import { model3dIntent, model3dInstallIntent, model3dMessages, extractProgram, fileSlug, fmtSize as fmt3dSize } from './agents/model3d.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -1980,6 +1982,8 @@ $('#composer').onsubmit = async (e) => {
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
   let t = q.value.trim();
   if ((!t && !pending.length) || busy) return;
+  /* bekleyen adım kartına (ajan onayı, API anahtarı, OmniRoute…) numara, seçenek adı ya da serbest cevapla */
+  if (t && !pending.length && stepAnswer(t)) { clearQ(); return; }
   /* bekleyen ajan onayına yazıyla cevap: "tamam" / "hayır" */
   const waiting = askCard && chat.includes(askCard.m) ? askCard : null;
   if (t && waiting && YES_RX.test(t)) { clearQ(); waiting.go('ok'); return; }
@@ -1998,6 +2002,7 @@ $('#composer').onsubmit = async (e) => {
     if (r) { clearQ(); userSaid(t); classSay(r, 'Model'); return; }
   }
   { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }
+  if (t && !pending.length && omniIntent(t)) { clearQ(); omniWizard({ said: t }); return; } /* "omniroute kur": adım adım kurulum */
   if (t && godmodeIntent(t) && naturalCmd(t)) return; /* "godmode: …" diğer komut ayrıştırıcılarından önce */
   if (t && !pending.length) { const j = await jarvisCmd(t); if (j?.rest) t = j.rest; else if (j !== null) return; } /* komutlar yapıldı; kalan istek aşağıda sohbete gider */
   /* M3U: açık bir denetim kartına devam komutları hemen; yeni denetim (dosya, liste adresi, #EXTM3U) önce onay kartıyla */
@@ -2611,6 +2616,84 @@ function settleCard(m, text, extra = {}) { cardDom.delete(m.id); delete m.card; 
 const cardNode = (m) => cardDom.get(m.id) || el('div', { className: 'ccCard', textContent: 'Bu istek artık beklemiyor; yeniden yaz.' });
 const cardBtn = (label, onclick, cls = '') => el('button', { type: 'button', className: 'btn sm ' + cls, textContent: label, onclick });
 
+/* ---------- Adım adım soru kartı ----------
+   Sohbetteki kart tek seferde tek soru sorar. Cevap verilince soru kartın üstünde "✓ Soru: cevap" satırına döner, altında
+   sıradaki soru açılır. Seçenekler numaralıdır: dokunmak, numarasını ya da adını yazmak (söylemek) yeter. Kart bitince ✓
+   satırları ve sonuçla düz bir mesaja döner (kaydedilir; anahtar içermez). Anlaşılmayan yazı sohbete gider, soru bekler.
+   Soru: { title, short (✓ satırındaki ad), quote, files, who (metin ya da düğüm), body (düğümler), tip,
+           opts: [{ label, sub, say: [eş anlamlılar], rec (önerilen), disabled, run }], free(t) → yazılan serbest cevap } */
+let stepWait = null;
+function stepCard({ title = '', via = 'Class', cls = '' } = {}) {
+  const done = []; let q = null, node = null, note = '', wait = '', chosen = '', askedAt = 0;
+  const m = pushCard({ title, via, cls: 'ccStep' + (cls ? ' ' + cls : '') }, (n) => { node = n; });
+  const alive = () => chat.includes(m) && cardDom.has(m.id);
+  const record = () => { if (q && chosen) done.push({ q: q.short || q.title, a: chosen }); chosen = ''; };
+  const doneMd = () => done.map((d) => `- **${d.q}:** ${d.a} ✓`).join('\n');
+  function paint() {
+    if (!node) return;
+    const kids = [];
+    if (done.length) kids.push(el('ol', { className: 'ccDone' }, ...done.map((d) => el('li', {}, el('span', { className: 'ccTick', innerHTML: IC.check, ariaHidden: 'true' }), el('span', {}, el('b', { textContent: d.q + ':' }), ' ' + d.a)))));
+    if (q) {
+      kids.push(el('b', { className: 'ccTitle', textContent: q.title }));
+      if (q.quote) kids.push(el('q', { className: 'ccQuote', textContent: q.quote }));
+      if (q.files) kids.push(el('small', { className: 'ccFiles', textContent: q.files }));
+      if (q.who) kids.push(typeof q.who === 'string' ? el('small', { className: 'ccWho', textContent: q.who }) : q.who);
+      if (q.body) kids.push(...[].concat(q.body).filter(Boolean));
+      if (q.opts?.length) kids.push(el('div', { className: 'ccSeg ccOnbOpts col', role: 'group', ariaLabel: q.title }, ...q.opts.map((o, k) => el('button', { type: 'button', className: 'ccOpt' + (o.rec ? ' rec' : '') + (o.on ? ' on' : ''), ariaPressed: o.on ? 'true' : null, disabled: !!(o.disabled || wait), onclick: () => S.pick(k) },
+        el('span', { className: 'ccNo', textContent: String(k + 1) }), el('b', {}, o.label, o.rec ? el('i', { className: 'ccRec', textContent: 'önerilen' }) : '', o.on ? el('i', { className: 'ccRec', textContent: 'şu an' }) : ''), o.sub ? el('small', { textContent: o.sub }) : ''))));
+    }
+    if (wait) kids.push(el('small', { className: 'ccWho ccBusy', role: 'status', textContent: wait }));
+    else if (note) kids.push(el('small', { className: 'ccWarn ccNeed', role: 'status', textContent: note }));
+    if (q?.tip) kids.push(el('small', { className: 'ccTip', textContent: q.tip }));
+    if (q?.cancel !== false && q) kids.push(el('div', { className: 'ccBtns' }, cardBtn(q.cancel?.label || 'Vazgeç', () => (q.cancel?.run || S.drop)(), 'ghost')));
+    node.replaceChildren(...kids);
+  }
+  const S = {
+    m, alive,
+    get q() { return q; },
+    get waiting() { return !!wait; },
+    /** sıradaki soru: önceki sorunun cevabı ✓ satırına geçer */
+    ask(nq) { record(); q = nq; note = ''; wait = ''; askedAt = Date.now(); paint(); stepWait = S; onbShow(m); return S; },
+    chose(label) { chosen = label; },
+    addClass(c) { cardDom.get(m.id)?.classList.add(c); if (node) node.classList.add(c); },
+    note(x) { note = x || ''; wait = ''; paint(); },
+    busy(x) { wait = x || ''; paint(); },
+    /** kart biter: ✓ satırları + sonuç düz mesaj olarak kalır */
+    end(text, extra = {}) {
+      record(); if (stepWait === S) stepWait = null; if (!alive()) return;
+      const [head, ...rest] = String(text || '').split('\n\n'); /* sonuç başlığı üstte, altında ✓ adımlar, sonra ayrıntı */
+      settleCard(m, [head, doneMd(), ...rest].filter(Boolean).join('\n\n'), { via, ...extra });
+    },
+    drop() { if (stepWait === S) stepWait = null; if (alive()) { dropCard(m); renderChat(); persistChat(); } },
+    pick(k) {
+      const o = q?.opts?.[k]; if (!o || o.disabled || wait || !alive()) return false;
+      chosen = o.done || o.label;
+      return Promise.resolve().then(() => o.run?.(o)).catch((e) => S.note('Olmadı: ' + (e?.message || e)));
+    },
+    /** yazılan (söylenen) cevap: numara, seçenek adı ya da sorunun serbest cevabı. Sonra açılan bir kart varsa cevap onundur
+        (model listesi sohbetteki eski yerinde yeniden açılabildiği için onda sıra değil açılış zamanı sayılır). */
+    answer(t) {
+      if (!alive() || !q) return false;
+      if (window.defterModels?.inChat?.() && pickCard && (pickCard.shownAt || 0) >= askedAt) return false;
+      if (chat.slice(chat.indexOf(m) + 1).some((x) => x.card && x !== pickCard)) return false;
+      const k = stepMatch(t, q.opts || []);
+      if (wait) { if (k >= 0) { toast(wait); return true; } return false; }
+      if (k >= 0) return S.pick(k);
+      if (q.cancel !== false && stepMatch(t, [{ label: q.cancel?.label || 'Vazgeç', say: ['vazgec', 'iptal', 'kapat', 'bosver'] }]) === 0) return Promise.resolve((q.cancel?.run || S.drop)());
+      const r = q.free?.(t); return r ? Promise.resolve(r) : false;
+    },
+    /** sesli kipte okunacak soru ve seçenekler */
+    speak() {
+      if (!q) return (wait || note || '').replace(/[*_`]/g, '');
+      const os = (q.opts || []).map((o, k) => (o.disabled ? '' : `${k + 1}: ${o.label}`)).filter(Boolean).join('; ');
+      return [note, q.title, os ? os + '.' : ''].filter(Boolean).join(' ');
+    },
+  };
+  return S;
+}
+/** Bekleyen adım kartına yazılmış cevap mı? Öyleyse uygular (dönen değer doğru / söz). */
+const stepAnswer = (t) => (stepWait?.alive() ? stepWait.answer(t) : false);
+
 let askCard = null;
 /* ---------- İşi kim yapsın: ajan mı, yapay zekâ mı ----------
    Ajan = yerel model: tarayıcıdaki GGUF (wllama), yerel sunucu (llama-server, Stable Diffusion, Whisper), Ollama / LM Studio.
@@ -2659,16 +2742,6 @@ async function sideState(kind) {
   }
   return st;
 }
-const usable = (s) => s.ok === 'yes' || s.ok === 'prep';
-/** "tamam" denince: son seçilen taraf (kullanılabiliyorsa) → şu an çalışan → hazır olan (önce ajan) → hazırlanabilen */
-function defaultSide(kind, st) {
-  const pref = CFG.route?.[kind];
-  if (pref && st[pref] && usable(st[pref])) return pref;
-  if (st.cur && st[st.cur].ok === 'yes') return st.cur;
-  for (const x of ['local', 'ai']) if (st[x].ok === 'yes') return x;
-  for (const x of ['local', 'ai']) if (st[x].ok === 'prep') return x;
-  return st.demo ? 'demo' : '';
-}
 /** Seçilen tarafı çalışır hâle getirir (gerekirse motoru değiştirir, son GGUF'u önbellekten açar) */
 async function prepareSide(side, st) {
   const s = st[side]; if (s.ok === 'yes') return true; if (s.ok !== 'prep') return false;
@@ -2707,77 +2780,97 @@ async function plainHint(kind) {
   let srv = { ok: false }; try { srv = (await window.defterHub?.server?.()) || srv; } catch {}
   return srv.ok ? 'yerel sunucu' : 'yerel sunucu gerekiyor (şu an bağlı değil)';
 }
+/* Ajan onayı adım adım: 1) "X ajanını çağırayım mı?" (Tamam / Hayır). Seçim tanıyan işlerde (yazı, görsel, ses…) sonra:
+   yalnız bir taraf hazırsa o yapar (soru yok); iki taraf da hazırsa 2) "kim yapsın: ajan mı, yapay zekâ mı?"; hiçbiri hazır
+   değilse 2) "ne yapalım?" (bu işe uygun modelleri aç / öteki taraf / hayır). Model seçilince iş kendiliğinden sürer. */
 function askAgentCard(t, plan) {
   const files = pending; pending = []; renderPending();
   const rq = replyTo; cancelReply(); clearQ();
-  if (askCard) { engineWatch.delete(askCard.refresh); dropCard(askCard.m); askCard = null; }
+  if (askCard) { engineWatch.delete(askCard.refresh); askCard.card.drop(); askCard = null; }
   const label = agentLabel(plan.name); const kind = agentKind(label); const cat = KIND_CAT[kind]; const choice = !!cat;
   const job = jobName(label);
-  const title = choice ? `${job} işini kim yapsın: ajan mı, yapay zekâ mı?` : `${accusative(label)} çağırayım mı?`;
-  let done = false, checking = false, st = null;
-  const status = el('small', { className: 'ccWarn ccNeed', hidden: true });
-  const say = (x) => { status.textContent = x; status.hidden = !x; };
+  const title = `${accusative(label)} çağırayım mı?`;
+  let finished = false, checking = false, st = null, stage = 'confirm', need = '';
+  const card = stepCard({ title, via: label, cls: 'ccAsk' }); const m = card.m;
   const pickModel = (side) => window.defterModels?.open(cat, { task: `${job} işi`, side });
-  const finish = () => { done = true; engineWatch.delete(refresh); dropCard(m); askCard = null; renderChat(); pending = files; renderPending(); if (rq) { replyTo = rq; paintReplyBar(); } };
+  const finish = () => { finished = true; engineWatch.delete(refresh); card.drop(); askCard = null; renderChat(); pending = files; renderPending(); if (rq) { replyTo = rq; paintReplyBar(); } };
+  const whoEl = el('small', { className: 'ccWho', textContent: 'İşi yapacak: bakılıyor…' });
+  const sideLine = (side) => (side === 'demo' ? 'deneme motoru' : `${SIDE_NAME[side]} · ${st[side].text}`);
+  function paintWho() {
+    if (!st) return;
+    const d = sideDecision({ st, pref: CFG.route?.[kind] });
+    whoEl.textContent = d.act === 'run' ? `İşi yapacak: ${sideLine(d.side)}`
+      : d.act === 'ask' ? 'İşi yapacak: ajan ya da yapay zekâ — ikisi de hazır, sonraki adımda seçersin.'
+        : `Bu iş için hazır model yok${d.side ? ` (${SIDE_NAME[d.side].toLocaleLowerCase('tr')}: ${st[d.side].text})` : ''}; sonraki adımda seçersin.`;
+  }
+  const no = { label: 'Hayır, sohbet et', sub: 'Mesajın ajana değil, sohbete gider.', say: ['hayir', 'vazgec', 'iptal'], run: () => go('no') };
+  /* 2. adım: iki taraf da hazır → kim yapsın */
+  function askSide() {
+    stage = 'side'; need = '';
+    const rec = recommendedSide(st, CFG.route?.[kind]);
+    const o = (side) => ({ label: SIDE_NAME[side], rec: side === rec, sub: `${st[side].ok === 'yes' ? 'Hazır' : 'Hazırlanır'} · ${st[side].text}`, say: side === 'local' ? ['ajan', 'yerel'] : ['yapay zeka', 'yz', 'cevrimici'], run: () => go(side) });
+    card.ask({ cancel: false, title: `${job} işini kim yapsın: ajan mı, yapay zekâ mı?`, short: 'Kim yapsın', opts: [o('local'), o('ai'), no],
+      tip: `Ajan: yerel (GGUF, yerel sunucu, Ollama / LM Studio) · Yapay zekâ: çevrimiçi (Gemini, OpenAI, OpenRouter, Groq). Numarasını ya da adını yaz${rec ? `; “tamam” önerileni (${SIDE_NAME[rec].toLocaleLowerCase('tr')}) seçer` : ''}.` });
+  }
+  /* 2. adım: hazır taraf yok → ne yapalım */
+  function askNeed(side) {
+    stage = 'need'; need = side;
+    const sides = side ? [side] : SIDES.filter((x) => st[x].ok !== 'none');
+    const other = side && SIDES.find((x) => x !== side && usable(st[x]));
+    const opts = sides.map((x, i) => ({ label: `${SIDE_NAME[x]} modeli seç`, rec: i === 0, sub: `${x === 'local' ? 'Yerel' : 'Çevrimiçi'} · ${st[x].text}`, run: () => openModels(x) }));
+    if (other) opts.push({ label: `${SIDE_NAME[other]} yapsın`, sub: `Hazır · ${st[other].text}`, run: () => go(other) });
+    opts.push(no);
+    card.ask({ cancel: false, title: side ? `${SIDE_NAME[side]} bu iş için hazır değil. Ne yapalım?` : 'Bu iş için hazır model yok. Ne yapalım?', short: 'Hazır değil', opts,
+      tip: '“tamam” önerileni seçer. Model listesi bu işe ve cihazına uygun olanları gösterir.' });
+  }
+  /* 3. adım: model listesi açık → seçilince kendiliğinden devam */
+  function openModels(side) {
+    stage = 'wait'; need = side;
+    card.ask({ cancel: false, title: `${SIDE_NAME[side]} modelini seç`, short: 'Model', opts: [{ label: 'Devam et', sub: 'Modeli seçtiysen iş başlar.', run: () => go(side) }, no],
+      tip: `Bu işe uygun ${side === 'local' ? 'ajan (yerel)' : 'yapay zekâ (çevrimiçi)'} modelleri açıldı. Birini seçince kendiliğinden devam ederim; olmazsa “devam” yaz.` });
+    pickModel(side); /* liste soru kartından sonra açılır: yazılan numara listeye gider */
+  }
+  async function decide(how) {
+    checking = true; card.busy('Bakılıyor…');
+    try {
+      st = await sideState(kind); paintWho();
+      const d = sideDecision({ how, st, pref: CFG.route?.[kind] });
+      if (d.act === 'ask') { askSide(); return 'ask'; }
+      if (d.act === 'none') { card.note(`${SIDE_NAME[d.side]}: ${st[d.side].text}.`); return 'none'; }
+      if (d.act === 'need') { askNeed(d.side); return 'model'; }
+      if (d.side !== 'demo') {
+        if (st[d.side].ok === 'prep') card.busy(`${SIDE_NAME[d.side]} hazırlanıyor: ${st[d.side].text}…`);
+        if (!(await prepareSide(d.side, st))) { st = await sideState(kind); askNeed(d.side); return 'model'; }
+        CFG.route = { ...(CFG.route || {}), [kind]: d.side }; saveCfg();
+      }
+    } catch (e) { card.note('Hazırlanamadı: ' + (e?.message || e)); return 'model'; } finally { checking = false; }
+    if (finished || !card.alive()) return;
+    finish(); plan.fn(); return 'ran';
+  }
+  /* how: 'ok' (tamam / önerilen), 'no', 'local' (ajan), 'ai' (yapay zekâ) — düğme, yazı ya da ses aynı yoldan */
   const go = async (how) => {
-    if (done || checking) return;
-    if (!chat.includes(m)) { askCard = null; engineWatch.delete(refresh); return; } /* sohbet temizlendiyse eski onay çalışmaz */
+    if (finished || checking) return;
+    if (!card.alive()) { askCard = null; engineWatch.delete(refresh); return; } /* sohbet temizlendiyse eski onay çalışmaz */
     if (busy && how !== 'no') { toast('Önce süren işi bitir ya da Durdur’a bas.'); return; }
     if (how === 'no') { finish(); sendPlain(t); return 'plain'; }
-    if (choice) {
-      checking = true;
-      try {
-        st = await sideState(kind); paint();
-        const side = how === 'ok' ? defaultSide(kind, st) : how;
-        if (side !== 'demo') {
-          if (!side) { say('Bu iş için bağlı model yok: ekranda bu işe ve cihazına uygun modeller açıldı.'); pickModel(''); return 'model'; }
-          if (st[side].ok === 'none') { say(`${SIDE_NAME[side]}: ${st[side].text}. “Ajan” de ya da Ajan’a dokun.`); return 'none'; }
-          if (st[side].ok === 'prep') say(`${SIDE_NAME[side]} hazırlanıyor: ${st[side].text}…`);
-          if (!(await prepareSide(side, st))) {
-            say(`${SIDE_NAME[side]} bağlı değil: ekranda bu işe uygun ${side === 'local' ? 'ajan (yerel) modelleri' : 'yapay zekâ (çevrimiçi) modelleri'} açıldı. Birini seçince yine “${side === 'local' ? 'ajan' : 'yapay zekâ'}” de.`);
-            pickModel(side); st = await sideState(kind); paint(); return 'model';
-          }
-          CFG.route = { ...(CFG.route || {}), [kind]: side }; saveCfg();
-        }
-      } catch (e) { say('Hazırlanamadı: ' + (e?.message || e)); return 'model'; } finally { checking = false; }
-      if (done || !chat.includes(m)) return;
-    }
-    finish(); plan.fn(); return 'ran';
+    if (!choice) { finish(); plan.fn(); return 'ran'; }
+    if (how === 'ok' && stage === 'side') how = recommendedSide(st, CFG.route?.[kind]) || 'ok';
+    else if (how === 'ok' && stage === 'need') { const x = need || SIDES.find((y) => st?.[y]?.ok !== 'none'); if (x) { card.chose(`${SIDE_NAME[x]} modeli seç`); openModels(x); return 'model'; } }
+    else if (how === 'ok' && stage === 'wait') how = need || 'ok';
+    card.chose(how === 'ok' ? 'Tamam' : SIDE_NAME[how]);
+    return decide(how);
   };
-  /* iki taraf kutucuğu: başlık, ne olduğu, durumu; "tamam" ile seçilecek olan işaretli */
-  const tiles = el('div', { className: 'ccSides' });
-  function tile(side, sub) {
-    const s = st?.[side]; const def = st && defaultSide(kind, st) === side;
-    const mark = !s ? 'bakılıyor…' : s.ok === 'yes' ? `Hazır · ${s.text}` : s.ok === 'prep' ? `Hazırlanır · ${s.text}` : s.ok === 'none' ? s.text : `Bağlı değil · ${s.text}`;
-    return el('button', { type: 'button', className: `ccSide ${side}${def ? ' def' : ''}${s?.ok === 'yes' ? ' ok' : ''}`, disabled: s?.ok === 'none', 'aria-pressed': 'false', onclick: () => go(side) },
-      el('b', { textContent: SIDE_NAME[side] }), el('small', { className: 'ccSub', textContent: sub }), el('small', { className: 'ccSt', textContent: mark }),
-      def ? el('i', { className: 'ccDef', textContent: '“tamam” = bu' }) : '');
+  function refresh() {
+    if (finished || checking || !choice) return;
+    sideState(kind).then((x) => { st = x; paintWho(); if (stage === 'wait' && need && usable(st[need]) && !busy) go(need); }).catch(() => {});
   }
-  function paint() {
-    if (!choice) return;
-    tiles.replaceChildren(tile('local', 'Yerel · GGUF, yerel sunucu, Ollama / LM Studio'), tile('ai', 'Çevrimiçi · Gemini, OpenAI, OpenRouter, Groq'));
-  }
-  function refresh() { if (done || checking || !choice) return; sideState(kind).then((x) => { st = x; paint(); }).catch(() => {}); }
-  const m = pushCard({ title, via: label, cls: 'ccAsk' }, (node) => {
-    let who = '';
-    if (!choice) { who = el('small', { className: 'ccWho', textContent: 'İşi yapacak: bakılıyor…' }); plainHint(kind).then((h) => { who.textContent = 'İşi yapacak: ' + h; }).catch(() => { who.textContent = ''; }); }
-    paint(); refresh();
-    node.append(
-      el('b', { className: 'ccTitle', textContent: title }),
-      el('q', { className: 'ccQuote', textContent: t }),
-      files.length ? el('small', { className: 'ccFiles', textContent: `${files.length} ek: ${files.map((f) => f.name).join(', ').slice(0, 120)}` }) : '',
-      choice ? tiles : who, status,
-      el('div', { className: 'ccBtns' }, choice ? '' : cardBtn('Tamam', () => go('ok'), 'primary'), cardBtn('Hayır, sohbet et', () => go('no')), choice ? cardBtn('Model seç', () => pickModel(''), 'ghost') : ''),
-      el('small', { className: 'ccTip', textContent: choice ? '“ajan”, “yapay zekâ”, “tamam” ya da “hayır” yazman (ya da söylemen) de yeter.' : '“tamam” ya da “hayır” yazman da yeter.' }));
-  });
+  card.ask({ cancel: false, title, short: 'Onay', quote: t, who: whoEl,
+    files: files.length ? `${files.length} ek: ${files.map((f) => f.name).join(', ').slice(0, 120)}` : '',
+    opts: [{ label: 'Tamam', sub: choice ? 'Hazır olan taraf yapar; ikisi de hazırsa sorarım.' : '', say: ['evet', 'olur', 'cagir', 'baslat'], run: () => go('ok') }, no],
+    tip: choice ? '“tamam” ya da “hayır” yaz (söyle); doğrudan “ajan” ya da “yapay zekâ” da diyebilirsin.' : '“tamam” ya da “hayır” yazman da yeter.' });
+  if (choice) refresh(); else plainHint(kind).then((h) => { whoEl.textContent = 'İşi yapacak: ' + h; }).catch(() => { whoEl.textContent = ''; });
   engineWatch.add(refresh);
-  /* sesli kipte okunacak soru */
-  const speakText = () => {
-    if (!choice) return `${title} “Tamam” ya da “hayır” de.`;
-    const d = st && defaultSide(kind, st);
-    return `${title} “Ajan”, “yapay zekâ” ya da “hayır” de.${d && d !== 'demo' ? ` “Tamam” dersen ${SIDE_NAME[d].toLocaleLowerCase('tr')} yapar.` : ''}`;
-  };
-  askCard = { m, go, refresh, speakText };
+  askCard = { m, go, refresh, card, speakText: () => card.speak() };
 }
 
 /* ---------- ayarlar sohbetten ---------- */
@@ -2789,14 +2882,14 @@ function useProvider(id, key) {
   const p = presetOf(id); if (!p) throw new Error('Bilinmeyen sağlayıcı.');
   const same = CFG.api.provider === id;
   CFG.apiKeys = { ...(CFG.apiKeys || {}) }; if (key) CFG.apiKeys[id] = key;
-  CFG.api = { base: p.base || (same ? CFG.api.base : ''), key: key || CFG.apiKeys[id] || (same ? CFG.api.key : '') || '', model: same && CFG.api.model ? CFG.api.model : p.model, provider: id };
+  CFG.api = { base: (same && CFG.api.base) || (id === 'omniroute' && CFG.omniBase) || p.base || '', key: key || CFG.apiKeys[id] || (same ? CFG.api.key : '') || '', model: same && CFG.api.model ? CFG.api.model : p.model, provider: id };
   if (!same) CFG.media = { ...CFG_DEF.media, ...p.media };
   CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx);
 }
 /* Kaydedilen anahtarı sağlayıcıya sorarak doğrular (yalnız durum kodu ve model sayısı; yanıt gövdesi gösterilmez) */
 async function verifyKey(id, key) {
-  const p = presetOf(id); if (!p?.base) return '';
-  const url = id === 'openrouter' ? p.base + '/auth/key' : p.base + '/models';
+  const p = presetOf(id); const base = (CFG.api.provider === id && CFG.api.base) || p?.base; if (!base) return '';
+  const url = id === 'openrouter' ? base + '/auth/key' : base.replace(/\/+$/, '') + '/models';
   try {
     const r = await fetch(url, { headers: { Authorization: 'Bearer ' + key } });
     if (r.status === 401 || r.status === 403 || r.status === 400) return `Sağlayıcı anahtarı reddetti (HTTP ${r.status}); anahtarı denetle.`;
@@ -2821,47 +2914,244 @@ async function serverKey(id, key) {
   } catch { return 'Yerel sunucuya ulaşılamadı; anahtar yalnız bu tarayıcıda.'; }
 }
 const KEY_PROVIDERS = ['gemini', 'openai', 'openrouter', 'groq', 'hf'];
+const keyProviders = () => { const c = curProvider(); return [...KEY_PROVIDERS, ...(c === 'other' && CFG.api.base ? ['other'] : []), ...(c === 'omniroute' ? ['omniroute'] : [])]; };
+const keyHint = (id) => (id === 'hf' ? 'Yalnız yerel sunucuda, model indirmek için kullanılır.' : id === 'other' ? 'Yazdığın adresin anahtarı · yalnız bu tarayıcıda saklanır.'
+  : id === 'omniroute' ? 'OmniRoute paneli › API Keys · yalnız bu tarayıcıda saklanır.' : `Anahtarı buradan al: ${presetOf(id)?.key || '—'} · bu tarayıcıda saklanır; yerel sunucu açıksa ona da kaydedilir.`);
+/* sohbet kutusuna yapıştırılan anahtar mı? (boşluksuz, uzun, harf + rakam; adres değil) */
+const looksKey = (t) => { t = String(t || '').trim(); return t.length >= 16 && !/\s/.test(t) && !/^https?:/i.test(t) && /\d/.test(t) && /[a-z]/i.test(t); };
+/* API anahtarı adım adım: 1) hangi sağlayıcı (verilmediyse) 2) anahtarı yapıştır 3) sohbet de onunla çalışsın mı (gerekirse).
+   Anahtar yalnız parola alanında ya da bu kapanışta yaşar: mesaja, geçmişe, modele, loglara yazılmaz. */
 function keyCard(provider = '', value = '', said = '') {
-  const opts = curProvider() === 'other' && CFG.api.base ? [...KEY_PROVIDERS, 'other'] : KEY_PROVIDERS;
-  const supported = !provider || opts.includes(provider);
-  let sel = supported ? (provider || (opts.includes(curProvider()) ? curProvider() : '') || 'gemini') : provider;
   if (said) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: redactSecrets(said) });
-  pushCard({ title: 'API anahtarı', via: 'Ayarlar', cls: 'ccKey' }, (node, m) => {
-    const inp = el('input', { type: 'password', className: 'stIn', placeholder: 'Anahtarı buraya yapıştır', autocomplete: 'off', spellcheck: false, ariaLabel: 'API anahtarı' });
-    inp.value = value; value = '';
-    const hint = el('small', { className: 'ccWho' });
-    const useChat = el('input', { type: 'checkbox', checked: ['none', 'demo', 'openai'].includes(engine.kind) });
-    const useRow = el('label', { className: 'ccChk' }, useChat, el('span', { textContent: ' Sohbet de bu sağlayıcıyla çalışsın' }));
-    const segs = el('div', { className: 'ccSeg', role: 'radiogroup', ariaLabel: 'Sağlayıcı' });
-    const paint = () => {
-      segs.replaceChildren(...opts.map((id) => el('button', { type: 'button', className: 'ccOpt' + (id === sel ? ' on' : ''), textContent: provName(id), ariaPressed: String(id === sel), onclick: () => { sel = id; paint(); } })));
-      const p = presetOf(sel);
-      hint.textContent = sel === 'hf' ? 'Hugging Face anahtarı yalnız yerel sunucuda, model indirmek için kullanılır.' : sel === 'other' ? 'Yazdığın adresin anahtarı · yalnız bu tarayıcıda saklanır.' : `Anahtarı buradan al: ${p?.key || '—'} · bu tarayıcıda saklanır; yerel sunucu açıksa ona da kaydedilir.`;
-      useRow.hidden = sel === 'hf';
-    };
-    paint();
-    const msg = el('small', { className: 'stMsg', role: 'status' });
-    const save = async () => {
-      const key = inp.value.trim();
-      if (!key || /\s/.test(key) || key.length < 16) { msg.textContent = 'Geçerli bir anahtar yapıştır (boşluksuz, en az 16 karakter).'; return; }
-      inp.value = ''; inp.disabled = true; msg.textContent = 'Kaydediliyor…';
-      const lines = [];
-      if (sel !== 'hf') {
-        CFG.apiKeys = { ...(CFG.apiKeys || {}), [sel]: key };
-        if (useChat.checked) { useProvider(sel, key); lines.push(`Sohbet artık **${provName(sel)} · ${CFG.api.model}** ile çalışıyor.`); }
-        else { if (CFG.api.provider === sel) CFG.api.key = key; saveCfg(); lines.push(`Sohbet motoru değişmedi; “${provName(sel).toLocaleLowerCase('tr')}'ye geç” yazınca bu anahtar kullanılır.`); }
-      }
-      const [v, s] = await Promise.all([sel === 'hf' ? '' : verifyKey(sel, key), sel === 'other' ? '' : serverKey(sel, key)]);
-      if (sel === 'hf' && !s) lines.push('Yerel sunucu bağlı değil; Hugging Face anahtarı kaydedilmedi.');
-      settleCard(m, [`**${provName(sel)} anahtarı ${sel === 'hf' && !s ? 'kaydedilemedi' : 'kaydedildi'}** · anahtarın kendisi sohbete yazılmadı.`, ...lines, v, s].filter(Boolean).join('\n\n'), { via: 'Ayarlar' });
-    };
-    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
-    node.append(el('b', { className: 'ccTitle', textContent: supported ? 'API anahtarını kaydet' : `${provName(provider)} anahtarı` }),
-      said && findSecret(said) ? el('small', { className: 'ccWarn', textContent: 'Mesajında bir API anahtarı vardı: sohbete yazılmadı, modele gönderilmedi. Kaydetmek istersen onayla.' }) : '',
-      supported ? segs : el('small', { className: 'ccWarn', textContent: 'Bu anahtar türü tarayıcıdan kullanılamıyor; yerel sunucu açıksa Ayarlar › Hibrit API bölümünden ekleyebilirsin.' }),
-      hint, inp, useRow, el('div', { className: 'ccBtns' }, supported ? cardBtn('Kaydet', save, 'primary') : '', cardBtn('Vazgeç', () => { inp.value = ''; dropCard(m); renderChat(); persistChat(); }, 'ghost')), msg);
-    setTimeout(() => { if (!inp.value) inp.focus(); }, 0);
-  });
+  const card = stepCard({ title: 'API anahtarı', via: 'Ayarlar', cls: 'ccKey' });
+  const warn = said && findSecret(said) ? 'Mesajında bir API anahtarı vardı: sohbete yazılmadı, modele gönderilmedi. Kaydetmek istersen onayla.' : '';
+  const opts = keyProviders();
+  if (provider && !opts.includes(provider)) {
+    card.ask({ title: `${provName(provider)} anahtarı`, short: 'Anahtar', who: el('small', { className: 'ccWarn', textContent: 'Bu anahtar türü tarayıcıdan kullanılamıyor; yerel sunucu açıksa Ayarlar › Hibrit API bölümünden ekleyebilirsin.' }), cancel: { label: 'Kapat' } });
+    return card;
+  }
+  if (provider) { keyStep(card, provider, { value, warn }); return card; }
+  const rec = opts.includes(curProvider()) ? curProvider() : 'gemini';
+  card.ask({ title: 'Hangi sağlayıcının anahtarını kaydedelim?', short: 'Sağlayıcı', opts: opts.map((id) => ({ label: provName(id), sub: keyHint(id), rec: id === rec, run: () => keyStep(card, id, { value, warn }) })),
+    free: (t) => { const id = providerFrom(t); if (!opts.includes(id)) return false; card.chose(provName(id)); keyStep(card, id, { value, warn }); return true; },
+    tip: 'Numarasını ya da adını yazman yeter: “1”, “gemini”, “groq”…' });
+  return card;
+}
+function keyStep(card, sel, { value = '', warn = '' } = {}) {
+  card.addClass('ccKey');
+  const inp = el('input', { type: 'password', className: 'stIn', placeholder: 'Anahtarı buraya yapıştır', autocomplete: 'off', spellcheck: false, ariaLabel: `${provName(sel)} API anahtarı` });
+  inp.value = value; value = '';
+  const take = (raw) => {
+    const key = String(raw || '').trim();
+    if (!key || /\s/.test(key) || key.length < 16) { card.note('Geçerli bir anahtar yapıştır (boşluksuz, en az 16 karakter).'); return false; }
+    inp.value = ''; card.chose('•••• (sohbete yazılmadı)'); keySaved(card, sel, key); return true;
+  };
+  inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); take(inp.value); } };
+  card.ask({ title: `${provName(sel)} anahtarını yapıştır`, short: `${provName(sel)} anahtarı`, who: keyHint(sel), body: [warn ? el('small', { className: 'ccWarn', textContent: warn }) : '', inp],
+    opts: [{ label: 'Kaydet', run: () => take(inp.value) }],
+    free: (t) => looksKey(t) && take(t),
+    cancel: { label: 'Vazgeç', run: () => { inp.value = ''; card.drop(); } },
+    tip: 'Kutuya ya da doğrudan sohbet kutusuna yapıştırabilirsin: mesaj olarak görünmez, modele gönderilmez.' });
+  setTimeout(() => { if (!inp.value && card.alive()) inp.focus(); }, 0);
+}
+/* anahtar alındı: tarayıcıya kaydedilir; sohbet başka bir modeldeyse "sohbet de bununla mı çalışsın" sorulur */
+function keySaved(card, sel, key) {
+  if (sel !== 'hf') { CFG.apiKeys = { ...(CFG.apiKeys || {}), [sel]: key }; if (CFG.api.provider === sel) CFG.api.key = key; saveCfg(); }
+  const same = engine.kind === 'openai' && CFG.api.provider === sel;
+  if (sel === 'hf' || ['none', 'demo'].includes(engine.kind) || same) return keyDone(card, sel, key, sel !== 'hf');
+  const now = String(engine.label || '').replace(/^(API|Yerel sunucu) · /, '') || 'şimdiki model';
+  card.ask({ title: `Sohbet de ${provName(sel)} ile çalışsın mı?`, short: 'Sohbet', who: `Şu an sohbet: ${now}. Anahtar her iki durumda da kaydedildi.`,
+    opts: [{ label: `Evet, ${provName(sel)} ile çalışsın`, done: 'Evet', say: ['evet', 'tamam', 'olur', 'gec'], run: () => keyDone(card, sel, key, true) },
+      { label: 'Hayır, şimdiki kalsın', done: 'Hayır', say: ['hayir', 'kalsin'], run: () => keyDone(card, sel, key, false) }],
+    cancel: false, tip: '“evet” ya da “hayır” yazman yeter.' });
+}
+async function keyDone(card, sel, key, useChat) {
+  card.busy('Kaydediliyor…');
+  const lines = [];
+  if (sel !== 'hf') {
+    if (useChat) { useProvider(sel, key); lines.push(`Sohbet artık **${provName(sel)} · ${CFG.api.model || 'model seçilmedi'}** ile çalışıyor.`); }
+    else lines.push(`Sohbet motoru değişmedi; “${provName(sel).toLocaleLowerCase('tr')}'ye geç” yazınca bu anahtar kullanılır.`);
+  }
+  const [v, s] = await Promise.all([sel === 'hf' ? '' : verifyKey(sel, key), sel === 'other' || sel === 'omniroute' ? '' : serverKey(sel, key)]);
+  if (sel === 'hf' && !s) lines.push('Yerel sunucu bağlı değil; Hugging Face anahtarı kaydedilmedi.');
+  card.end([`**${provName(sel)} anahtarı ${sel === 'hf' && !s ? 'kaydedilemedi' : 'kaydedildi'}** · anahtarın kendisi sohbete yazılmadı.`, ...lines, v, s].filter(Boolean).join('\n\n'));
+}
+/* ---------- OmniRoute sohbette adım adım (kullanıcının install_omniroute_opencode.sh betiğinden uyarlandı) ----------
+   1) Nerede çalışıyor (önce bu bilgisayarda açık mı diye bakılır) 2) Kurulu değilse: sistem → kurulum komutları (kopyala)
+   3) Başlatma komutu: yalnız Class'ın adresine tarayıcı izni (CORS) verir 4) Bağlantı denenir: kapalı / izin yok / anahtar ister / tamam
+   5) Model (auto önerilir) 6) Deneme mesajı: panelde sağlayıcı yoksa (HTTP 503) panel adresi ve "yeniden dene"
+   7) Sohbet OmniRoute ile çalışsın mı (gerekirse) 8) İsteğe bağlı: OpenCode'u da bağla (betiğin son bölümü).
+   Komutlar yalnız gösterilir; Class bilgisayarda komut çalıştırmaz. Anahtar parola alanında kalır, sohbete yazılmaz. */
+async function omniProbe(base, key, ms = 4000) {
+  if (mixedBlocked(location.protocol, base)) return { mixed: true };
+  try {
+    const res = await fetch(base.replace(/\/+$/, '') + '/models', { headers: key ? { Authorization: 'Bearer ' + key } : {}, signal: AbortSignal.timeout(ms) });
+    const j = res.ok ? await res.json().catch(() => ({})) : null;
+    return { status: res.status, models: modelIds(j) };
+  } catch (e) {
+    if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return { timedOut: true };
+    let reachable = false; /* yanıt okunamadı: sunucu açık mı (CORS izni yok) yoksa kapalı mı? no-cors isteği yalnız ulaşıp ulaşmadığını söyler */
+    try { await fetch(new URL(base).origin + '/', { mode: 'no-cors', signal: AbortSignal.timeout(ms) }); reachable = true; } catch {}
+    return { threw: true, reachable };
+  }
+}
+function copyCmd(code, btn) {
+  const done = () => { btn.textContent = 'Kopyalandı ✓'; setTimeout(() => { btn.textContent = 'Kopyala'; }, 1600); };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(done, () => toast('Kopyalanamadı; komutu elle seç.'));
+  else toast('Kopyalanamadı; komutu elle seç.');
+}
+const cmdBox = (steps) => el('div', { className: 'ccCmds' }, ...steps.map((x, i) => el('div', { className: 'ccCmd' },
+  el('small', { textContent: `${i + 1}. ${x.what}` }), el('pre', {}, el('code', { textContent: x.code })), cardBtn('Kopyala', (e) => copyCmd(x.code, e.currentTarget), 'ghost'))));
+function omniWizard({ card = null, said = '', direct = false } = {}) {
+  if (!nb) { toast('Önce bir not defteri aç.'); return null; }
+  if (said) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: redactSecrets(said) });
+  if (!card && stepWait?.alive() && stepWait.m.card?.cls?.includes('ccOmni')) stepWait.drop(); /* yarım kalan eski sihirbaz kapanır */
+  card = card || stepCard({ title: 'OmniRoute kurulumu', via: 'Ayarlar', cls: 'ccOmni' });
+  card.addClass('ccOmni');
+  const mine = curProvider() === 'omniroute';
+  const st = { base: (mine && CFG.api.base) || CFG.omniBase || OMNI_BASE, os: guessOs(navigator.userAgent), key: CFG.apiKeys?.omniroute || '', model: (mine && CFG.api.model) || 'auto', models: [], first: '', reply: '', used: false };
+  const origin = location.origin;
+  const panel = () => { try { return new URL(st.base).origin; } catch { return 'http://localhost:20128'; } };
+  const osName = (id) => OS_LIST.find((o) => o.id === id)?.label || '';
+  const withOs = (next) => (st.os ? next() : askOs(next));
+  /* 1 */
+  function where() {
+    const f = st.first;
+    const here = f === 'ok' ? 'Açık ✓ · bağlanabiliyorum' : f === 'cors' ? 'Açık, ama Class’a izin vermiyor (sonraki adımda düzeltiriz)' : f === 'key' ? 'Açık · anahtar istiyor' : `Şu an kapalı görünüyor; seçersen başlatma komutunu gösteririm`;
+    card.ask({ title: 'OmniRoute nerede çalışıyor?', short: 'Nerede',
+      who: 'OmniRoute; Gemini, OpenAI, Groq gibi sağlayıcıları tek adreste toplayan, bilgisayarında çalışan bir ağ geçidi. Class ona OpenAI uyumlu adresinden bağlanır.',
+      opts: [{ label: 'Bu bilgisayarda kurulu', sub: here, rec: ['ok', 'cors', 'key'].includes(f), say: ['bu bilgisayarda', 'kurulu', 'burada', 'bu bilgisayar'], run: () => { st.base = OMNI_BASE; probe(); } },
+        { label: 'Başka bir bilgisayarda', sub: 'Aynı ağdaki bilgisayarın adresini yazarsın', say: ['baska bilgisayarda', 'baska'], run: askAddr },
+        { label: 'Henüz kurulu değil', sub: 'Kurulumu adım adım yaparız (Linux, macOS, Windows)', rec: !['ok', 'cors', 'key'].includes(f), say: ['kurulu degil', 'kur', 'yok', 'kurmadim'], run: () => askOs(showInstall) }],
+      tip: 'Numarasını ya da adını yazman yeter. Class bilgisayarında komut çalıştırmaz; komutları sen yapıştırırsın.' });
+  }
+  function askAddr() {
+    card.ask({ title: 'OmniRoute’un adresi ne?', short: 'Adres', who: 'O bilgisayarın IP adresini ya da adını yaz: “192.168.1.5” ya da “http://192.168.1.5:20128/v1”. Kapıyı yazmazsan 20128 eklenir.',
+      body: [location.protocol === 'https:' ? el('small', { className: 'ccWarn', textContent: 'Class şu an güvenli adresten (https) açık: tarayıcı başka bilgisayardaki http adresine istek göndermez. O bilgisayarda OmniRoute’u https arkasına al ya da Class’ı yerel sunucuyla (http://localhost) aç.' }) : '',
+        el('small', { className: 'ccWho', textContent: 'OmniRoute’u ağa açarsan anahtarı zorunlu yap (REQUIRE_API_KEY=true); yoksa ağdaki herkes kullanabilir.' })],
+      opts: [{ label: 'Geri', run: where }],
+      free: (t) => { const b = normBase(t); if (!b) return false; card.chose(b); st.base = b; probe(); return true; },
+      tip: 'Adresi sohbet kutusuna yazıp gönder.' });
+  }
+  /* 2 */
+  function askOs(next) {
+    card.ask({ title: 'Bilgisayarında hangi sistem var?', short: 'Sistem', opts: OS_LIST.map((o) => ({ label: o.label, say: o.say, rec: o.id === st.os, run: () => { st.os = o.id; next(); } })),
+      tip: `Numarasını ya da adını yaz (ör. “fedora”, “ubuntu”, “windows”).${st.os ? ` Tarayıcın ${osName(st.os)} diyor.` : ''}` });
+  }
+  function showInstall() {
+    card.ask({ title: `${osName(st.os)} · OmniRoute’u kur`, short: 'Kurulum', who: `Komutları sırayla ${st.os === 'windows' ? 'PowerShell’e' : 'terminale'} yapıştır. Node.js ${NODE_RANGE} gerekir.`, body: cmdBox(installSteps(st.os)),
+      opts: [{ label: 'Kurdum, devam', done: 'kuruldu', say: ['kurdum', 'tamam', 'devam', 'bitti', 'kuruldu'], run: showStart }, { label: 'Hata aldım', say: ['hata', 'olmadi', 'hata aldim'], run: installHelp }],
+      tip: 'Kurulum bitince “kurdum” yaz.' });
+  }
+  function installHelp() {
+    card.ask({ title: 'Hangi hata?', short: 'Hata', who: 'En sık görülenler ve çözümleri:',
+      body: el('ul', { className: 'ccHelp' },
+        el('li', {}, el('b', { textContent: 'node: command not found / sürüm eski: ' }), `Node.js kurulum adımını yap; “node --version” ${NODE_RANGE} göstermeli.`),
+        st.os === 'windows' ? '' : el('li', {}, el('b', { textContent: 'EACCES / permission denied: ' }), '“npm’in global klasörü” adımını yap; “sudo npm” kullanma.'),
+        el('li', {}, el('b', { textContent: 'omniroute: command not found: ' }), st.os === 'windows' ? 'PowerShell’i kapatıp yeniden aç.' : 'yeni bir terminal aç ya da: export PATH="$HOME/.npm-global/bin:$PATH"')),
+      opts: [{ label: 'Düzelttim, devam', say: ['duzelttim', 'devam', 'tamam'], run: showStart }, { label: 'Komutları yeniden göster', run: showInstall }] });
+  }
+  /* 3 */
+  function showStart() {
+    const os = st.os || 'fedora';
+    card.ask({ title: 'OmniRoute’u başlat', short: 'Başlatma', who: `Bu komut OmniRoute’u başlatır ve tarayıcıdan yalnız Class’ın adresine (${origin}) izin verir.`,
+      body: cmdBox([{ what: os === 'windows' ? 'PowerShell’de (pencere açık kalsın)' : 'Arka planda başlat, kayıtların son 30 satırını göster (betikteki gibi)', code: startCmd(os, origin) }]),
+      opts: [{ label: 'Başlattım, bağlantıyı dene', done: 'başlatıldı', say: ['baslattim', 'dene', 'tamam', 'devam'], run: () => probe() }, { label: 'Geri', run: () => (st.os ? showInstall() : where()) }],
+      tip: `Zaten açıksa önce kapat (${stopCmd(os)}), sonra bu komutla yeniden başlat.` });
+  }
+  /* 4 */
+  async function probe() {
+    card.busy(`Bağlantı deneniyor: ${st.base}…`);
+    const r = await omniProbe(st.base, st.key);
+    if (!card.alive()) return;
+    const k = classifyProbe(r);
+    if (k === 'ok') { st.models = r.models || []; return askModel(); }
+    if (k === 'key') return askKey(r.status);
+    if (k === 'cors') return card.ask({ title: 'OmniRoute açık ama Class’a izin vermiyor', short: 'İzin', who: `Tarayıcı güvenliği (CORS): OmniRoute yalnız izin verdiği sitelere cevap verir; Class’ın adresi (${origin}) izinli değil.`,
+      opts: [{ label: 'İzinli başlatma komutunu göster', rec: true, run: () => withOs(showStart) }, { label: 'Yeniden dene', say: ['dene', 'tekrar'], run: probe }] });
+    if (k === 'mixed') return card.ask({ title: 'Tarayıcı bu adrese bağlanamaz', short: 'Bağlantı', who: `Class güvenli adresten (https) açık; tarayıcı ${st.base} gibi başka bilgisayardaki http adreslerine istek göndermez.`,
+      opts: [{ label: 'Adresi değiştir', run: askAddr }, { label: 'Bu bilgisayardaki OmniRoute’u kullan', run: () => { st.base = OMNI_BASE; probe(); } }] });
+    if (k === 'closed') return card.ask({ title: 'OmniRoute’a ulaşılamadı', short: 'Bağlantı', who: `${st.base} cevap vermedi: OmniRoute kapalı, kurulu değil ya da adres yanlış.`,
+      opts: [{ label: 'Başlatma komutunu göster', rec: true, run: () => withOs(showStart) }, { label: 'Yeniden dene', say: ['dene', 'tekrar'], run: probe }, { label: 'Kurulumu göster', run: () => askOs(showInstall) }, { label: 'Adresi değiştir', run: askAddr }],
+      tip: 'Terminalde “omniroute --version” bir sürüm yazıyorsa kuruludur; başlatma komutuyla aç. Chrome “yerel ağ erişimi” izni sorarsa izin ver.' });
+    return card.ask({ title: 'OmniRoute beklenmedik bir cevap verdi', short: 'Bağlantı', who: `${st.base}/models → HTTP ${r.status}${k === 'path' ? ': adres doğru mu? OmniRoute’un API adresi …:20128/v1' : ''}`,
+      opts: [{ label: 'Yeniden dene', run: probe }, { label: 'Adresi değiştir', run: askAddr }] });
+  }
+  function askKey(status) {
+    const inp = el('input', { type: 'password', className: 'stIn', placeholder: 'OmniRoute anahtarını yapıştır', autocomplete: 'off', spellcheck: false, ariaLabel: 'OmniRoute API anahtarı' });
+    const take = (raw) => { const k = String(raw || '').trim(); if (!k || /\s/.test(k) || k.length < 8) { card.note('Anahtarı boşluksuz yapıştır.'); return false; } inp.value = ''; st.key = k; card.chose('•••• (sohbete yazılmadı)'); probe(); return true; };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); take(inp.value); } };
+    const had = !!st.key;
+    card.ask({ title: 'OmniRoute anahtar istiyor', short: 'Anahtar', who: `${had ? 'Bu anahtar kabul edilmedi' : 'Anahtar zorunlu'} (HTTP ${status}). Panelde (${panel()}) API Keys bölümünden bir anahtar oluştur ve buraya yapıştır.`,
+      body: inp, opts: [{ label: 'Kaydet ve dene', run: () => take(inp.value) }], free: (t) => looksKey(t) && take(t),
+      tip: 'Kutuya ya da doğrudan sohbet kutusuna yapıştırabilirsin: mesaj olarak görünmez, modele gönderilmez.' });
+    setTimeout(() => { if (card.alive()) inp.focus(); }, 0);
+  }
+  /* 5 */
+  function askModel() {
+    const ids = st.models; const other = ids.find((x) => !/^auto/.test(x));
+    card.ask({ title: 'Sohbette hangi model kullanılsın?', short: 'Model',
+      who: ids.length ? `Bağlantı tamam ✓ · OmniRoute’ta ${ids.length} model görünüyor.` : 'Bağlantı tamam ✓ · model listesi boş: panelde henüz sağlayıcı bağlı olmayabilir (deneme mesajında anlaşılır).',
+      opts: OMNI_MODELS.map((x) => ({ label: x.id, sub: x.sub, rec: x.id === 'auto', run: () => { st.model = x.id; testChat(); } })),
+      free: (t) => { const id = String(t).trim(); if (!ids.includes(id)) return false; card.chose(id); st.model = id; testChat(); return true; },
+      tip: `Numarasını ya da adını yaz.${other ? ` Listedeki başka bir modeli de adıyla yazabilirsin (ör. ${other}).` : ''}` });
+  }
+  /* 6 */
+  async function testChat() {
+    card.busy(`Deneme mesajı gönderiliyor (${st.model})…`);
+    let res, txt = '';
+    try {
+      res = await fetch(st.base.replace(/\/+$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(st.key ? { Authorization: 'Bearer ' + st.key } : {}) },
+        body: JSON.stringify({ model: st.model, messages: [{ role: 'user', content: 'Merhaba! Tek kısa cümleyle Türkçe cevap ver.' }], max_tokens: 40, stream: false }), signal: AbortSignal.timeout(60000) });
+      txt = await res.text();
+    } catch { if (card.alive()) probe(); return; }
+    if (!card.alive()) return;
+    if (res.ok) { try { st.reply = String(JSON.parse(txt).choices?.[0]?.message?.content || '').replace(/\s+/g, ' ').trim().slice(0, 160); } catch {} return askUse(); }
+    if (res.status === 401 || res.status === 403) return askKey(res.status);
+    if (res.status === 503) {
+      return card.ask({ title: 'OmniRoute’ta bağlı sağlayıcı yok', short: 'Sağlayıcı', who: `Deneme mesajı HTTP 503 döndü (${cloudErrorMessage(txt, 503)}). Panelde parola belirleyip en az bir sağlayıcı (ör. ücretsiz Gemini anahtarı) bağlamalısın.`,
+        body: el('a', { className: 'btn sm', href: panel(), target: '_blank', rel: 'noopener', textContent: 'Paneli aç' }),
+        opts: [{ label: 'Bağladım, yeniden dene', done: 'bağlandı', rec: true, say: ['bagladim', 'yeniden dene', 'dene', 'tamam'], run: testChat }, { label: 'Yine de kaydet', sub: 'Sağlayıcıyı sonra bağlarım', run: askUse }],
+        tip: `Panel: ${panel()} · sağlayıcıyı bağladıktan sonra “dene” yaz.` });
+    }
+    card.note(`Deneme mesajı olmadı: ${cloudErrorMessage(txt, res.status)}`);
+  }
+  /* 7 */
+  function askUse() {
+    if (direct || ['none', 'demo'].includes(engine.kind) || (engine.kind === 'openai' && curProvider() === 'omniroute')) return apply(true);
+    const now = String(engine.label || '').replace(/^(API|Yerel sunucu) · /, '') || 'şimdiki model';
+    card.ask({ title: 'Sohbet OmniRoute ile çalışsın mı?', short: 'Sohbet', who: `Şu an sohbet: ${now}.`, cancel: false,
+      opts: [{ label: `Evet, OmniRoute · ${st.model}`, done: 'Evet', say: ['evet', 'tamam', 'olur'], run: () => apply(true) }, { label: 'Hayır, şimdiki kalsın', done: 'Hayır', say: ['hayir', 'kalsin'], run: () => apply(false) }] });
+  }
+  function apply(use) {
+    CFG.apiKeys = { ...(CFG.apiKeys || {}) }; if (st.key) CFG.apiKeys.omniroute = st.key;
+    CFG.omniBase = st.base;
+    if (use) { CFG.api = { base: st.base, key: st.key, model: st.model, provider: 'omniroute' }; CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx); }
+    else saveCfg();
+    st.used = use; askOpencode();
+  }
+  /* 8 */
+  function askOpencode() {
+    card.ask({ title: 'OpenCode’u da OmniRoute’a bağlayalım mı?', short: 'OpenCode', cancel: false, who: 'Betiğindeki son adım: OpenCode (terminalde çalışan kod yardımcısı) OmniRoute’taki modelleri kullanır. İstemezsen geç.',
+      opts: [{ label: 'Evet, komutları göster', done: 'Evet', say: ['evet', 'goster'], run: () => withOs(showOpencode) }, { label: 'Hayır, bitir', done: 'Hayır', say: ['hayir', 'bitir', 'gec', 'atla', 'gerek yok'], run: () => finish(false) }] });
+  }
+  function showOpencode() {
+    card.ask({ title: 'OpenCode’u bağla', short: 'OpenCode', cancel: false, who: `${osName(st.os)} · komutları sırayla yapıştır. Ayar dosyası varsa üzerine yazılır.`, body: cmdBox(opencodeSteps(st.os)),
+      opts: [{ label: 'Bitti', done: 'komutlar verildi', say: ['bitti', 'tamam', 'kurdum'], run: () => finish(true) }] });
+  }
+  function finish(oc) {
+    const os = st.os || 'fedora';
+    card.end([st.used ? `**OmniRoute hazır.** Sohbet artık **OmniRoute · ${st.model}** ile çalışıyor.` : '**OmniRoute kaydedildi.** Sohbet motoru değişmedi; “sağlayıcıyı omniroute yap” yazınca geçer.',
+      [`- Adres: ${st.base}`, `- Panel (sağlayıcı ekle, anahtar oluştur): ${panel()}`,
+        st.reply ? `- Deneme cevabı: “${st.reply}”` : '- Deneme mesajı cevap vermedi; panelde sağlayıcı bağladıktan sonra bir şey yaz, dener.',
+        st.key ? '- OmniRoute anahtarı bu tarayıcıda saklanıyor; sohbete yazılmadı.' : '',
+        logCmd(os) ? `- Kayıtlar: \`${logCmd(os)}\`` : '', `- Durdurmak: ${os === 'windows' ? stopCmd(os) : `\`${stopCmd(os)}\``}`,
+        oc ? '- OpenCode: terminalde `opencode` yaz.' : ''].filter(Boolean).join('\n')].join('\n\n'));
+  }
+  /* başlarken: bu bilgisayarda (ya da kayıtlı adreste) açık mı? */
+  card.busy('OmniRoute açık mı, bakılıyor…');
+  omniProbe(st.base, st.key, 1500).then((r) => { st.first = classifyProbe(r); st.models = r.models || []; }, () => {}).finally(() => { if (card.alive()) where(); });
+  return card;
 }
 function forgetKey(id) {
   id = id || curProvider();
@@ -2875,35 +3165,44 @@ function forgetKey(id) {
 const localNote = (id) => id === 'ollama' ? `\n\nOllama’yı tarayıcıdan kullanmak için \`OLLAMA_ORIGINS=${location.origin}\` ortam değişkeniyle başlat (sonra Ollama’yı yeniden aç). Başka bilgisayardaysa “ollama adresini http://IP:11434/v1 yap” yaz.`
   : id === 'lmstudio' ? '\n\nLM Studio’da yerel sunucuyu başlat ve sunucu ayarlarından CORS’u aç. Model adını görmek için “modelleri listele” yaz.' : '';
 const providerDone = (id) => `Sohbet artık **${provName(id)} · ${CFG.api.model || 'model seçilmedi'}** ile çalışıyor. Modeli değiştirmek için “modelleri listele” yaz.${localNote(id)}`;
-/* Sağlayıcı seçme kartı (eskiden Ayarlar › Yapay zekâ motoru'ndaki API kutusu) */
-let provPick = null;
+/* OpenAI uyumlu adresi uygular ("api adresi … yap", sağlayıcı kartındaki "Diğer", OmniRoute başka bilgisayarda) */
+function applyBase(url, provider = '') {
+  const host = new URL(url).host;
+  const id = provider && presetOf(provider) ? provider : PROVIDER_PRESETS.find((p) => p.base && new URL(p.base).host === host)?.id || 'other';
+  const same = CFG.api.provider === id;
+  CFG.api = { base: url, key: CFG.apiKeys?.[id] || (same ? CFG.api.key : ''), model: same && CFG.api.model ? CFG.api.model : presetOf(id)?.model || '', provider: id };
+  CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx);
+  return `API adresi **${host}** oldu (${provName(id)}). ${CFG.api.model ? `Model: ${CFG.api.model}. ` : ''}Modelleri görmek ve bağlantıyı denemek için “modelleri listele” yaz.${localNote(id)}`;
+}
+const PROV_SUB = { gemini: 'Çevrimiçi · ücretsiz anahtarla', openai: 'Çevrimiçi · anahtarla', openrouter: 'Çevrimiçi · ücretsiz modelleri de var', groq: 'Çevrimiçi · çok hızlı', ollama: 'Bilgisayarında · internetsiz', lmstudio: 'Bilgisayarında · internetsiz', omniroute: 'Bilgisayarında · birçok sağlayıcıyı tek adreste toplar; adım adım kurarız', other: 'OpenAI uyumlu başka bir adres' };
+/* Sağlayıcı seçme kartı adım adım: 1) hangi yapay zekâ 2) anahtar yoksa anahtar (aynı kartta) — OmniRoute seçilirse kurulum soruları, "Diğer" seçilirse adres sorulur */
 function providerCard(said) {
   if (said) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said });
-  pushCard({ title: 'Yapay zekâ sağlayıcısı', via: 'Ayarlar', cls: 'ccProv' }, (node, m) => {
-    const cur = curProvider();
-    const choose = (id) => {
-      if (provPick?.m === m) provPick = null;
-      if (id === 'other') { settleCard(m, 'OpenAI uyumlu bir sunucunun adresini yaz: “api adresi https://sunucu/v1 yap”. Anahtar gerekiyorsa sonra “api anahtarımı kaydet” yaz.', { via: 'Ayarlar' }); return; }
-      const p = presetOf(id); const key = CFG.apiKeys?.[id] || (CFG.api.provider === id ? CFG.api.key : '');
-      if (p.key && !key) { dropCard(m); keyCard(id); return; }
-      useProvider(id, key); settleCard(m, providerDone(id), { via: 'Ayarlar' });
-    };
-    node.append(el('b', { className: 'ccTitle', textContent: 'Sohbet hangi yapay zekâyla çalışsın?' }),
-      el('small', { className: 'ccWho', textContent: 'API’dekiler (Gemini, OpenAI, OpenRouter, Groq) anahtarla çalışır; anahtar yoksa sorulur. Ollama ve LM Studio bilgisayarında, internetsiz çalışır.' }),
-      el('div', { className: 'ccSeg', role: 'group', ariaLabel: 'Sağlayıcı' }, ...PROVIDER_PRESETS.map((p, k) => el('button', { type: 'button', className: 'ccOpt' + (p.id === cur ? ' on' : ''), ariaPressed: String(p.id === cur), onclick: () => choose(p.id) }, el('span', { className: 'ccNo', textContent: String(k + 1) }), p.name))),
-      el('small', { className: 'ccTip', textContent: 'Numarasını ya da adını yazman yeter: “1”, “gemini”, “openai”, “groq”, “ollama”, “lm studio”, “diğer”…' }),
-      el('div', { className: 'ccBtns' }, cardBtn('Vazgeç', () => { if (provPick?.m === m) provPick = null; dropCard(m); renderChat(); persistChat(); }, 'ghost')));
-    provPick = { m, choose };
-  });
+  const card = stepCard({ title: 'Yapay zekâ sağlayıcısı', via: 'Ayarlar', cls: 'ccProv' });
+  const cur = curProvider();
+  const choose = (id) => {
+    if (id === 'other') return askBase(card);
+    if (id === 'omniroute') return omniWizard({ card });
+    const p = presetOf(id); const key = CFG.apiKeys?.[id] || (CFG.api.provider === id ? CFG.api.key : '');
+    if (p.key && !key) return keyStep(card, id);
+    useProvider(id, key); card.end(providerDone(id));
+  };
+  card.ask({ title: 'Sohbet hangi yapay zekâyla çalışsın?', short: 'Sağlayıcı', who: 'API’dekiler (Gemini, OpenAI, OpenRouter, Groq) anahtarla çalışır; anahtar yoksa sonraki adımda sorulur. Ollama, LM Studio ve OmniRoute bilgisayarında çalışır.',
+    opts: PROVIDER_PRESETS.map((p) => ({ label: p.name, on: p.id === cur, sub: PROV_SUB[p.id] || '', run: () => choose(p.id) })),
+    free: (t) => { const id = providerFrom(t); if (!id) return false; card.chose(provName(id)); choose(id); return true; },
+    tip: 'Numarasını ya da adını yazman yeter: “1”, “gemini”, “groq”, “ollama”, “omniroute”, “diğer”…' });
+  return card;
+}
+/* "Diğer": OpenAI uyumlu sunucunun adresi yazılır */
+function askBase(card) {
+  card.ask({ title: 'Sunucunun adresi ne?', short: 'Adres', who: 'OpenAI uyumlu bir sunucu: adres genelde /v1 ile biter (ör. https://sunucu.com/v1 ya da http://192.168.1.5:8080/v1).',
+    free: (t) => { const u = String(t).trim().match(/^https?:\/\/\S+$/i)?.[0]?.replace(/\/+$/, ''); if (!u) return false; try { new URL(u); } catch { return false; } card.chose(u); card.end(applyBase(u, 'other') + '\n\nAnahtar gerekiyorsa “api anahtarımı kaydet” yaz.'); return true; },
+    tip: 'Adresi sohbet kutusuna yazıp gönder.' });
 }
 /* Bekleyen bir soru kartına yazılmış cevap mı? (ilk açılış soruları, sağlayıcı kartı, çerez notu) — öyleyse uygular */
 const COOKIE_TEXT = 'Tercihlerini hatırlamak ve Class’ı kullanma deneyimini iyileştirmek için tarayıcında yerel depolama (IndexedDB, OPFS) ve çerezler kullanılır. Not defterlerin, kaynakların ve indirdiğin modeller yalnız bu cihazda saklanır, hiçbir sunucuya gönderilmez.';
 function typedAnswer(t) {
   if (onbAnswer(t)) return true;
-  if (provPick && chat.includes(provPick.m) && cardDom.has(provPick.m.id)) {
-    const n = numberOf(t); const id = n ? PROVIDER_PRESETS[n - 1]?.id : providerFrom(t);
-    if (id) { const c = provPick.choose; userSaid(t, provPick.m); c(id); return true; }
-  }
   if (/^(cerez|cerezler|cerez politikasi|gizlilik|gizlilik politikasi)$/.test(t.toLocaleLowerCase('tr').replace(/[çğıöşü]/g, (c) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[c]).replace(/[^a-z ]/g, '').trim())) { userSaid(t); classSay('**Çerez politikası:** ' + COOKIE_TEXT, 'Class'); return true; }
   return false;
 }
@@ -2948,7 +3247,7 @@ function modelPickCard(body, onDrop) {
   if (pickCard && chat.includes(pickCard)) dropCard(pickCard);
   let m = null;
   const drop = () => { if (m && chat.includes(m)) { dropCard(m); renderChat(); } if (pickCard === m) pickCard = null; onDrop?.(); };
-  const show = () => { requestAnimationFrame(() => { const n = m && $(`#msgs .msg[data-mid="${m.id}"]`); if (n) n.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); return true; };
+  const show = () => { if (m) m.shownAt = Date.now(); requestAnimationFrame(() => { const n = m && $(`#msgs .msg[data-mid="${m.id}"]`); if (n) n.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); return true; };
   m = pushCard({ title: 'Model seçimi', via: 'Model', cls: 'ccPick' }, (node) => node.append(body, el('div', { className: 'ccBtns' }, cardBtn('Kapat', drop, 'ghost'))));
   pickCard = m; show();
   return { alive: () => !!m && chat.includes(m) && cardDom.has(m.id), drop, show };
@@ -3108,7 +3407,7 @@ function askInstall() {
   if (onbAlive() && !onb.mini) { const e = onb.steps.indexOf('engine'); if (!onb.steps.includes('install') && onb.i < e) onb.steps.splice(e, 0, 'install'); return true; }
   if (onbAlive()) return true;
   // Başka bir soru cevap bekliyorsa ("1" yazınca karışmasın) biraz sonra yeniden dene.
-  if (askCard?.m && chat.includes(askCard.m) || provPick && chat.includes(provPick.m) || window.defterModels?.inChat?.()) { setTimeout(() => { if (window.defterShell?.canInstall?.()) askInstall(); }, 20000); return true; }
+  if (askCard?.m && chat.includes(askCard.m) || stepWait?.alive() || window.defterModels?.inChat?.()) { setTimeout(() => { if (window.defterShell?.canInstall?.()) askInstall(); }, 20000); return true; }
   onb.mini = true; onb.steps = ['install']; onbAsk(0); return true;
 }
 const MEDIA_LABEL = { image: 'Görsel modeli', tts: 'Ses modeli', stt: 'Yazıya dök modeli', voice: 'Birinci ses', voice2: 'İkinci ses' };
@@ -3147,19 +3446,12 @@ function settingsCmd(t) {
   switch (c.op) {
     case 'forget': return say(() => forgetKey(c.provider));
     case 'show': return say(settingsSummary);
-    case 'provider': return say(() => {
+    case 'provider': if (c.provider === 'omniroute') { omniWizard({ said: t, direct: true }); return true; } return say(() => {
       const p = presetOf(c.provider); const key = CFG.apiKeys?.[c.provider] || (CFG.api.provider === c.provider ? CFG.api.key : '');
       if (p.key && !key) { setTimeout(() => keyCard(c.provider), 0); return `${provName(c.provider)} için kayıtlı anahtar yok; aşağıdaki karta yapıştır.`; }
       useProvider(c.provider, key); return providerDone(c.provider);
     });
-    case 'base': return say(() => {
-      const host = new URL(c.url).host;
-      const id = c.provider && presetOf(c.provider) ? c.provider : PROVIDER_PRESETS.find((p) => p.base && new URL(p.base).host === host)?.id || 'other';
-      const same = CFG.api.provider === id;
-      CFG.api = { base: c.url, key: CFG.apiKeys?.[id] || (same ? CFG.api.key : ''), model: same && CFG.api.model ? CFG.api.model : presetOf(id)?.model || '', provider: id };
-      CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx);
-      return `API adresi **${host}** oldu (${provName(id)}). ${CFG.api.model ? `Model: ${CFG.api.model}. ` : ''}Modelleri görmek ve bağlantıyı denemek için “modelleri listele” yaz.${localNote(id)}`;
-    });
+    case 'base': return say(() => applyBase(c.url, c.provider));
     case 'media': return say(() => {
       CFG.media = { ...CFG.media, [c.kind]: c.model }; saveCfg();
       const L = MEDIA_LABEL[c.kind];
@@ -3703,17 +3995,20 @@ async function submitText(t, { voice } = {}) {
   const waiting = askCard && chat.includes(askCard.m) ? askCard : null;
   const sw = parseSideSwitch(t);
   if (sw && !waiting) return switchSide(sw, t);
-  const answer = !waiting ? '' : YES_RX.test(t) ? 'ok' : NO_RX.test(t) ? 'no' : AGENT_RX.test(t) ? 'local' : AI_RX.test(t) ? 'ai' : sw;
-  if (answer) {
-    const from = chat.indexOf(waiting.m);
-    const r = await waiting.go(answer);
-    if (r === 'model') return answer === 'ai' ? 'Yapay zekâ bağlı değil; ekranda bu işe uygun çevrimiçi modelleri açtım. Birini bağlayınca yine “yapay zekâ” de.' : answer === 'local' ? 'Ajan hazır değil; ekranda bu işe ve cihazına uygun yerel modelleri açtım. Birini seçince yine “ajan” de.' : 'Bu iş için bağlı model yok; ekranda bu işe uygun modelleri açtım. Birini seçince yine “tamam” de.';
-    if (r === 'none') return 'Bu iş için çevrimiçi seçenek yok; “ajan” de.';
-    if (r === undefined && chat.includes(waiting.m)) return '';
+  /* bekleyen adım kartı: önce numara / seçenek adı, sonra onay sözleri ("tamam", "hayır", "ajan", "yapay zekâ") */
+  const step = stepWait?.alive() ? stepWait : null;
+  const stepHit = step ? stepAnswer(t) : false;
+  const answer = stepHit || !waiting ? '' : YES_RX.test(t) ? 'ok' : NO_RX.test(t) ? 'no' : AGENT_RX.test(t) ? 'local' : AI_RX.test(t) ? 'ai' : sw;
+  if (stepHit || answer) {
+    const card = stepHit ? step : waiting.card; const from = chat.indexOf(card.m);
+    await (stepHit || waiting.go(answer));
+    await new Promise((r) => setTimeout(r, 300));
+    if (card.alive()) return card.speak(); /* sıradaki soru (ya da neden beklediği) okunur */
     await settle();
-    const m = chat.slice(from).reverse().find((x) => x.role !== 'user' && !x.live); return m?.err ? '' : (m?.text || '');
+    const m = chat.slice(from).reverse().find((x) => x.role !== 'user' && !x.live); return m?.err ? '' : String(m?.text || '').replace(/[*_`]/g, '');
   }
   { const sl = slideIntent(t); if (sl) return postSlide(sl, t); }
+  if (omniIntent(t)) { const c = omniWizard({ said: t }); for (let i = 0; i < 20 && c?.alive() && c.waiting; i++) await new Promise((r) => setTimeout(r, 150)); return c?.alive() ? c.speak() : ''; }
   { const j = await jarvisCmd(t, { voice: true }); if (j?.rest) t = j.rest; else if (j !== null) return String(j).replace(/[*_`]/g, ''); }
   if (settingsCmd(t)) {
     await new Promise((r) => setTimeout(r, 600));
@@ -3759,7 +4054,8 @@ window.defterApp = { pickProvider: () => { if (!nb) return false; providerCard()
   connectProvider: (id) => {
     const p = presetOf(id); if (!nb || !p) return false;
     const key = CFG.apiKeys?.[id] || (CFG.api.provider === id ? CFG.api.key : '');
-    if (p.key && !key) keyCard(id);
+    if (id === 'omniroute') omniWizard({ direct: true });
+    else if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
   }, chatTask, chatFiles, newChat, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };

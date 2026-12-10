@@ -2830,11 +2830,31 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .ccOpt.on .ccNo{background:color-mix(in srgb,var(--acfg) 24%,transparent);color:inherit}
 .msNo{background:var(--p);border:1px solid var(--line);color:var(--mu);margin-right:2px}
 .msCard.on .msNo{border-color:var(--ac);color:var(--ac)}
-.ccOnb .ccOnbOpts.col{flex-direction:column;align-items:stretch}
-.ccOnb .ccOnbOpts.col .ccOpt{display:grid;grid-template-columns:auto 1fr;column-gap:8px;row-gap:2px;align-items:start;text-align:left;border-radius:12px;padding:10px 12px}
-.ccOnb .ccOnbOpts.col .ccNo{grid-row:span 2;margin:0}
-.ccOnb .ccOnbOpts.col .ccOpt small{grid-column:2;color:var(--mu);font-size:12px;line-height:1.4;font-weight:400}
-.ccOnb .ccOnbOpts.col .ccOpt.on small{color:inherit;opacity:.85}
+:is(.ccOnb,.ccStep) .ccOnbOpts.col{flex-direction:column;align-items:stretch}
+:is(.ccOnb,.ccStep) .ccOnbOpts.col .ccOpt{display:grid;grid-template-columns:auto 1fr;column-gap:8px;row-gap:2px;align-items:start;text-align:left;border-radius:12px;padding:10px 12px}
+:is(.ccOnb,.ccStep) .ccOnbOpts.col .ccNo{grid-row:span 2;margin:0}
+:is(.ccOnb,.ccStep) .ccOnbOpts.col .ccOpt small{grid-column:2;color:var(--mu);font-size:12px;line-height:1.4;font-weight:400}
+:is(.ccOnb,.ccStep) .ccOnbOpts.col .ccOpt.on small{color:inherit;opacity:.85}
+/* Adım adım soru kartı (.ccStep): biten sorular üstte ✓ satırı, sıradaki tek soru altında; komutlar kopyalanabilir kutuda (kayan kutu yok) */
+.ccDone{list-style:none;margin:0;padding:0 0 8px;display:flex;flex-direction:column;gap:4px;border-bottom:1px solid var(--line)}
+.ccDone li{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.4;color:var(--mu);overflow-wrap:anywhere}
+.ccDone b{font-weight:600;color:var(--tx)}
+.ccTick{flex:none;display:inline-grid;place-items:center;width:18px;height:18px;margin-top:1px;border-radius:50%;background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.ccTick svg{width:12px;height:12px;stroke-width:3}
+.ccStep .ccRec,.ccRec{display:inline-block;font-style:normal;font-weight:600;font-size:11px;line-height:1.5;margin-left:8px;padding:0 7px;border-radius:999px;background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--ac);vertical-align:1px}
+.ccOpt.on .ccRec{background:color-mix(in srgb,var(--acfg) 22%,transparent);color:inherit}
+.ccStep .ccOpt.rec:not(.on){border-color:color-mix(in srgb,var(--ac) 55%,var(--line))}
+.ccStep .ccOpt:disabled{opacity:.55;cursor:default}
+.ccBusy{display:flex;align-items:center;gap:8px}
+.ccBusy::before{content:"";flex:none;width:12px;height:12px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--ac);animation:ccSpin .8s linear infinite}
+@keyframes ccSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ccBusy::before{animation:none}}
+.ccStep .stIn{width:100%;box-sizing:border-box}
+.ccCmds{display:flex;flex-direction:column;gap:10px}
+.ccCmd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:start}
+.ccCmd small{grid-column:1/-1;color:var(--mu);font-size:12.5px;line-height:1.4}
+.ccCmd pre{margin:0;padding:8px 10px;border-radius:10px;background:var(--p2);border:1px solid var(--line);font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.ccHelp{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.45}
 .msHint{display:block;color:var(--mu);font-size:12px;line-height:1.45}
 /* Sohbette iç içe kayan kutu yok (parmak / tekerlek sohbeti kaydırsın): uzun içerik kısaltılmış gelir, altta "Tümünü göster" / "N daha göster" */
 .codeBlock.long:not(.open) pre{max-height:calc(28.8em + 12px);-webkit-mask-image:linear-gradient(#000 calc(100% - 56px),transparent);mask-image:linear-gradient(#000 calc(100% - 56px),transparent)}

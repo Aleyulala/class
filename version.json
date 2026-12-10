@@ -1,9 +1,9 @@
 {
-  "version": "2.1.14",
-  "buildNumber": 224,
+  "version": "2.1.15",
+  "buildNumber": 225,
   "channel": "stable",
   "releasedAt": "2026-12-10",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Kaynaklar'da “Tümünü seç” onay işareti artık kaynak satırlarındaki onay işaretleriyle tam aynı hizada (önceden telefonda 11, bilgisayarda 5 piksel sağa kayıktı)."
+  "notes": "Sohbetteki kartlar artık soruları tek tek soruyor: cevaplanan soru ✓ satırına dönüşüyor, sonra sıradaki soru geliyor. OmniRoute kurulumu sohbette adım adım: nerede çalışıyor, kurulum komutları, başlatma, bağlantı denemesi, model seçimi, OpenCode bağlantısı."
 }

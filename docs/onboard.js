@@ -75,7 +75,7 @@ export function matchOption(step, text) {
 }
 
 /* Sağlayıcı adı: "gemini", "chatgpt", "lm studio"… → kimlik */
-const PROV_WORDS = { gemini: ['gemini', 'google'], openai: ['openai', 'chatgpt', 'gpt'], openrouter: ['openrouter', 'open router'], groq: ['groq'], ollama: ['ollama'], lmstudio: ['lm studio', 'lmstudio'], other: ['diger', 'baska', 'other', 'kendi sunucum', 'ozel adres'] };
+const PROV_WORDS = { gemini: ['gemini', 'google'], openai: ['openai', 'chatgpt', 'gpt'], openrouter: ['openrouter', 'open router'], groq: ['groq'], ollama: ['ollama'], lmstudio: ['lm studio', 'lmstudio'], omniroute: ['omniroute', 'omni route', 'omnieroute'], other: ['diger', 'baska', 'other', 'kendi sunucum', 'ozel adres'] };
 export function providerFrom(text) {
   const ts = toks(text); if (!ts.length || ts.length > 8) return '';
   const ids = Object.entries(PROV_WORDS).filter(([, ws]) => ws.some((w) => phraseAt(ts, w))).map(([id]) => id);
