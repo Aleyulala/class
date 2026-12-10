@@ -73,22 +73,38 @@ test('3D model: sohbetten sand3d ile model, görüntüleyici, kurulum', { skip: 
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/3d-kart-${phone ? 'telefon' : 'pc'}.png` });
   });
 
-  await t.test('3D görüntüle: tam ekranda döndürülebilir görüntüleyici', async () => {
+  await t.test('3D görüntüle: sohbetin içinde döndürülebilir görüntüleyici; tam ekran da açılır', async () => {
     await page.locator('#msgs .m3dMsg .m3dAct button:has-text("3D görüntüle")').last().click();
-    await page.waitForSelector('#previewDlg[open] .pv3D canvas.v3dCanvas', { timeout: 20000 });
-    await page.waitForFunction(() => /Parça\s*5/.test(document.querySelector('#previewDlg .pvSide')?.innerText || ''));
-    const side = await page.locator('#previewDlg .pvSide').innerText();
+    const V = '#msgs .m3dMsg .pvInline';
+    await page.waitForSelector(`${V} .pv3D canvas.v3dCanvas`, { timeout: 20000 });
+    assert.deepEqual(await page.$$eval('dialog[open]', (a) => a.map((d) => d.id)), [], 'alttan açılan pencere açılmadı');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.msg.hasPv .m3dPrev')).display), 'none', 'küçük resmin yerinde görüntüleyici');
+    await page.click(`${V} details.pvInfo > summary`);
+    await page.waitForFunction((v) => /Parça\s*5/.test(document.querySelector(`${v} .pvSide`)?.innerText || ''), V);
+    const side = await page.locator(`${V} .pvSide`).innerText();
     assert.match(side, /Üçgen\s*108/); assert.match(side, /80 cm × 50 cm × 72,5 cm/);
-    const box = await page.locator('#previewDlg .pv3D').boundingBox();
-    assert.ok(box.width > 250 && box.height > 250, `görüntüleyici yeterince büyük (${Math.round(box.width)}×${Math.round(box.height)})`);
-    const before = await page.locator('#previewDlg .pv3D').screenshot();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 20, { steps: 8 }); await page.mouse.up();
+    await page.click(`${V} details.pvInfo > summary`);
+    const box = await page.locator(`${V} .pv3D`).boundingBox();
+    assert.ok(box.width > 250 && box.height >= 240, `görüntüleyici yeterince büyük (${Math.round(box.width)}×${Math.round(box.height)})`);
+    await page.locator(`${V} .pv3D`).scrollIntoViewIfNeeded();
+    const b2 = await page.locator(`${V} .pv3D`).boundingBox();
+    const before = await page.locator(`${V} .pv3D`).screenshot();
+    await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2); await page.mouse.down(); await page.mouse.move(b2.x + b2.width / 2 + 120, b2.y + b2.height / 2 + 20, { steps: 8 }); await page.mouse.up();
     await page.waitForTimeout(600);
-    const after = await page.locator('#previewDlg .pv3D').screenshot();
+    const after = await page.locator(`${V} .pv3D`).screenshot();
     assert.ok(before.length > 6000, 'model çizildi (boş tuval değil)');
     assert.notDeepEqual(before, after, 'sürükleyince model döndü');
+    assert.equal(await page.evaluate(() => window.defterApp.thread.current()), null, 'sürüklemek konu sayfasını açmadı');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/3d-goruntuleyici-${phone ? 'telefon' : 'pc'}.png` });
+    /* tam ekran: eski pencere */
+    await page.click(`${V} .pvHeadActs button[aria-label="Tam ekranda aç"]`);
+    await page.waitForSelector('#previewDlg[open] .pv3D canvas.v3dCanvas', { timeout: 20000 });
+    const fb = await page.locator('#previewDlg .pv3D').boundingBox();
+    assert.ok(fb.width > 250 && fb.height > 250, `tam ekran görüntüleyici (${Math.round(fb.width)}×${Math.round(fb.height)})`);
     await page.click('#previewDlg .fsBar button[aria-label^="Kapat"]');
+    /* aynı düğme kapatır, küçük resim geri gelir */
+    await page.locator('#msgs .m3dMsg .m3dAct button:has-text("3D görüntüle")').last().click();
+    await page.waitForFunction(() => !document.querySelector('.pvInline') && getComputedStyle([...document.querySelectorAll('#msgs .m3dMsg .m3dPrev')].at(-1)).display !== 'none');
   });
 
   await t.test('sand3d kurulu değilse "3D motorunu kur" düğmesi; kurulum bitince mesaj güncellenir', async () => {

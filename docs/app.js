@@ -672,13 +672,14 @@ function renderChat() {
   box.classList.toggle('inTopic', !!thr); $('#panelChat')?.classList.toggle('inTopic', !!thr); /* konuda üst arama + şerit gizli (XML: bttTopSearchBar) */
   if (pane !== 'chat') renderPane();
   $('#panelChat')?.classList.toggle('chEmpty', !thr && !chat.length); /* boş sohbette aranacak mesaj yok: üst arama gizli */
-  if (thr) { renderThread(box); box.scrollTop = box.scrollHeight; updateChatRail(); return; }
+  if (thr) { renderThread(box); placeInline(); box.scrollTop = box.scrollHeight; updateChatRail(); return; }
   if (!chat.length) {
     /* boş sohbet: kısa karşılama + komutlar (dokununca sohbete gider). Uzun açıklama ⋮ Daha fazla → Neler yapabilirim? içinde */
     const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF ya da metin ekle, sonra soru sor veya yapılacak işi düz yazıyla iste.' : 'Soldan PDF ya da metin ekle, sonra soru sor veya yapılacak işi düz yazıyla iste.') + '</p><p class="small">Bir komuta dokunarak da başlayabilirsin. Hepsinin listesi: <span class="nw">soldaki ⋮ Daha fazla → Neler yapabilirim?</span></p>' });
     w.append(cmdSlide()); box.append(w);
   }
   chat.forEach((m, i) => { if (thRoot(m)) return; const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
+  placeInline();
   box.scrollTop = box.scrollHeight; updateChatRail();
 }
 /* ---------- Konu görünümü (Blogger şablonu: #cmHolder.btt-in-topic-view, #bttTopicPageNav, .btt-topic-replies-divider) ----------
@@ -1000,6 +1001,39 @@ const fmtSize = (b) => (b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024)
 const snip = (t, n = 90) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
 /* Dosya önizleyici (preview.js): eke, dosya satırına ya da medya mesajına tıklayınca açılır */
 async function preview(src) { try { (await import('./preview.js')).open(src); } catch (e) { toast(`Önizleyici açılamadı: ${e.message || e}`); } }
+/* Sohbet içi görüntüleyici: aynı önizleme alttan açılan pencere yerine mesajın kendi içinde açılır (bir seferde bir tane).
+   Aynı öğeye yeniden dokununca kapanır; “Tam ekran” eski pencereyi açar. Sohbet yeniden çizilince aynı kutu mesaja geri takılır
+   (video kaldığı yerden, 3D model döndürüldüğü açıdan devam eder). */
+let inl = null; /* { mid, key, host, ctl } */
+function inlineClose() {
+  if (!inl) return; const x = inl; inl = null;
+  try { x.ctl?.dispose(); } catch {}
+  x.host.closest('.msg')?.classList.remove('hasPv'); x.host.remove();
+}
+function placeInline() {
+  if (!inl) return;
+  const bd = $('#msgs')?.querySelector(`.msg[data-mid="${CSS.escape(inl.mid)}"] > .mBd`);
+  if (!byId(inl.mid)) { inlineClose(); return; } /* mesaj silindi / sohbet değişti */
+  if (!bd) { inl.ctl?.pause?.(); inl.host.remove(); return; } /* mesaj şu an görünmüyor (başka konu açık): kutu bekler, ses/video durur */
+  const at = bd.querySelector('.m3dPrev'); /* 3D mesajında küçük resmin yerine */
+  if (at) { if (inl.host.nextSibling !== at) at.before(inl.host); } else if (inl.host.parentNode !== bd) bd.append(inl.host);
+  bd.closest('.msg').classList.add('hasPv');
+}
+async function viewInChat(m, key, src) {
+  if (!m?.id) { preview(src); return; }
+  if (inl && inl.mid === m.id && inl.key === key) { inlineClose(); return; }
+  inlineClose();
+  const host = el('div', { className: 'pvInline', role: 'region', ariaLabel: 'Sohbet içi görüntüleyici' });
+  const me = { mid: m.id, key, host, ctl: null }; inl = me; placeInline();
+  if (!host.isConnected) { inl = null; preview(src); return; }
+  host.append(el('p', { className: 'pvMuted', textContent: 'Görüntüleyici açılıyor…' }));
+  try {
+    const ctl = await (await import('./preview.js')).mount(host, src, { onFull: () => { inl?.ctl?.pause?.(); preview(src); }, onClose: () => { if (inl === me) inlineClose(); } });
+    if (inl !== me) { ctl.dispose(); return; }
+    me.ctl = ctl;
+  } catch (e) { if (inl === me) inlineClose(); toast(`Görüntüleyici açılamadı: ${e.message || e}`); return; }
+  host.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
 /* Gönderilen ekler önizleme için bu cihazda saklanır ('att:<id>'); 200 MB üstü yalnız bu oturumda (bellekte) kalır */
 const ATT_MAX = 200 << 20;
 const attMem = new Map();
@@ -1010,9 +1044,9 @@ function keepAtt(file) {
 }
 const blobName = (b) => b.name || `class-dosya.${({ 'audio/mpeg': 'mp3', 'image/jpeg': 'jpg', 'video/quicktime': 'mov', 'image/svg+xml': 'svg', 'audio/x-wav': 'wav' })[b.type] || (b.type.split('/')[1] || 'bin').split(/[;+]/)[0]}`;
 async function attBlob(a) { if (!a?.bid) return null; return attMem.get(a.bid) || (await DB.get('att:' + a.bid).catch(() => null)) || null; }
-async function openAtt(a) {
+async function openAtt(a, m = null) {
   const b = await attBlob(a);
-  if (b) preview({ blob: b, name: a.name });
+  if (b) m ? viewInChat(m, 'att:' + (a.bid || a.name), { blob: b, name: a.name }) : preview({ blob: b, name: a.name });
   else toast(a.bid ? 'Bu ekin dosyası artık bu cihazda yok (200 MB üstüydü ya da veriler silindi).' : 'Bu ek eski bir mesajda; dosyası saklanmadığı için önizlenemez.');
 }
 /* Sohbetlerde artık geçmeyen ek dosyalarını siler (açılıştan biraz sonra, bir kez) */
@@ -1092,8 +1126,8 @@ function msgMenu(anchor, m, i) {
   if (m.text && !m.live) items.push({ icon: 'speak', label: speakingId === m.id ? 'Okumayı durdur' : 'Sesli oku', run: () => speak(m) });
   if (me && m.text) items.push({ icon: 'edit', label: 'Düzenle', sub: 'Metni yazma alanına al', run: () => { $('#q').value = m.text; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); setTab('chat'); } });
   if (!me && !m.err && !m.live && m.kind !== 'slides' && chat[i - 1]?.role === 'user' && !busy) items.push({ icon: 'refresh', label: 'Yeniden üret', run: () => { const p = chat[i - 1]; chat.splice(i - 1, 2); renderChat(); if (p.cmd) redo(p.text); else ask(p.text); } });
-  if (m.blob instanceof Blob) items.push({ icon: 'search', label: 'Önizle ve ayrıntılar', sub: 'Codec, çözünürlük, meta veri', run: () => preview({ blob: m.blob, name: m.fname || blobName(m.blob) }) });
-  if (m.atts?.length === 1 && m.atts[0].bid) items.push({ icon: 'search', label: 'Eki önizle', sub: m.atts[0].name, run: () => openAtt(m.atts[0]) });
+  if (m.blob instanceof Blob) items.push({ icon: 'search', label: 'Önizle ve ayrıntılar', sub: 'Codec, çözünürlük, meta veri', run: () => viewInChat(m, 'media', { blob: m.blob, name: m.fname || blobName(m.blob) }) });
+  if (m.atts?.length === 1 && m.atts[0].bid) items.push({ icon: 'search', label: 'Eki önizle', sub: m.atts[0].name, run: () => openAtt(m.atts[0], m) });
   if (m.kind === 'slides') items.push({ icon: 'expand', label: 'Tam ekranda aç', run: () => { const o = outputs.find((x) => x.id === m.outId); if (o) openOutput(o); else toast('Bu çıktı silinmiş.'); } });
   items.push('-', { icon: 'trash', label: 'Mesajı sil', sub: thReplies(m.id).length ? `${thReplies(m.id).length} yanıtıyla birlikte` : '', danger: true, run: () => { if (busy && m.live) return; const n = thReplies(m.id).length; chat = chat.filter((x) => x !== m && x.th !== m.id); renderChat(); persistChat(); if (n) toast(`Mesaj ve ${n} yanıtı silindi.`); } });
   showMenu(anchor, items);
@@ -1148,7 +1182,7 @@ function msgNode(m, i) {
   else if (m.kind === 'm3u') bd.append(window.defterM3U ? window.defterM3U.renderCard(m, { saveNote, addSource, toast, persistChat }) : el('div', { textContent: m.text }));
   else if (m.kind === 'cmds' || m.kind === 'topics') bd.append(slideNode(m));
   else if (mm.img || mm.audio || mm.video) {}
-  else if (me) { if (m.reply && !(m.th && m.reply.id === m.th)) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a))))); }
+  else if (me) { if (m.reply && !(m.th && m.reply.id === m.th)) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a, m))))); }
   else bd.innerHTML = md(m.text);
   if (m.err && m.errDetail) bd.append(errDetailNode(m.errDetail));
   if (m.offer && !m.live) bd.append(offerNode(m));
@@ -1158,7 +1192,7 @@ function msgNode(m, i) {
     const bar = threadBar(m); if (bar) d.append(bar);
     d.classList.add('tpCard');
     d.addEventListener('click', (e) => {
-      if (e.target.closest('a,button,[role="button"],.cite-chip,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mdTbl,.mSlide,.atts,.sldTrack,.rxBub,.gmMsgCard,.m3uCard,[contenteditable]')) return;
+      if (e.target.closest('a,button,[role="button"],.cite-chip,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mdTbl,.mSlide,.atts,.sldTrack,.rxBub,.gmMsgCard,.m3uCard,.pvInline,[contenteditable]')) return;
       if (String(window.getSelection?.() || '').trim()) return; /* yazı seçiliyorsa açma */
       openThread(m.id);
     });
@@ -1451,7 +1485,7 @@ function filesNode(m) {
     let u = f.url; if (f.blob) u = makeBlobUrl(f.blob);
     const t = f.blob?.type || f.type || '';
     const thumb = /^image\//.test(t) ? el('img', { className: 'fileTh', src: u, alt: '', loading: 'lazy' }) : el('span', { className: 'fileTh fileExt', textContent: (f.name.split('.').pop() || '').slice(0, 4).toUpperCase() });
-    const open = el('button', { type: 'button', className: 'fileOpen', title: `${f.name}: önizle`, onclick: () => preview(f.blob ? { blob: f.blob, name: f.name } : { url: f.url, name: f.name }) }, thumb, el('span', { className: 'fileNm' }, el('b', { textContent: f.name }), el('small', { textContent: fmtSize(f.blob?.size || f.size || 0) })));
+    const open = el('button', { type: 'button', className: 'fileOpen', title: `${f.name}: önizle`, onclick: () => viewInChat(m, 'file:' + f.name, f.blob ? { blob: f.blob, name: f.name } : { url: f.url, name: f.name }) }, thumb, el('span', { className: 'fileNm' }, el('b', { textContent: f.name }), el('small', { textContent: fmtSize(f.blob?.size || f.size || 0) })));
     return el('li', { className: 'fileRow' }, u ? open : el('span', { className: 'fileOpen' }, ...open.childNodes), u ? el('a', { className: 'btn sm', href: u, download: f.name, textContent: 'İndir' }) : null);
   })));
 }
@@ -2406,7 +2440,7 @@ function model3dNode(m) {
   const kids = [head];
   if (m.blob instanceof Blob) {
     const name = d.fname || 'model.glb';
-    const open = () => preview({ blob: m.blob, name });
+    const open = () => viewInChat(m, '3d', { blob: m.blob, name });
     kids.push(el('button', { type: 'button', className: 'm3dPrev', title: '3D görüntüle: döndür, yakınlaştır', 'aria-label': `${d.subject || 'Model'}: 3D görüntüle`, onclick: open },
       m.thumb instanceof Blob ? el('img', { src: makeBlobUrl(m.thumb), alt: '', loading: 'lazy', decoding: 'async' }) : el('span', { className: 'm3dPh', innerHTML: CUBE_SVG }),
       el('span', { className: 'm3dBadge', textContent: '3D' })));
@@ -4152,7 +4186,7 @@ async function openNb(id) {
 }
 function goHome(force = false) {
   if (busy && !force) return;
-  nbOpenToken++; releaseBlobUrls();
+  nbOpenToken++; releaseBlobUrls(); inlineClose();
   nb = null; sources = []; notes = []; outputs = []; chat = []; closeMenu();
   setView('home'); document.title = 'CLASS';
   if (location.hash) history.pushState(null, '', location.pathname + location.search);

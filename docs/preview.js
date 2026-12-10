@@ -45,7 +45,9 @@ const isLocalHost = () => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.
 const toast = (t) => A()?.toast?.(t);
 
 /* ---------- pencere ---------- */
-const S = { d: null, title: null, body: null, backBtn: null, stack: [], cur: null, clean: [] };
+/* S: alttan açılan pencere (tam ekran). Sohbet içi görüntüleyiciler mount() ile kendi durumlarını taşır (aynı çiziciler, ctx.V üzerinden). */
+const S = { d: null, title: null, body: null, backBtn: null, stack: [], cur: null, clean: [], inline: false };
+S.open = (src, o) => open(src, o);
 function build() {
   if (S.d) return;
   const d = el('dialog', { className: 'fs pvDlg', id: 'previewDlg', 'data-title': '#Önizleme', 'aria-label': 'Dosya önizleme' });
@@ -55,12 +57,12 @@ function build() {
   const bar = el('div', { className: 'fsBar' }, el('span', { className: 'pvBarL' }, S.backBtn, S.title), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: IC.close, onclick: () => close() }));
   d.append(S.body, bar); document.body.append(d);
   d.addEventListener('click', (e) => { if (e.target === d) close(); });
-  d.addEventListener('close', () => { cleanup(); S.stack = []; S.cur = null; S.body.replaceChildren(); });
+  d.addEventListener('close', () => { cleanup(S); S.stack = []; S.cur = null; S.body.replaceChildren(); });
   S.d = d;
 }
-function cleanup() { for (const f of S.clean.splice(0)) { try { f(); } catch {} } }
+function cleanup(V) { for (const f of V.clean.splice(0)) { try { f(); } catch {} } }
 export function close() { if (S.d?.open) S.d.close(); }
-function back() { const prev = S.stack.pop(); if (prev) show(prev); }
+function back(V = S) { const prev = V.stack.pop(); if (prev) show(V, prev); }
 
 /** src: File | Blob | { blob, name, type, url, size } — url verilirse (ör. sunucudaki dönüşüm sonucu) indirilip açılır.
     { push: true } verilirse açık dosya geri yığınına konur (ZIP içindeki dosya, dönüştürülmüş kopya). */
@@ -70,7 +72,26 @@ export async function open(src, { push = false } = {}) {
   if (!f) return;
   if (push && S.cur) S.stack.push(S.cur); else if (!push) S.stack = [];
   if (!S.d.open) S.d.showModal();
-  show(f);
+  show(S, f);
+}
+/**
+ * Sohbet içi görüntüleyici: aynı önizleme, alttan sayfa yerine verilen kutunun (mesajın) içinde.
+ * { onFull } “Tam ekran” düğmesi, { onClose } kapat düğmesi. Dönen: { dispose, pause, name }.
+ * Uzun içerik (metin, tablo, arşiv listesi) kayan çerçeve yerine “Devamını göster” ile açılır; PDF sayfa sayfa gösterilir.
+ */
+export async function mount(host, src, { onFull = null, onClose = null } = {}) {
+  const f = await normalize(src);
+  if (!f) throw new Error('Dosya açılamadı');
+  const V = { inline: true, host, body: host, title: null, backBtn: null, stack: [], cur: null, clean: [], onFull, onClose };
+  V.open = async (x, { push = false } = {}) => { const g = await normalize(x); if (!g) return; if (push && V.cur) V.stack.push(V.cur); else if (!push) V.stack = []; await show(V, g); };
+  host.classList.add('pvInline');
+  await show(V, f);
+  return {
+    name: f.name,
+    pause: () => host.querySelectorAll('video,audio').forEach((m) => { try { m.pause(); } catch {} }),
+    /* kapatıldıktan sonra hâlâ yüklenen çizici (PDF, 3D) temizliğini eklerse hemen çalışır: bellek / WebGL bağlamı sızmaz */
+    dispose: () => { cleanup(V); V.clean.push = (fn) => { try { fn(); } catch {} return 0; }; V.stack = []; V.cur = null; host.replaceChildren(); },
+  };
 }
 async function normalize(src) {
   if (!src) return null;
@@ -83,15 +104,15 @@ async function normalize(src) {
   return null;
 }
 
-async function show(f) {
-  cleanup(); S.cur = f; S.backBtn.hidden = !S.stack.length;
-  S.title.textContent = '#Önizleme';
-  const url = URL.createObjectURL(f.blob); S.clean.push(() => URL.revokeObjectURL(url));
+async function show(V, f) {
+  cleanup(V); V.cur = f; if (V.backBtn) V.backBtn.hidden = !V.stack.length;
+  if (V.title) V.title.textContent = '#Önizleme';
+  const url = URL.createObjectURL(f.blob); V.clean.push(() => URL.revokeObjectURL(url));
   const head = new Uint8Array(await f.blob.slice(0, 65536).arrayBuffer());
   const s = sniff(head, f.name, f.type, f.size);
   const k3 = meshKind(f.name, head); /* GLB / glTF / STL / OBJ → 3D görüntüleyici */
   if (k3) { s.kind = 'mesh'; s.fmt = { glb: '3D model (glTF ikili, GLB)', gltf: '3D model (glTF)', stl: '3D model (STL)', obj: '3D model (OBJ)' }[k3]; }
-  const ctx = { f, s, url, head, blob: f.blob, name: f.name, size: f.size, read: async (o, n) => new Uint8Array(await f.blob.slice(o, o + n).arrayBuffer()) };
+  const ctx = { V, f, s, url, head, blob: f.blob, name: f.name, size: f.size, read: async (o, n) => new Uint8Array(await f.blob.slice(o, o + n).arrayBuffer()) };
   const stage = el('div', { className: `pvStage pv-${s.kind}` });
   const tools = el('div', { className: 'pvTools' });
   const side = el('div', { className: 'pvSide' });
@@ -100,13 +121,30 @@ async function show(f) {
   ctx.stage = stage; ctx.tools = tools; ctx.side = side; ctx.acts = acts; ctx.status = status;
   const ico = el('span', { className: 'pvIco', text: (ext(f.name) || s.ext || '?').slice(0, 5).toUpperCase() });
   const headEl = el('div', { className: 'pvHead' }, ico, el('div', { className: 'pvT' }, el('b', { text: f.name, title: f.name }), el('small', { text: `${s.fmt} · ${fmtB(f.size)}` })));
-  S.body.replaceChildren(headEl, el('div', { className: 'pvWrap' }, el('div', { className: 'pvMain' }, tools, stage, status, acts), side));
-  S.body.scrollTop = 0;
+  /* sohbet içinde: geri (arşivdeki dosyadan), tam ekran, kapat başlıkta; dosya bilgileri katlanır bölümde */
+  if (V.inline) headEl.append(el('span', { className: 'pvHeadActs' },
+    V.stack.length ? tbtn(IC.back, 'Geri (önceki dosya)', () => back(V)) : null,
+    V.onFull ? tbtn(IC.fit, 'Tam ekranda aç', () => V.onFull(f)) : null,
+    V.onClose ? tbtn(IC.close, 'Görüntüleyiciyi kapat', () => V.onClose()) : null));
+  const sideBox = V.inline ? el('details', { className: 'pvInfo' }, el('summary', { text: 'Dosya bilgileri' }), side) : side;
+  V.body.replaceChildren(headEl, el('div', { className: 'pvWrap' }, el('div', { className: 'pvMain' }, tools, stage, status, acts), sideBox));
+  V.body.scrollTop = 0;
   ctx.probeP = (['video', 'audio', 'image', 'model'].includes(s.kind) ? probe(ctx.read, f.size, s) : Promise.resolve(null)).catch((e) => ({ tracks: [], tags: {}, notes: [`Çözümlenemedi: ${e.message || e}`] }));
   actions(ctx);
   infoPanel(ctx);
   const R = k3 ? (c) => r3D(c, k3) : { image: rImage, video: rMedia, audio: rMedia, pdf: rPdf, text: rText, doc: rDoc, zip: rZip, archive: rArchive, font: rFont, model: rModel, empty: rEmpty }[s.kind] || rHex;
   try { await R(ctx); } catch (e) { stage.replaceChildren(fail('Önizleme açılamadı', String(e?.message || e), ctx)); }
+  if (V.inline && V.cur === f) clampInline(ctx);
+}
+/* sohbet içinde uzun içerik kayan çerçeve olmaz: ilk kısmı görünür, “Devamını göster” hepsini açar */
+const CLAMP = new Set(['text', 'doc', 'zip', 'archive', 'binary', 'font', 'empty', 'model']);
+function clampInline(ctx) {
+  const { stage, s } = ctx; if (!CLAMP.has(s.kind) || ctx.V.cur !== ctx.f) return;
+  const more = el('button', { type: 'button', className: 'btn sm pvMore', text: 'Devamını göster' });
+  const fit = () => { if (stage.classList.contains('pvOpen')) return; const long = stage.scrollHeight > 420; /* kesik hâlde 340px görünür; biraz uzunsa kesmeye değmez */ stage.classList.toggle('pvCut', long); more.hidden = !long; };
+  more.onclick = () => { const open = !stage.classList.contains('pvOpen'); stage.classList.toggle('pvOpen', open); stage.classList.toggle('pvCut', !open); more.textContent = open ? 'Daha az göster' : 'Devamını göster'; if (!open) stage.scrollIntoView({ block: 'nearest' }); };
+  stage.after(more); stage.classList.add('pvClamp'); fit();
+  const ro = new ResizeObserver(fit); ro.observe(stage); ctx.V.clean.push(() => ro.disconnect());
 }
 
 /* ---------- ortak parçalar ---------- */
@@ -255,7 +293,7 @@ function rImage(ctx) {
   const fitScale = () => { const W = box.clientWidth || 1, H = box.clientHeight || 1; const rot = st.r % 180 !== 0; const w = rot ? img.naturalHeight : img.naturalWidth, h = rot ? img.naturalWidth : img.naturalHeight; return Math.min(1, W / (w || 1), H / (h || 1)); };
   const fit = () => { st.fit = fitScale(); st.s = st.fit; st.x = st.y = 0; apply(); };
   const zoomAt = (k, cx = 0, cy = 0) => { const ns = Math.min(32, Math.max(0.02, st.s * k)); const f = ns / st.s; st.x = cx - (cx - st.x) * f; st.y = cy - (cy - st.y) * f; st.s = ns; apply(); };
-  img.onload = () => { fit(); ctx.status.textContent = ''; const ro = new ResizeObserver(() => { if (Math.abs(st.s - st.fit) < 1e-3) fit(); }); ro.observe(box); S.clean.push(() => ro.disconnect());
+  img.onload = () => { fit(); ctx.status.textContent = ''; const ro = new ResizeObserver(() => { if (Math.abs(st.s - st.fit) < 1e-3) fit(); }); ro.observe(box); ctx.V.clean.push(() => ro.disconnect());
     ctx.probeP.then((i) => { if (i?.image?.width) return; const d = ctx.side.querySelector('.pvSec'); d?.querySelector('dl')?.append(el('dt', { text: 'Görüntü' }), el('dd', { text: `${img.naturalWidth}×${img.naturalHeight} piksel` })); }); };
   img.onerror = () => { const k = ctx.s.sub; ctx.tools.replaceChildren(); ctx.stage.replaceChildren(fail(`Bu tarayıcı ${ctx.s.fmt} görüntüsünü çözemiyor`, k === 'heif' ? 'HEIC / HEIF yalnız Safari’de (iPhone, Mac) gösterilir. Bilgiler sağdaki panelde; JPG’ye çevirmek için telefonun “En Uyumlu” fotoğraf ayarını ya da bir dönüştürücüyü kullan.' : k === 'raw' ? 'Kamera RAW dosyaları tarayıcıda gösterilmez; Lightroom, darktable gibi bir programla aç.' : k === 'psd' ? 'Photoshop dosyaları tarayıcıda gösterilmez.' : k === 'tiff' ? 'TIFF yalnız Safari’de gösterilir.' : 'Dosya bozuk olabilir ya da bu biçim desteklenmiyor.', ctx)); };
   const local = (e) => { const r = box.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
@@ -282,11 +320,11 @@ async function rMedia(ctx) {
   const hasVideo = !!info?.tracks?.some((t) => t.type === 'video') || (ctx.s.kind === 'video' && !info?.tracks?.length);
   const tag = hasVideo && !info?.audioOnly ? 'video' : 'audio';
   const m = el(tag, { controls: true, preload: 'metadata', playsinline: true, src: ctx.url });
-  S.clean.push(() => { try { m.pause(); m.removeAttribute('src'); m.load(); } catch {} });
+  ctx.V.clean.push(() => { try { m.pause(); m.removeAttribute('src'); m.load(); } catch {} });
   const wrap = el('div', { className: `pvMedia pv-${tag}` });
   if (tag === 'audio') {
     const cover = info?.cover ? URL.createObjectURL(new Blob([info.cover.data], { type: info.cover.mime })) : '';
-    if (cover) S.clean.push(() => URL.revokeObjectURL(cover));
+    if (cover) ctx.V.clean.push(() => URL.revokeObjectURL(cover));
     wrap.append(el('div', { className: 'pvAud' }, cover ? el('img', { className: 'pvCover', src: cover, alt: 'Kapak' }) : el('span', { className: 'pvCover pvCoverE', html: sv('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>', 40) }),
       el('div', { className: 'pvAudT' }, el('b', { text: info?.tags?.title || ctx.name }), info?.tags?.artist ? el('span', { text: info.tags.artist }) : null, info?.tags?.album ? el('small', { text: info.tags.album }) : null)));
   }
@@ -340,12 +378,12 @@ async function convertOffer(ctx, box, info) {
     const pb = el('progress', { max: 100, value: 0, className: 'pvProg' }); const t = el('small', { text: `${label}…` }); const row = el('div', { className: 'pvConvRun' }, pb, t);
     box.querySelectorAll('button').forEach((b) => { b.disabled = true; }); box.append(row);
     const poll = setInterval(async () => { try { const p = await (await fetch('/api/convert/progress')).json(); if (p.active) { pb.value = p.percent || 0; t.textContent = `${label} · %${Math.round(p.percent || 0)}`; } } catch {} }, 700);
-    S.clean.push(() => clearInterval(poll));
+    ctx.V.clean.push(() => clearInterval(poll));
     try {
       const r = await fetch(`/api/convert/media?name=${encodeURIComponent(ctx.name)}&opts=${encodeURIComponent(JSON.stringify(o))}`, { method: 'POST', body: ctx.blob, headers: { 'Content-Type': 'application/octet-stream' } });
       const j = await r.json().catch(() => ({})); if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
       clearInterval(poll); t.textContent = `Hazır: ${j.name} · ${fmtB(j.size || 0)}`;
-      await open({ url: j.url, name: j.name }, { push: true });
+      await ctx.V.open({ url: j.url, name: j.name }, { push: true });
     } catch (e) { clearInterval(poll); t.textContent = `Dönüştürülemedi: ${e.message || e}`; box.querySelectorAll('button').forEach((b) => { b.disabled = false; }); }
   };
   const row = el('div', { className: 'pvRow' });
@@ -366,7 +404,7 @@ async function wave(ctx, m, wrap) {
       const p = m.duration ? m.currentTime / m.duration : 0; const bw = w / N;
       for (let i = 0; i < N; i++) { const bh = Math.max(1, peaks[i] * (h - 4)); g.fillStyle = i / N < p ? ac2 : mu; g.globalAlpha = i / N < p ? 1 : 0.5; g.fillRect(i * bw, (h - bh) / 2, Math.max(1, bw - 0.5), bh); }
     };
-    draw(); m.addEventListener('timeupdate', draw); const ro = new ResizeObserver(draw); ro.observe(c); S.clean.push(() => ro.disconnect());
+    draw(); m.addEventListener('timeupdate', draw); const ro = new ResizeObserver(draw); ro.observe(c); ctx.V.clean.push(() => ro.disconnect());
     c.onclick = (e) => { const r = c.getBoundingClientRect(); if (m.duration) m.currentTime = ((e.clientX - r.left) / r.width) * m.duration; };
   } catch { c.remove(); }
 }
@@ -389,8 +427,9 @@ async function rPdf(ctx, password) {
     }
     throw new Error(`PDF okunamadı (${e?.message || e}).`);
   }
-  S.clean.push(() => doc.destroy());
-  const n = doc.numPages; const pages = el('div', { className: 'pvPdf' }); ctx.stage.append(pages);
+  ctx.V.clean.push(() => doc.destroy());
+  const one = !!ctx.V.inline; let at = 1; /* sohbet içinde sayfa sayfa (kayan çerçeve yok) */
+  const n = doc.numPages; const pages = el('div', { className: `pvPdf${one ? ' pvPdfOne' : ''}` }); ctx.stage.append(pages);
   let scale = 0, fitW = true; const cur = el('span', { className: 'pvPct', text: `1 / ${n}` }); const zl = el('span', { className: 'pvPct', text: '' });
   const p1 = await doc.getPage(1); const vp1 = p1.getViewport({ scale: 1 });
   const fitScale = () => Math.max(0.2, Math.min(4, ((pages.clientWidth || 600) - 24) / vp1.width));
@@ -407,14 +446,15 @@ async function rPdf(ctx, password) {
     const t = pg.render({ canvasContext: c.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }); tasks.set(i, t);
     try { await t.promise; s.querySelector('canvas')?.remove(); s.prepend(c); } catch { rendered.delete(i); }
   };
-  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) render(+e.target.dataset.p); }, { root: pages, rootMargin: '600px 0px' });
-  slots.forEach((s) => io.observe(s)); S.clean.push(() => io.disconnect());
-  const vis = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting && e.intersectionRatio > 0.3) cur.textContent = `${e.target.dataset.p} / ${n}`; }, { root: pages, threshold: [0.3] });
-  slots.forEach((s) => vis.observe(s)); S.clean.push(() => vis.disconnect());
-  const setScale = (v, fit = false) => { fitW = fit; scale = v; zl.textContent = `%${Math.round(scale * 100)}`; rendered.clear(); slots.forEach((s) => s.querySelector('canvas')?.remove()); size(); slots.forEach((s) => { io.unobserve(s); io.observe(s); }); };
+  const io = one ? null : new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) render(+e.target.dataset.p); }, { root: pages, rootMargin: '600px 0px' });
+  const vis = one ? null : new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting && e.intersectionRatio > 0.3) cur.textContent = `${e.target.dataset.p} / ${n}`; }, { root: pages, threshold: [0.3] });
+  if (!one) { slots.forEach((s) => { io.observe(s); vis.observe(s); }); ctx.V.clean.push(() => { io.disconnect(); vis.disconnect(); }); }
+  const showP = (k) => { at = Math.min(MAX, Math.max(1, k)); slots.forEach((s, j) => { s.hidden = j !== at - 1; }); cur.textContent = `${at} / ${n}`; render(at); };
+  const setScale = (v, fit = false) => { fitW = fit; scale = v; zl.textContent = `%${Math.round(scale * 100)}`; rendered.clear(); slots.forEach((s) => s.querySelector('canvas')?.remove()); size(); if (one) render(at); else slots.forEach((s) => { io.unobserve(s); io.observe(s); }); };
   setScale(fitScale(), true);
-  const ro = new ResizeObserver(() => { if (fitW && Math.abs(fitScale() - scale) > 0.02) setScale(fitScale(), true); }); ro.observe(pages); S.clean.push(() => ro.disconnect());
-  const jump = (d) => { const k = Math.min(MAX, Math.max(1, (parseInt(cur.textContent, 10) || 1) + d)); slots[k - 1].scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  if (one) showP(1);
+  const ro = new ResizeObserver(() => { if (fitW && Math.abs(fitScale() - scale) > 0.02) setScale(fitScale(), true); }); ro.observe(pages); ctx.V.clean.push(() => ro.disconnect());
+  const jump = (d) => { if (one) { showP(at + d); return; } const k = Math.min(MAX, Math.max(1, (parseInt(cur.textContent, 10) || 1) + d)); slots[k - 1].scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   ctx.tools.append(tbtn(sv('<path d="m15 18-6-6 6-6"/>', 16), 'Önceki sayfa', () => jump(-1)), cur, tbtn(sv('<path d="m9 18 6-6-6-6"/>', 16), 'Sonraki sayfa', () => jump(1)),
     el('span', { className: 'pvSep' }), tbtn(IC.minus, 'Uzaklaştır', () => setScale(Math.max(0.2, scale / 1.2))), zl, tbtn(IC.plus, 'Yakınlaştır', () => setScale(Math.min(5, scale * 1.2))), tbtn(IC.fit, 'Genişliğe sığdır', () => setScale(fitScale(), true)));
   ctx.status.textContent = '';
@@ -594,7 +634,7 @@ async function rZip(ctx) {
   const { entries } = await zipList(ctx);
   listView(ctx, entries, async (r, b) => {
     if (r.usize > 512 << 20) { toast('512 MB üstü iç dosya önizlenmez; arşivi indirip aç.'); return; }
-    b.disabled = true; try { const blob = await zipEntry(ctx, r); await open({ blob, name: r.name.split('/').pop() }, { push: true }); } catch (e) { toast(`Açılamadı: ${e.message || e}`); } finally { b.disabled = false; }
+    b.disabled = true; try { const blob = await zipEntry(ctx, r); await ctx.V.open({ blob, name: r.name.split('/').pop() }, { push: true }); } catch (e) { toast(`Açılamadı: ${e.message || e}`); } finally { b.disabled = false; }
   });
 }
 async function tarList(ctx) {
@@ -615,12 +655,12 @@ async function tarList(ctx) {
 }
 async function rArchive(ctx) {
   const { s } = ctx;
-  if (s.sub === 'tar') { const rows = await tarList(ctx); listView(ctx, rows, (r) => open({ blob: ctx.blob.slice(r.start, r.start + r.usize), name: r.name.split('/').pop() }, { push: true }), 'TAR (sıkıştırmasız)'); return; }
+  if (s.sub === 'tar') { const rows = await tarList(ctx); listView(ctx, rows, (r) => ctx.V.open({ blob: ctx.blob.slice(r.start, r.start + r.usize), name: r.name.split('/').pop() }, { push: true }), 'TAR (sıkıştırmasız)'); return; }
   if (s.sub === 'gz') {
     const h = ctx.head; let inner = ctx.name.replace(/\.tgz$/i, '.tar').replace(/\.gz$/i, '') || 'icerik';
     if (h[3] & 8) { let p = 10; if (h[3] & 4) p += 2 + (h[10] | (h[11] << 8)); let n = ''; while (p < h.length && h[p]) n += String.fromCharCode(h[p++]); if (n) inner = n; }
     const b = el('button', { type: 'button', className: 'btn sm primary', text: `İçindekini aç: ${inner}` });
-    b.onclick = async () => { if (ctx.size > 300 << 20) { toast('300 MB üstü GZIP tarayıcıda açılmaz.'); return; } b.disabled = true; b.textContent = 'Açılıyor…'; try { const blob = await new Response(ctx.blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob(); await open({ blob, name: inner }, { push: true }); } catch (e) { toast(`Açılamadı: ${e.message || e}`); } b.disabled = false; b.textContent = `İçindekini aç: ${inner}`; };
+    b.onclick = async () => { if (ctx.size > 300 << 20) { toast('300 MB üstü GZIP tarayıcıda açılmaz.'); return; } b.disabled = true; b.textContent = 'Açılıyor…'; try { const blob = await new Response(ctx.blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob(); await ctx.V.open({ blob, name: inner }, { push: true }); } catch (e) { toast(`Açılamadı: ${e.message || e}`); } b.disabled = false; b.textContent = `İçindekini aç: ${inner}`; };
     ctx.stage.append(el('div', { className: 'pvFail' }, el('span', { className: 'pvFailIc', html: IC.file }), el('b', { text: 'GZIP ile sıkıştırılmış tek dosya' }), el('p', { text: `İçindeki: ${inner}` }), el('div', { className: 'pvRow' }, b)));
     return;
   }
@@ -644,7 +684,7 @@ function fontNames(u) {
 }
 async function rFont(ctx) {
   const buf = await ctx.blob.arrayBuffer(); const fam = `pvFont${Date.now()}`;
-  const ff = new FontFace(fam, buf); await ff.load(); document.fonts.add(ff); S.clean.push(() => document.fonts.delete(ff));
+  const ff = new FontFace(fam, buf); await ff.load(); document.fonts.add(ff); ctx.V.clean.push(() => document.fonts.delete(ff));
   const sample = el('div', { className: 'pvFontEd', contenteditable: 'true', spellcheck: 'false', text: 'Pijamalı hasta yağız şoföre çabucak güvendi.', style: `font-family:${fam}` });
   const sizes = [14, 20, 28, 40, 64].map((px) => el('div', { className: 'pvFontL', style: `font-family:${fam};font-size:${px}px` }, el('small', { text: `${px}px` }), el('span', { text: 'Çok güzel bir gün, İğdır’da ışıl ışıl öğle.' })));
   const glyphs = el('div', { className: 'pvGlyphs', style: `font-family:${fam}`, text: 'ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ abcçdefgğhıijklmnoöprsştuüvyz 0123456789 .,;:!?\'"()[]{}@#₺$€%&*+-=/\\' });
@@ -662,7 +702,7 @@ async function r3D(ctx, kind) {
   let v;
   try { v = await mount3D(box, { data: await ctx.blob.arrayBuffer(), kind }); }
   catch (e) { box.remove(); ctx.status.textContent = ''; ctx.stage.append(fail('3D model gösterilemedi', String(e?.message || e), ctx)); return; }
-  S.clean.push(() => v.dispose());
+  ctx.V.clean.push(() => v.dispose());
   ctx.status.textContent = 'Sürükleyerek döndür · tekerlek ya da iki parmakla yakınlaştır · sağ tık / iki parmakla kaydır';
   const spin = el('button', { type: 'button', className: 'btn sm', text: 'Kendi kendine dönsün', 'aria-pressed': 'false' });
   spin.onclick = () => { const on = v.spin(spin.getAttribute('aria-pressed') !== 'true'); spin.setAttribute('aria-pressed', String(on)); spin.textContent = on ? 'Dönmeyi durdur' : 'Kendi kendine dönsün'; };
@@ -687,7 +727,7 @@ function ggufLoad(ctx) {
   try {
     if (!inp) throw new Error('model penceresi bulunamadı');
     const dt = new DataTransfer(); dt.items.add(ctx.blob instanceof File ? ctx.blob : new File([ctx.blob], ctx.name)); inp.files = dt.files;
-    inp.dispatchEvent(new Event('change', { bubbles: true })); close(); A()?.openModel?.();
+    inp.dispatchEvent(new Event('change', { bubbles: true })); if (!ctx.V.inline) close(); A()?.openModel?.();
     toast('Model penceresinde dosya seçildi; “Yükle” ile ajan olarak açılır.');
   } catch (e) { toast(`Dosya model penceresine aktarılamadı (${e.message || e}); Model → “diskten seç” ile kendin seç.`); }
 }
@@ -704,4 +744,4 @@ function rHex(ctx) {
   ctx.stage.append(el('p', { className: 'pvMuted', text: `${ctx.s.fmt}: tarayıcıda içerik olarak gösterilemiyor. Aşağıda dosyanın ilk baytları (onaltılık döküm) var.` }), pre, el('div', { className: 'pvRow' }, more));
 }
 
-if (typeof window !== 'undefined') window.classPreview = { open, close };
+if (typeof window !== 'undefined') window.classPreview = { open, close, mount };

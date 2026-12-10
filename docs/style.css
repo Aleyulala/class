@@ -2988,4 +2988,25 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .pvStage.pv-mesh{padding:0;background:radial-gradient(120% 90% at 50% 10%,color-mix(in srgb,var(--tx) 5%,transparent),color-mix(in srgb,var(--tx) 11%,transparent))}
 .pv3D{width:100%;height:min(68dvh,640px);min-height:280px;touch-action:none;cursor:grab}
 .pv3D:active{cursor:grabbing}
+/* Sohbet içi görüntüleyici (preview.js mount): alttan sayfa yerine mesajın içinde. Kayan iç çerçeve yok; uzun içerik “Devamını göster” ile açılır, PDF sayfa sayfa. */
+.pvInline{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--bg,transparent);color:var(--tx);display:flex;flex-direction:column;gap:10px;min-width:0;max-width:100%;box-sizing:border-box;font-size:14px;line-height:1.5;text-align:start;cursor:default}
+.pvInline .pvHead{gap:10px}.pvInline .pvIco{min-width:38px;height:38px;border-radius:10px}.pvInline .pvT{flex:1}.pvInline .pvT b{font-size:14px}
+.pvHeadActs{margin-left:auto;display:flex;gap:6px;flex:none}
+.pvInline .pvWrap{grid-template-columns:minmax(0,1fr);gap:10px}
+.pvInline .pvImgBox{height:min(46dvh,420px)}
+.pvInline .pvSvg{height:min(40dvh,360px)}
+.pvInline .pvMedia video{max-height:min(46dvh,480px)}
+.pvInline .pv3D{height:min(48dvh,440px);min-height:240px}
+.pvInline .pvFrame{height:min(46dvh,460px)}
+.pvInline .pvPdf{height:auto;overflow-x:auto;overflow-y:hidden;padding:8px}
+.pvPage[hidden]{display:none!important}
+.pvInline .pvStage.pv-text,.pvInline .pvStage.pv-doc,.pvInline .pvStage.pv-zip,.pvInline .pvStage.pv-archive,.pvInline .pvStage.pv-binary,.pvInline .pvStage.pv-font,.pvInline .pvStage.pv-empty,.pvInline .pvStage.pv-model{max-height:none;overflow:hidden}
+.pvInline .pvTableW{max-height:none;overflow-y:hidden}
+.pvInline .pvStage.pvClamp.pvCut{max-height:340px}
+.pvInline .pvStage.pvClamp.pvCut::after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--p));pointer-events:none}
+.pvInline .pvMore{align-self:flex-start}.pvMore[hidden]{display:none!important}
+.pvInfo{border-top:1px solid var(--line);padding-top:8px}.pvInfo>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--mu);list-style-position:inside}
+.pvInfo .pvSide{margin-top:10px}
+.msg.hasPv .m3dPrev{display:none}
+.chBody .msgs .msg.c.me.hasPv>.mBd{width:min(100%,600px);max-width:100%;box-sizing:border-box}
 .v3dCanvas{display:block;width:100%!important;height:100%!important;outline:none}
