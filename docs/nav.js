@@ -42,7 +42,7 @@ function label(e) { return (e.getAttribute('aria-label') || e.title || e.textCon
 function announce(t) { ensureUi(); live.textContent = ''; setTimeout(() => (live.textContent = t), 30); }
 function updateDot(e) {
   /* yazı alanında nokta yazının (ve yer tutucunun) üstüne biner; orada odak çerçevesi ve imleç zaten yeterli */
-  ensureUi(); if (!e || S.pointer || editable(e)) { dot.classList.remove('on'); return; }
+  ensureUi(); if (!e || S.pointer || editable(e) || !document.contains(e) || !visible(e)) { dot.classList.remove('on'); return; }
   const r = e.getBoundingClientRect(); dot.style.left = Math.max(8, r.left + 6) + 'px'; dot.style.top = r.top + r.height / 2 + 'px'; dot.classList.add('on');
 }
 function pick(e) { if (!e) return false; S.cur = e; try { e.focus({ preventScroll: true }); } catch {} e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); S.pointer = false; updateDot(e); announce(label(e)); return true; }
@@ -120,6 +120,9 @@ document.addEventListener('keydown', (ev) => {
 ['mousedown', 'touchstart', 'pointerdown'].forEach((t) => document.addEventListener(t, () => { S.pointer = true; dot?.classList.remove('on'); }, true));
 document.addEventListener('focusin', (e) => { if (!S.pointer && e.target !== document.body) { S.cur = e.target; updateDot(e.target); } });
 addEventListener('resize', () => updateDot(S.cur)); document.addEventListener('scroll', () => updateDot(S.cur), true);
+/* kayan panel / alttan sayfa açılırken öğe hareket eder: hareket bitince nokta öğenin yeni yerine gelsin (eskiden eski yerde kalıyordu) */
+const follow = () => { if (dot?.classList.contains('on')) updateDot(S.cur); };
+document.addEventListener('transitionend', follow, true); document.addEventListener('animationend', follow, true);
 
 /* ---- oyun kolu ---- */
 function fire(id, fn) { const now = Date.now(); const h = S.held[id]; if (!h) { S.held[id] = { t0: now, last: now }; fn(); return; } if (now - h.t0 >= CFG.padDelay && now - h.last >= CFG.padRepeat) { h.last = now; fn(); } }

@@ -249,9 +249,11 @@ document.addEventListener('click', (e) => {
   b.setAttribute('aria-expanded', String(open)); b.textContent = open ? 'Daralt' : `Tümünü göster (${b.dataset.lines} satır)`;
   if (!open && cb.getBoundingClientRect().top < 0) cb.scrollIntoView({ block: 'start' }); /* daraltınca kutu ekrandan kaçmasın */
 });
+/* eğik yazı: _metin_ ya da *metin* (sözcük içindeki alt çizgi — dosya_adi — eğik sayılmaz) */
+const ITALIC_RX = /(^|[\s(“"'])([_*])(?=\S)([^_*\n]*?\S)\2(?=$|[\s.,;:!?)”"'])/g;
 function md(text) {
   const lines = String(text ?? '').split('\n'); let html = '', list = null, fence = '', codeLines = [];
-  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[(\d{1,2})\]/g, '<span class="cite-chip" role="button" tabindex="0" data-n="$1" title="Kaynağı göster">$1</span>');
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(ITALIC_RX, '$1<i>$3</i>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[(\d{1,2})\]/g, '<span class="cite-chip" role="button" tabindex="0" data-n="$1" title="Kaynağı göster">$1</span>');
   let tbl = null; /* markdown tablosu: | a | b | satırları (ikinci satır |---|---| ise ilk satır başlık) */
   const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
   const flushTbl = () => {
@@ -588,7 +590,7 @@ function renderSources() {
   $('#selAll').checked = shown.length > 0 && onShown === shown.length;
   $('#selAll').indeterminate = onShown > 0 && onShown < shown.length;
   $('#srcBadgeN').textContent = on; $('#srcBadge').classList.toggle('empty', !on);
-  $('#q').placeholder = on ? 'Soru sorun ya da bir iş yazın (ör. görsel üret, özet çıkar)' : 'Bir şey sorun ya da görsel üretin';
+  $('#q').placeholder = on ? 'Kaynaklara sor ya da bir iş yaz' : 'Bir şey sor ya da görsel üret'; /* telefonda tek satıra sığar */
   sciPlaceholder();
   renderSideTags();
   renderJobs();
@@ -1783,6 +1785,9 @@ function flushSrcSync() {
 }
 const srcEd = mountSrcEdit({ notify, current: () => nb, sources: () => sources, addSource: (...a) => addSource(...a), updateSource });
 $('#addFile').onclick = () => $('#srcDlg').showModal();
+/* Kaynak ekle: telefonda alttan açılan sayfa (tutamaç, aşağı çekince kapanır); PC'de ortada pencere. Her açılışta ekran genişliğine göre. */
+{ const d = $('#srcDlg'), show = d.showModal.bind(d);
+  d.showModal = () => { if (phone()) { sheetize(d, { close: () => d.close() }); d.classList.add('cSheet'); d.querySelector('.adHead')?.setAttribute('data-drag', '1'); } else d.classList.remove('cSheet'); d.style.transform = ''; d.style.transition = ''; d.style.animation = ''; show(); }; }
 /* Dosyalar sırayla okunur; her biri listede "okunuyor" satırı olarak görünür, bitince başarı / hata bildirilir.
    PDF'in ilk sayfalarında DOI varsa künyeyi getirme önerilir (kullanıcı onaylarsa Crossref'ten). */
 async function ingestFiles(files) {
@@ -3442,6 +3447,11 @@ function fmtShortDate(t) {
   return new Date(t).toLocaleDateString('tr-TR', { month: 'short', day: 'numeric' });
 }
 function renderSideTags() {}
+/** Notun kısa önizlemesi: markdown işaretleri atılmış ilk dolu satırlar, en çok 90 karakter. */
+function notePreview(t) {
+  const x = String(t || '').replace(/```[\s\S]*?```/g, ' ').split('\n').map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)]|#{1,6}|>|\[[ xX]\])\s*/, '').replace(/[*_`#>]/g, '').trim()).filter(Boolean).join(' · ');
+  return x.length > 90 ? x.slice(0, 89).trimEnd() + '…' : x;
+}
 function renderOutputs() {
   const ul = $('#outList'); ul.replaceChildren();
   const all = [...outputs.filter((o) => TYPES[o.type]).map((o) => ({ o, at: o.createdAt })), ...notes.map((n) => ({ n, at: n.addedAt }))].sort((a, b) => b.at - a.at);
@@ -3455,9 +3465,11 @@ function renderOutputs() {
       ...(n ? [{ icon: 'share', label: 'Kopyala', run: () => navigator.clipboard?.writeText(n.text) }] : []),
       '-', { icon: 'trash', label: 'Sil', danger: true, run: async () => { if (o) { await DB.del('outputs', o.id); outputs = outputs.filter((x) => x.id !== o.id); renderOutputs(); } else await delNote(n); } },
     ]); };
-    const li = el('li', { className: 'outItem', tabIndex: 0, role: 'button' },
+    /* not: tarih + ilk satırdan kısa önizleme (Apple Notlar'daki gibi); çıktı: tür + tarih */
+    const sub = o ? `${T.label} · ${fmtDate(o.createdAt)}` : [fmtShortDate(n.addedAt), notePreview(n.text)].filter(Boolean).join(' · ');
+    const li = el('li', { className: 'outItem' + (o ? '' : ' isNote'), tabIndex: 0, role: 'button' },
       el('span', { className: 'tIc', innerHTML: o ? SIC[o.type] || '' : noteIc(n) }),
-      el('div', { className: 't' }, el('b', { textContent: title, title }), el('small', { textContent: `${o ? T.label : 'Not'} · ${fmtDate(o ? o.createdAt : n.addedAt)}` })),
+      el('div', { className: 't' }, el('b', { textContent: title, title }), el('small', { textContent: sub })),
       menu);
     li.onclick = open; li.onkeydown = (e) => { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } };
     ul.append(li);

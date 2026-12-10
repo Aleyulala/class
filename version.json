@@ -1,9 +1,9 @@
 {
-  "version": "2.1.11",
-  "buildNumber": 221,
+  "version": "2.1.12",
+  "buildNumber": 222,
   "channel": "stable",
   "releasedAt": "2026-12-10",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "“Kaynak bul” artık konuyla ilgili kaynak getiriyor. Arama yalnız konuyla yapılıyor (“fotosentez hakkında kaynak bul” → “fotosentez”), konu sözcükleri geçmeyen sayfalar gösterilmiyor, Türkçe sözcükle İngilizce Vikipedi’de bulunan ilgisiz sayfalar listeye girmiyor. Sohbette “X hakkında kaynak bul” modele gitmeden doğrudan arar; sonuçlar “Kaynak ekle” düğmeleriyle gelir. Konu yazılmazsa defterin adıyla aranır ya da konu sorulur. Uygun sonuç yoksa uydurma liste yerine “bulunamadı” denir."
+  "notes": "Kaynaklar, Kaynak ekle, Notlar ve sohbet kutusu yenilendi (Apple tasarım ilkeleri): kaynaklar ve notlar gruplu liste, yuvarlak seçim işaretleri, notlarda kısa önizleme, telefonda “Kaynak ekle” alttan açılan sayfa, sohbet kutusunda yazı yazınca belirginleşen Gönder düğmesi, telefona sığan yer tutucu yazı. Sohbette _eğik_ yazı artık eğik görünüyor."
 }

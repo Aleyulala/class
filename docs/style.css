@@ -2844,3 +2844,94 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .msMore:hover{border-style:solid;border-color:var(--ac)}
 .tgMore{list-style:none;padding:6px 0 2px}.tgMore .btn{width:100%}
 .mdTbl,.sldTrack,.msChips,.mBd pre{overflow-y:hidden}
+/* v2.1.12 · Modern katman — Apple HIG ilkeleriyle (dickwu/apple-design-skill kılavuzu; kod kopyalanmadı, ölçüler kılavuzun tokens.md'sinden):
+   Kaynaklar + Notlar gruplu liste (yuvarlak kap, satırlar arası ince ayırıcı, eş merkezli köşeler 14 = 10 + 4);
+   seçim dairesi rengi vurgu + metin karışımı (gri temada da arka plana karşı 3:1 üstü; düz gri #9aa0a6 beyazda 2,6:1 kalıyordu);
+   Kaynak ekle telefonda alttan açılan sayfa (tutamaç, aşağı çekince kapanır); yazma kutusunda ayırıcı çizgi yok, yuvarlak araçlar;
+   öne çıkan (dolu) düğme yalnız asıl işte: Gönder ve Ekle — yazı yokken sönük. Dokunma hedefleri telefonda ≥44 px. */
+:root{--hgFill:rgba(120,120,128,.12);--hgFill2:rgba(120,120,128,.2);--hgSep:rgba(60,60,67,.14);--hgCell:var(--p);--hgR:14px;--hgRL:22px;--hgEase:cubic-bezier(.32,.72,0,1);--hgSel:color-mix(in srgb,var(--ac) 55%,var(--tx));--hgSelFg:var(--bg);--hgNote:#a86b00;--hgShadow:0 0 0 1px var(--hgSep),0 1px 2px rgba(0,0,0,.04)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--hgFill:rgba(120,120,128,.24);--hgFill2:rgba(120,120,128,.34);--hgSep:rgba(235,235,245,.09);--hgCell:var(--p2);--hgNote:#e8b04f;--hgShadow:0 0 0 1px var(--hgSep)}}
+:root[data-theme="dark"]{--hgFill:rgba(120,120,128,.24);--hgFill2:rgba(120,120,128,.34);--hgSep:rgba(235,235,245,.09);--hgCell:var(--p2);--hgNote:#e8b04f;--hgShadow:0 0 0 1px var(--hgSep)}
+/* — Kaynaklar ve Notlar: gruplu liste — */
+:root body.in-nb #panelSources #srcList:not(:empty),:root body.in-nb #panelSources #outList:not(:empty){gap:0;padding:4px;border-radius:var(--hgR);background:var(--hgCell);box-shadow:var(--hgShadow)}
+:root body.in-nb #panelSources #srcList>li,:root body.in-nb #panelSources #outList>li{position:relative;min-height:52px;padding:7px 4px 7px 8px;border:0;border-radius:10px;background:transparent}
+:root body.in-nb #panelSources #srcList>li+li::after,:root body.in-nb #panelSources #outList>li+li::after{content:"";position:absolute;top:0;left:50px;right:10px;height:1px;background:var(--hgSep);pointer-events:none;transition:opacity .15s}
+:root body.in-nb #panelSources #srcList>li:hover::after,:root body.in-nb #panelSources #srcList>li:hover+li::after,:root body.in-nb #panelSources #outList>li:hover::after,:root body.in-nb #panelSources #outList>li:hover+li::after{opacity:0}
+:root body.in-nb #panelSources #srcList>li:hover,:root body.in-nb #panelSources #outList>li:hover{background:var(--hgFill)}
+:root body.in-nb #panelSources #srcList>li.srcUndo{border:0;background:var(--hgFill)}
+:root body.in-nb #srcList .sIc,:root body.in-nb #panelNotes .outItem .tIc{width:32px;height:32px;border-radius:9px}
+:root body.in-nb #srcList .sIc svg,:root body.in-nb #panelNotes .outItem .tIc svg{width:17px;height:17px}
+:root body.in-nb #srcList .sOpen b,:root body.in-nb #panelNotes .outItem .t b{font-size:14px;font-weight:600;letter-spacing:-.005em}
+:root body.in-nb #srcList .sOpen small,:root body.in-nb #panelNotes .outItem .t small{font-size:12px;color:var(--mu)}
+:root body.in-nb #panelNotes .outItem .t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root body.in-nb #panelNotes .outItem.isNote .tIc{color:var(--hgNote);background:color-mix(in srgb,var(--hgNote) 15%,transparent)}
+/* seçim dairesi (Apple'daki seçim listesi gibi) */
+:root body.in-nb #srcList input.chk,:root body.in-nb #panelSources .selall input.chk{width:22px;height:22px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--mu) 85%,transparent);background:transparent;transition:background .15s,border-color .15s}
+:root body.in-nb #srcList input.chk:checked,:root body.in-nb #panelSources .selall input.chk:checked,:root body.in-nb #panelSources .selall input.chk:indeterminate{background:var(--hgSel);border-color:var(--hgSel)}
+:root body.in-nb #srcList input.chk:checked::after,:root body.in-nb #panelSources .selall input.chk:checked::after{width:5px;height:10px;border-color:var(--hgSelFg);border-width:0 2px 2px 0}
+:root body.in-nb #panelSources .selall input.chk:indeterminate::after{width:10px;height:2px;background:var(--hgSelFg)}
+:root body.in-nb #srcList input.chk:focus-visible,:root body.in-nb #panelSources .selall input.chk:focus-visible{outline:2px solid var(--hgSel);outline-offset:2px}
+:root body.in-nb #panelSources .selall{padding:0 8px 0 12px}
+/* üst işlemler: "Kaynak ekle" ve "Not ekle" aynı aile (dolgulu, çerçevesiz); arama alanı Apple arama kutusu gibi dolgulu */
+:root body.in-nb #panelSources #addFile,:root body.in-nb #panelNotes #addNote2{min-height:42px;padding:0 14px;border:0;border-radius:12px;background:var(--hgFill);color:var(--tx);box-shadow:none;font-weight:600}
+:root body.in-nb #panelNotes #addNote2{justify-content:center;margin-bottom:8px}
+:root body.in-nb #panelSources #addFile:hover,:root body.in-nb #panelNotes #addNote2:hover{background:var(--hgFill2);color:var(--tx);transform:none;box-shadow:none}
+:root body.in-nb #panelSources #addFile:focus-visible,:root body.in-nb #panelNotes #addNote2:focus-visible,:root body.in-nb #panelSources .srcAct:focus-visible,:root body.in-nb #panelSources .srcBib:focus-visible{outline:2px solid var(--hgSel);outline-offset:2px;box-shadow:none}
+:root body.in-nb #panelSources .srcFind{height:38px;border:0;border-radius:10px;background:var(--hgFill)}
+:root body.in-nb #panelSources .srcFind:focus-within{box-shadow:0 0 0 2px color-mix(in srgb,var(--hgSel) 70%,transparent)}
+:root body.in-nb #panelSources .srcFind input::placeholder{color:var(--mu);opacity:1}
+@media (pointer:coarse){
+  :root body.in-nb #panelSources #srcList>li,:root body.in-nb #panelSources #outList>li{min-height:56px}
+  :root body.in-nb #srcList .sMore,:root body.in-nb #srcList .sChk,:root body.in-nb #panelNotes .outItem .x{width:44px;height:44px}
+  :root body.in-nb #panelSources #addFile,:root body.in-nb #panelNotes #addNote2{min-height:46px}
+  :root body.in-nb #panelSources .srcFind{height:44px}
+}
+/* — Kaynak ekle penceresi — */
+#srcDlg{border:0;border-radius:var(--hgRL);box-shadow:0 30px 70px -20px rgba(0,0,0,.45)}
+#srcDlg .addDlg{padding:20px 20px 18px;gap:12px}
+#srcDlg .adHead h3{font-size:20px;font-weight:650;letter-spacing:-.01em;line-height:1.25}
+#srcDlg .adX{position:relative;width:30px;height:30px;margin:0;border-radius:50%;background:var(--hgFill);color:var(--mu)}
+#srcDlg .adX::before{content:"";position:absolute;inset:-7px} /* görünen 30 px, dokunma alanı 44 px */
+#srcDlg .adX svg{width:15px;height:15px;stroke-width:2.4}
+#srcDlg .adX:hover{background:var(--hgFill2);color:var(--tx)}
+#srcDlg .adX:focus-visible{outline:2px solid var(--hgSel);outline-offset:2px;box-shadow:none}
+#srcDlg .adOmni{padding:6px 6px 6px 12px;border:0;border-radius:var(--hgR);background:var(--hgFill)}
+#srcDlg .adOmni:focus-within{border-color:transparent;box-shadow:0 0 0 2px color-mix(in srgb,var(--hgSel) 70%,transparent)}
+#srcDlg .adOmni textarea::placeholder{color:var(--mu);opacity:1}
+#srcDlg .adOmni .adGo{border:0;border-radius:10px;background:var(--hgSel);color:var(--hgSelFg);font-weight:650;transition:background .15s,color .15s}
+#srcDlg .adOmni:has(textarea:placeholder-shown) .adGo{background:var(--hgFill2);color:var(--mu)}
+#srcDlg .adOmni .adGo:focus-visible{outline:2px solid var(--hgSel);outline-offset:2px}
+#srcDlg .adDrop{border:1.5px dashed color-mix(in srgb,var(--mu) 38%,transparent);border-radius:var(--hgR);background:transparent}
+#srcDlg .adDrop:hover,#srcDlg .adDrop.over{border-color:var(--hgSel);background:var(--hgFill)}
+#srcDlg .adDrop .dropIco{border-radius:50%;background:var(--hgFill);color:var(--tx)}
+#srcDlg .adChip{min-height:36px;padding:0 14px 0 12px;border:0;background:var(--hgFill);font-weight:500}
+#srcDlg .adChip:hover{border:0;background:var(--hgFill2)}
+#srcDlg .adChip:focus-visible{outline:2px solid var(--hgSel);outline-offset:2px}
+#srcDlg .adChipIc{color:var(--tx)}
+#srcDlg .adTip{font-size:12.5px}
+@media (pointer:coarse){#srcDlg .adChip{min-height:44px}#srcDlg .adOmni .adGo{min-height:44px}}
+#srcDlg:not(.cSheet)>.cGrip{display:none}
+/* telefonda alttan sayfa: üstte tutamaç, aşağı çekince kapanır (sheet.js); köşe 22 px */
+#srcDlg.cSheet{border-radius:var(--hgRL) var(--hgRL) 0 0!important;max-height:min(88dvh,calc(var(--vvh,100dvh) - 40px))!important}
+#srcDlg.cSheet .addDlg{padding:2px 18px calc(18px + env(safe-area-inset-bottom,0px))}
+#srcDlg.cSheet .adHead{cursor:grab}
+/* — Yazma kutusu — */
+:root body.in-nb #composer.composer{border-radius:var(--hgRL)!important;transition:border-color .15s,box-shadow .15s}
+:root body.in-nb #composer.composer:focus-within{border-color:color-mix(in srgb,var(--hgSel) 45%,var(--line))}
+:root #composer .cmpRow{border-bottom:0;padding-bottom:4px}
+:root #composer .cmpFoot{padding-top:6px}
+:root #composer .cmpFoot .cmpChip.cmpIc{border-color:transparent;border-radius:50%;background:var(--hgFill)}
+:root #composer .cmpFoot .cmpChip.cmpIc:hover{border-color:transparent;background:var(--hgFill2);color:var(--tx)}
+:root #composer .cmpFoot .sendBtn{border-color:transparent;border-radius:999px;background:var(--hgFill);color:var(--mu)}
+:root #composer .cmpFoot .sendBtn:hover{border-color:transparent;background:var(--hgFill2);color:var(--tx)}
+:root #composer .cmpFoot .cmpChip:focus-visible,:root #composer .cmpFoot .sendBtn:focus-visible{outline:2px solid var(--hgSel);outline-offset:2px;border-color:transparent}
+:root #composer.ready .cmpFoot #send,:root #composer:has(#q:not(:placeholder-shown)) .cmpFoot #send{background:var(--hgSel);border-color:transparent;color:var(--hgSelFg)}
+:root #composer.ready .cmpFoot #send:hover,:root #composer:has(#q:not(:placeholder-shown)) .cmpFoot #send:hover{background:var(--hgSel);color:var(--hgSelFg);filter:brightness(1.1)}
+:root #composer .cmpFoot .sendBtn.stop{background:var(--hgSel);color:var(--hgSelFg)}
+:root #composer #q::placeholder{color:var(--mu);opacity:1}
+/* sohbet yazısında eğik (markdown _…_ / *…*) */
+.mBd i,.msg p i{font-style:italic}
+/* üzerine gelince zıplama yok: imleç düğmenin kenarındayken düğme kaçıp geri geliyor, titriyordu. Yalnız renk değişir. */
+#srcDlg .btn:hover,#srcDlg .adChip:hover,#srcDlg .adX:hover,:root body.in-nb #composer .sendBtn:hover,:root body.in-nb #composer .cmpChip:hover,:root body.in-nb #panelSources #addFile:hover,:root body.in-nb #panelNotes #addNote2:hover{transform:none;box-shadow:none}
+#srcDlg .adOmni .adGo:hover,:root body.in-nb #composer .sendBtn:hover{filter:brightness(1.08)}
+@media (prefers-reduced-motion:reduce){:root body.in-nb #panelSources #srcList>li::after,:root body.in-nb #srcList input.chk,#srcDlg .adOmni .adGo,:root body.in-nb #composer.composer{transition:none}}
