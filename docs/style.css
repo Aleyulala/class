@@ -2872,6 +2872,10 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 :root body.in-nb #panelSources .selall input.chk:indeterminate::after{width:10px;height:2px;background:var(--hgSelFg)}
 :root body.in-nb #srcList input.chk:focus-visible,:root body.in-nb #panelSources .selall input.chk:focus-visible{outline:2px solid var(--hgSel);outline-offset:2px}
 :root body.in-nb #panelSources .selall{padding:0 8px 0 12px}
+/* “Tümünü seç” işareti satırlardaki işaretle aynı dikey hizada: satır işareti 4px liste + 4px satır boşluğu ardından --srcChk genişliğinde kutunun ortasında; aynı kutu burada kenar boşluğuyla kurulur */
+:root body.in-nb #panelSources{--srcChk:32px}
+:root body.in-nb #srcList .sChk{width:var(--srcChk);height:var(--srcChk)}
+:root body.in-nb #panelSources .selall input.chk{margin:0 calc((var(--srcChk) - 22px) / 2)}
 /* üst işlemler: "Kaynak ekle" ve "Not ekle" aynı aile (dolgulu, çerçevesiz); arama alanı Apple arama kutusu gibi dolgulu */
 :root body.in-nb #panelSources #addFile,:root body.in-nb #panelNotes #addNote2{min-height:42px;padding:0 14px;border:0;border-radius:12px;background:var(--hgFill);color:var(--tx);box-shadow:none;font-weight:600}
 :root body.in-nb #panelNotes #addNote2{justify-content:center;margin-bottom:8px}
@@ -2883,6 +2887,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 @media (pointer:coarse){
   :root body.in-nb #panelSources #srcList>li,:root body.in-nb #panelSources #outList>li{min-height:56px}
   :root body.in-nb #srcList .sMore,:root body.in-nb #srcList .sChk,:root body.in-nb #panelNotes .outItem .x{width:44px;height:44px}
+  :root body.in-nb #panelSources{--srcChk:44px}
   :root body.in-nb #panelSources #addFile,:root body.in-nb #panelNotes #addNote2{min-height:46px}
   :root body.in-nb #panelSources .srcFind{height:44px}
 }

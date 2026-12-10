@@ -1,9 +1,9 @@
 {
-  "version": "2.1.13",
-  "buildNumber": 223,
+  "version": "2.1.14",
+  "buildNumber": 224,
   "channel": "stable",
   "releasedAt": "2026-12-10",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Sohbetten 3D model: “masa 3D modeli yap” gibi yazınca yapay zekâ sand3d ile bir model programı yazar, bilgisayarındaki Class sunucusu bunu güvenli bir kutuda çalıştırıp GLB dosyası üretir; sohbette küçük resmi, ölçüleri ve “3D görüntüle / İndir (.glb)” düğmeleri çıkar. Hatalı programı model en çok 3 denemede kendisi düzeltir. Önizleyici artık GLB, glTF, STL ve OBJ dosyalarını döndürülebilir 3D olarak açar. sand3d kurulu değilse sohbette “3D motorunu kur” düğmesi çıkar (Python 3.11 ya da 3.13 gerekir)."
+  "notes": "Kaynaklar'da “Tümünü seç” onay işareti artık kaynak satırlarındaki onay işaretleriyle tam aynı hizada (önceden telefonda 11, bilgisayarda 5 piksel sağa kayıktı)."
 }

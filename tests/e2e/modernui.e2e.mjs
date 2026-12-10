@@ -5,7 +5,8 @@
    - Gönder düğmesi yazı yazılınca belirginleşir
    - Notlar listesinde notun ilk satırlarından kısa önizleme (madde işaretleri temizlenmiş)
    - Sohbette _eğik_ ve *eğik* yazı eğik; dosya_adi_v2.txt gibi sözcük içindeki alt çizgi dokunulmaz
-   - Seçim işaretleri yuvarlak, en az 22 px; kaynak satırları en az 52 px (dokunma hedefi) */
+   - Seçim işaretleri yuvarlak, en az 22 px; kaynak satırları en az 52 px (dokunma hedefi)
+   - “Tümünü seç” işareti satırlardaki işaretlerle aynı dikey hizada */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pw, serve, appContext } from './helpers.mjs';
@@ -61,6 +62,10 @@ test('modern görünüm: kaynak ekle sayfası, düğme durumları, not önizleme
     const m = await page.evaluate(() => { const li = document.querySelector('#srcList li'); const c = li.querySelector('input.chk'); const cs = getComputedStyle(c); return { h: li.getBoundingClientRect().height, cw: c.getBoundingClientRect().width, radius: cs.borderRadius }; });
     assert.ok(m.h >= 52, `satır yüksekliği ${m.h}`);
     assert.ok(m.cw >= 22, `seçim işareti ${m.cw}px`); assert.equal(m.radius, '50%');
+    /* “Tümünü seç” işareti satırlardaki işaretlerle aynı dikey hizada (kullanıcı kayması gördü: telefonda 11, PC'de 5 px) */
+    await page.waitForSelector('#panelSources .selall:not([hidden])');
+    const al = await page.evaluate(() => { const cx = (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }; return { all: cx(document.querySelector('#panelSources .selall input.chk')), rows: [...document.querySelectorAll('#srcList li input.chk')].map(cx) }; });
+    for (const x of al.rows) assert.ok(Math.abs(al.all - x) <= 1, `Tümünü seç işareti ${al.all.toFixed(1)} px, satır işareti ${x.toFixed(1)} px`);
   });
 
   await t.test('notlarda kısa önizleme', async () => {
