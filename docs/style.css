@@ -2935,3 +2935,22 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 #srcDlg .btn:hover,#srcDlg .adChip:hover,#srcDlg .adX:hover,:root body.in-nb #composer .sendBtn:hover,:root body.in-nb #composer .cmpChip:hover,:root body.in-nb #panelSources #addFile:hover,:root body.in-nb #panelNotes #addNote2:hover{transform:none;box-shadow:none}
 #srcDlg .adOmni .adGo:hover,:root body.in-nb #composer .sendBtn:hover{filter:brightness(1.08)}
 @media (prefers-reduced-motion:reduce){:root body.in-nb #panelSources #srcList>li::after,:root body.in-nb #srcList input.chk,#srcDlg .adOmni .adGo,:root body.in-nb #composer.composer{transition:none}}
+
+/* v2.1.13 · 3D model kartı (sand3d) ve tam ekran 3D görüntüleyici */
+.m3dMsg{display:flex;flex-direction:column;gap:8px;min-width:0}
+.m3dPrev{position:relative;display:grid;place-items:center;width:100%;max-width:440px;aspect-ratio:4/3;padding:0;border:0;border-radius:var(--hgR,14px);overflow:hidden;cursor:pointer;color:var(--mu);
+  background:radial-gradient(120% 90% at 50% 15%,color-mix(in srgb,var(--tx) 6%,transparent),color-mix(in srgb,var(--tx) 12%,transparent))}
+.m3dPrev img{width:100%;height:100%;object-fit:contain;display:block}
+.m3dPrev:focus-visible{outline:2px solid var(--hgSel,var(--ac));outline-offset:2px}
+.m3dPh{display:grid;place-items:center;opacity:.7}
+.m3dBadge{position:absolute;top:10px;left:10px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:650;letter-spacing:.02em;color:var(--tx);
+  background:color-mix(in srgb,var(--bg) 70%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.m3dMeta{color:var(--mu);font-size:12.5px}
+.m3dAct{display:flex;flex-wrap:wrap;gap:8px}
+.m3dAct .btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;text-decoration:none}
+@media (pointer:coarse){.m3dAct .btn,.m3dCodeBtn{min-height:44px}}
+.m3dCodeBtn{align-self:flex-start}
+.pvStage.pv-mesh{padding:0;background:radial-gradient(120% 90% at 50% 10%,color-mix(in srgb,var(--tx) 5%,transparent),color-mix(in srgb,var(--tx) 11%,transparent))}
+.pv3D{width:100%;height:min(68dvh,640px);min-height:280px;touch-action:none;cursor:grab}
+.pv3D:active{cursor:grabbing}
+.v3dCanvas{display:block;width:100%!important;height:100%!important;outline:none}

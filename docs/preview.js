@@ -4,6 +4,7 @@
    Office ve e-kitap (metin), ZIP / TAR / GZIP (içindekileri listeler, içindeki dosyayı da önizler), yazı tipi, GGUF / safetensors,
    bilinmeyen dosyalar için onaltılık döküm. Tür, uzantıya değil dosyanın kendisine bakılarak bulunur (probe.js).
    Oynatılamayan medya için neden yazılır; bilgisayardaki Class sunucusunda ffmpeg varsa MP4 / MP3'e çevirme önerilir. */
+import { meshKind } from './viewer3d.js';
 import { sniff, probe, codecQuery } from './probe.js';
 import { sysProbe } from './sysfile.js';
 import { detectLanguage, highlightCode } from './code.js';
@@ -88,6 +89,8 @@ async function show(f) {
   const url = URL.createObjectURL(f.blob); S.clean.push(() => URL.revokeObjectURL(url));
   const head = new Uint8Array(await f.blob.slice(0, 65536).arrayBuffer());
   const s = sniff(head, f.name, f.type, f.size);
+  const k3 = meshKind(f.name, head); /* GLB / glTF / STL / OBJ → 3D görüntüleyici */
+  if (k3) { s.kind = 'mesh'; s.fmt = { glb: '3D model (glTF ikili, GLB)', gltf: '3D model (glTF)', stl: '3D model (STL)', obj: '3D model (OBJ)' }[k3]; }
   const ctx = { f, s, url, head, blob: f.blob, name: f.name, size: f.size, read: async (o, n) => new Uint8Array(await f.blob.slice(o, o + n).arrayBuffer()) };
   const stage = el('div', { className: `pvStage pv-${s.kind}` });
   const tools = el('div', { className: 'pvTools' });
@@ -102,7 +105,7 @@ async function show(f) {
   ctx.probeP = (['video', 'audio', 'image', 'model'].includes(s.kind) ? probe(ctx.read, f.size, s) : Promise.resolve(null)).catch((e) => ({ tracks: [], tags: {}, notes: [`Çözümlenemedi: ${e.message || e}`] }));
   actions(ctx);
   infoPanel(ctx);
-  const R = { image: rImage, video: rMedia, audio: rMedia, pdf: rPdf, text: rText, doc: rDoc, zip: rZip, archive: rArchive, font: rFont, model: rModel, empty: rEmpty }[s.kind] || rHex;
+  const R = k3 ? (c) => r3D(c, k3) : { image: rImage, video: rMedia, audio: rMedia, pdf: rPdf, text: rText, doc: rDoc, zip: rZip, archive: rArchive, font: rFont, model: rModel, empty: rEmpty }[s.kind] || rHex;
   try { await R(ctx); } catch (e) { stage.replaceChildren(fail('Önizleme açılamadı', String(e?.message || e), ctx)); }
 }
 
@@ -648,6 +651,26 @@ async function rFont(ctx) {
   ctx.stage.append(el('div', { className: 'pvFont' }, sample, ...sizes, glyphs));
   const n = /^(ttf|otf)/.test(ctx.s.mime.split('/')[1]) || ctx.s.mime === 'font/ttf' || ctx.s.mime === 'font/otf' ? fontNames(new Uint8Array(buf)) : {};
   ctx.side.children[0].after(sec('Yazı tipi', kv([['Aile', n[1]], ['Stil', n[2]], ['Tam ad', n[4]], ['Sürüm', n[5]], ['Üretici', n[8]], ['Tasarımcı', n[9]], ['Lisans', (n[13] || '').slice(0, 300)]]), ctx.s.mime.includes('woff') ? el('p', { className: 'pvMuted', text: 'WOFF içindeki ad tablosu sıkıştırılmış olabilir; ayrıntılar okunmadı.' }) : null));
+}
+
+/* ---------- 3D model (GLB / glTF / STL / OBJ): sürükleyerek döndür, tekerlek / iki parmakla yakınlaştır ---------- */
+const mm = (v) => (v >= 1000 ? `${nf(v / 1000, 2)} m` : v >= 10 ? `${nf(v / 10, 1)} cm` : `${nf(v, 1)} mm`);
+async function r3D(ctx, kind) {
+  const box = el('div', { className: 'pv3D' }); ctx.stage.append(box);
+  ctx.status.textContent = '3D model hazırlanıyor…';
+  const { mount3D } = await import('./viewer3d.js');
+  let v;
+  try { v = await mount3D(box, { data: await ctx.blob.arrayBuffer(), kind }); }
+  catch (e) { box.remove(); ctx.status.textContent = ''; ctx.stage.append(fail('3D model gösterilemedi', String(e?.message || e), ctx)); return; }
+  S.clean.push(() => v.dispose());
+  ctx.status.textContent = 'Sürükleyerek döndür · tekerlek ya da iki parmakla yakınlaştır · sağ tık / iki parmakla kaydır';
+  const spin = el('button', { type: 'button', className: 'btn sm', text: 'Kendi kendine dönsün', 'aria-pressed': 'false' });
+  spin.onclick = () => { const on = v.spin(spin.getAttribute('aria-pressed') !== 'true'); spin.setAttribute('aria-pressed', String(on)); spin.textContent = on ? 'Dönmeyi durdur' : 'Kendi kendine dönsün'; };
+  ctx.tools.append(el('button', { type: 'button', className: 'btn sm', text: 'Görünümü sıfırla', onclick: () => { v.reset(); spin.setAttribute('aria-pressed', 'false'); spin.textContent = 'Kendi kendine dönsün'; } }), spin);
+  /* glTF metre birimindedir; STL / OBJ birimsizdir (çoğu zaman mm) */
+  const [x, y, z] = v.info.size; const unitM = kind === 'glb' || kind === 'gltf';
+  const dims = unitM ? `${mm(x * 1000)} × ${mm(z * 1000)} × ${mm(y * 1000)}` : `${nf(x, 1)} × ${nf(z, 1)} × ${nf(y, 1)} (birim dosyada yazmaz)`;
+  ctx.side.children[0]?.after(sec('3D model', kv([['Parça', nf(v.info.meshes)], ['Üçgen', nf(v.info.triangles)], ['Boyut (en × derinlik × yükseklik)', dims]])));
 }
 
 /* ---------- model / boş / ikili ---------- */

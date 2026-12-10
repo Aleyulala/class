@@ -2,6 +2,7 @@
    app.js › routeCmd bu tabloları ve eşleştiricileri kullanır; sıra routeCmd'deki sırayla aynıdır:
    bilimsel araştırma → kaynak bul → araç (zihin haritası, quiz…) → model/sistem → stüdyo aç → yazıya dök → adres ekle
    → fotoğraf düzenle → ajanlar (agents/core.js › match) → doğal stüdyo emirleri → sohbet. */
+import { model3dIntent, model3dInstallIntent } from './model3d.js';
 import { trRestore } from './trfix.js';
 import { editRequest, imageRequest, videoRequest } from './intent.js';
 import { sciIntent } from '../scholar.js';
@@ -173,6 +174,8 @@ export function classify(text, ctx = {}) {
   const sci = files.length ? null : ctx.sciMode && ctx.sciMode !== 'off' ? ctx.sciMode : sciIntent(t);
   if (sci) return 'sci:' + sci;
   if (!files.length && srcFindIntent(t)) return 'srcfind';
+  if (!files.length && model3dInstallIntent(t)) return 'model3d:install';
+  if (!files.length && model3dIntent(t)) return 'model3d';
   if (!files.length) { const tool = toolMatch(t); if (tool) return 'tool:' + tool; }
   const imgs = files.filter((f) => f.img || /^image\//.test(f.type || ''));
   const src = sourceIntent(t, files); if (src) return 'source:' + src.kind;

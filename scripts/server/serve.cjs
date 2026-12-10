@@ -4921,6 +4921,8 @@ function proxyPerfRequest(req, res) {
    (scripts/server/gateway.cjs). Eskiden ayrı bir Python süreci başlatılıp bu uçlar ona aktarılıyordu;
    artık Python gerekmez, sunucu açıldığı an hazırdır. */
 const gatewayApi = require("./gateway.cjs").createGateway();
+/* 3D model: sohbetin yazdığı sand3d programı → GLB (scripts/server/model3d.cjs + sand3d_runner.py) */
+const model3dApi = require("./model3d.cjs").createModel3d({ root: ROOT });
 
 function requestHttpsJson(url, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
@@ -8158,6 +8160,8 @@ async function handleRequest(req, res) {
     }
   }
 
+  if (req.url.startsWith("/api/3d/") && await model3dApi.handle(req, res, { readJsonBody, json })) return;
+
   if (req.url === "/api/nlm/status" && req.method === "GET") {
     return json(res, 200, await nlmStatus());
   }
@@ -8194,6 +8198,7 @@ async function handleRequest(req, res) {
         image: { ready: backendReady || openvinoReady, running: backendProc !== null || openvinoProc !== null },
         godmode: { ok: true, configured: gw.providers.filter((p) => p.configured && p.tier === "cloud").map((p) => p.id) },
         deepgram: { configured: gw.deepgram.configured },
+        model3d: model3dApi.cached() ? { available: !!model3dApi.cached().available } : { available: null },
         perf: perf ? { ok: true, ...perf } : { ok: false, available: false },
       },
       perf: perf ? { ok: true, ...perf } : { ok: false, available: false },

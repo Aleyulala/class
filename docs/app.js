@@ -30,6 +30,7 @@ import { researchNode, SI as SCI_IC } from './research-ui.js';
 import { openBubble, closeBubble } from './bubble.js';
 import { STEPS as ONB, matchOption, isSkip, isFinish, providerFrom, numberOf } from './onboard.js';
 import { sciIntent, MODES as SCI_MODES } from './scholar.js';
+import { model3dIntent, model3dInstallIntent, model3dMessages, extractProgram, fileSlug, fmtSize as fmt3dSize } from './agents/model3d.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 /* Telefon klavyesi: Android Chrome (108+) ve iOS Safari klavye açılınca yalnız görünür alanı (visualViewport)
@@ -1129,6 +1130,7 @@ function msgNode(m, i) {
   else if (m.kind === 'web') bd.append(webNode(m));
   else if (m.kind === 'research') bd.append(researchNode(m, sciDeps));
   else if (m.kind === 'files') bd.append(filesNode(m));
+  else if (m.kind === 'model3d' || m.m3dInstall) bd.append(model3dNode(m));
   else if (m.kind === 'todo') bd.append(todoNode(m));
   else if (m.kind === 'jplan') bd.append(jplanNode(m));
   else if (m.kind === 'godmode') bd.append(window.defterGodmode ? window.defterGodmode.renderChatMessage(m, { md, saveNote, toast, uid }) : el('div', { textContent: m.text }));
@@ -2305,6 +2307,106 @@ function findSources(topic, raw) {
     return m;
   } }).catch(() => {});
 }
+/* ---------- 3D model (sand3d) ----------
+   "masa 3D modeli yap": seçili dil modeli kısa bir sand3d programı yazar → yerel sunucu bilgisayardaki Python + Blender (bpy)
+   ile çalıştırır (güvenlik denetimiyle: yalnız 3D komutları, dosya / ağ / sistem yok) → GLB sohbette 3D kart olarak gelir.
+   Program hata verirse hata metni modele verilip en çok iki kez düzeltmesi istenir. Sunucu ya da sand3d yoksa dürüstçe söylenir. */
+const M3D_NO_SERVER = '3D model için Class’ın yerel sunucusu gerekiyor: modeli bilgisayarındaki Blender motoru (sand3d) kurar, bu iş tarayıcıda ya da telefonda yapılamaz. Class’ı bilgisayarda başlatıcıyla aç, sonra yeniden iste.';
+async function m3dJson(path, body, signal) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : { signal });
+  if (r.status === 404) throw Object.assign(new Error('Yerel sunucu 3D modeli tanımıyor (eski sürüm). Class’ı güncelleyip yeniden başlat.'), { old: true });
+  if (!r.ok) throw new Error(`Yerel sunucu hata verdi (HTTP ${r.status}).`);
+  return r.json();
+}
+function make3D(subject, raw) {
+  if (!nb) { toast('Önce bir not defteri aç.'); return; }
+  if (!subject) {
+    chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: raw },
+      { id: uid(), role: 'assistant', via: '3D model', at: Date.now(), text: 'Neyin 3D modelini yapayım? Ör. “masa 3D modeli yap”, “3D model yap: kupa” ya da “/3d dişli çark”.' });
+    renderChat(); persistChat(); return;
+  }
+  chatTask({ cmd: raw, via: '3D model', label: `“${subject}” için 3D model hazırlanıyor`, run: async (set, signal) => {
+    let srv = null; try { srv = await window.defterHub?.server?.(true); } catch {}
+    if (!srv?.ok) return { text: M3D_NO_SERVER };
+    set('3D motoru (sand3d) denetleniyor…');
+    let st; try { st = await m3dJson('/api/3d/status', null, signal); } catch (e) { return { text: String(e.message || e) }; }
+    if (!st.available) return st.installing ? { text: 'sand3d şu an kuruluyor; bitince yeniden iste.' } : { text: st.reason || 'sand3d kullanılamıyor.', m3dInstall: !!st.canInstall };
+    if (needModel()) return { text: 'Programı yazacak bir dil modeli seçili değil. Önce bir model seç (sohbette “model seç” yaz), sonra yeniden iste.' };
+    let prev = null, last = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      set(attempt === 1 ? 'Model 3D programını yazıyor…' : `Program hata verdi; model düzeltiyor (${attempt}. deneme)…`);
+      const reply = await complete(model3dMessages(subject, prev), { signal, maxTokens: 1600, temperature: 0.2 });
+      const code = extractProgram(reply);
+      if (!code) { last = { code: '', r: { error: 'Model bir program yazmadı.' } }; prev = { code: reply.slice(0, 1200), error: 'No python code block was found. Reply with ONE ```python code block that uses sand3d.' }; continue; }
+      set(attempt === 1 ? 'Blender model kuruyor…' : `Blender model kuruyor (${attempt}. deneme)…`);
+      const r = await m3dJson('/api/3d/build', { code, name: fileSlug(subject) }, signal);
+      if (r.ok) {
+        const bytes = Uint8Array.from(atob(r.glb), (c) => c.charCodeAt(0));
+        const blob = new Blob([bytes], { type: 'model/gltf-binary' });
+        set('Önizleme resmi çiziliyor…');
+        let thumb = null; try { thumb = (await (await import('./viewer3d.js')).snapshot3D(bytes.buffer.slice(0), 'glb'))?.blob || null; } catch {}
+        const tries = attempt > 1 ? ` (${attempt}. denemede)` : '';
+        return { kind: 'model3d', blob, thumb, text: `**${subject}** · 3D model hazır${tries}. Döndürmek için resme dokun.`,
+          m3d: { subject, code, fname: `${r.name || fileSlug(subject)}.glb`, parts: r.parts, triangles: r.triangles, size: r.size, unit: r.unit, seconds: r.seconds, version: r.version } };
+      }
+      last = { code, r };
+      if (['missing', 'busy', 'bad'].includes(r.kind)) break;
+      prev = { code, error: r.detail || r.error };
+    }
+    const why = last?.r?.error || 'bilinmeyen hata';
+    return { text: `“${subject}” için 3D model yapılamadı: ${why}\n\nDaha basit tarif etmeyi dene (ör. “dört ayaklı basit masa 3D modeli yap”) ya da daha güçlü bir model seç.`, kind: last?.code ? 'model3d' : undefined, m3d: last?.code ? { subject, code: last.code, failed: true } : undefined };
+  } }).catch(() => {});
+}
+/* "3D motorunu kur": bilgisayarda Python 3.11/3.13 varsa ayrı bir ortama sand3d + bpy indirir (~400 MB). Sohbeti kilitlemez; mesaj ilerledikçe güncellenir. */
+async function install3D(raw) {
+  if (!nb) { toast('Önce bir not defteri aç.'); return; }
+  const m = { id: uid(), role: 'assistant', via: '3D model', at: Date.now(), text: '3D motoru (sand3d) kurulumu başlatılıyor…' };
+  if (raw) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: raw });
+  chat.push(m); renderChat();
+  const paint = () => { const n = $(`#msgs .msg[data-mid="${m.id}"] .mBd`); if (n) n.innerHTML = md(m.text); };
+  let srv = null; try { srv = await window.defterHub?.server?.(true); } catch {}
+  if (!srv?.ok) { m.text = M3D_NO_SERVER; paint(); persistChat(); return; }
+  try {
+    const r = await m3dJson('/api/3d/install', {});
+    if (r.available) { m.text = 'sand3d zaten kurulu. “masa 3D modeli yap” gibi yazabilirsin.'; paint(); persistChat(); return; }
+    if (!r.ok) { m.text = r.error || 'Kurulum başlatılamadı.'; paint(); persistChat(); return; }
+  } catch (e) { m.text = String(e.message || e); paint(); persistChat(); return; }
+  const t0 = Date.now();
+  const poll = async () => {
+    let st = null; try { st = await m3dJson('/api/3d/status'); } catch {}
+    const mins = Math.floor((Date.now() - t0) / 60000);
+    if (st?.installing) { m.text = `sand3d ve Blender çekirdeği indiriliyor${mins ? ` (${mins} dk)` : ''}… Bu sırada sohbeti kullanabilirsin.\n\n${(st.installLog || []).slice(-3).map((l) => `_${l.replace(/[_*`]/g, ' ')}_`).join('\n')}`; paint(); setTimeout(poll, 4000); return; }
+    m.text = st?.available ? `3D motoru kuruldu (sand3d ${st.version}, Blender ${st.bpy}). Şimdi “masa 3D modeli yap” gibi yazabilirsin.` : `Kurulum bitmedi: ${st?.lastInstallError || st?.reason || 'sunucuya ulaşılamadı'}`;
+    paint(); persistChat();
+  };
+  setTimeout(poll, 2000);
+}
+const CUBE_SVG = '<svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8 20 7.2v9.6L12 21.2 4 16.8V7.2z"/><path d="M4 7.2 12 11.6l8-4.4M12 11.6v9.6"/></svg>';
+function model3dNode(m) {
+  const d = m.m3d || {};
+  const head = el('div'); head.innerHTML = md(m.text || '');
+  const kids = [head];
+  if (m.blob instanceof Blob) {
+    const name = d.fname || 'model.glb';
+    const open = () => preview({ blob: m.blob, name });
+    kids.push(el('button', { type: 'button', className: 'm3dPrev', title: '3D görüntüle: döndür, yakınlaştır', 'aria-label': `${d.subject || 'Model'}: 3D görüntüle`, onclick: open },
+      m.thumb instanceof Blob ? el('img', { src: makeBlobUrl(m.thumb), alt: '', loading: 'lazy', decoding: 'async' }) : el('span', { className: 'm3dPh', innerHTML: CUBE_SVG }),
+      el('span', { className: 'm3dBadge', textContent: '3D' })));
+    const meta = [fmt3dSize(d.size, d.unit), d.parts ? `${d.parts} parça` : '', d.triangles ? `${Number(d.triangles).toLocaleString('tr-TR')} üçgen` : '', d.version ? `sand3d ${d.version}` : ''].filter(Boolean).join(' · ');
+    if (meta) kids.push(el('small', { className: 'm3dMeta', textContent: meta }));
+    kids.push(el('div', { className: 'm3dAct' },
+      el('button', { type: 'button', className: 'btn sm primary', textContent: '3D görüntüle', onclick: open }),
+      el('a', { className: 'btn sm', href: makeBlobUrl(m.blob), download: name, textContent: 'İndir (.glb)' })));
+  }
+  if (m.m3dInstall) kids.push(el('div', { className: 'm3dAct' }, el('button', { type: 'button', className: 'btn sm primary', textContent: '3D motorunu kur (~400 MB)', onclick: (e) => { e.currentTarget.disabled = true; m.m3dInstall = false; persistChat(); install3D(''); } })));
+  if (d.code) {
+    const code = el('div', { className: 'm3dCode', hidden: true }); code.innerHTML = md('```python\n' + d.code + '\n```');
+    const tg = el('button', { type: 'button', className: 'btn sm m3dCodeBtn', textContent: d.failed ? 'Modelin yazdığı programı göster' : 'Programı göster', 'aria-expanded': 'false' });
+    tg.onclick = () => { code.hidden = !code.hidden; tg.setAttribute('aria-expanded', String(!code.hidden)); tg.textContent = code.hidden ? (d.failed ? 'Modelin yazdığı programı göster' : 'Programı göster') : 'Programı gizle'; };
+    kids.push(tg, code);
+  }
+  return el('div', { className: 'm3dMsg' }, ...kids);
+}
 /* yeniden üret: yazılan cümleyi yeniden ajana yönlendir ya da Araçlar adını çalıştır */
 function redo(t) {
   if (naturalCmd(t)) return;
@@ -2456,6 +2558,9 @@ function routeCmd(t) {
   if (sci) return want('Bilimsel araştırma ajanı', () => { clearQ(); sciAsk(t, sci).catch((e) => { if (!nb || /Başka bir işlem/.test(e?.message)) toast(e?.message || 'Araştırma başlatılamadı.'); }); });
   const sf = pending.length ? null : srcFindIntent(t);
   if (sf) return want('Kaynak', () => { clearQ(); findSources(sf.topic, t); });
+  if (!pending.length && model3dInstallIntent(t)) return want('3D model', () => { clearQ(); install3D(t); });
+  const m3 = pending.length ? null : model3dIntent(t);
+  if (m3) return want('3D model', () => { clearQ(); make3D(m3.subject, t); });
   if (!pending.length && toolCmd(t)) return true;
   if (studioText(t)) return true;
   /* düzenleme isteği ama fotoğraf eklenmemiş: sohbetteki son fotoğraf düzenlenir ("bunu siyah beyaz yap") */
