@@ -17,7 +17,7 @@ import { LANGUAGES, detectLanguage, chunkCode, codeHtml, codeKey } from './code.
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
 import { parseJarvis, planFor, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
-import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent } from './agents/route.js';
+import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent, srcFindIntent } from './agents/route.js';
 import { syncNote } from './srcadd.js';
 import { ksysPasted, ksysTarget, ksysMessages, ksysAudit } from './agents/ksys.js';
 import { explainError, errorMarkdown } from './errtext.js';
@@ -2277,6 +2277,29 @@ function studioCmd(kind, arg, raw) {
     inp.click();
   }
 }
+/* "X hakkında kaynak bul": modele gitmez (küçük model kaynak uydurabilir). Web'de (yerel sunucu yoksa Vikipedi'de) arar;
+   yalnız konu sözcükleri geçen sonuçlar "Kaynak ekle" düğmeleriyle sohbete düşer. Konu yazılmadıysa defterin adı konu olur. */
+const PLAIN_NB = /^(?:adsız|ilk not defterim|yeni (?:not )?defter|not defteri)/i;
+function findSources(topic, raw) {
+  const G = window.defterHub?.gen; if (!G) { toast('Stüdyolar yüklenemedi.'); return; }
+  const title = String(nb?.title || '').trim();
+  const q = topic || (title && !PLAIN_NB.test(title) ? title : '');
+  if (!q) {
+    chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: raw },
+      { id: uid(), role: 'assistant', via: 'Kaynak bul', at: Date.now(), text: 'Hangi konuda kaynak arayayım? Konuyu da yaz: “fotosentez hakkında kaynak bul” ya da “kaynak bul: kara delik”.' });
+    renderChat(); persistChat(); return;
+  }
+  chatTask({ cmd: raw, via: 'Kaynak bul', label: `“${q}” için kaynak aranıyor`, run: async (set, signal) => {
+    let srv = false; try { srv = !!(await window.defterHub?.server?.())?.ok; } catch {}
+    const rows = await G.web(q, set, signal);
+    const m = G.webMsg(q, rows);
+    const where = srv ? '' : '\n\n_Yerel sunucu bağlı değil: tüm web yerine Vikipedi’de arandı._';
+    m.text = rows.length
+      ? `**“${q}”** için konuyla ilgili ${rows.length} kaynak${topic ? '' : ' (konu: defterin adı)'}. Eklemek istediğinin altındaki “Kaynak ekle”ye dokun.${where}`
+      : `“${q}” için konuyla ilgili kaynak bulunamadı (konuyla ilgisiz sonuçlar gösterilmez). Konuyu daha açık yaz, ör. “fotosentezde ışık evreleri hakkında kaynak bul”.${where}`;
+    return m;
+  } }).catch(() => {});
+}
 /* yeniden üret: yazılan cümleyi yeniden ajana yönlendir ya da Araçlar adını çalıştır */
 function redo(t) {
   if (naturalCmd(t)) return;
@@ -2426,6 +2449,8 @@ function routeCmd(t) {
   /* bilimsel araştırma: sohbet kutusunda Bilim/Derin kipi açıksa ya da cümle makale/literatür istiyorsa */
   const sci = pending.length ? null : sciMode !== 'off' ? sciMode : sciIntent(t);
   if (sci) return want('Bilimsel araştırma ajanı', () => { clearQ(); sciAsk(t, sci).catch((e) => { if (!nb || /Başka bir işlem/.test(e?.message)) toast(e?.message || 'Araştırma başlatılamadı.'); }); });
+  const sf = pending.length ? null : srcFindIntent(t);
+  if (sf) return want('Kaynak', () => { clearQ(); findSources(sf.topic, t); });
   if (!pending.length && toolCmd(t)) return true;
   if (studioText(t)) return true;
   /* düzenleme isteği ama fotoğraf eklenmemiş: sohbetteki son fotoğraf düzenlenir ("bunu siyah beyaz yap") */

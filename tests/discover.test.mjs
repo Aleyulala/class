@@ -70,3 +70,20 @@ test('kaynak metni: adres satırı ve dürüst not', () => {
 test('rica biçimleri de atılır', () => {
   for (const [t, q] of [['kara delikler hakkında makale bulur musun?', 'kara delikler'], ['Mitoz bölünme kaynakları getirir misin', 'Mitoz bölünme'], ['Yapay zekâ etiği hakkında kaynak ekler misiniz', 'Yapay zekâ etiği'], ['enerji kaynakları', 'enerji kaynakları']]) assert.equal(discoverQuery(t), q, t);
 });
+
+test('konusuz ya da işaret eden istek boş konu verir', () => {
+  for (const t of ['kaynak bul', 'kaynaklar bulur musun?', 'bu konuyla ilgili kaynak bul', 'bununla ilgili kaynak getir', 'bana kaynak öner']) assert.equal(discoverQuery(t), '', t);
+  assert.equal(discoverQuery('fotosentezle ilgili kaynak bul'), 'fotosentez');
+  assert.equal(discoverQuery('kaynak bul: kara delik'), 'kara delik');
+});
+
+test('sunucusuz keşif: konu sözcüğü geçmeyen sonuçlar atılır, başlıkta geçen öne çıkar', async () => {
+  const pages = {
+    tr: [['Karadeniz', 'Karadeniz, kara ile çevrili bir iç denizdir; kıyıları uzundur.'], ['Olay ufku', 'Olay ufku, bir kara deliğin çevresindeki sınırdır; ışık kaçamaz.'], ['Kara delik', 'Kara delik, kütleçekimi çok güçlü bir uzay bölgesidir.'], ['Kaynak', 'Kaynak sözcüğü bilginin alındığı yeri anlatan bir terimdir.']],
+    en: [['Kara (film)', 'Kara is a 2008 film; the word means black in Turkish and appears in many names.']],
+  };
+  const fetch = async (u) => { const x = new URL(u); const list = pages[x.hostname.split('.')[0]] || [];
+    return { ok: true, json: async () => ({ query: { pages: Object.fromEntries(list.map(([t, e], i) => [i, { index: i, title: t, fullurl: `https://x/${t}`, extract: e }])) } }) }; };
+  const rows = await wikiDiscover(discoverQuery('kara delikler hakkında kaynak bul'), { fetch });
+  assert.deepEqual(rows.map((r) => r.title), ['Kara delik', 'Olay ufku']);
+});

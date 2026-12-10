@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { searchTerms, wikiSearch, dedupeSentences, collapseRepeats, cleanAnswer, sourceDigest, answerMessages } from '../docs/agents/webanswer.js';
+import { searchTerms, wikiSearch, browserSearch, topicKeys, fold, relevantRows, dedupeSentences, collapseRepeats, cleanAnswer, sourceDigest, answerMessages } from '../docs/agents/webanswer.js';
 import { createHarnesses } from '../docs/agents/harness.js';
 import { createTools, registerCoreTools } from '../docs/agents/tools.js';
 
@@ -55,4 +55,62 @@ test('web araştırma ajanı: .md dosyası değil, sohbette kaynaklı cevap (sun
   assert.doesNotMatch(a.text, /Umarım/);
   assert.match(a.text, /Vikipedi arandı/);
   assert.equal(a.content.length, 1);
+});
+
+/* "kaynak bul" alakasız sonuç getiriyordu: istek sözcükleri ("hakkında kaynak") aramaya karışıyor, Türkçe sözcükle İngilizce
+   Vikipedi'de aranıyor ve sonuçlar konuya göre süzülmüyordu. */
+test('kaynak isteği kalıpları aramaya karışmaz', () => {
+  for (const [t, q] of [
+    ['fotosentez hakkında kaynak bul', 'fotosentez'],
+    ['bana iklim değişikliği ile ilgili kaynaklar bulur musun?', 'iklim değişikliği'],
+    ['Mitoz bölünmeyle ilgili kaynak getir', 'Mitoz bölünme'],
+    ['fotosentezle ilgili kaynak öner', 'fotosentez'],
+    ['kara delikler için kaynak bul', 'kara delikler'],
+    ['kaynak bul: Osmanlı mimarisi', 'Osmanlı mimarisi'],
+    ['kaynak bul yapay zeka etiği', 'yapay zeka etiği'],
+    ['Osmanlı ekonomisi kaynakları bul', 'Osmanlı ekonomisi'],
+    ['lütfen kuantum bilgisayar hakkında güvenilir kaynak bulur musunuz', 'kuantum bilgisayar'],
+    ['enerji kaynakları', 'enerji kaynakları'],
+  ]) assert.equal(searchTerms(t), q, t);
+});
+
+test('konu sözcükleri: ekler ve yumuşama tolere edilir, dolgu sözcükleri atılır', () => {
+  assert.deepEqual(topicKeys('fotosentez'), ['fotosente']);
+  assert.deepEqual(topicKeys('kara delikler hakkında'), ['kara', 'deli']);
+  assert.deepEqual(topicKeys('Yapay zekâ etiği nedir'), ['yapa', 'zeka', 'eti']);
+  assert.deepEqual(topicKeys('ve bir bu'), []);
+  assert.equal(fold('İklim DEĞİŞİKLİĞİ çığ'), 'iklim degisikligi cig');
+});
+
+test('isabet süzgeci: konu sözcükleri geçmeyen sonuç atılır, başlıkta geçen öne çıkar', () => {
+  const rows = [
+    { title: 'Bitki', url: 'u1', content: 'Bitkiler fotosentez yapan canlılardır; ışıkla besin üretirler.' },
+    { title: 'Kaynak (kaynakça)', url: 'u2', content: 'Kaynak, bir bilginin alındığı yerdir.' },
+    { title: 'Fotosentez', url: 'u3', content: 'Fotosentez, ışık enerjisinin kimyasal enerjiye dönüşmesidir.' },
+    { title: 'Photosynthesis', url: 'u4', content: 'Photosynthesis is a process used by plants.' },
+  ];
+  assert.deepEqual(relevantRows(rows, 'fotosentez').map((r) => r.url), ['u3', 'u1']);
+  /* iki sözcüklü konuda ikisi de geçmeli: yalnız "kara" geçen sayfa alakasızdır */
+  const two = [
+    { title: 'Karadeniz', url: 'a', content: 'Karadeniz kara ile çevrili bir iç denizdir.' },
+    { title: 'Kara delik', url: 'b', content: 'Kara delik, ışığın bile kaçamadığı bölgedir.' },
+    { title: 'Olay ufku', url: 'c', content: 'Bir kara deliğin sınırına olay ufku denir.' },
+  ];
+  assert.deepEqual(relevantRows(two, 'kara delikler').map((r) => r.url), ['b', 'c']);
+  /* konu sözcüğü çıkmazsa (ör. tek harfli) süzgeç bir şey atmaz */
+  assert.equal(relevantRows(rows, 'x').length, 4);
+});
+
+test('sunucusuz arama: Türkçe sözcükle İngilizce Vikipedi sonucu alakasızsa eklenmez', async () => {
+  const seen = [];
+  const fetch = async (u) => {
+    const x = new URL(u); const lang = x.hostname.split('.')[0]; seen.push([lang, x.searchParams.get('gsrsearch')]);
+    const list = lang === 'tr'
+      ? [['Fotosentez', 'Fotosentez, bitkilerin ışık enerjisini kimyasal enerjiye çevirmesidir.'], ['Kaynak', 'Kaynak, bilginin alındığı yer anlamına gelen bir sözcüktür.']]
+      : [['Fotosentez (album)', 'Fotosentez is a 2004 album by a Turkish band, named after photosynthesis.'], ['Source', 'A source is the origin of something, a word with many meanings.']];
+    return { ok: true, json: async () => ({ query: { pages: Object.fromEntries(list.map(([t, e], i) => [i, { index: i, title: t, fullurl: `https://${lang}.wikipedia.org/wiki/${t}`, extract: e }])) } }) };
+  };
+  const rows = await browserSearch('fotosentez hakkında kaynak bul', { fetch });
+  assert.deepEqual(seen.map(([l, q]) => [l, q]), [['tr', 'fotosentez'], ['en', 'fotosentez']]);
+  assert.deepEqual(rows.map((r) => r.title), ['Fotosentez', 'Fotosentez (album)']);
 });

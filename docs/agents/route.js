@@ -1,6 +1,6 @@
 /* Sohbet yönlendiricisinin saf parçaları (DOM'suz; Node'da derlemle sınanır: tests/route.test.mjs).
    app.js › routeCmd bu tabloları ve eşleştiricileri kullanır; sıra routeCmd'deki sırayla aynıdır:
-   bilimsel araştırma → araç (zihin haritası, quiz…) → model/sistem → stüdyo aç → yazıya dök → adres ekle
+   bilimsel araştırma → kaynak bul → araç (zihin haritası, quiz…) → model/sistem → stüdyo aç → yazıya dök → adres ekle
    → fotoğraf düzenle → ajanlar (agents/core.js › match) → doğal stüdyo emirleri → sohbet. */
 import { trRestore } from './trfix.js';
 import { editRequest, imageRequest, videoRequest } from './intent.js';
@@ -8,8 +8,23 @@ import { sciIntent } from '../scholar.js';
 import { chatOptions as wbChatOptions } from '../wayback.js';
 import { sourceIntent } from '../srcadd.js';
 import { ksysPasted } from './ksys.js';
+import { topicOf } from './webanswer.js';
 
 export { trRestore, sourceIntent };
+
+/* ---------- Kaynak bul: "fotosentez hakkında kaynak bul", "kaynak bul: kara delik", "X ile ilgili kaynaklar getirir misin" ----------
+   Modele gitmez (küçük model kaynak uydurabilir): doğrudan web'de / Vikipedi'de arar, konuyla ilgili sonuçlar sohbette
+   "Kaynak ekle" düğmeleriyle gelir. "makale bul" bilimsel aramaya, "kaynak ekle" kaynak eklemeye, "kaynakları göster"
+   kaynaklar paneline gider; bunlar burada yakalanmaz. */
+const FIND_W = '(?:birkaç\\s+|biraz\\s+|yeni\\s+|güvenilir\\s+|iyi\\s+)?(?:web\\s+)?(?:kaynak|kaynaklar|kaynakları|kaynaklari|kaynağı|kaynagi)';
+const FIND_V = '(?:bul|ara|getir|öner|oner|keşfet|kesfet)(?:[ae]bilir|ur|ür|ır|ir|ar|er|un|ün|in|ın)?(?:\\s+m[ıiuü]s[ıiuü]n(?:[ıiuü]z)?)?';
+const FIND_RX = new RegExp(`(?:^|\\s)(?:bana\\s+)?${FIND_W}\\s+${FIND_V}(?=\\s*[.!?]*$|\\s*[:,-]?\\s+\\S)`, 'i');
+/** { topic } (konu yoksa topic: '') ya da null */
+export function srcFindIntent(text) {
+  const t = String(text || '').trim();
+  if (!t || t.length > 200 || !FIND_RX.test(t)) return null;
+  return { topic: topicOf(t) };
+}
 
 /* ---------- Araçlar: "zihin haritası çıkar", "sesli özet hazırla", "SSS hazırlar mısın"… ---------- */
 export const TOOL_NAT = [
@@ -157,6 +172,7 @@ export function classify(text, ctx = {}) {
   if (/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*\S/i.test(t)) return 'task';
   const sci = files.length ? null : ctx.sciMode && ctx.sciMode !== 'off' ? ctx.sciMode : sciIntent(t);
   if (sci) return 'sci:' + sci;
+  if (!files.length && srcFindIntent(t)) return 'srcfind';
   if (!files.length) { const tool = toolMatch(t); if (tool) return 'tool:' + tool; }
   const imgs = files.filter((f) => f.img || /^image\//.test(f.type || ''));
   const src = sourceIntent(t, files); if (src) return 'source:' + src.kind;

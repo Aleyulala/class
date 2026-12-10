@@ -4,13 +4,66 @@
    - Model varsa: soruyu yalnız kaynaklara dayanarak cevaplar, her bilginin sonunda [n]; "şunları yapabilirsiniz" türü genel öğüt yazmaz.
    - Model yoksa: bunu açıkça söyler ve her kaynağın ilk cümlelerini (tekrarsız) gösterir; uydurma özet yazmaz. */
 
-/** "webde yapay zeka nedir ara", "internette X araştır", "X hakkında araştırma yap" → arama sözcükleri */
-export function searchTerms(text) {
-  let q = String(text || '').trim();
-  q = q.replace(/^(?:lütfen\s+)?(?:web(?:'?de|’?de|de)?|internet(?:te|ten)?|google(?:'?da|’?da|da)?|bing(?:'?de|de)?|çevrimiçi|online)\s+/i, '');
+/* "X hakkında kaynak bul", "bana X ile ilgili kaynaklar getirir misin", "kaynak bul: X" gibi istek kalıpları. Bunlar aramaya
+   karışınca ("fotosentez hakkında kaynak") Vikipedi "kaynak" sözcüğü geçen alakasız maddeler döndürüyordu. */
+const SRC_W = '(?:birkaç\\s+|biraz\\s+|yeni\\s+|güvenilir\\s+|iyi\\s+)?(?:web\\s+)?(?:kaynak|kaynaklar|kaynakları|kaynaklari|kaynağı|kaynagi|makale|makaleler|makaleleri|sayfa|sayfalar|sayfaları)';
+const SRC_V = '(?:bul|ara|getir|ekle|öner|oner|keşfet|kesfet|göster|listele)[a-zçğıöşü]*(?:\\s+m[ıiuü]s[ıiuü]n[a-zçğıöşü]*)?';
+const ABOUT = '(?:\\s+(?:hakkında|hakkinda|ile\\s+ilgili|için|icin|konusunda|konulu|üzerine|uzerine)|[’\']?y?l[ae]\\s+ilgili)';
+export const ABOUT_RX = new RegExp(`${ABOUT}\\s+(?:bana\\s+)?${SRC_W}(?:\\s*${SRC_V})?\\s*[.!?]*$`, 'i');
+export const ASK_RX = new RegExp(`(?:^|\\s+)(?:bana\\s+)?${SRC_W}\\s*${SRC_V}\\s*[.!?]*$`, 'i');
+const LEAD_RX = new RegExp(`^(?:bana\\s+)?${SRC_W}\\s+(?:bul|ara|getir|öner|göster)(?:\\s*[:,-])?\\s+(?=\\S)`, 'i');
+const DEICTIC = /^(?:(?:bu|şu|o)(?:\s+(?:konu|konuyla|konuya|konuda|konunun|konular|başlık|mesaj|cevap|soru))?|bununla|buna|bunun|bunlarla|onunla|ona)$/i;
+
+/** Yalnız konu: istek ve rica sözcükleri atılır; geriye konu kalmazsa ya da "bu konu" gibi bir işaretse '' */
+export function topicOf(text) {
+  let q = String(text || '').replace(/\s+/g, ' ').trim();
+  q = q.replace(/^(?:lütfen\s+)?(?:bana\s+)?/i, '').replace(/[,\s]+(?:bana|lütfen|acaba)\s*([.!?]*)$/i, '$1');
+  q = q.replace(/^(?:web(?:'?de|’?de|de)?|internet(?:te|ten)?|google(?:'?da|’?da|da)?|bing(?:'?de|de)?|çevrimiçi|online)\s+/i, '');
+  q = q.replace(LEAD_RX, '').replace(ABOUT_RX, '').replace(ASK_RX, '');
   q = q.replace(/\s+(?:hakkında|ile\s+ilgili|konusunda)?\s*(?:web(?:'?de|de)?\s+)?(?:bir\s+)?(?:ara|araştır|araştırma\s+yap|arat|bul|bak)(?:[ıi]?r\s*m[ıi]s[ıi]n(?:[ıi]z)?|ar\s*m[ıi]s[ıi]n|sana|[ıi]n)?\s*[.!?]*$/i, '');
   q = q.replace(/^(?:ara|araştır|arat)\s*[:,-]?\s*/i, '');
-  return q.replace(/\s+/g, ' ').trim() || String(text || '').trim();
+  q = q.replace(/[.!?]+$/, '').replace(/\s+/g, ' ').trim();
+  return DEICTIC.test(q) ? '' : q;
+}
+/** "webde yapay zeka nedir ara", "internette X araştır", "X hakkında kaynak bul" → arama sözcükleri */
+export function searchTerms(text) {
+  return topicOf(text) || String(text || '').trim();
+}
+
+/* ---------- konuya göre süzme ---------- */
+/** Türkçe küçük harf + şapka/çengel/nokta atılır: "Değişikliği" → "degisikligi", "zekâ" → "zeka" */
+export const fold = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+const STOP = new Set(('hakkinda ilgili icin ile ve veya ya da de ki bir bu su o ne nedir nelerdir nasil neden niye hangi kim kac gibi olan olarak uzerine konusunda '
+  + 'en cok daha az mi mu bana lutfen kaynak kaynaklar kaynaklari makale makaleler bilgi sayfa bul ara getir oner '
+  + 'the of and or in on for to a an is are what how why who about with').split(' '));
+const SUFFIX = ['lerinin', 'larinin', 'lerini', 'larini', 'lerine', 'larina', 'lerin', 'larin', 'leri', 'lari', 'ler', 'lar', 'nin', 'nun', 'den', 'dan', 'ten', 'tan', 'si', 'su', 'yi', 'yu', 'ni', 'nu', 'in', 'un', 'de', 'da', 'te', 'ta', 'e', 'a', 'i', 'u'];
+/** Konunun arama anahtarları: dolgu sözcükleri atılır, ekler kırpılır (delikler → deli, etiği → eti), sondan bir harf payı bırakılır */
+export function topicKeys(query) {
+  const out = [];
+  for (const w of fold(query).split(/[^\p{L}\p{N}]+/u)) {
+    if (!w || STOP.has(w) || (w.length < 3 && !/\d/.test(w))) continue;
+    let stem = w;
+    const suf = SUFFIX.find((s) => w.endsWith(s) && w.length - s.length >= 4);
+    if (suf) { stem = w.slice(0, -suf.length); if (/^[aeiu]/.test(suf) && /[gbcd]$/.test(stem)) stem = stem.slice(0, -1); } /* yumuşama: etiği → etik */
+    const key = stem.length >= 5 ? stem.slice(0, -1) : stem;
+    if (!out.includes(key)) out.push(key);
+  }
+  return out;
+}
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Konuyla ilgili sonuçlar: konu sözcüklerinin yeterincesi başlık + özet + içerikte geçmeli (1–2 sözcükte hepsi, fazlasında %60);
+ *  başlıkta geçenler öne alınır, eşitlikte arama sırası korunur. Konu sözcüğü çıkarılamazsa liste olduğu gibi döner. */
+export function relevantRows(rows, query) {
+  const list = Array.isArray(rows) ? rows : [];
+  const keys = topicKeys(topicOf(query) || query); if (!keys.length) return list.slice();
+  const need = keys.length <= 2 ? keys.length : Math.ceil(keys.length * 0.6);
+  const rx = keys.map((k) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${esc(k)}`, 'u'));
+  const whole = fold(topicOf(query) || query).replace(/\s+/g, ' ').trim();
+  return list.map((r, i) => {
+    const t = fold(r?.title), body = `${t} ${fold(r?.snippet)} ${fold(r?.content)}`;
+    const inT = rx.filter((x) => x.test(t)).length, inB = rx.filter((x) => x.test(body)).length;
+    return { r, i, ok: inB >= need, score: inT * 3 + inB + (t === whole ? 5 : 0) };
+  }).filter((x) => x.ok).sort((a, b) => b.score - a.score || a.i - b.i).map((x) => x.r);
 }
 
 const strip = (s) => String(s || '').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
@@ -27,11 +80,11 @@ export async function wikiSearch(query, { fetch: f = globalThis.fetch, lang = 't
     .filter((x) => x.content.length > 40);
 }
 
-/** Türkçe Vikipedi azsa İngilizceyle tamamlar. */
+/** Türkçe Vikipedi azsa İngilizceyle tamamlar. İstek sözcükleri atılır; konuyla ilgisiz sonuç (her iki dilde) listeye girmez. */
 export async function browserSearch(query, opts = {}) {
-  let rows = [];
-  try { rows = await wikiSearch(query, { ...opts, lang: 'tr' }); } catch (e) { if (opts.signal?.aborted) throw e; }
-  if (rows.length < 3) { try { rows = rows.concat(await wikiSearch(query, { ...opts, lang: 'en', limit: 4 })); } catch (e) { if (opts.signal?.aborted) throw e; if (!rows.length) throw e; } }
+  const q = searchTerms(query); let rows = [];
+  try { rows = relevantRows(await wikiSearch(q, { ...opts, lang: 'tr', limit: 8 }), q); } catch (e) { if (opts.signal?.aborted) throw e; }
+  if (rows.length < 3) { try { rows = rows.concat(relevantRows(await wikiSearch(q, { ...opts, lang: 'en', limit: 5 }), q)); } catch (e) { if (opts.signal?.aborted) throw e; if (!rows.length) throw e; } }
   return rows.slice(0, 6);
 }
 

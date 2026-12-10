@@ -3,7 +3,7 @@ import { imageRequest, videoRequest, editRequest, isImageFile } from './intent.j
 import { editImage, describe as describeEdits } from './photoedit.js';
 import { fileRequest, FORMATS, convertText, cleanModelOutput, validate, formatPrompt, fileName, toCsv, mdToText } from './filemake.js';
 import { createPerf } from '../perf.js';
-import { searchTerms, browserSearch, answerMessages, cleanAnswer, sourceDigest } from './webanswer.js';
+import { searchTerms, browserSearch, relevantRows, answerMessages, cleanAnswer, sourceDigest } from './webanswer.js';
 import { LANGUAGES, detectLanguage, codeHtml, codeStats } from '../code.js';
 
 const localPerf = createPerf({ fetchImpl: null });
@@ -552,7 +552,7 @@ export function registerCoreTools(tools) {
     const server = await ctx.harnesses.pick('server', 'api');
     if (server) {
       const result = await server.fetchApi('/api/web-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, resultLimit: Number(input.limit) || 5, limit: Number(input.limit) || 5, fetchLimit: 4 }) });
-      const rows = result?.results || result?.sources || [];
+      const rows = relevantRows(result?.results || result?.sources || [], query); /* konu sözcükleri geçmeyen sayfa atılır */
       return { type: 'web', mime: '', filename: '', query, content: rows, text: rows.length ? `“${query}” için ${rows.length} web kaynağı` : `“${query}” için web’de sonuç yok.`, size: 0, via: 'server' };
     }
     /* yerel sunucu yok: tarayıcıdan Vikipedi (CORS açık, anahtar gerekmez). Tüm web değil; bunu cevapta açıkça söyleriz. */

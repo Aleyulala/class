@@ -1,9 +1,9 @@
 {
-  "version": "2.1.10",
-  "buildNumber": 220,
+  "version": "2.1.11",
+  "buildNumber": 221,
   "channel": "stable",
   "releasedAt": "2026-12-10",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Sohbetin içindeki kendi içinde kayan kutular kalktı: uzun kod, model listesi, M3U kanal listesi ve torrent dosya listesi artık sohbeti kaydırırken parmağı/tekerleği yakalamıyor. Uzun içerik kısaltılmış gelir; “Tümünü göster” ya da “… daha göster” ile açılır, “Daralt” ile kapanır. Kod 18 satırla, model listesi 8 modelle, M3U 15 kanalla, torrent 12 dosyayla başlar."
+  "notes": "“Kaynak bul” artık konuyla ilgili kaynak getiriyor. Arama yalnız konuyla yapılıyor (“fotosentez hakkında kaynak bul” → “fotosentez”), konu sözcükleri geçmeyen sayfalar gösterilmiyor, Türkçe sözcükle İngilizce Vikipedi’de bulunan ilgisiz sayfalar listeye girmiyor. Sohbette “X hakkında kaynak bul” modele gitmeden doğrudan arar; sonuçlar “Kaynak ekle” düğmeleriyle gelir. Konu yazılmazsa defterin adıyla aranır ya da konu sorulur. Uygun sonuç yoksa uydurma liste yerine “bulunamadı” denir."
 }

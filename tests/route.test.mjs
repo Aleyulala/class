@@ -85,6 +85,16 @@ const CORPUS = [
   ['ana fikri cikar', 'tool:fikir'],
   ['bu kaynağı özetle', 'agent:study.summary'],
   ['bu kaynagi ozetle', 'agent:study.summary'],
+  /* ---- kaynak bul: modele gitmez, doğrudan web/Vikipedi araması ---- */
+  ['fotosentez hakkında kaynak bul', 'srcfind'],
+  ['fotosentez hakkinda kaynak bul', 'srcfind'],
+  ['bana iklim değişikliği ile ilgili kaynaklar getirir misin', 'srcfind'],
+  ['osmanli ekonomisi kaynaklari bul', 'srcfind'],
+  ['kaynak bul: kara delik', 'srcfind'],
+  ['kaynak bul', 'srcfind'],
+  ['kaynakları göster', 'chat'],
+  ['enerji kaynakları nelerdir', 'chat'],
+  ['kaynak bulamadım', 'chat'],
   /* ---- bilimsel araştırma ---- */
   ['uyku ve hafıza hakkında makale bul', 'sci:fast'],
   ['uyku ve hafiza hakkinda makale bul', 'sci:fast'],

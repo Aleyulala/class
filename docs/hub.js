@@ -246,10 +246,12 @@ export async function genVideo({ prompt, engine, duration = 3, res = '512x512' }
   throw new Error('Video çok uzun sürdü.');
 }
 export async function webSearch(query, set = () => {}, signal) {
+  /* istek sözcükleri ("hakkında kaynak bul") aramaya karışmaz; konu sözcükleri geçmeyen sonuç listeye girmez */
+  const { browserSearch, searchTerms, relevantRows } = await import('./agents/webanswer.js'); const q = searchTerms(query);
   /* yerel sunucu yokken: tarayıcıdan Vikipedi (CORS açık, anahtarsız); tüm web değil */
-  if (!(await srvOk())) { set('Vikipedi’de aranıyor (yerel sunucu yok)…'); const { browserSearch } = await import('./agents/webanswer.js'); return browserSearch(query, { signal }); }
+  if (!(await srvOk())) { set('Vikipedi’de aranıyor (yerel sunucu yok)…'); return browserSearch(q, { signal }); }
   set('Aranıyor ve sayfalar okunuyor…');
-  const j = await J('/api/web-search', { method: 'POST', body: { query, resultLimit: 6, fetchLimit: 4 }, signal }); return j.sources || [];
+  const j = await J('/api/web-search', { method: 'POST', body: { query: q, resultLimit: 8, fetchLimit: 4 }, signal }); return relevantRows(j.sources || [], q).slice(0, 6);
 }
 /* web sonuçları sohbet mesajı olarak (içerik kısaltılarak saklanır; "Kaynak ekle" düğmesiyle eklenir) */
 export const webMsg = (q, src) => ({ kind: 'web', web: src.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet || '', content: (r.content || '').slice(0, 8000) })), text: src.length ? `**“${q}”** için ${src.length} sonuç` : `“${q}” için sonuç bulunamadı.` });

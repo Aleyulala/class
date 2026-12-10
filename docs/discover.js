@@ -3,19 +3,11 @@
    - Yerel sunucu varsa tüm web'de aranır (sunucu sayfaları okur).
    - Yoksa tarayıcıdan yalnız Vikipedi'de aranır (CORS açık, anahtarsız); eklerken makalenin tam metni alınır.
    - Sayfanın tamamı okunamazsa yalnız özet eklenir ve bu, kaynağın içine açıkça yazılır. */
-import { searchTerms, wikiSearch } from './agents/webanswer.js';
+import { topicOf, wikiSearch, relevantRows } from './agents/webanswer.js';
 
-const SRC_W = '(?:birkaç\\s+|biraz\\s+|yeni\\s+|güvenilir\\s+)?(?:web\\s+)?(?:kaynak|kaynaklar|kaynakları|kaynağı|makale|makaleler|makaleleri|sayfa|sayfalar|sayfaları)';
-const SRC_V = '(?:bul|ara|getir|ekle|öner|keşfet)[a-zçğıöşü]*(?:\\s+m[ıiuü]s[ıiuü]n[a-zçğıöşü]*)?';
-const ABOUT_RX = new RegExp(`\\s+(?:hakkında|ile\\s+ilgili|konusunda|üzerine)\\s+(?:bana\\s+)?${SRC_W}(?:\\s*${SRC_V})?\\s*[.!?]*$`, 'i');
-const ASK_RX = new RegExp(`\\s+(?:bana\\s+)?${SRC_W}\\s*${SRC_V}\\s*[.!?]*$`, 'i');
-/** "fotosentez hakkında kaynak bul", "bana X ile ilgili kaynaklar getir" → "fotosentez"; "enerji kaynakları" konu olarak kalır. */
-export function discoverQuery(text) {
-  let q = String(text || '').replace(/\s+/g, ' ').trim();
-  q = q.replace(/^(?:lütfen\s+)?(?:bana\s+)?/i, '');
-  q = q.replace(ABOUT_RX, '').replace(ASK_RX, '');
-  return searchTerms(q).replace(/[.!?]+$/, '').trim();
-}
+/** "fotosentez hakkında kaynak bul", "bana X ile ilgili kaynaklar getir" → "fotosentez"; "enerji kaynakları" konu olarak kalır.
+ *  Konu kalmazsa ("kaynak bul", "bu konuyla ilgili kaynak bul") ''. Kalıplar: agents/webanswer.js (sohbetle aynı). */
+export const discoverQuery = (text) => topicOf(text);
 
 /** Aynı sayfayı tanımak için adres: şema, www./m. öneki, #, sondaki / ve utm_* atılır. */
 export function normUrl(u) {
@@ -53,12 +45,13 @@ export function mergeResults(lists, have = new Set(), limit = 10) {
   return out;
 }
 
-/** Sunucusuz arama: Türkçe Vikipedi; az sonuç varsa İngilizceyle tamamlar. */
+/** Sunucusuz arama: Türkçe Vikipedi; konuyla ilgili sonuç azsa İngilizceyle tamamlar. Konu sözcükleri geçmeyen sonuç
+ *  (ör. "kaynak" sözcüğü yüzünden gelen madde ya da Türkçe sözcükle bulunan ilgisiz İngilizce sayfa) listeye girmez. */
 export async function wikiDiscover(query, { fetch, signal } = {}) {
   let rows = [];
-  try { rows = await wikiSearch(query, { fetch, signal, lang: 'tr', limit: 8 }); } catch (e) { if (signal?.aborted) throw e; }
+  try { rows = relevantRows(await wikiSearch(query, { fetch, signal, lang: 'tr', limit: 10 }), query); } catch (e) { if (signal?.aborted) throw e; }
   if (rows.length < 4) {
-    try { rows = rows.concat(await wikiSearch(query, { fetch, signal, lang: 'en', limit: 5 })); }
+    try { rows = rows.concat(relevantRows(await wikiSearch(query, { fetch, signal, lang: 'en', limit: 6 }), query)); }
     catch (e) { if (signal?.aborted || !rows.length) throw e; }
   }
   return rows;
