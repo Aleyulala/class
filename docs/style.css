@@ -3010,3 +3010,28 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .msg.hasPv .m3dPrev{display:none}
 .chBody .msgs .msg.c.me.hasPv>.mBd{width:min(100%,600px);max-width:100%;box-sizing:border-box}
 .v3dCanvas{display:block;width:100%!important;height:100%!important;outline:none}
+/* Cihaz yöneticisi kartı (devmgr-ui.js): canlı, ölçülen değerler */
+.dmPanel{display:flex;flex-direction:column;gap:6px;margin:2px 0 4px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--p2) 60%,transparent)}
+.dmRow{display:grid;grid-template-columns:minmax(96px,34%) 1fr;gap:2px 12px;align-items:baseline;font-size:13px;line-height:1.4}
+.dmK{color:var(--mu)}
+.dmV{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.dmV b{font-weight:600;color:var(--tx)}
+.dmV small{color:var(--mu);font-size:12px}
+.dmRow.dmMuted .dmV b{color:var(--mu);font-weight:500}
+.dmMeter{height:6px;border-radius:99px;background:color-mix(in srgb,var(--line) 70%,transparent);overflow:hidden}
+.dmMeter i{display:block;height:100%;border-radius:inherit;background:var(--ac);transition:width .4s ease}
+.dmMeter.warn i{background:#d97706}
+.dmModel{display:grid;grid-template-columns:10px 1fr;gap:0 8px;align-items:center;font-size:13px;padding-left:2px}
+.dmModel small{grid-column:2;color:var(--mu);font-size:12px}
+.dmModel.off span{color:var(--mu)}
+.dmDot{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.dmDot.on{background:#16a34a}
+.dmDot.busy{background:#d97706;animation:dmPulse 1.2s ease-in-out infinite}
+@keyframes dmPulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dmDot.busy{animation:none}.dmMeter i{transition:none}}
+.dmLog{list-style:none;margin:2px 0 0;padding:6px 0 0;border-top:1px dashed var(--line);font-size:12px;color:var(--mu);display:flex;flex-direction:column;gap:2px}
+@media (max-width:520px){.dmRow{grid-template-columns:1fr}.dmK{font-size:12px}}
+
+/* Mini görev ajanları / ekip işi: alt görev listesi */
+.ccMini .miniPlan { margin: 6px 0 2px; padding-left: 22px; display: grid; gap: 4px; font-size: .93em; }
+.ccMini .miniPlan li::marker { color: var(--muted, #8a8f98); }

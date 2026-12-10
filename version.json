@@ -1,9 +1,9 @@
 {
-  "version": "2.1.18",
-  "buildNumber": 228,
+  "version": "2.1.19",
+  "buildNumber": 229,
   "channel": "stable",
   "releasedAt": "2026-12-10",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Çeviri ajanı: sohbette yazıyla, internetsiz çeviri. “çevir: …”, “… İngilizceye çevir”, “son cevabı Almancaya çevir”, “<kaynak> kaynağını Türkçeye çevir”, belge ekleyip “Türkçeye çevir”, “elma İngilizcede ne demek” yazınca önce “Çeviri ajanını çağırayım mı?” diye sorar. Çeviriyi cihazda yapar: tarayıcının çevirmeni (Chrome 138+), yoksa NLLB-200 çeviri modeli (200 dil; bir kez indirilir, sonra internetsiz), yoksa seçili yerel model. Metin çevrimiçi yapay zekâya gönderilmez. “çeviri modelini indir / sil”, “çeviri motoru”, “çeviri ajanı” (yardım). Ayrıca: uygulama güncellenince tarayıcıya indirilmiş modeller artık silinmez."
+  "notes": "Cihaz yöneticisi, mini görev ajanları, fotoğraf gizliliği ve kişiselleştirme — hepsi sohbetten yazıyla, adım adım. “cihaz yöneticisi” / “npu” / “gpu” / “bellek durumu”: canlı panel (cihaz belleği, WebGPU, NPU erişimi, açık modeller, akıcılık; yerel sunucu açıkken bilgisayarın gerçek işlemci, RAM ve NVIDIA ekran kartı yükü). Tarayıcıda ölçülemeyen GPU/NPU yüzdesi “ölçülemez” diye yazılır. Yumuşak bellek sınırı: 4 GB / 6 GB / 8+ GB profilleri, boşta kalan modeller kendiliğinden boşaltılır (“belleği temizle”). “mini ajan oluştur: …”: görev, izinli kaynaklar, sonuç yeri (sohbet / not / e-posta taslağı), ad; “@Ad …” ile çağrılır, modele yalnız izinli kaynaklar gider. “ekip işi: …”: iş alt görevlere bölünür, çevrimiçi modelde aynı anda yapılır, sonra birleştirilir. Fotoğraf gizliliği: sohbete eklenen JPEG/PNG/WEBP'den konum ve cihaz bilgisi gönderilmeden silinir (görüntü yeniden kodlanmaz); “konum bilgisini göster / sil”. “kısayol ekle”, “rozet stili”, “titreşim profili”, “yeni cihaza geç” (yedek artık ayarları da taşır; API anahtarları hariç)."
 }

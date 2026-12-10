@@ -11,6 +11,7 @@
    Yerel sunucu + ffmpeg varsa (PC): MP4 / MKV / MOV / WebM, MP3 / M4A / FLAC / OPUS, sıkıştırma, kırpma, video meta verisi silme.
    Hiçbir dosya internete gönderilmez. */
 import { readDoc, encodeWav, DOC_RX } from './extract.js';
+import { exifInfo, stripMeta } from './exif.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-') || n === 'for') e.setAttribute(n, v === true ? '' : v); else e[n] = v; } e.append(...k.filter((x) => x != null && x !== false)); return e; };
@@ -139,79 +140,7 @@ async function toIco(im) {
   return new Blob([hd.buffer, ...pngs], { type: 'image/x-icon' });
 }
 
-/* ---------- EXIF okuma (JPEG / PNG / WEBP içindeki TIFF bloğu) ---------- */
-function tiff(u8) {
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); const le = dv.getUint16(0) === 0x4949; const g16 = (o) => dv.getUint16(o, le), g32 = (o) => dv.getUint32(o, le);
-  const SZ = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
-  const ifd = (o) => {
-    const out = {}; if (!o || o + 2 > u8.length) return out; const n = g16(o);
-    for (let i = 0; i < n; i++) {
-      const e = o + 2 + i * 12; if (e + 12 > u8.length) break; const tag = g16(e), type = g16(e + 2), cnt = g32(e + 4), size = (SZ[type] || 1) * cnt; const vo = size > 4 ? g32(e + 8) : e + 8; if (vo + size > u8.length) continue;
-      if (type === 2) out[tag] = new TextDecoder().decode(u8.subarray(vo, vo + cnt)).replace(/\0+$/, '').trim();
-      else if (type === 3) out[tag] = cnt === 1 ? g16(vo) : [...Array(cnt)].map((_, j) => g16(vo + 2 * j));
-      else if (type === 4) out[tag] = cnt === 1 ? g32(vo) : [...Array(cnt)].map((_, j) => g32(vo + 4 * j));
-      else if (type === 5 || type === 10) out[tag] = [...Array(cnt)].map((_, j) => { const a = type === 5 ? g32(vo + 8 * j) : dv.getInt32(vo + 8 * j, le), b = type === 5 ? g32(vo + 8 * j + 4) : dv.getInt32(vo + 8 * j + 4, le); return b ? a / b : 0; });
-    }
-    return out;
-  };
-  const i0 = ifd(g32(4)); const ex = i0[0x8769] ? ifd(i0[0x8769]) : {}; const gps = i0[0x8825] ? ifd(i0[0x8825]) : {};
-  return { i0, ex, gps };
-}
-function exifBlock(u8) {
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  if (dv.getUint16(0) === 0xffd8) { /* JPEG */
-    let o = 2; while (o + 4 < u8.length && u8[o] === 0xff) { const m = u8[o + 1], len = dv.getUint16(o + 2); if (m === 0xda) break; if (m === 0xe1 && String.fromCharCode(...u8.subarray(o + 4, o + 8)) === 'Exif') return u8.subarray(o + 10, o + 2 + len); o += 2 + len; }
-  } else if (dv.getUint32(0) === 0x89504e47) { /* PNG eXIf */
-    let o = 8; while (o + 8 < u8.length) { const len = dv.getUint32(o), type = String.fromCharCode(...u8.subarray(o + 4, o + 8)); if (type === 'eXIf') return u8.subarray(o + 8, o + 8 + len); o += 12 + len; }
-  } else if (String.fromCharCode(...u8.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...u8.subarray(8, 12)) === 'WEBP') {
-    let o = 12; while (o + 8 < u8.length) { const id = String.fromCharCode(...u8.subarray(o, o + 4)), len = dv.getUint32(o + 4, true); if (id === 'EXIF') { const b = u8.subarray(o + 8, o + 8 + len); return String.fromCharCode(...b.subarray(0, 4)) === 'Exif' ? b.subarray(6) : b; } o += 8 + len + (len & 1); }
-  }
-  return null;
-}
-function exifInfo(u8) {
-  const b = exifBlock(u8); if (!b) return null; let t; try { t = tiff(b); } catch { return null; }
-  const { i0, ex, gps } = t; const rows = [];
-  const dms = (v, ref) => (Array.isArray(v) && v.length >= 3 ? (v[0] + v[1] / 60 + v[2] / 3600) * (/[SW]/.test(ref || '') ? -1 : 1) : null);
-  const lat = dms(gps[2], gps[1]), lon = dms(gps[4], gps[3]);
-  if (lat != null && lon != null) rows.push(['Konum', `${lat.toFixed(5)}, ${lon.toFixed(5)}`, true]);
-  if (gps[6]) rows.push(['Yükseklik', `${Math.round(gps[6][0])} m`, true]);
-  const when = ex[0x9003] || i0[0x0132]; if (when) rows.push(['Çekim zamanı', when, true]);
-  const dev = [i0[0x010f], i0[0x0110]].filter(Boolean).join(' '); if (dev) rows.push(['Cihaz', dev, true]);
-  if (ex[0xa434]) rows.push(['Lens', ex[0xa434], false]);
-  if (ex[0xa431]) rows.push(['Seri no', ex[0xa431], true]);
-  if (i0[0x0131]) rows.push(['Yazılım', i0[0x0131], false]);
-  if (i0[0x013b]) rows.push(['Sanatçı', i0[0x013b], true]);
-  if (i0[0x8298]) rows.push(['Telif', i0[0x8298], false]);
-  return rows;
-}
-/* yeniden kodlamadan meta veri silme */
-function stripMeta(u8) {
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); const parts = [];
-  if (dv.getUint16(0) === 0xffd8) {
-    parts.push(u8.subarray(0, 2)); let o = 2;
-    while (o + 4 <= u8.length) {
-      if (u8[o] !== 0xff) throw new Error('JPEG yapısı okunamadı.');
-      const m = u8[o + 1]; if (m === 0xda) { parts.push(u8.subarray(o)); break; }
-      if (m === 0xff) { o++; continue; }
-      if (m === 0xd8 || (m >= 0xd0 && m <= 0xd7) || m === 0x01) { parts.push(u8.subarray(o, o + 2)); o += 2; continue; }
-      const len = dv.getUint16(o + 2); const drop = m === 0xe1 || m === 0xed || m === 0xfe || (m >= 0xe3 && m <= 0xef && m !== 0xee);
-      if (!drop) parts.push(u8.subarray(o, o + 2 + len)); o += 2 + len;
-    }
-    return { blob: new Blob(parts, { type: 'image/jpeg' }), how: 'JPEG: EXIF, XMP, IPTC ve yorumlar silindi; görüntü yeniden kodlanmadı.' };
-  }
-  if (dv.getUint32(0) === 0x89504e47) {
-    parts.push(u8.subarray(0, 8)); let o = 8;
-    while (o + 8 <= u8.length) { const len = dv.getUint32(o), type = String.fromCharCode(...u8.subarray(o + 4, o + 8)); if (!['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'].includes(type)) parts.push(u8.subarray(o, o + 12 + len)); o += 12 + len; if (type === 'IEND') break; }
-    return { blob: new Blob(parts, { type: 'image/png' }), how: 'PNG: metin, EXIF ve zaman blokları silindi; görüntü yeniden kodlanmadı.' };
-  }
-  if (String.fromCharCode(...u8.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...u8.subarray(8, 12)) === 'WEBP') {
-    const chunks = []; let o = 12;
-    while (o + 8 <= u8.length) { const id = String.fromCharCode(...u8.subarray(o, o + 4)), len = dv.getUint32(o + 4, true), end = o + 8 + len + (len & 1); if (id !== 'EXIF' && id !== 'XMP ') { const c = u8.slice(o, Math.min(end, u8.length)); if (id === 'VP8X') c[8] &= ~0x0c; chunks.push(c); } o = end; }
-    const size = 4 + chunks.reduce((n, c) => n + c.length, 0); const h = new Uint8Array(12); h.set(u8.subarray(0, 12)); new DataView(h.buffer).setUint32(4, size, true);
-    return { blob: new Blob([h, ...chunks], { type: 'image/webp' }), how: 'WEBP: EXIF ve XMP silindi; görüntü yeniden kodlanmadı.' };
-  }
-  return null;
-}
+/* EXIF okuma ve yeniden kodlamadan silme: exif.js (sohbetteki konum gizliliği de aynı kodu kullanır) */
 
 /* ---------- kitaplıklar (yalnızca gerekince yüklenir) ---------- */
 let PL = null, PJ = null;

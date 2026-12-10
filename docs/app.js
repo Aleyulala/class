@@ -34,6 +34,10 @@ import { SIDES, usable, sideDecision, recommendedSide, stepMatch } from './steps
 import { ROUTER_ID, ROUTER_BASE, AUTO_PROFILES, STRATEGIES, SAVE_LEVELS, profileOf, strategyOf, loadState, blankState, planRoute, routeChat, compressMessages, recordTokens, recordSaved, usageRows, modelInfo, costOf, connId, targetHealth, resetHealth, pricesFromOpenRouter, routerIntent, parseTargets, WHY, targetKey, p50, classify } from './router.js';
 import { OMNI_BASE, OMNI_MODELS, NODE_RANGE, OS_LIST, omniIntent, normBase, isLoopback, mixedBlocked, guessOs, installSteps, startCmd, stopCmd, logCmd, opencodeSteps, classifyProbe, modelIds } from './omniroute.js';
 import { translateIntent, detectLang, builtinAvail, builtinTranslate, builtinDetect, chunkText as mtChunks, lineChunks, runChunks, mtMessages, cleanOut, langName, langById, dative, pairLabel, pickLang, defaultTarget, LANGS, MT_MODEL, nllbCode, mtFileUrl } from './translate-chat.js';
+import { devIntent, memProfile, autoProfileId } from './devmgr.js';
+import { miniIntent } from './miniagents.js';
+import { personalIntent, shortcutFind, badgeView, safeSettings, VIBES } from './personal.js';
+import { mediaIntent, exifInfo, stripMeta, hasPersonal } from './exif.js';
 import { model3dIntent, model3dInstallIntent, model3dMessages, extractProgram, fileSlug, fmtSize as fmt3dSize } from './agents/model3d.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -437,6 +441,7 @@ function errInto(m, e, ctx = engineCtx(e)) {
 }
 
 async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, onUsage, demo, responseFormat, model } = {}) {
+  memUse.chat = Date.now(); /* cihaz yöneticisi: sohbet modelinin son kullanımı */
   let out = '';
   const emit = (t) => { if (signal?.aborted) return; out += t || ''; onToken?.(t); };
   const done = async () => {
@@ -485,6 +490,7 @@ let notebooks = [], nb = null, sources = [], notes = [], outputs = [], chat = []
 /* bilimsel araştırma kipi: 'off' | 'fast' | 'deep' (yalnız bu cihazda hatırlanır) */
 let sciMode = (() => { try { const v = localStorage.getItem('class-sci'); return v === 'fast' || v === 'deep' ? v : 'off'; } catch { return 'off'; } })();
 const activeTasks = new Set();
+const memUse = { chat: 0, mt: 0 }; let mtBusy = 0, chatParked = '', unread = 0; /* unread: arka planda biten işler (rozet) */ /* cihaz yöneticisi: modellerin son kullanımı (ayrıntı: "Cihaz yöneticisi" bölümü) */
 let bumpActivity = () => {};
 function busyUi(on) {
   const s = $('#send'), p = $('#stop'), g = $('#genStop');
@@ -502,7 +508,9 @@ function beginTask(label = '') {
 }
 function endTask(ctl) {
   thTag();
+  if (engine.kind === 'wllama') memUse.chat = Date.now();
   activeTasks.delete(ctl);
+  taskSignal(ctl);
   if (abortCtl === ctl) abortCtl = activeTasks.size ? [...activeTasks].at(-1) : null;
   busy = activeTasks.size > 0;
   busyUi(busy);
@@ -760,10 +768,16 @@ const cic = {
   image: sic('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9.5" r="1.6"/><path d="m21 16-5-5-8.5 9"/>'),
   speak: sic('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12"/>'),
   web: sic('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+  chip: sic('<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>'),
+  team: sic('<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9.5" r="2.3"/><path d="M15.5 14.6A4.5 4.5 0 0 1 21 19"/>'),
+  bolt: sic('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>'),
+  pin: sic('<path d="M12 21s-6.5-5.4-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.6 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/><path d="m4 4 16 16"/>'),
+  move: sic('<rect x="2.5" y="6" width="8" height="12" rx="2"/><rect x="13.5" y="6" width="8" height="12" rx="2"/><path d="M9 12h6m-2-2 2 2-2 2"/>'),
 };
 const CMDS = [['zihin haritası çıkar', SIC.map], ['sesli özet hazırla', SIC.podcast], ['bilgi kartları yap', SIC.cards], ['quiz hazırla', SIC.quiz], ['görsel özet oluştur', SIC.infographic],
   ['ana fikirleri çıkar', SIC.fikir], ['SSS hazırla', SIC.sss], ['çalışma rehberi hazırla', SIC.rehber], ['bilgi sistemi çıkar', SIC.sistem], ['kaynaklardan özet çıkar', SIC.ozet], ['deniz kenarında gün batımı videosu oluştur', cic.video],
-  ['sakin piyano müziği yap', cic.music], ['bir kedi resmi çiz', cic.image], ['son cevabı seslendir', cic.speak], ["web'de yapay zeka haberleri ara", cic.web]];
+  ['sakin piyano müziği yap', cic.music], ['bir kedi resmi çiz', cic.image], ['son cevabı seslendir', cic.speak], ["web'de yapay zeka haberleri ara", cic.web],
+  ['cihaz yöneticisi', cic.chip], ['mini ajan oluştur', cic.team], ['ajanlarım', cic.team], ['kısayol ekle', cic.bolt], ['konum gizliliği', cic.pin], ['yeni cihaza geç', cic.move]];
 function sendCmd(t) {
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
   if (q.value.trim()) { toast('Kutuda yazdığın bir şey var; önce onu gönder ya da sil.'); q.focus(); return; } /* taslak ezilmez */
@@ -1322,10 +1336,28 @@ function addPending(files) {
     const media = MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type);
     const sub = img ? (visionOk() ? 'görsel · modele gönderilecek (görüntü girişi doğrulandı)' : 'görsel · model görmez (görüntü girişi doğrulanmadı; Model → “Görüntü girişini test et”)')
       : ok ? (media ? 'yazıya dökülüp kaynak olarak eklenecek (Whisper)' : 'kaynak olarak eklenecek · model okur') : 'okunamaz, yalnızca ad gider';
-    pending.push({ file: f, name: f.name, size: f.size, sub: fmtSize(f.size) + ' · ' + sub, ok, img, url: img ? URL.createObjectURL(f) : '' });
+    const p = { file: f, name: f.name, size: f.size, sub: fmtSize(f.size) + ' · ' + sub, ok, img, url: img ? URL.createObjectURL(f) : '' };
+    pending.push(p);
+    if (img && CFG.privacy?.geo !== false && (/^image\/(jpeg|png|webp)$/.test(f.type || '') || /\.(jpe?g|png|webp)$/i.test(f.name || ''))) p.strip = privStrip(p, sub);
   }
   renderPending(); setTab('chat'); $('#q').focus();
 }
+/* Fotoğraf gizliliği (CFG.privacy.geo, varsayılan açık): sohbete eklenen JPEG/PNG/WEBP'den konum, cihaz ve tarih bilgisi
+   modele ya da başka bir yere gitmeden, tarayıcıda silinir. Görüntü yeniden kodlanmaz; JPEG'in yönü korunur. Asıl dosya p.orig'te kalır
+   ("konum bilgisini göster" onu okur). Gönderme bu iş bitmeden yapılmaz (pendingReady). */
+async function privStrip(p, sub) {
+  try {
+    const u8 = new Uint8Array(await p.file.arrayBuffer());
+    const info = exifInfo(u8) || []; const r = stripMeta(u8);
+    if (!r || (!info.length && r.blob.size === p.file.size)) return;
+    const clean = new File([r.blob], p.file.name, { type: p.file.type || r.blob.type, lastModified: p.file.lastModified });
+    p.orig = p.file; p.file = clean; p.size = clean.size;
+    p.cleaned = hasPersonal(info) ? 'konum ve cihaz bilgisi silindi' : '';
+    if (p.cleaned) p.sub = `${fmtSize(clean.size)} · ${sub} · 🔒 ${p.cleaned}`;
+    if (pending.includes(p)) renderPending();
+  } catch { /* okunamayan dosya olduğu gibi kalır; görsel modele zaten yalnız doğrulanmışsa gider */ } finally { delete p.strip; }
+}
+const pendingReady = async () => { const xs = pending.map((p) => p.strip).filter(Boolean); if (xs.length) await Promise.all(xs); };
 async function saveNote(title, text, icon) { const n = { id: uid(), nbId: nb.id, title, text, addedAt: Date.now(), ...(icon ? { icon } : {}) }; notes.push(n); await DB.put('notes', n); renderNotes(); touchNb(); toast('Nota kaydedildi'); return n; }
 function toast(t) { $('#ctxInfo').textContent = t; }
 /* Motor değişince: gizli etiket, Model çipinin ipucu (Ajan / Yapay zekâ) ve bekleyen onay kartı güncellenir */
@@ -1416,6 +1448,7 @@ async function persistChat() { try { if (nb) { await DB.set('chat:' + nb.id, cha
 const blobUrls = new WeakMap();
 const liveBlobUrls = new Set();
 function makeBlobUrl(blob) {
+  if (!(blob instanceof Blob)) return ''; /* yedekten gelen kayıtta dosya yok ({}) */
   let u = blobUrls.get(blob);
   if (!u) { u = URL.createObjectURL(blob); blobUrls.set(blob, u); }
   liveBlobUrls.add(u);
@@ -2029,6 +2062,7 @@ $('#composer').onsubmit = async (e) => {
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
   let t = q.value.trim();
   if ((!t && !pending.length) || busy) return;
+  await pendingReady(); /* fotoğraf gizliliği: meta veri silinmeden ek gönderilmez */
   /* bekleyen adım kartına (ajan onayı, API anahtarı, OmniRoute…) numara, seçenek adı ya da serbest cevapla */
   if (t && !pending.length && stepAnswer(t)) { clearQ(); return; }
   /* bekleyen ajan onayına yazıyla cevap: "tamam" / "hayır" */
@@ -2048,9 +2082,14 @@ $('#composer').onsubmit = async (e) => {
     const r = await window.defterModels.answer(t);
     if (r) { clearQ(); userSaid(t); classSay(r, 'Model'); return; }
   }
+  if (t && !pending.length) { const sc = shortcutFind(await scList(), t); if (sc) { toast(`Kısayol: “${sc.name}” → ${sc.cmd}`); t = sc.cmd; } } /* kısayol: kısa ad → uzun komut */
   { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }
   if (t && !pending.length) { const ri = routerIntent(t, { on: routerOn(), combos: RT().combos }); if (ri) { clearQ(); routerCmd(ri, t); return; } } /* Class yönlendirici: "yönlendirici kur", "kullanım raporu"… */
   if (t && !pending.length && omniIntent(t)) { clearQ(); omniWizard({ said: t }); return; } /* "omniroute kur": adım adım kurulum */
+  if (t && !pending.length && nb) { const mi = miniIntent(t, await miniAgents()); if (mi) { if (mi.kind !== 'run') clearQ(); miniCmd(mi, t); return; } } /* mini görev ajanları: "mini ajan oluştur", "ajanlarım", "@Özetçi …", "ekip işi: …" */
+  if (t && nb) { const me = mediaIntent(t, { hasImage: pending.some((p) => p.img) }); if (me && (me.kind === 'meta' || !pending.length)) { clearQ(); persCmd('media', me, t); return; } } /* "konum gizliliği", ekli fotoğrafla "konum bilgisini göster / sil" */
+  if (t && !pending.length && nb) { const pi = personalIntent(t); if (pi) { clearQ(); persCmd('personal', pi, t); return; } } /* kısayol, rozet, titreşim, yeni cihaza geçiş */
+  if (t && !pending.length) { const di = devIntent(t); if (di) { clearQ(); devCmd(di, t); return; } } /* cihaz yöneticisi: "npu", "gpu", "bellek durumu", "belleği temizle", "bellek profili 6 gb" */
   { const tri = t ? mtTake(t) : null; /* "çevir: …", "… İngilizceye çevir" → Çeviri ajanı onayı; "çeviri ajanı", "çeviri motoru", "çeviri modelini indir" doğrudan */
     if (tri) {
       const run = () => translateCmd(tri, t, { files: tri.withFiles ? pending : [] }).catch((e) => toast(e?.message || 'Çeviri başlatılamadı.'));
@@ -2113,8 +2152,9 @@ function mtWorker() {
   mtW.onerror = (e) => { e?.preventDefault?.(); mtStop(new Error('Çeviri modeli başlatılamadı' + (e?.message ? ': ' + e.message : '. Sayfayı yenileyip yeniden dene.'))); };
   return mtW;
 }
-/** işçiye istek: iptal edilirse işçi kapatılır (süren indirme ya da çeviri durur) */
-function mtCall(msg, { onProgress, signal } = {}) {
+/** işçiye istek: iptal edilirse işçi kapatılır (süren indirme ya da çeviri durur). Cihaz yöneticisi için meşgul / son kullanım sayılır. */
+function mtCall(msg, opts) { mtBusy++; memUse.mt = Date.now(); return mtCall0(msg, opts).finally(() => { mtBusy--; memUse.mt = Date.now(); }); }
+function mtCall0(msg, { onProgress, signal } = {}) {
   return new Promise((res, rej) => {
     if (signal?.aborted) { rej(new DOMException('İptal edildi', 'AbortError')); return; }
     const id = ++mtSeq; mtWait.set(id, { res, rej, onProgress });
@@ -2458,6 +2498,156 @@ function mtTake(t) {
 }
 /** çeviri işi (metin, mesaj, kaynak, belge) mi; yoksa yardım / motor / indir gibi doğrudan komut mu */
 const mtIsJob = (it) => ['text', 'message', 'source'].includes(it.kind);
+/* ---------------- Cihaz yöneticisi: bu sekmede açık modeller, bellek profili, otomatik boşaltma ----------------
+   Kayıt: sohbet modeli (wllama, GGUF), çeviri modeli (NLLB-200, işçide), görsel modeli (Janus-Pro, WebGPU).
+   Boşaltmak modeli bellekten atar; indirilen dosya önbellekte kalır. Class'ın boşalttığı sohbet modeli bir sonraki
+   mesajda önbellekten kendiliğinden yeniden açılır (chatParked). Kart ve otomatik temizlik: devmgr-ui.js; plan: devmgr.js. */
+const memSize = {};
+const memLog = [];
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const memProfileNow = () => memProfile(CFG.mem?.profile || 'auto', navigator.deviceMemory, COARSE);
+async function cacheMb(match) {
+  try { const c = await caches.open('transformers-cache'); let n = 0; for (const r of await c.keys()) if (match(r.url)) { const res = await c.match(r); n += Number(res?.headers.get('content-length')) || 0; } return n / 1048576; } catch { return 0; }
+}
+const ggufBytes = (m) => Number(m?.size) || (m?.files || []).reduce((a, f) => a + (Number(f?.size) || 0), 0);
+async function chatModelMb() {
+  if (memSize.chatFor === engine.label) return memSize.chat || 0;
+  memSize.chatFor = engine.label; memSize.chat = 0;
+  try { const src = lastSource(); const m = src && (await engine.wllama?.modelManager?.getModels?.())?.find((x) => x.url === src.url); memSize.chat = ggufBytes(m) / 1048576; } catch {}
+  return memSize.chat;
+}
+const webImgMod = () => ('gpu' in navigator ? import('./webimage.js').catch(() => null) : Promise.resolve(null));
+async function memItems() {
+  const wi = await webImgMod(); const w = wi?.webImageState?.() || {};
+  const chatOn = engine.kind === 'wllama' && !!engine.wllama;
+  if (nllbLoaded && memSize.mt == null) memSize.mt = await cacheMb((u) => u.includes(`/${MT_MODEL.id}/`));
+  if (w.loaded && memSize.img == null) memSize.img = await cacheMb((u) => u.includes(`/${wi.WEBIMG_MODEL}/`));
+  return [
+    { id: 'chat', name: chatOn ? `Sohbet modeli · ${engine.label}` : 'Sohbet modeli (tarayıcıda)', unit: 'wllama · işlemci / ekran kartı', loaded: chatOn, busy: chatOn && activeTasks.size > 0, pinned: true, mb: chatOn ? await chatModelMb() : 0, lastUsed: memUse.chat },
+    { id: 'mt', name: `Çeviri modeli · ${MT_MODEL.name}`, unit: 'işlemci (WASM)', loaded: nllbLoaded, busy: mtBusy > 0, mb: memSize.mt || 0, lastUsed: memUse.mt },
+    { id: 'img', name: 'Görsel modeli · Janus-Pro 1B', unit: 'ekran kartı (WebGPU)', loaded: !!w.loaded, busy: !!w.busy, mb: memSize.img || 0, lastUsed: w.lastUsed || 0 },
+  ];
+}
+async function memUnload(id, why = 'elle') {
+  let ok = false, name = '';
+  if (id === 'mt' && nllbLoaded && !mtBusy) { mtStop(new Error('Çeviri modeli bellekten boşaltıldı.')); ok = true; name = `Çeviri modeli (${MT_MODEL.name})`; }
+  else if (id === 'img') { const wi = await webImgMod(); ok = !!(await wi?.unloadWebImage?.()); name = 'Görsel modeli (Janus-Pro)'; }
+  else if (id === 'chat' && engine.kind === 'wllama' && engine.wllama && !activeTasks.size) {
+    const w = engine.wllama; chatParked = engine.label || 'sohbet modeli';
+    engine.wllama = null; engine.kind = 'none'; setModelUi('', `${chatParked} bellekten boşaltıldı — yazınca yeniden açılır`);
+    try { await w.exit(); } catch {}
+    ok = true; name = `Sohbet modeli (${chatParked})`;
+  }
+  if (ok) { memLog.push({ at: Date.now(), text: `${name} boşaltıldı${why === 'boşta' ? ' (boşta kaldı)' : why === 'sınır' ? ' (bütçe aşıldı)' : ''}` }); if (memLog.length > 30) memLog.splice(0, memLog.length - 30); }
+  return ok;
+}
+/** silinecek modeli önce bellekten at */
+async function memForget(x) {
+  if (x.kind === 'tf' && x.id.includes(MT_MODEL.id)) await memUnload('mt');
+  else if (x.kind === 'tf' && /janus/i.test(x.id)) await memUnload('img');
+  else if (x.kind === 'gguf' && engine.kind === 'wllama' && lastSource()?.url === x.id) await memUnload('chat');
+}
+/** Class'ın boşalttığı sohbet modeli: bir sonraki istekte önbellekten yeniden açılır */
+async function unparkChat() {
+  if (!chatParked) return;
+  if (engine.kind !== 'none') { chatParked = ''; return; }
+  const was = chatParked; chatParked = '';
+  toast(`${was} önbellekten yeniden açılıyor…`);
+  if (!(await restoreLastModel({ quiet: false }))) toast(`${was} yeniden açılamadı; Modeller’den seç.`);
+}
+/** İndirilen GGUF modelleri (wllama önbelleği): listelemek için ayrı, hafif bir örnek (açık motoru etkilemez) */
+async function ggufList() {
+  if (!wasmWorks()) return [];
+  const mod = await import('./vendor/wllama/index.js');
+  const w = engine.wllama || new mod.Wllama({ default: new URL('./vendor/wllama/wllama.wasm', location.href).href }, mod.LoggerWithoutDebug ? { logger: mod.LoggerWithoutDebug } : {});
+  const ms = (await w.modelManager?.getModels?.()) || [];
+  return ms.map((m) => ({ name: decodeURIComponent(String(m.url || '').split('/').pop() || 'model.gguf'), url: m.url, bytes: ggufBytes(m), remove: () => m.remove() }));
+}
+const devCtx = () => ({ stepCard, userSaid, classSay, el, toast, notify, CFG, saveCfg, ggufList,
+  mem: { items: memItems, unload: memUnload, forget: memForget, profile: memProfileNow, autoId: () => autoProfileId(navigator.deviceMemory, COARSE), log: memLog },
+  server: async () => !!(await window.defterHub?.server?.())?.ok, activeTasks: () => activeTasks.size });
+function devCmd(di, said) {
+  if (!nb) { toast('Cihaz yöneticisi için önce bir not defteri aç.'); return; }
+  import('./devmgr-ui.js').then((m) => m.deviceCard(devCtx(), di, said)).catch((e) => toast('Cihaz yöneticisi açılamadı: ' + (e?.message || e)));
+}
+/* otomatik temizlik: 30 sn'de bir; açık model yoksa modül hiç yüklenmez */
+setInterval(async () => {
+  if (CFG.mem?.auto === false) return;
+  const wi = nllbLoaded || engine.kind === 'wllama' ? null : await webImgMod();
+  if (!nllbLoaded && engine.kind !== 'wllama' && !wi?.webImageState?.().loaded) return;
+  try { (await import('./devmgr-ui.js')).autoClean(devCtx()); } catch {}
+}, 30000);
+
+/* ---------- Mini görev ajanları (defter başına, kv "mini:<defter>", yedeğe girer) ----------
+   Kartlar miniagents-ui.js'te; ayrıştırıcı ve istem kurucu miniagents.js'te (Node'da sınanır). Ajan modele yalnız izinli kaynakları gönderir. */
+let miniList = { id: '', list: [] };
+async function miniAgents() {
+  if (!nb) return [];
+  if (miniList.id !== nb.id) { const v = await DB.get('mini:' + nb.id).catch(() => null); miniList = { id: nb.id, list: Array.isArray(v) ? v : [] }; }
+  return miniList.list;
+}
+async function saveMini(list) { if (!nb) return; miniList = { id: nb.id, list }; await DB.set('mini:' + nb.id, list); }
+const miniCtx = () => ({ stepCard, userSaid, classSay, el, toast, askAgentCard, chatTask, complete, search, budgetChars, saveNote,
+  agents: () => (miniList.id === nb?.id ? miniList.list : []), saveAgents: saveMini, sources: () => enabledSources(),
+  hasModel: () => ['wllama', 'server', 'openai'].includes(engine.kind) || !!chatParked,
+  needModel: () => (window.defterModels ? window.defterModels.open('chat', { task: 'Ekip işi' }) : needModel()),
+  parallel: () => (engine.kind === 'openai' && !isLocalBase(CFG.api.base) ? 3 : 1), engineLabel: () => engine.label || CFG.api.model || engine.kind });
+function miniCmd(mi, said) {
+  if (!nb) { toast('Mini ajanlar için önce bir not defteri aç.'); return; }
+  import('./miniagents-ui.js').then((m) => m.miniCard(miniCtx(), mi, said)).catch((e) => toast('Mini ajanlar açılamadı: ' + (e?.message || e)));
+}
+
+/* ---------- Kişiselleştirme: kısayollar, rozet, titreşim, yeni cihaza geçiş (kartlar personal-ui.js'te) ---------- */
+let scCache = null;
+async function scList() { if (!scCache) { const v = await DB.get('shortcuts').catch(() => null); scCache = Array.isArray(v) ? v : []; } return scCache; }
+async function scSave(list) { scCache = list; await DB.set('shortcuts', list); }
+/* rozet: uygulama arka plandayken biten işler sayılır; Class'a dönünce sıfırlanır. Simge rozeti destekleyen tarayıcıda simgeye, her zaman sekme başlığına */
+const TITLE_BADGE = /^(?:\(\d+\+?\) |• |💬 \d+\+? · )/;
+const bareTitle = () => document.title.replace(TITLE_BADGE, '');
+const appBadge = (v) => { try { const r = v === 'clear' ? navigator.clearAppBadge?.() : v === 'dot' ? navigator.setAppBadge?.() : navigator.setAppBadge?.(v); r?.catch?.(() => {}); } catch {} };
+function applyBadge(n = unread) { const v = badgeView(CFG.badge || 'number', n); document.title = v.title + bareTitle(); appBadge(v.app); }
+async function testBadge(n = 3) {
+  const style = CFG.badge || 'number'; const v = badgeView(style, n);
+  let app = 'none';
+  if (style === 'off') app = 'off';
+  else if (style === 'emoji') app = 'emoji';
+  else if ('setAppBadge' in navigator) { try { await (v.app === 'dot' ? navigator.setAppBadge() : navigator.setAppBadge(v.app)); app = 'ok'; } catch (e) { app = e?.message || 'hata'; } }
+  document.title = v.title + bareTitle();
+  setTimeout(() => applyBadge(), 5000);
+  return { app, title: v.title };
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && unread) { unread = 0; applyBadge(); } });
+/* iş bitince: arka plandaysa rozet +1; 10 sn'den uzun sürdüyse seçilen titreşim (CFG.vibe, varsayılan kapalı) */
+function taskSignal(ctl) {
+  if (!ctl || ctl.signal?.aborted) return;
+  if (document.hidden) { unread++; applyBadge(); }
+  const p = VIBES[CFG.vibe]?.pattern;
+  if (p?.length && Date.now() - (ctl.startedAt || Date.now()) > 10000) { try { navigator.vibrate?.(p); } catch {} }
+}
+async function migrateState() {
+  const counts = {}; for (const s of ['notebooks', 'sources', 'notes', 'outputs']) counts[s] = (await DB.all(s)).length;
+  const ids = new Set([...Object.keys(CFG.apiKeys || {}).filter((k) => CFG.apiKeys[k]), ...Object.keys(CFG.keyPool || {}), ...(CFG.api?.key ? [CFG.api.provider || 'API'] : [])]);
+  let models = []; try { models = await (await import('./devmgr-ui.js')).downloadedModels(devCtx()); } catch {}
+  return { counts, keyProviders: [...ids].map(provName), models };
+}
+async function downloadBackup() {
+  const blob = new Blob([JSON.stringify(await exportAll())], { type: 'application/json' });
+  const u = URL.createObjectURL(blob); const a = el('a', { href: u, download: `class-yedek-${new Date().toISOString().slice(0, 10)}.json` });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+  return { bytes: blob.size };
+}
+const persCtx = () => ({ stepCard, userSaid, classSay, el, toast, CFG, saveCfg, chatFiles, migrateState, downloadBackup,
+  shortcuts: { list: scList, save: scSave },
+  runCmd: (c) => { q.value = c; $('#composer').requestSubmit(); },
+  badge: { apply: () => applyBadge(), test: testBadge, support: () => ({ app: 'setAppBadge' in navigator }) },
+  vibe: (p) => { try { return !!navigator.vibrate?.(p); } catch { return false; } },
+  pendingImages: () => pending.filter((p) => p.img),
+  consumeImages: () => { for (const p of pending.filter((x) => x.img)) if (p.url) URL.revokeObjectURL(p.url); pending = pending.filter((x) => !x.img); renderPending(); } });
+function persCmd(which, intent, said) {
+  if (!nb) { toast('Önce bir not defteri aç.'); return; }
+  import('./personal-ui.js').then((m) => (which === 'media' ? m.mediaCard : m.personalCard)(persCtx(), intent, said)).catch((e) => toast('Açılamadı: ' + (e?.message || e)));
+}
+
 /* ---------- Hızlı not ve yapılacaklar (defter başına) ----------
    Liste kv deposunda "todo:<defter>" olarak durur; Notlar'da da "Yapılacaklar" notu olarak görünür (her değişiklikte güncellenir).
    Sohbetteki kart canlıdır: kutucuğa dokununca işaretlenir; eski kartlar o anki listeyi gösterir. */
@@ -2604,6 +2794,7 @@ async function takeComposer() {
   return { atts, files, rq, fileCtx, read };
 }
 async function sendPlain(t) {
+  await unparkChat();
   if (t && !gmReady() && needModel()) return;
   const { atts, files, rq, fileCtx } = await takeComposer();
   if (!t) { chat.push({ id: uid(), at: Date.now(), role: 'user', text: '', atts, ...(rq ? { reply: rq } : {}) }); renderChat(); persistChat(); toast(`${files.filter((f) => f.ok).length} dosya kaynak olarak eklendi.`); return; }
@@ -3231,7 +3422,7 @@ function askAgentCard(t, plan) {
   const files = pending; pending = []; renderPending();
   const rq = replyTo; cancelReply(); clearQ();
   if (askCard) { engineWatch.delete(askCard.refresh); askCard.card.drop(); askCard = null; }
-  const label = agentLabel(plan.name); const kind = agentKind(label); const cat = KIND_CAT[kind]; const choice = !!cat;
+  const label = agentLabel(plan.name); const kind = plan.kind || agentKind(label); /* mini ajanlar türünü kendisi verir (ad "Görsel…" olsa bile yazı işi) */ const cat = KIND_CAT[kind]; const choice = !!cat;
   const job = jobName(label);
   const title = `${accusative(label)} çağırayım mı?`;
   let finished = false, checking = false, st = null, stage = 'confirm', need = '';
@@ -4858,21 +5049,31 @@ $('#ckOk').onclick = () => $('#cookieDlg').close();
 
 /* kabuk (shell.js) için köprü */
 /* yedek JSON'dur: sohbet eklerinin dosyaları ('att:') yedeğe girmez (JSON'da dosya taşınamaz) */
-async function exportAll() { const o = { app: 'Class', version: 1, at: new Date().toISOString() }; for (const s of ['notebooks', 'sources', 'notes', 'outputs', 'kv']) o[s] = (await DB.all(s)).filter((r) => s !== 'kv' || !String(r.key).startsWith('att:')); return o; }
+async function exportAll() { const o = { app: 'Class', version: 1, at: new Date().toISOString(), settings: safeSettings(CFG) }; for (const s of ['notebooks', 'sources', 'notes', 'outputs', 'kv']) o[s] = (await DB.all(s)).filter((r) => s !== 'kv' || !String(r.key).startsWith('att:')); return o; }
 async function importAll(o) {
   if (!o || o.app !== 'Class') throw new Error('Bu bir Class yedeği değil.');
   if (busy) throw new Error('İşlem sürüyor; önce Durdur’a basıp yedeği geri yükle.');
   const stores = ['notebooks', 'sources', 'notes', 'outputs', 'kv'];
   for (const s of stores) await DB.clear(s);
-  let n = 0; for (const s of stores) for (const v of o[s] || []) { await DB.put(s, v); n++; }
+  /* yedek JSON'dur: içindeki dosyalar (Blob) boş nesne olarak gelir; bunlar atılır ki sohbet ve çıktılar açılabilsin */
+  const dropBlobs = (x, d = 0) => { if (!x || typeof x !== 'object' || d > 8) return; for (const k of Object.keys(x)) { const v = x[k]; if (/blob$/i.test(k) && !(v instanceof Blob)) delete x[k]; else dropBlobs(v, d + 1); } };
+  let n = 0; for (const s of stores) for (const v of o[s] || []) { dropBlobs(v); await DB.put(s, v); n++; }
+  miniList = { id: '', list: [] }; todosFor = ''; scCache = null;
+  if (o.settings && typeof o.settings === 'object') { /* ayarlar: anahtarlar yedekte yok; bu cihazdakiler korunur */
+    const keys = { apiKeys: CFG.apiKeys, keyPool: CFG.keyPool }; const old = CFG.api || {};
+    const s = safeSettings(o.settings); Object.assign(CFG, s, keys);
+    CFG.api = { ...CFG_DEF.api, ...(s.api || old) }; CFG.api.key = (CFG.api.provider && CFG.apiKeys?.[CFG.api.provider]) || (CFG.api.provider === old.provider ? old.key : '') || '';
+    CFG.media = { ...CFG_DEF.media, ...(CFG.media || {}) }; saveCfg();
+  }
   notebooks = await DB.all('notebooks'); goHome(true); return n;
 }
-async function complete(messages, opts = {}) { if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
+async function complete(messages, opts = {}) { await unparkChat(); if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; opts.onText?.(t); }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
 /* Sesli sohbet köprüsü: söylenen cümle sohbet kutusuna yazılmış gibi işlenir (araçlar/ajanlar dahil); son cevap döner */
 async function submitText(t, { voice } = {}) {
   if (pane !== 'chat') setPane('chat');
   t = String(t || '').trim(); if (!t) return '';
   if (busy) throw Object.assign(new Error('Başka bir işlem sürüyor.'), { code: 'BUSY' });
+  await pendingReady();
   const before = chat.length;
   const settle = async () => { await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 6000 && busy; i++) await new Promise((r) => setTimeout(r, 200)); };
   const waiting = askCard && chat.includes(askCard.m) ? askCard : null;

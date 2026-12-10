@@ -43,7 +43,16 @@ export function janusOptions(fp16, progress_callback) {
   };
 }
 
-let loading = null;
+let loading = null, loaded = false, busyN = 0, lastUsed = 0;
+/** Cihaz yöneticisi için: model bellekte mi, şu an görsel üretiyor mu, en son ne zaman kullanıldı */
+export const webImageState = () => ({ loaded, busy: busyN > 0, lastUsed });
+/** Modeli bellekten atar (indirilen dosyalar önbellekte kalır; bir dahaki görselde yeniden açılır). Üretim sürerken atılmaz. */
+export async function unloadWebImage() {
+  if (!loading || busyN > 0) return false;
+  const p = loading; loading = null; loaded = false;
+  try { const { model } = await p; await model?.dispose?.(); } catch { /* yüklenememişti */ }
+  return true;
+}
 async function load(set, importer) {
   if (!loading) {
     loading = (async () => {
@@ -56,9 +65,10 @@ async function load(set, importer) {
       const progress = progressTracker(set);
       const processor = await tf.AutoProcessor.from_pretrained(WEBIMG_MODEL, { progress_callback: progress });
       const model = await tf.MultiModalityCausalLM.from_pretrained(WEBIMG_MODEL, janusOptions(fp16, progress));
+      loaded = true; lastUsed = Date.now();
       return { tf, processor, model };
     })();
-    loading.catch(() => { loading = null; });
+    loading.catch(() => { loading = null; loaded = false; });
   }
   return loading;
 }
@@ -70,6 +80,10 @@ export async function webImage(prompt, set = () => {}, signal, { importer } = {}
   if (!webImageSupported()) throw new Error('Bu tarayıcıda WebGPU yok, bu yüzden görsel tarayıcıda üretilemiyor. Güncel Chrome ya da Edge gerekir (telefonda Android Chrome 121+).');
   const abort = () => { if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError'); };
   abort();
+  busyN++;
+  try { return await generate(prompt, set, abort, importer); } finally { busyN--; lastUsed = Date.now(); }
+}
+async function generate(prompt, set, abort, importer) {
   const { processor, model } = await load(set, importer);
   abort();
   set('Tarayıcıda görsel üretiliyor…', 0);

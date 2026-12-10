@@ -19,6 +19,8 @@ const { spawn, spawnSync, execSync, execFileSync, exec, execFile } = require("ch
 const { createHash } = require("crypto");
 const { comprehensiveWebSearch } = require("../search/core");
 const { fetchPageContent, assertPublicUrl } = require("../search/content");
+const { makeDevStats } = require("./devstats.cjs");
+const deviceStats = makeDevStats();
 const { status: nlmStatus, handleApi: nlmHandleApi } = require("./nlm-toolkit.cjs");
 
 // HTTP keep-alive agent for llama-server (eliminates TCP handshake per request)
@@ -10470,6 +10472,11 @@ async function getLlmfitRecommendations(useCase = "chat", limit = 10) {
   // GET /api/hardware-specs
   if (req.url === "/api/hardware-specs" && req.method === "GET") {
     return json(res, 200, getHardwareSpecs());
+  }
+
+  // GET /api/device-stats — Cihaz yöneticisi: anlık RAM, işlemci ve (NVIDIA'da) ekran kartı yükü (devstats.cjs)
+  if (req.url === "/api/device-stats" && req.method === "GET") {
+    try { return json(res, 200, await deviceStats()); } catch (e) { return json(res, 500, { ok: false, error: "Cihaz durumu okunamadı: " + (e && e.message || e) }); }
   }
 
   // GET /api/models - list available model files
