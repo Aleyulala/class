@@ -33,6 +33,7 @@ import { sciIntent, MODES as SCI_MODES } from './scholar.js';
 import { SIDES, usable, sideDecision, recommendedSide, stepMatch } from './steps.js';
 import { ROUTER_ID, ROUTER_BASE, AUTO_PROFILES, STRATEGIES, SAVE_LEVELS, profileOf, strategyOf, loadState, blankState, planRoute, routeChat, compressMessages, recordTokens, recordSaved, usageRows, modelInfo, costOf, connId, targetHealth, resetHealth, pricesFromOpenRouter, routerIntent, parseTargets, WHY, targetKey, p50, classify } from './router.js';
 import { OMNI_BASE, OMNI_MODELS, NODE_RANGE, OS_LIST, omniIntent, normBase, isLoopback, mixedBlocked, guessOs, installSteps, startCmd, stopCmd, logCmd, opencodeSteps, classifyProbe, modelIds } from './omniroute.js';
+import { translateIntent, detectLang, builtinAvail, builtinTranslate, builtinDetect, chunkText as mtChunks, lineChunks, runChunks, mtMessages, cleanOut, langName, langById, dative, pairLabel, pickLang, defaultTarget, LANGS, MT_MODEL, nllbCode, mtFileUrl } from './translate-chat.js';
 import { model3dIntent, model3dInstallIntent, model3dMessages, extractProgram, fileSlug, fmtSize as fmt3dSize } from './agents/model3d.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -2050,6 +2051,12 @@ $('#composer').onsubmit = async (e) => {
   { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }
   if (t && !pending.length) { const ri = routerIntent(t, { on: routerOn(), combos: RT().combos }); if (ri) { clearQ(); routerCmd(ri, t); return; } } /* Class yönlendirici: "yönlendirici kur", "kullanım raporu"… */
   if (t && !pending.length && omniIntent(t)) { clearQ(); omniWizard({ said: t }); return; } /* "omniroute kur": adım adım kurulum */
+  { const tri = t ? mtTake(t) : null; /* "çevir: …", "… İngilizceye çevir" → Çeviri ajanı onayı; "çeviri ajanı", "çeviri motoru", "çeviri modelini indir" doğrudan */
+    if (tri) {
+      const run = () => translateCmd(tri, t, { files: tri.withFiles ? pending : [] }).catch((e) => toast(e?.message || 'Çeviri başlatılamadı.'));
+      if (mtIsJob(tri)) askAgentCard(t, { name: 'Çeviri ajanı', fn: run }); else { clearQ(); run(); }
+      return;
+    } }
   if (t && godmodeIntent(t) && naturalCmd(t)) return; /* "godmode: …" diğer komut ayrıştırıcılarından önce */
   if (t && !pending.length) { const j = await jarvisCmd(t); if (j?.rest) t = j.rest; else if (j !== null) return; } /* komutlar yapıldı; kalan istek aşağıda sohbete gider */
   /* M3U: açık bir denetim kartına devam komutları hemen; yeni denetim (dosya, liste adresi, #EXTM3U) önce onay kartıyla */
@@ -2062,6 +2069,395 @@ $('#composer').onsubmit = async (e) => {
   if (t && !pending.length && window.defterJarvis?.watching()) { clearQ(); await screenAsk(t); return; }
   await sendPlain(t);
 };
+/* ---------------- Çeviri ajanı: sohbette yazıyla, internetsiz ----------------
+   "çevir: …", "… İngilizceye çevir", "İngilizceden Almancaya çevir: …", "son cevabı Almancaya çevir", bir mesaja Yanıtla + "çevir",
+   "<ad> kaynağını Türkçeye çevir", belge ekleyip "Türkçeye çevir", "elma İngilizcede ne demek" → önce "Çeviri ajanını çağırayım mı?".
+   "çeviri ajanı" (yardım), "çeviri motoru", "çeviri modelini indir / sil", "sayfayı İngilizceye çevir" doğrudan çalışır.
+   Ayrıştırıcı: translate-chat.js (Node'da sınanır). Motor sırası (CFG.mt: auto | builtin | nllb | model):
+   1) Tarayıcının cihazda çalışan çevirmeni (Chrome 138+ Translator API): dil paketi ilk seferde bir kez iner.
+   2) Çeviri modeli NLLB-200 (200 dil): tarayıcıda, arka plan işçisinde (mt-worker.js) çalışır; bir kez indirilir (sorulur), sonra internetsiz.
+   3) Seçili yerel sohbet modeli (tarayıcıda GGUF, yerel sunucu, Ollama / LM Studio).
+   Çeviri ajanı metni internete göndermez: çevrimiçi yapay zekâ seçiliyse bile kullanılmaz. Deneme motoru çeviri yapmaz (uydurma çeviri yok).
+   Sonuç mesajında hangi motorun çevirdiği yazar. */
+const MT_VIA = 'Çeviri ajanı';
+const MT_PICK = ['en', 'tr', 'de', 'fr', 'es', 'ar', 'ru', 'it'];
+const MT_MAX = { builtin: 60000, nllb: 20000, local: 16000 };
+const MT_DOC = /\.(pdf|txt|md|markdown|docx?|odt|rtf|epub|html?|srt|vtt|csv|json|xml|pptx|tex)$/i;
+const mtPref = () => (['auto', 'builtin', 'nllb', 'model'].includes(CFG.mt) ? CFG.mt : 'auto');
+/** sohbet modelinin tarafı: 'local' | 'ai' | '' (yok ya da deneme motoru) */
+function mtModelSide() {
+  if (!['wllama', 'server', 'openai'].includes(engine.kind)) return '';
+  if (engine.kind === 'openai' && CFG.api.provider === ROUTER_ID) return 'ai'; /* yönlendirici zinciri çevrimiçi modellere gidebilir */
+  return engineSide(engine.kind, CFG.api.base) || '';
+}
+const mtModelName = () => String(engine.label || CFG.api.model || '').replace(/^(API|Yerel sunucu) · /, '') || 'sohbet modeli';
+const MT_WHO = {
+  builtin: () => 'tarayıcının yerleşik çevirmeni · bu cihazda, internetsiz',
+  nllb: () => `${MT_MODEL.name} çeviri modeli · bu cihazda, internetsiz`,
+  local: () => `yerel model ${mtModelName()} · ${engine.kind === 'wllama' ? 'bu tarayıcıda' : 'bu bilgisayarda'}`,
+};
+
+/* ---------- NLLB-200: arka plan işçisi (mt-worker.js) ---------- */
+let mtW = null, mtSeq = 0, nllbLoaded = false;
+const mtWait = new Map();
+const mtWorkerOk = () => typeof Worker !== 'undefined' && typeof caches !== 'undefined';
+function mtStop(why) { try { mtW?.terminate(); } catch {} mtW = null; nllbLoaded = false; for (const w of mtWait.values()) w.rej(why); mtWait.clear(); }
+function mtWorker() {
+  if (mtW) return mtW;
+  mtW = new Worker(new URL('./mt-worker.js', import.meta.url), { type: 'module' });
+  mtW.onmessage = (e) => {
+    const d = e.data || {}; const w = mtWait.get(d.id); if (!w) return;
+    if (d.type === 'progress') { w.onProgress?.(d); return; }
+    mtWait.delete(d.id); if (d.type === 'error') w.rej(new Error(d.message || 'Çeviri modeli hata verdi.')); else w.res(d);
+  };
+  mtW.onerror = (e) => { e?.preventDefault?.(); mtStop(new Error('Çeviri modeli başlatılamadı' + (e?.message ? ': ' + e.message : '. Sayfayı yenileyip yeniden dene.'))); };
+  return mtW;
+}
+/** işçiye istek: iptal edilirse işçi kapatılır (süren indirme ya da çeviri durur) */
+function mtCall(msg, { onProgress, signal } = {}) {
+  return new Promise((res, rej) => {
+    if (signal?.aborted) { rej(new DOMException('İptal edildi', 'AbortError')); return; }
+    const id = ++mtSeq; mtWait.set(id, { res, rej, onProgress });
+    signal?.addEventListener('abort', () => { if (mtWait.has(id)) mtStop(new DOMException('İptal edildi', 'AbortError')); }, { once: true });
+    try { mtWorker().postMessage({ id, ...msg }); } catch (e) { mtWait.delete(id); rej(e); }
+  });
+}
+/** model dosyaları bu cihazda mı (tarayıcı önbelleği)? */
+async function nllbReady() {
+  if (nllbLoaded) return true;
+  if (!mtWorkerOk()) return false;
+  try { const c = await caches.open('transformers-cache'); for (const f of MT_MODEL.files) if (!(await c.match(mtFileUrl(f)))) return false; return true; } catch { return false; }
+}
+/** modeli açar; önbellekte yoksa indirir (ilerleme: toplam boyut ve yüzde) */
+async function nllbLoad(set, signal) {
+  if (nllbLoaded) return;
+  const had = await nllbReady();
+  const files = new Map(); let last = 0;
+  set(had ? `Çeviri modeli açılıyor (${MT_MODEL.name}, bu cihazdan)…` : `Çeviri modeli iniyor (${MT_MODEL.name}, bir kez)…`);
+  await mtCall({ type: 'load' }, { signal, onProgress: (p) => {
+    if (!p.file || had) return;
+    const o = files.get(p.file) || { loaded: 0, total: 0 };
+    const total = p.total || o.total; files.set(p.file, { total, loaded: p.status === 'done' ? total || o.loaded : p.loaded || o.loaded });
+    const now = Date.now(); if (p.status === 'progress' && now - last < 300) return; last = now;
+    let L = 0, T = 0; for (const v of files.values()) { L += v.loaded; T += v.total; }
+    if (T > 0) set(`Çeviri modeli iniyor (${MT_MODEL.name}, bir kez)… ${fmtSize(L)} / ${fmtSize(T)} · %${Math.min(100, Math.floor((L / T) * 100))}`);
+  } }).catch((e) => { throw mtLoadError(e, had); });
+  nllbLoaded = true;
+}
+/** indirme / açma hatasını anlaşılır Türkçeye çevirir (iptal olduğu gibi kalır) */
+function mtLoadError(e, had) {
+  if (e?.name === 'AbortError') return e;
+  const msg = String(e?.message || e || '');
+  const mem = /memory|allocation|out of bounds|Aborted\(|RangeError|bellek/i.test(msg);
+  const net = /fetch|network|Failed to load|NetworkError|import|internet|ERR_/i.test(msg);
+  const why = mem ? 'cihazın belleği bu model için yetmedi. Başka sekmeleri kapatıp yeniden dene; olmazsa “çeviri motoru” yazıp yerel sohbet modelini ya da (bilgisayarda) Chrome’un kendi çevirmenini seç.'
+    : net && !had ? 'ilk indirme için internet gerekir. Bağlantını kontrol edip yeniden dene; indikten sonra internetsiz çalışır.'
+      : 'tarayıcı modeli çalıştıramadı. Sayfayı yenileyip yeniden dene; olmazsa “çeviri motoru” yazıp başka bir çevirmen seç.';
+  const err = new Error(`Çeviri modeli ${had ? 'açılamadı' : 'indirilemedi'}: ${why}`); err.detail = msg; return err;
+}
+async function nllbRemove() {
+  mtStop(new DOMException('Model silindi', 'AbortError'));
+  let n = 0;
+  try { const c = await caches.open('transformers-cache'); for (const r of await c.keys()) if (r.url.includes(`/${MT_MODEL.id}/`)) { await c.delete(r); n++; } } catch {}
+  return n;
+}
+
+/** çeviriyi kim yapacak: { how: 'builtin' | 'nllb' | 'local' | 'download' | 'none', askFrom?, notes } */
+async function mtPlan(from, to) {
+  const pref = mtPref(); const known = !!from && from !== 'und'; const notes = [];
+  if (pref === 'auto' || pref === 'builtin') {
+    const avail = known ? await builtinAvail(from, to) : 'none';
+    if (['available', 'downloadable', 'downloading'].includes(avail)) return { how: 'builtin', avail, notes };
+    notes.push(!window.Translator ? 'tarayıcının yerleşik çevirmeni bu tarayıcıda yok' : !known ? 'metnin dili anlaşılamadı' : `tarayıcının çevirmeni ${langName(from)} → ${langName(to)} yönünü desteklemiyor`);
+    if (pref === 'builtin') return { how: 'none', notes };
+  }
+  const local = (pref === 'auto' || pref === 'model') && mtModelSide() === 'local';
+  if (pref === 'auto' || pref === 'nllb') {
+    const can = mtWorkerOk() && !!nllbCode(to) && (!known || !!nllbCode(from));
+    if (can && (await nllbReady())) { if (known || !local) return { how: 'nllb', askFrom: !known, notes }; }
+    else if (!can) notes.push(!mtWorkerOk() ? 'bu tarayıcı çeviri modelini çalıştıramıyor' : `${MT_MODEL.name} çeviri modeli ${langName(nllbCode(to) ? from : to)} bilmiyor`);
+    if (pref === 'nllb') return { how: can ? 'download' : 'none', askFrom: !known, notes };
+    if (!local) {
+      if (pref === 'auto' && mtModelSide() === 'ai') notes.push(`seçili sohbet modeli (${mtModelName()}) çevrimiçi; çeviri ajanı metni internete göndermez`);
+      return { how: can ? 'download' : 'none', askFrom: !known, notes };
+    }
+  }
+  if (local) return { how: 'local', notes };
+  notes.push(mtModelSide() === 'ai' ? `seçili sohbet modeli (${mtModelName()}) çevrimiçi; çeviri ajanı metni internete göndermez` : engine.kind === 'demo' ? 'deneme motoru çeviri yapmaz' : 'yerel sohbet modeli seçili değil');
+  return { how: 'none', notes };
+}
+/** onay kartındaki "İşi yapacak" satırı */
+async function mtWhoHint() {
+  const pref = mtPref();
+  if (pref !== 'nllb' && pref !== 'model' && window.Translator) return 'tarayıcının çevirmeni (bu cihazda) · metin internete gitmez';
+  if (pref !== 'builtin' && pref !== 'model' && (await nllbReady())) return `${MT_MODEL.name} çeviri modeli (bu cihazda) · metin internete gitmez`;
+  if (pref !== 'builtin' && pref !== 'nllb' && mtModelSide() === 'local') return `yerel model ${mtModelName()} · metin internete gitmez`;
+  return pref === 'builtin' ? 'tarayıcının çevirmeni · bu tarayıcıda yok' : `${MT_MODEL.name} çeviri modeli · ilk seferde bir kez iner, sonra internetsiz`;
+}
+/** kaynak dili: kullanıcının söylediği > tarayıcının dil algılayıcısı > yazıdan tahmin */
+async function mtSourceLang(text, given) {
+  if (given) return { id: given, sure: true };
+  const g = detectLang(text);
+  if (g.sure) return g;
+  const b = await builtinDetect(text); if (b) return { id: b, sure: true };
+  return g;
+}
+/** çevrilecek mesaj: Yanıtla ile seçilen, konudaysa konunun son cevabı, değilse sohbetin son cevabı */
+function mtTargetMsg(ref) {
+  const rq = replyTo && (!thr || replyTo.id !== thr) ? byId(replyTo.id) : null;
+  if (rq && ref !== 'mine') return rq;
+  const pool = chat.filter((m) => !m.card && !m.live && !m.err && !m.cmd && String(m.mt?.out || m.text || '').trim() && (!thr || m.id === thr || m.th === thr));
+  if (ref === 'mine') return pool.filter((m) => m.role === 'user').at(-1) || null;
+  return pool.filter((m) => m.role !== 'user').at(-1) || pool.at(-1) || null;
+}
+function mtFindSource(name, last) {
+  const list = sources.slice().sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  if (!name) return last || list.length === 1 ? { one: list[0] || null, list } : { one: null, list };
+  const f = (s) => fold(s).replace(/\s+/g, ' ').trim(); const n = f(name);
+  const one = list.find((s) => f(s.title) === n) || list.find((s) => f(s.title).includes(n)) || list.find((s) => n.includes(f(s.title).replace(/\.[a-z0-9]{2,5}$/, '')));
+  return { one: one || null, list };
+}
+const mtHead = (from, to, extra = '') => `**Çeviri · ${pairLabel(from, to)}**${extra ? ' · ' + extra : ''}`;
+const mtFoot = (how, cut) => `_Çeviren: ${MT_WHO[how]()}${cut ? ` · uzun olduğu için ilk ${cut.toLocaleString('tr-TR')} karakter çevrildi` : ''}_`;
+
+/** asıl iş: metni seçilen motorla çevirir (parça parça, ilerleme gösterir) */
+async function mtRun(text, from, to, how, { signal, set, label }) {
+  const max = MT_MAX[how] || MT_MAX.local;
+  const cut = text.length > max ? max : 0; const src = cut ? text.slice(0, max) : text;
+  const part = (i, n) => { if (n > 1) set(`${label}… ${i}/${n} parça`); };
+  if (how === 'builtin') {
+    return { out: await builtinTranslate(src, from, to, { signal, onPart: part, onProgress: (p) => set(`Dil paketi iniyor (${langName(from)} → ${langName(to)}, bir kez)… %${Math.round(p * 100)}`) }), cut };
+  }
+  if (how === 'nllb') {
+    await nllbLoad(set, signal);
+    set(`${label}…`);
+    const s = nllbCode(from), g = nllbCode(to);
+    const out = await runChunks(lineChunks(src, 400), async (x) => (await mtCall({ type: 'translate', text: x, src: s, tgt: g }, { signal })).text, { signal, onPart: part });
+    if (!out.trim()) throw new Error('Çeviri modeli boş çeviri döndürdü.');
+    return { out, cut };
+  }
+  const chunks = mtChunks(src, 1200);
+  const out = await runChunks(chunks, async (x) => cleanOut(await complete(mtMessages(x, from, to), { signal, temperature: 0.2, maxTokens: Math.min(4096, Math.ceil(x.length * 1.5) + 200) }), x), { signal, onPart: part });
+  if (!out.trim()) throw new Error('Model boş çeviri döndürdü; başka bir model dene.');
+  return { out, cut };
+}
+
+/** Sohbetten gelen çeviri isteği. files: sohbet kutusuna eklenmiş belgeler (kaynak olarak okunur, çevirisi yeni kaynak olur). */
+async function translateCmd(it, said, { files = [] } = {}) {
+  if (!nb) { toast('Önce bir not defteri aç.'); return ''; }
+  if (busy) { toast('Önce süren işi bitir ya da Durdur’a bas.'); return ''; }
+  if (it.kind === 'help') return mtHelp(said);
+  if (it.kind === 'engine') return mtEngine(it, said);
+  if (it.kind === 'page') return mtPage(it, said);
+  if (it.kind === 'download') return mtDownload(said);
+  if (it.kind === 'remove') return mtRemoveAsk(said);
+  /* 1) neyi çevireceğiz */
+  let job = null;
+  if (files.length) {
+    const { atts, rq, read } = await takeComposer();
+    chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said, atts, ...(rq ? { reply: rq } : {}) }); renderChat();
+    const docs = read.filter((r) => String(r.text || '').trim());
+    if (!docs.length) { classSay('Eklediğin dosyalarda çevrilecek yazı bulunamadı (taranmış PDF ya da görsel olabilir).', MT_VIA); return ''; }
+    job = { docs: docs.map((r) => ({ title: r.name, text: r.text, kind: 'Metin' })) };
+  } else if (it.kind === 'source') {
+    const { one, list } = mtFindSource(it.name, it.last || it.file);
+    userSaid(said); cancelReply();
+    if (!list.length) { classSay('Bu defterde henüz kaynak yok. Önce bir dosya ekle ya da “çevir: …” diye metni yaz.', MT_VIA); return ''; }
+    if (!one) return mtAskSource(it, list, it.name);
+    job = { docs: [{ title: one.title, text: one.text, kind: one.kind }] };
+  } else if (it.kind === 'message') {
+    const m = mtTargetMsg(it.ref);
+    if (!m) { userSaid(said); cancelReply(); classSay('Çevrilecek bir mesaj bulamadım. Metni “çevir: …” diye yaz ya da bir mesaja **Yanıtla** deyip “çevir” yaz.', MT_VIA); return ''; }
+    chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said, reply: quoteOf(m) }); cancelReply();
+    job = { text: String(m.mt?.out || m.text || '').trim(), from: m.mt?.to || null };
+  } else {
+    userSaid(said); cancelReply();
+    job = { text: it.text, word: !!it.word };
+  }
+  renderChat(); persistChat();
+  return translateCmdJob(job, it);
+}
+/** 2) hangi dilden hangi dile */
+async function translateCmdJob(job, it) {
+  const sample = job.text ?? job.docs[0].text;
+  const fromG = await mtSourceLang(sample.slice(0, 3000), it.from || job.from);
+  let from = fromG.id;
+  if (job.word && from === 'und') from = it.to && it.to !== 'tr' ? 'tr' : 'en'; /* tek sözcük: soran Türkçe sorar */
+  let to = it.to || defaultTarget(from, sample);
+  if (to && to === from && fromG.sure && !it.from) to = '';
+  const go = (lang) => mtStart(job, from, lang);
+  return to ? go(to) : mtAskLang(job, from, go, fromG.sure);
+}
+/** dil sorusu: "Hangi dile çevireyim?" — numara, ad ya da "Japonca" gibi listede olmayan bir dil */
+function mtAskLang(job, from, go, sure) {
+  const card = stepCard({ title: 'Çeviri', via: MT_VIA });
+  const langs = MT_PICK.filter((x) => x !== from).slice(0, 6);
+  const rec = from === 'tr' ? 'en' : 'tr';
+  const pickIt = (id) => { card.chose(langName(id)); card.drop(); go(id); return true; };
+  const sample = snip(job.text || job.docs.map((d) => d.title).join(', '), 120);
+  card.ask({
+    title: sure && from !== 'und' ? `Metin ${langName(from)}. Hangi dile çevireyim?` : 'Hangi dile çevireyim?', short: 'Dil', quote: sample,
+    opts: langs.map((id) => ({ label: langName(id), rec: id === rec, say: [dative(id), langById(id).en], run: () => pickIt(id) })),
+    free: (t) => { const id = pickLang(t, langs); return id && id !== from ? pickIt(id) : false; },
+    tip: 'Numarasını ya da dilin adını yaz; listede olmayan bir dil de olur (ör. “Japonca”).',
+  });
+  return card.speak();
+}
+/** kaynak dil sorusu (çeviri modeli kaynak dili bilmek ister): "Metin hangi dilde?" */
+function mtAskFrom(job, to, go) {
+  const card = stepCard({ title: 'Çeviri', via: MT_VIA });
+  const langs = MT_PICK.filter((x) => x !== to).slice(0, 6);
+  const pickIt = (id) => { if (!nllbCode(id)) return false; card.chose(langName(id)); card.drop(); go(id); return true; };
+  card.ask({
+    title: 'Metin hangi dilde?', short: 'Kaynak dil', quote: snip(job.text || job.docs.map((d) => d.title).join(', '), 120),
+    opts: langs.map((id) => ({ label: langName(id), say: [langById(id).en], run: () => pickIt(id) })),
+    free: (t) => { const id = pickLang(t, langs); return id && id !== to ? pickIt(id) : false; },
+    tip: `Dili kendim anlayamadım; ${MT_MODEL.name} çeviri modeli kaynak dili bilmek ister. Numarasını ya da dilin adını yaz (ör. “Lehçe”).`,
+  });
+  return card.speak();
+}
+function mtAskSource(it, list, name) {
+  const card = stepCard({ title: 'Çeviri', via: MT_VIA });
+  const opts = list.slice(0, 8).map((s) => ({ label: s.title, sub: `${s.kind || 'Kaynak'} · ${(s.text || '').length.toLocaleString('tr-TR')} karakter`, run: () => { card.chose(s.title); card.drop(); return translateCmdJob({ docs: [{ title: s.title, text: s.text, kind: s.kind }] }, it); } }));
+  card.ask({ title: name ? `“${name}” adlı bir kaynak bulamadım. Hangisini çevireyim?` : 'Hangi kaynağı çevireyim?', short: 'Kaynak', opts, tip: 'Numarasını ya da kaynağın adını yaz.' });
+  return card.speak();
+}
+/** 3) motoru seç; gerekirse sor (kaynak dil, model indirme); sonra çevir */
+async function mtStart(job, from, to) {
+  if (from === to && from !== 'und') { classSay(`Metin zaten ${langName(to)} görünüyor. Başka bir dil için “${dative(to === 'tr' ? 'en' : 'tr')} çevir” gibi yaz; kaynak dili yanlış bulduysam “İngilizceden ${dative(to)} çevir: …” yaz.`, MT_VIA); return ''; }
+  const plan = await mtPlan(from, to);
+  if (plan.how === 'nllb') return plan.askFrom ? mtAskFrom(job, to, (f) => mtDo(job, f, to, 'nllb')) : mtDo(job, from, to, 'nllb');
+  if (plan.how === 'builtin' || plan.how === 'local') return mtDo(job, from, to, plan.how);
+  return mtAskNone(job, from, to, plan);
+}
+/** hazır motor yok: çeviri modelini bir kez indirmeyi öner (internetsiz çeviri) ya da yerel model seçtir */
+function mtAskNone(job, from, to, plan) {
+  const card = stepCard({ title: 'Çeviri', via: MT_VIA });
+  const dl = plan.how === 'download';
+  const run = () => (plan.askFrom ? mtAskFrom(job, to, (f) => mtDo(job, f, to, 'nllb')) : mtDo(job, from, to, 'nllb'));
+  card.ask({
+    title: dl ? `Çeviri ajanı internetsiz çalışır. Bu cihazda hazır çevirmen yok; ${MT_MODEL.name} çeviri modelini bir kez indireyim mi?` : 'Bu cihazda çeviri yapabilecek bir motor yok. Ne yapalım?', short: dl ? 'İndir' : 'Motor',
+    who: [`${pairLabel(from, to)}`, ...plan.notes].join(' · '),
+    opts: [
+      ...(dl ? [{ label: 'Çeviri modelini indir ve çevir', rec: true, sub: `${MT_MODEL.name} · 200 dil · büyük bir dosya (yüzlerce MB), bir kez iner, sonra internetsiz · metnin hiçbir yere gitmez`, say: ['indir', 'evet', 'tamam'], run: () => { card.chose('Çeviri modelini indir ve çevir'); card.drop(); return run(); } }] : []),
+      { label: 'Yerel sohbet modeli seç', rec: !dl, sub: 'Cihazında çalışan model (GGUF) ya da Ollama / LM Studio · metin dışarı çıkmaz', say: ['yerel', 'ajan', 'model sec'], run: () => { card.end('Yerel model listesi açıldı. Modeli seçince isteğini yeniden yaz; çeviri cihazında yapılır.'); window.defterModels?.open('chat', { task: 'çeviri', side: 'local' }); } },
+      ...(mtPref() !== 'auto' ? [{ label: 'Motoru otomatiğe al', sub: 'Hazır olan çevirmen kullanılır: tarayıcı, çeviri modeli, yerel model', say: ['otomatik'], run: () => { CFG.mt = 'auto'; saveCfg(); card.end('Çeviri motoru: **otomatik**. İsteğini yeniden yaz.'); } }] : []),
+    ],
+    tip: dl ? 'Wi-Fi önerilir. İndirme sürerken Durdur’a basabilirsin. Chrome 138 ve üstü (bilgisayar) kendi çevirmeniyle de cihazda çevirir.' : 'Chrome 138 ve üstü (bilgisayar) kendi çevirmeniyle model indirmeden cihazda çevirir.',
+  });
+  return card.speak();
+}
+/** çeviriyi sohbette canlı mesajla yapar; kaynaksa çevirisi yeni kaynak olur */
+async function mtDo(job, from, to, how) {
+  const label = `Çevriliyor (${pairLabel(from, to)})`;
+  let speak = '';
+  await chatTask({ via: MT_VIA, label, run: async (set, signal) => {
+    if (job.text != null) {
+      const { out, cut } = await mtRun(job.text, from, to, how, { signal, set, label });
+      speak = out;
+      const body = job.word && !/\n/.test(out) && out.length < 160 ? `**${job.text}** → **${out}**` : out;
+      return { text: [mtHead(from, to), body, mtFoot(how, cut)].join('\n\n'), mt: { from, to, how, out } };
+    }
+    const lines = []; let first = '';
+    for (const [i, d] of job.docs.entries()) {
+      const tag = job.docs.length > 1 ? ` (${i + 1}/${job.docs.length})` : '';
+      const { out, cut } = await mtRun(d.text, from, to, how, { signal, set: (x) => set(x + tag), label });
+      const title = `${String(d.title).replace(/\.[a-z0-9]{2,5}$/i, '')} (${langName(to)} çeviri)`;
+      const s = await addSource(title, out, 'Metin', '', { silent: true });
+      lines.push(`- **${title}** — ${out.length.toLocaleString('tr-TR')} karakter${cut ? ` (ilk ${cut.toLocaleString('tr-TR')} karakter çevrildi)` : ''}${s ? '' : ' · kaydedilemedi'}`);
+      if (!first) first = out;
+    }
+    speak = `${lines.length} kaynak ${dative(to)} çevrildi.`;
+    const pv = first.length > 600 ? first.slice(0, 600).replace(/\s+\S*$/, '') + '…' : first;
+    return { text: [mtHead(from, to, job.docs.length === 1 ? `“${job.docs[0].title}”` : `${job.docs.length} kaynak`), `Çevirisi yeni kaynak olarak eklendi:\n${lines.join('\n')}`, pv ? '**Önizleme**\n' + pv.replace(/\n{2,}/g, '\n') : '', mtFoot(how, 0)].filter(Boolean).join('\n\n'), mt: { from, to, how, out: first } };
+  } }).catch((e) => toast(e?.message || 'Çeviri yapılamadı.'));
+  return speak;
+}
+/** "çeviri modelini indir": internetsiz çeviri için modeli şimdi indirir */
+async function mtDownload(said) {
+  userSaid(said);
+  if (!mtWorkerOk()) { classSay('Bu tarayıcı çeviri modelini çalıştıramıyor (arka plan işçisi ya da önbellek yok). Güncel Chrome, Edge ya da Firefox dene.', MT_VIA); return ''; }
+  if (await nllbReady()) { classSay(`**${MT_MODEL.name} çeviri modeli zaten bu cihazda.** İnternet olmadan çevirir: \`çevir: …\` yaz.`, MT_VIA); return 'Çeviri modeli zaten hazır.'; }
+  let ok = false;
+  await chatTask({ via: MT_VIA, label: `Çeviri modeli iniyor (${MT_MODEL.name}, bir kez)`, run: async (set, signal) => {
+    await nllbLoad(set, signal); ok = true;
+    return { text: `**Çeviri modeli hazır · ${MT_MODEL.name}**\n\nArtık internet olmadan çevirir (200 dil). Örnek: \`çevir: Good morning\`, \`Merhaba İngilizceye çevir\`.\n\nYer açmak için: \`çeviri modelini sil\`.` };
+  } }).catch((e) => toast(e?.message || 'Çeviri modeli indirilemedi.'));
+  return ok ? 'Çeviri modeli hazır.' : '';
+}
+/** "çeviri modelini sil": onay sorup cihazdan siler */
+async function mtRemoveAsk(said) {
+  userSaid(said);
+  if (!(await nllbReady())) { classSay('Bu cihazda indirilmiş çeviri modeli yok.', MT_VIA); return ''; }
+  const card = stepCard({ title: 'Çeviri modeli', via: MT_VIA });
+  card.ask({ title: `${MT_MODEL.name} çeviri modeli bu cihazdan silinsin mi?`, short: 'Sil', who: 'Yer açılır; internetsiz çeviri için yeniden indirmek gerekir.',
+    opts: [{ label: 'Sil', sub: 'Tarayıcının önbelleğinden kaldırılır', say: ['evet', 'tamam', 'sil'], run: async () => { const n = await nllbRemove(); card.end(`Çeviri modeli silindi (${n} dosya).`); } }, { label: 'Vazgeç', say: ['hayir', 'vazgec', 'iptal'], run: () => card.end('Silinmedi.') }] });
+  return card.speak();
+}
+/** yardım: komut örnekleri + bu cihazda hangi motorların hazır olduğu */
+async function mtHelp(said) {
+  userSaid(said);
+  const avail = await builtinAvail('en', 'tr'); const side = mtModelSide(); const nl = await nllbReady();
+  const has = ['available', 'downloadable', 'downloading'].includes(avail);
+  const st = [
+    `- **Tarayıcının çevirmeni:** ${has ? (avail === 'available' ? 'hazır' : 'var · dil paketi ilk çeviride bir kez iner') : window.Translator ? 'var ama İngilizce ↔ Türkçe paketi yok' : 'bu tarayıcıda yok (Chrome 138+ bilgisayar gerekir)'}`,
+    `- **Çeviri modeli (${MT_MODEL.name}, 200 dil):** ${nl ? 'bu cihazda · internetsiz hazır' : mtWorkerOk() ? 'indirilmedi · `çeviri modelini indir` yaz (bir kez iner, sonra internetsiz)' : 'bu tarayıcıda çalışmaz'}`,
+    `- **Yerel sohbet modeli:** ${side === 'local' ? mtModelName() : side === 'ai' ? `seçili model çevrimiçi (${mtModelName()}); çeviri ajanı onu kullanmaz` : engine.kind === 'demo' ? 'deneme motoru (çeviri yapmaz)' : 'seçili değil'}`,
+    `- **Motor ayarı:** ${{ auto: 'otomatik (tarayıcı → çeviri modeli → yerel model)', builtin: 'yalnız tarayıcının çevirmeni', nllb: `yalnız ${MT_MODEL.name} çeviri modeli`, model: 'yalnız yerel sohbet modeli' }[mtPref()]}`,
+  ];
+  classSay([
+    '**Çeviri ajanı — yazıyla, internetsiz**',
+    '- `çevir: Good morning` → Türkçe değilse Türkçeye çevirir\n- `Merhaba, nasılsın? İngilizceye çevir` → istediğin dile\n- `İngilizceden Almancaya çevir: …` → iki dili de sen seçersin\n- `elma İngilizcede ne demek` → kısa sözcük ya da ifade\n- `son cevabı İngilizceye çevir` ya da bir mesaja **Yanıtla** deyip `çevir`\n- `Fizik notları kaynağını Türkçeye çevir` ya da belge ekleyip `Türkçeye çevir` → çevirisi yeni kaynak olur\n- `çeviri modelini indir` / `çeviri modelini sil` · `çeviri motoru` → hangi çevirmen kullanılsın\n- `sayfayı İngilizceye çevir` → menüler ve yazılar (bu Google Çeviri’yle, çevrimiçi; önce sorar)',
+    '**Bu cihazda şu an**\n' + st.join('\n'),
+    `Diller: ${LANGS.slice(0, 18).map((l) => l.tr).join(', ')} ve ${LANGS.length - 18} dil daha. Her istekte önce “Çeviri ajanını çağırayım mı?” diye sorarım. Metin internete gönderilmez: çevirmen bu cihazda çalışır.`,
+  ].join('\n\n'), MT_VIA);
+  return 'Çeviri ajanının komutları sohbette.';
+}
+function mtEngine(it, said) {
+  userSaid(said);
+  const NAME = { auto: 'Otomatik', builtin: 'Tarayıcının çevirmeni', nllb: `Çeviri modeli (${MT_MODEL.name})`, model: 'Yerel sohbet modeli' };
+  const set = (w) => { CFG.mt = w; saveCfg(); };
+  if (it.want) { set(it.want); classSay(`Çeviri motoru: **${NAME[it.want]}**.`, MT_VIA); return `Çeviri motoru: ${NAME[it.want]}.`; }
+  const card = stepCard({ title: 'Çeviri motoru', via: MT_VIA });
+  const o = (w, sub, say) => ({ label: NAME[w], sub, say, on: mtPref() === w, rec: w === 'auto', run: () => { set(w); card.end(`Çeviri motoru: **${NAME[w]}**.`); } });
+  card.ask({ title: 'Çeviriyi kim yapsın?', short: 'Motor', opts: [
+    o('auto', 'Hazır olan: önce tarayıcının çevirmeni, sonra çeviri modeli, sonra yerel model', ['otomatik', 'oto']),
+    o('builtin', 'Chrome 138+ · model indirmeden cihazda', ['tarayici', 'chrome', 'yerlesik']),
+    o('nllb', '200 dil · tarayıcıda çalışır · bir kez iner, sonra internetsiz', ['nllb', 'ceviri modeli']),
+    o('model', 'Seçili yerel model (GGUF, Ollama, LM Studio)', ['yerel model', 'sohbet modeli']),
+  ], tip: 'Numarasını ya da adını yaz. Hangisi seçilirse seçilsin metin internete gitmez.' });
+  return card.speak();
+}
+/** sayfa arayüzünü çevirir: Google Çeviri bileşeni (çevrimiçi; önce sorar) */
+function mtPage(it, said) {
+  userSaid(said);
+  const T = window.defterTranslate; if (!T) { classSay('Sayfa çevirisi bu sürümde yüklenmedi.', MT_VIA); return ''; }
+  const codes = T.languages.map(([c]) => c);
+  const code = (id) => (id === 'zh' ? 'zh-CN' : id);
+  const run = (id) => { T.select(code(id)); };
+  const card = stepCard({ title: 'Sayfa çevirisi', via: MT_VIA });
+  const ok = (id) => card.ask({
+    title: id === 'tr' ? 'Sayfa asıl diline (Türkçe) dönsün mü?' : `Sayfanın menüleri ve yazıları ${dative(id)} çevrilsin mi?`, short: 'Sayfa',
+    who: id === 'tr' ? 'Sayfa yeniden yüklenir.' : 'Bu çevrimiçi çalışır: sayfadaki yazılar (sohbet dâhil) Google Çeviri’ye gider. Yalnız bir metni internetsiz çevirmek için “çevir: …” yaz.',
+    opts: [{ label: 'Tamam', rec: true, say: ['evet', 'tamam'], run: () => { card.end(id === 'tr' ? 'Sayfa Türkçeye dönüyor…' : `Sayfa ${dative(id)} çevriliyor (Google Çeviri).`); run(id); } }],
+  });
+  if (it.to && codes.includes(code(it.to))) { ok(it.to); return card.speak(); }
+  card.ask({
+    title: it.to ? `Sayfa çevirisi ${langName(it.to)} desteklemiyor. Hangi dile çevireyim?` : 'Sayfayı hangi dile çevireyim?', short: 'Dil',
+    opts: T.languages.map(([c, n]) => { const id = c.split('-')[0]; return { label: langName(id) || n, sub: n, run: () => { card.chose(langName(id)); ok(id); } }; }),
+    free: (t) => { const id = pickLang(t, []); if (id && codes.includes(code(id))) { card.chose(langName(id)); ok(id); return true; } return false; },
+  });
+  return card.speak();
+}
+/** sohbet kutusundaki cümle çeviri mi? Ekli belge varsa yalnız belgeyi / mesajı çeviren cümleler (fotoğrafa dokunulmaz) */
+function mtTake(t) {
+  const it = translateIntent(t); if (!it) return null;
+  if (!pending.length) return it;
+  if (pending.every((p) => p.ok && MT_DOC.test(p.name)) && (it.kind === 'source' || it.kind === 'message') && (it.to || it.from)) return { ...it, withFiles: true };
+  return null;
+}
+/** çeviri işi (metin, mesaj, kaynak, belge) mi; yoksa yardım / motor / indir gibi doğrudan komut mu */
+const mtIsJob = (it) => ['text', 'message', 'source'].includes(it.kind);
 /* ---------- Hızlı not ve yapılacaklar (defter başına) ----------
    Liste kv deposunda "todo:<defter>" olarak durur; Notlar'da da "Yapılacaklar" notu olarak görünür (her değişiklikte güncellenir).
    Sohbetteki kart canlıdır: kutucuğa dokununca işaretlenir; eski kartlar o anki listeyi gösterir. */
@@ -2205,7 +2601,7 @@ async function takeComposer() {
   const read = [];
   for (const f of files) { if (f.url) URL.revokeObjectURL(f.url); if (f.ok) read.push(...await ingestFiles([f.file])); }
   const fileCtx = files.length ? await fileContext(files, read) : '';
-  return { atts, files, rq, fileCtx };
+  return { atts, files, rq, fileCtx, read };
 }
 async function sendPlain(t) {
   if (t && !gmReady() && needModel()) return;
@@ -2818,6 +3214,7 @@ async function switchSide(side, t) {
 }
 /* Seçim tanımayan işler (dönüştürme, sistem): yalnız onay sorulur */
 async function plainHint(kind) {
+  if (kind === 'translate') return mtWhoHint();
   if (kind === 'convert') return 'tarayıcı (dosyalar cihazdan çıkmaz)';
   if (kind === 'm3u') return 'tarayıcı (yerel sunucu açıksa bağlantılar oradan denenir)';
   if (kind === 'multi') {
@@ -4495,6 +4892,7 @@ async function submitText(t, { voice } = {}) {
   }
   { const sl = slideIntent(t); if (sl) return postSlide(sl, t); }
   { const ri = routerIntent(t, { on: routerOn(), combos: RT().combos }); if (ri) { const c = routerCmd(ri, t); for (let i = 0; i < 20 && c?.alive?.() && c.waiting; i++) await new Promise((r) => setTimeout(r, 150)); return c?.alive?.() ? c.speak() : String(chat.at(-1)?.text || '').replace(/[*_`|#>]/g, ''); } }
+  { const tri = mtTake(t); if (tri && !tri.withFiles) { const r = await translateCmd(tri, t); return String(r || '').replace(/[*_`]/g, ''); } } /* sesle çeviri: cevap okunur */
   if (omniIntent(t)) { const c = omniWizard({ said: t }); for (let i = 0; i < 20 && c?.alive() && c.waiting; i++) await new Promise((r) => setTimeout(r, 150)); return c?.alive() ? c.speak() : ''; }
   { const j = await jarvisCmd(t, { voice: true }); if (j?.rest) t = j.rest; else if (j !== null) return String(j).replace(/[*_`]/g, ''); }
   if (settingsCmd(t)) {

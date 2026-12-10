@@ -140,6 +140,7 @@ export const accusative = (label) => (/ajanı$/i.test(label) ? label.replace(/aj
 export function agentKind(name) {
   const n = String(name || '');
   if (/godmode|çoklu model/i.test(n)) return 'multi'; /* GodMode: bağlı bütün modeller aynı soruyu yanıtlar (ajan/yapay zekâ seçimi yok) */
+  if (/çeviri|tercüme/i.test(n)) return 'translate'; /* çeviri ajanı: cihazdaki çevirmen / çeviri modeli, internetsiz; buluta gitmez */
   if (/m3u|iptv/i.test(n)) return 'm3u'; /* kanal listesi denetimi: model gerekmez */
   if (/görsel soru|görme/i.test(n)) return 'vision';
   if (/görsel|resim|image/i.test(n)) return 'image';

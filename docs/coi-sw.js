@@ -6,14 +6,15 @@ if (typeof window === 'undefined') {
   self.addEventListener('install', () => self.skipWaiting());
   self.addEventListener('activate', (e) => e.waitUntil(Promise.all([
     self.clients.claim(),
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).catch(() => {}),
+    /* yalnız eski kabuk önbellekleri silinir; indirilen modeller ('transformers-cache') ve kitaplık önbelleği kalır */
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('defter-shell-') && k !== CACHE).map((k) => caches.delete(k)))).catch(() => {}),
   ])));
   self.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'deregister') {
       self.registration.unregister().then(() => self.clients.matchAll()).then((cs) => cs.forEach((c) => c.navigate(c.url)));
     }
   });
-  const CACHE = 'defter-shell-v37';
+  const CACHE = 'defter-shell-v38';
   /* Chromium ve Firefox'ta COEP "credentialless": başka sitelerin resimleri (yazar avatarları, alt bilgi fotoğrafı,
      site simgeleri) CORP başlığı olmadan da yüklenir, sayfa yine çapraz köken yalıtımlı kalır (SharedArrayBuffer çalışır).
      Safari bunu desteklemez; orada require-corp kalır ve resimler CORS ile istenir. */
@@ -21,9 +22,22 @@ if (typeof window === 'undefined') {
   const SAFARI = /Safari\//.test(UA) && !/(Chrome|Chromium|CriOS|EdgiOS|FxiOS|Android)/.test(UA);
   const CRED = /(Chrome|Chromium|Firefox)\//.test(UA) && !/(CriOS|FxiOS|EdgiOS)/.test(UA);
   const COEP = SAFARI ? '' : (CRED ? 'credentialless' : 'require-corp');
+  /* tarayıcıda çalışan modellerin kitaplığı (transformers.js + ONNX WASM): sürümlü adres, değişmez; önce önbellek → internetsiz de açılır */
+  const LIB = 'class-lib-v1';
+  const LIB_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@';
   self.addEventListener('fetch', (e) => {
     let r = e.request;
     if (r.cache === 'only-if-cached' && r.mode !== 'same-origin') return;
+    if (r.method === 'GET' && r.url.startsWith(LIB_URL)) {
+      e.respondWith(caches.open(LIB).then(async (k) => {
+        const hit = await k.match(r.url);
+        if (hit) return wrap(hit);
+        const res = await fetch(r.url, { mode: 'cors', credentials: 'omit' });
+        if (res.ok) k.put(r.url, res.clone()).catch(() => {});
+        return wrap(res);
+      }).catch(() => fetch(r)));
+      return;
+    }
     const same = r.method === 'GET' && new URL(r.url).origin === self.location.origin;
     if (!same && r.mode === 'no-cors') {
       if (CRED) r = new Request(r, { credentials: 'omit' });

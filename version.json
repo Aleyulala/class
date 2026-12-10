@@ -1,9 +1,9 @@
 {
-  "version": "2.1.17",
-  "buildNumber": 227,
+  "version": "2.1.18",
+  "buildNumber": 228,
   "channel": "stable",
   "releasedAt": "2026-12-10",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Sohbet içi görüntüleyici: sohbetteki eke, dosyaya, 3D modele ya da medyaya dokununca önizleme artık alttan açılan pencerede değil, mesajın kendi içinde açılır. Resim yakınlaştırılır, video/ses oynar, PDF sayfa sayfa okunur, 3D model döndürülür; uzun metin “Devamını göster” ile açılır. İstenirse “Tam ekran” düğmesi eski büyük pencereyi açar, × kapatır."
+  "notes": "Çeviri ajanı: sohbette yazıyla, internetsiz çeviri. “çevir: …”, “… İngilizceye çevir”, “son cevabı Almancaya çevir”, “<kaynak> kaynağını Türkçeye çevir”, belge ekleyip “Türkçeye çevir”, “elma İngilizcede ne demek” yazınca önce “Çeviri ajanını çağırayım mı?” diye sorar. Çeviriyi cihazda yapar: tarayıcının çevirmeni (Chrome 138+), yoksa NLLB-200 çeviri modeli (200 dil; bir kez indirilir, sonra internetsiz), yoksa seçili yerel model. Metin çevrimiçi yapay zekâya gönderilmez. “çeviri modelini indir / sil”, “çeviri motoru”, “çeviri ajanı” (yardım). Ayrıca: uygulama güncellenince tarayıcıya indirilmiş modeller artık silinmez."
 }
