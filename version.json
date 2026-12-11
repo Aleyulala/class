@@ -1,9 +1,9 @@
 {
-  "version": "2.1.24",
-  "buildNumber": 234,
+  "version": "2.1.25",
+  "buildNumber": 235,
   "channel": "stable",
   "releasedAt": "2026-12-11",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Ana sayfa slaytının tam ekranı artık Saved'deki medya vitrini gibi: sağ üstte Uzaklaştır, Yakınlaştır, Sola / Sağa döndür, İndir, Bağlantıyı kopyala, Kayan pencere ve Tam ekran; iki yanda Önceki / Sonraki; altta “3 / 10 • Fotoğraf — başlık” sayacı ve #Medya çubuğu (Kapat). On fotoğrafın hepsi vitrinde gezilir; resme dokununca büyür, büyükken sürüklenir, telefonda yana kaydırınca sonraki fotoğraf gelir. Kısayollar: ← →, Z, + −, R / L, F, Esc. Kayan pencere sürüklenir, yeri hatırlanır. Yüklenemeyen fotoğrafta “Yeni sekmede aç” çıkar."
+  "notes": "Sohbette dokunduğun her dosya artık medya vitrininde açılır: görsel, video, ses, 3D model, PDF, metin, belge, arşiv ve diğerleri. Saved'deki düğmeler: yakınlaştır ve döndür (görselde; videoda döndür), Ayrıntılar (codec, boyut, meta veri), İndir (dosyanın kendi adıyla), Görseli / Metni kopyala, Kayan pencere, Tam ekran. Önceki / Sonraki sohbetteki bütün medya ve dosyaları sırayla gezer; sayaç “4 / 9 • PDF — rapor.pdf” yazar. PDF vitrinde sayfa sayfa, 3D model döndürülür, arşivin içindeki dosya da aynı ekranda açılır. Video ve ses kayan pencerede oynamaya devam eder; oynarken Esc ya da Geri kayan pencereye küçültür. Yazarken eklediğin dosyalar da vitrinde önizlenir."
 }

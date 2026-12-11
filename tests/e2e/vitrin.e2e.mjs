@@ -43,9 +43,10 @@ test('ana sayfa slaytı: Saved vitrinindeki bütün düğmeler çalışır', { s
     assert.ok(await page.evaluate(() => document.documentElement.classList.contains('vtrOpen')), 'slayt durur, sayfa kaymaz');
 
     /* sağ üst araç çubuğu: Saved'deki sırayla 8 düğme */
-    const tools = await page.$$eval('#vtr .vtrBar button', (b) => b.map((x) => x.getAttribute('aria-label')));
+    /* başka siteden gelen fotoğrafta "Ayrıntılar" yok (dosya bu cihazda değil): görünen düğmeler Saved'deki 8 düğme */
+    const tools = await page.$$eval('#vtr .vtrBar button', (b) => b.filter((x) => x.getClientRects().length).map((x) => x.getAttribute('aria-label')));
     assert.deepEqual(tools, ['Uzaklaştır', 'Yakınlaştır', 'Sola Döndür', 'Sağa Döndür', 'İndir', 'Bağlantıyı Kopyala', 'Kayan Pencere', 'Tam Ekran']);
-    const box = await page.$$eval('#vtr .vtrBar button', (b) => b.map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(x).borderRadius, Math.round(r.right), Math.round(r.top)]; }));
+    const box = await page.$$eval('#vtr .vtrBar button', (b) => b.filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(x).borderRadius, Math.round(r.right), Math.round(r.top)]; }));
     for (const [w, h, rad, right, topY] of box) { assert.equal(w, 36); assert.equal(h, 36); assert.equal(rad, '12px'); assert.ok(right <= vw.width && topY >= 0, 'düğme ekranın içinde'); }
     const oneRow = new Set(box.map((b) => b[4])).size === 1; assert.ok(oneRow, 'araç çubuğu tek satır');
     assert.ok(await page.$eval('#vtr .vtrBar [aria-label="Uzaklaştır"]', (b) => b.disabled), '1×\'te Uzaklaştır kapalı');

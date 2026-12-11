@@ -55,7 +55,7 @@ function build() {
   const restart = () => { clearInterval(timer); if (!paused) timer = setInterval(() => { if (!document.hidden && !document.documentElement.classList.contains('cpOpen') && !document.documentElement.classList.contains('vtrOpen') && !$('#home')?.hidden) show(cur + 1, 1); }, 5000); };
   const pause = (v) => { paused = v; restart(); };
   /* Saved'deki gibi: vitrin on slaytın hepsiyle, o an görünen slayttan açılır (yüklenemeyen slayt yedek görselle) */
-  const viewer = () => openVitrin(SLIDES.map(([title, , img], i) => ({ title, url: slides[i].querySelector('img').dataset.fb === '1' ? FALLBACK : img })), cur);
+  const viewer = () => openVitrin(SLIDES.map(([title, , img], i) => ({ title, label: 'Fotoğraf', url: slides[i].querySelector('img').dataset.fb === '1' ? FALLBACK : img })), cur);
 
   prev.onclick = (e) => { e.stopPropagation(); show(cur - 1, -1); };
   next.onclick = (e) => { e.stopPropagation(); show(cur + 1, 1); };

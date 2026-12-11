@@ -40,17 +40,18 @@ function frame(url, host) {
   const io = new IntersectionObserver((en) => { if (en[0].isIntersecting) { io.disconnect(); go(); } }, { rootMargin: '200px' });
   io.observe(host);
 }
-export function card(m) {
+/* o.onOpen / o.onFloat verilirse karta dokununca bunlar çalışır (sohbet: medya vitrini); o.key vitrinin "Oynatılıyor" işareti içindir */
+export function card(m, o = {}) {
   const k = kindOf(m), src = srcOf(m);
   const b = el('button', { type: 'button', className: `cpCard is-${k}`, 'aria-label': `${k === 'i' ? 'Görseli' : 'Tam ekranda'} aç: ${label(m)}`, title: 'Tam ekranda aç' });
-  b.dataset.src = src;
+  b.dataset.src = src; if (o.key) b.dataset.vtrKey = o.key;
   if (k === 'i') { const im = el('img', { src, alt: label(m), loading: 'lazy' }); b.append(im); b.classList.add('hasImg'); }
   else { b.append(el('span', { className: 'cpArt', innerHTML: I[k] })); if (k === 'v') frame(src, b); }
   if (k !== 'i') b.append(el('span', { className: 'cpTag', innerHTML: I[k] }, el('b', { textContent: label(m) })));
   b.append(el('span', { className: 'cpNow' }, el('i'), el('i'), el('i'), el('b', { textContent: 'Oynatılıyor' })));
-  b.onclick = () => open(m);
+  b.onclick = () => (o.onOpen ? o.onOpen() : open(m));
   const w = el('div', { className: 'cpCardW' }, b);
-  if (k !== 'i') w.append(el('button', { type: 'button', className: 'cpCorner', title: 'Kayan pencerede izle', 'aria-label': 'Kayan pencerede izle', innerHTML: I.pip, onclick: (e) => { e.stopPropagation(); open(m, { floating: true }); } }));
+  if (k !== 'i') w.append(el('button', { type: 'button', className: 'cpCorner', title: 'Kayan pencerede izle', 'aria-label': 'Kayan pencerede izle', innerHTML: I.pip, onclick: (e) => { e.stopPropagation(); if (o.onFloat) o.onFloat(); else open(m, { floating: true }); } }));
   else if (m.text) w.append(el('small', { className: 'cpCap', textContent: m.text }));
   if (cur && cur.k !== 'i' && cur.src === src) b.classList.add('is-now');
   return w;

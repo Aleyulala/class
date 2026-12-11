@@ -76,15 +76,16 @@ export async function open(src, { push = false } = {}) {
 }
 /**
  * Sohbet içi görüntüleyici: aynı önizleme, alttan sayfa yerine verilen kutunun (mesajın) içinde.
- * { onFull } “Tam ekran” düğmesi, { onClose } kapat düğmesi. Dönen: { dispose, pause, name }.
+ * { onFull } “Tam ekran” düğmesi, { onClose } kapat düğmesi, { fill } medya vitrininin paneli (kutuyu doldurur, “Devamını göster” yok).
+ * Dönen: { dispose, pause, name }.
  * Uzun içerik (metin, tablo, arşiv listesi) kayan çerçeve yerine “Devamını göster” ile açılır; PDF sayfa sayfa gösterilir.
  */
-export async function mount(host, src, { onFull = null, onClose = null } = {}) {
+export async function mount(host, src, { onFull = null, onClose = null, fill = false } = {}) {
   const f = await normalize(src);
   if (!f) throw new Error('Dosya açılamadı');
-  const V = { inline: true, host, body: host, title: null, backBtn: null, stack: [], cur: null, clean: [], onFull, onClose };
+  const V = { inline: true, fill, host, body: host, title: null, backBtn: null, stack: [], cur: null, clean: [], onFull, onClose };
   V.open = async (x, { push = false } = {}) => { const g = await normalize(x); if (!g) return; if (push && V.cur) V.stack.push(V.cur); else if (!push) V.stack = []; await show(V, g); };
-  host.classList.add('pvInline');
+  host.classList.add('pvInline'); if (fill) host.classList.add('pvFill');
   await show(V, f);
   return {
     name: f.name,
@@ -134,7 +135,7 @@ async function show(V, f) {
   infoPanel(ctx);
   const R = k3 ? (c) => r3D(c, k3) : { image: rImage, video: rMedia, audio: rMedia, pdf: rPdf, text: rText, doc: rDoc, zip: rZip, archive: rArchive, font: rFont, model: rModel, empty: rEmpty }[s.kind] || rHex;
   try { await R(ctx); } catch (e) { stage.replaceChildren(fail('Önizleme açılamadı', String(e?.message || e), ctx)); }
-  if (V.inline && V.cur === f) clampInline(ctx);
+  if (V.inline && !V.fill && V.cur === f) clampInline(ctx); /* vitrinde (fill) panel kendi kayar: kesme yok */
 }
 /* sohbet içinde uzun içerik kayan çerçeve olmaz: ilk kısmı görünür, “Devamını göster” hepsini açar */
 const CLAMP = new Set(['text', 'doc', 'zip', 'archive', 'binary', 'font', 'empty', 'model']);
@@ -727,7 +728,7 @@ function ggufLoad(ctx) {
   try {
     if (!inp) throw new Error('model penceresi bulunamadı');
     const dt = new DataTransfer(); dt.items.add(ctx.blob instanceof File ? ctx.blob : new File([ctx.blob], ctx.name)); inp.files = dt.files;
-    inp.dispatchEvent(new Event('change', { bubbles: true })); if (!ctx.V.inline) close(); A()?.openModel?.();
+    inp.dispatchEvent(new Event('change', { bubbles: true })); if (!ctx.V.inline) close(); if (ctx.V.fill) window.classVitrin?.close?.(); A()?.openModel?.();
     toast('Model penceresinde dosya seçildi; “Yükle” ile ajan olarak açılır.');
   } catch (e) { toast(`Dosya model penceresine aktarılamadı (${e.message || e}); Model → “diskten seç” ile kendin seç.`); }
 }
