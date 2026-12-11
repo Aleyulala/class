@@ -40,3 +40,8 @@ This project (`CLASS`) incorporates architectural ideas, UX patterns, and offici
    - URL: https://github.com/yusiqo/m3u-kontrol
    - License: MIT License (Copyright (c) 2024 yusiqo) (doğrulanmadı)
    - Adopted Concepts: Parallel M3U/M3U8 channel availability verification and clean working-channel playlist export, re-engineered for Class Chat (`docs/m3u-ui.js`, `/api/m3u/check`, `/api/m3u/fetch`) with full `#EXTINF` metadata preservation, deduplication, SSRF protection, latency measurement, and natural-language chat commands.
+
+8. **vercel-labs/agent-browser**
+   - URL: https://github.com/vercel-labs/agent-browser
+   - License: Apache License 2.0 (checked against the upstream `LICENSE` file and the npm package `agent-browser@0.45.0`, 2026-12-11)
+   - Use in Class: the browser agent in chat (`docs/browser.js`, `docs/browser-ui.js`, `scripts/server/browser.cjs`). Class does not bundle agent-browser. The local server runs the user's installed `agent-browser` command, or installs the pinned npm package into `app/agent-browser-runtime/` when the user types “tarayıcı ajanını kur”. Commands are passed as argument arrays without a shell, and only an allowlisted subset is used (no eval, cookies, storage, network or file upload).

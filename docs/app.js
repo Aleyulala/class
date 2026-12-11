@@ -43,6 +43,8 @@ import { mediaIntent, exifInfo, stripMeta, hasPersonal } from './exif.js';
 import { flashIntent, isSwfName } from './flash.js';
 import { settingsIntent } from './setchat.js';
 import { reasoningOf, thinkSplitter, dropThinkHead, idleLimits, idleState, thinkLabel, timeoutText, emptyAnswerText, hintText } from './thinkstream.js';
+import { browserIntent } from './browser.js';
+import { createBrowserChat } from './browser-ui.js';
 import { model3dIntent, model3dInstallIntent, model3dMessages, extractProgram, fileSlug, fmtSize as fmt3dSize } from './agents/model3d.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -507,6 +509,20 @@ const dataUrlBytes = (u) => { const b = atob(String(u).split(',')[1] || ''); con
 const wllamaMedia = (msgs) => msgs.map((m) => (Array.isArray(m.content) ? { ...m, content: m.content.map((c) => (c?.type === 'image_url' ? { type: 'image', data: dataUrlBytes(c.image_url?.url) } : c)) } : m));
 /* ---------------- Durum ---------------- */
 let notebooks = [], nb = null, sources = [], notes = [], outputs = [], chat = [], busy = false, abortCtl = null;
+/* ---------------- Tarayıcı ajanı (agent-browser, Vercel Labs) — browser-ui.js ----------------
+   (erken tanımlı: sohbet çizimi ve gönderim bunu kullanır; içindeki işlevler sonra çağrılır) */
+const AB = createBrowserChat({
+  el, md, uid, toast, complete, needModel, ask, showInVitrin, YES_RX, NO_RX,
+  chat: () => chat, push: (...ms) => chat.push(...ms), nb: () => nb, renderChat, persistChat, chatTask,
+  serverOk: async () => { try { return !!(await window.defterHub?.server?.(true))?.ok; } catch { return false; } },
+  /* ekran görüntüsü kartı: alt yazısız (başlık kartta), erişilebilir adı sayfanın adı */
+  media: (m, alt = 'Ekran görüntüsü') => {
+    const mm = withBlob(m); if (!mm.img) return el('span');
+    const n = mediaCard({ ...mm, text: '' }, { key: vKey(m, 'media'), onOpen: () => showInVitrin(m, 'media'), onFloat: () => showInVitrin(m, 'media', { floating: true }) });
+    const i = n.querySelector('img'); if (i) i.alt = alt; n.querySelector('.cpCard')?.setAttribute('aria-label', `Görseli aç: ${alt}`);
+    return n;
+  },
+});
 /* bilimsel araştırma kipi: 'off' | 'fast' | 'deep' (yalnız bu cihazda hatırlanır) */
 let sciMode = (() => { try { const v = localStorage.getItem('class-sci'); return v === 'fast' || v === 'deep' ? v : 'off'; } catch { return 'off'; } })();
 const activeTasks = new Set();
@@ -1205,12 +1221,13 @@ function msgNode(m, i) {
   if (m.card) { d.classList.add('ccMsg'); bd.append(cardNode(m)); return d; }
   if (m.steps?.length && !m.live) d.insertBefore(el('div', { className: 'agSteps', 'aria-label': 'Asistanın yaptıkları' }, ...m.steps.map((t) => el('span', { className: 'agStep', textContent: t }))), bd);
   const mm = withBlob(m);
-  if (mm.audio || mm.video || mm.img) bd.append(mediaCard(mm, { key: vKey(m, 'media'), onOpen: () => showInVitrin(m, 'media'), onFloat: () => showInVitrin(m, 'media', { floating: true }) }));
+  if ((mm.audio || mm.video || mm.img) && m.kind !== 'browser') bd.append(mediaCard(mm, { key: vKey(m, 'media'), onOpen: () => showInVitrin(m, 'media'), onFloat: () => showInVitrin(m, 'media', { floating: true }) }));
   if (m.kind === 'slides') bd.append(slidesNode(m));
   else if (m.kind === 'web') bd.append(webNode(m));
   else if (m.kind === 'research') bd.append(researchNode(m, sciDeps));
   else if (m.kind === 'files') bd.append(filesNode(m));
   else if (m.kind === 'model3d' || m.m3dInstall) bd.append(model3dNode(m));
+  else if (m.kind === 'browser' || m.kind === 'abTask' || m.abInstall) bd.append(AB.render(m));
   else if (m.kind === 'todo') bd.append(todoNode(m));
   else if (m.kind === 'jplan') bd.append(jplanNode(m));
   else if (m.kind === 'godmode') bd.append(window.defterGodmode ? window.defterGodmode.renderChatMessage(m, { md, saveNote, toast, uid }) : el('div', { textContent: m.text }));
@@ -2203,6 +2220,7 @@ q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && (
 $('#composer').onsubmit = async (e) => {
   e.preventDefault();
   if (pane !== 'chat') setPane('chat'); /* Son Aktiviteler / Konular açıkken yazınca sohbete dönülür */
+  if (busy && AB.answer(q.value.trim())) { clearQ(); return; } /* tarayıcı ajanı izin bekliyor: "evet" / "hayır" */
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
   let t = q.value.trim();
   if ((!t && !pending.length) || busy) return;
@@ -2227,6 +2245,13 @@ $('#composer').onsubmit = async (e) => {
     if (r) { clearQ(); userSaid(t); classSay(r, 'Model'); return; }
   }
   if (t && !pending.length) { const sc = shortcutFind(await scList(), t); if (sc) { toast(`Kısayol: “${sc.name}” → ${sc.cmd}`); t = sc.cmd; } } /* kısayol: kısa ad → uzun komut */
+  /* Tarayıcı ajanı (agent-browser): "tarayıcıda aç example.com", "e3’e tıkla", "e2’ye Ayşe yaz", "ekran görüntüsü al"… doğrudan;
+     "tarayıcı görevi: …" (modelin sürdüğü iş) önce onay kartıyla. Ayrıştırıcı: browser.js (Node'da sınanır). */
+  if (t && !pending.length && nb) {
+    const bi = browserIntent(t, { active: AB.active() });
+    if (bi?.kind === 'task') { askAgentCard(t, { name: 'Tarayıcı ajanı', fn: () => AB.run(bi, t) }); return; }
+    if (bi) { clearQ(); AB.run(bi, t); return; }
+  }
   if (nb) { const swf = pending.find((p) => p.swf); const fi = flashIntent(t, { hasSwf: !!swf }); if (fi && (fi.kind === 'play' ? swf : !pending.length || fi.kind === 'url')) { clearQ(); flashCmd(fi, t, fi.kind === 'play' ? swf : null); return; } } /* Flash (SWF): ekli .swf, "flash oynat", .swf adresi */
   { const si = t && !pending.length ? settingsIntent(t) : null; if (si) { clearQ(); await settingsChat(si.section, t); return; } } /* Ayarlar: sohbette adım adım kart (düğme ve pencere yok) */
   { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }

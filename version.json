@@ -1,9 +1,9 @@
 {
-  "version": "2.1.25",
-  "buildNumber": 235,
+  "version": "2.1.26",
+  "buildNumber": 236,
   "channel": "stable",
   "releasedAt": "2026-12-11",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Sohbette dokunduğun her dosya artık medya vitrininde açılır: görsel, video, ses, 3D model, PDF, metin, belge, arşiv ve diğerleri. Saved'deki düğmeler: yakınlaştır ve döndür (görselde; videoda döndür), Ayrıntılar (codec, boyut, meta veri), İndir (dosyanın kendi adıyla), Görseli / Metni kopyala, Kayan pencere, Tam ekran. Önceki / Sonraki sohbetteki bütün medya ve dosyaları sırayla gezer; sayaç “4 / 9 • PDF — rapor.pdf” yazar. PDF vitrinde sayfa sayfa, 3D model döndürülür, arşivin içindeki dosya da aynı ekranda açılır. Video ve ses kayan pencerede oynamaya devam eder; oynarken Esc ya da Geri kayan pencereye küçültür. Yazarken eklediğin dosyalar da vitrinde önizlenir."
+  "notes": "Sohbette tarayıcı ajanı (agent-browser, Vercel Labs): “tarayıcıda aç example.com” yazınca sayfa bilgisayarında ayrı, temiz bir tarayıcıda açılır; sohbete başlık, adres, ekran görüntüsü (vitrinde açılır) ve numaralı öğeler (bağlantılar, düğmeler, alanlar) gelir. Öğeye dokunarak ya da yazarak tıkla, yaz, seç, işaretle: “e3’e tıkla”, “e2’ye Ayşe yaz”, “Giriş yap düğmesine tıkla”, “Enter’a bas”, “sayfayı aşağı kaydır”, “geri git”, “numaralı ekran görüntüsü al”, “sayfayı oku / özetle”, “sekmeler”. Parola alanına dokununca gizli kutu açılır; yazılan sohbete ve kayda geçmez. “tarayıcı görevi: …” ile seçili dil modeli tarayıcıyı adım adım sürer; Enter ve önemli düğmelerden önce izin ister, parola alanlarına yazamaz. Class’ın yerel sunucusu gerekir; agent-browser yoksa “tarayıcı ajanını kur” yazman yeter."
 }

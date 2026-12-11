@@ -4925,6 +4925,8 @@ function proxyPerfRequest(req, res) {
 const gatewayApi = require("./gateway.cjs").createGateway();
 /* 3D model: sohbetin yazdığı sand3d programı → GLB (scripts/server/model3d.cjs + sand3d_runner.py) */
 const model3dApi = require("./model3d.cjs").createModel3d({ root: ROOT });
+/* Tarayıcı ajanı: sohbetten gerçek tarayıcıyı adım adım sürer (agent-browser, Vercel Labs, Apache-2.0) — scripts/server/browser.cjs */
+const browserApi = require("./browser.cjs").createBrowser({ root: ROOT, checkPublic: (u) => assertPublicUrl(u) });
 
 function requestHttpsJson(url, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
@@ -8163,6 +8165,7 @@ async function handleRequest(req, res) {
   }
 
   if (req.url.startsWith("/api/3d/") && await model3dApi.handle(req, res, { readJsonBody, json })) return;
+  if (req.url.startsWith("/api/browser/") && await browserApi.handle(req, res, { readJsonBody, json })) return;
 
   if (req.url === "/api/nlm/status" && req.method === "GET") {
     return json(res, 200, await nlmStatus());
@@ -8201,6 +8204,7 @@ async function handleRequest(req, res) {
         godmode: { ok: true, configured: gw.providers.filter((p) => p.configured && p.tier === "cloud").map((p) => p.id) },
         deepgram: { configured: gw.deepgram.configured },
         model3d: model3dApi.cached() ? { available: !!model3dApi.cached().available } : { available: null },
+        browser: browserApi.cached() ? { available: !!browserApi.cached().available, version: browserApi.cached().version || null } : { available: null },
         perf: perf ? { ok: true, ...perf } : { ok: false, available: false },
       },
       perf: perf ? { ok: true, ...perf } : { ok: false, available: false },
@@ -10998,7 +11002,7 @@ const shutdown = async (signal) => {
   try {
     if (activeDownload?.process) { try { activeDownload.process.kill("SIGTERM"); } catch (_) {} }
     for (const p of activeJobProcesses) { try { p.kill("SIGTERM"); } catch (_) {} }
-    await Promise.allSettled([killBackend(), killOpenVinoWorker(), killLlm(), stopSpeech(), stopTts()]);
+    await Promise.allSettled([killBackend(), killOpenVinoWorker(), killLlm(), stopSpeech(), stopTts(), browserApi.closeAll()]);
     await new Promise((resolve) => { server.close(resolve); server.closeAllConnections?.(); });
   } catch (err) {
     console.warn("  [shutdown] Kapatma uyarisi:", err?.message || err);

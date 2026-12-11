@@ -12,6 +12,7 @@ app/speech-backend/
 app/tts-runtime/
 app/tools/
 app/sand3d-runtime/
+app/agent-browser-runtime/
 
 # Generated files
 app/config/
