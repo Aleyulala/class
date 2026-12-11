@@ -117,7 +117,8 @@ test('Sohbet içi kartlar ve tepki balonu', { skip: !pw && 'playwright yok', tim
   await t.test('Modelsiz gönderim ve “modelleri aç” komutu da kartı açar', async () => {
     await send('merhaba');
     await page.waitForSelector('#msgs .ccPick .msCard');
-    assert.match(await page.locator('#ctxInfo').textContent(), /model seçimi sohbette açıldı/);
+    await page.waitForFunction(() => /model seçimi sohbette açıldı/.test(window.defterApp.noteText()), null, { timeout: 5000 });
+    assert.equal(await page.locator('.snack').count(), 0, 'bildirim sohbet kutusunda, açılır pencere yok');
     assert.equal(await page.locator('dialog[open]').count(), 0);
     await page.evaluate(() => window.defterModels.close());
     await page.fill('#q', ''); await send('modelleri aç');

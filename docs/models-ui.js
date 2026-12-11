@@ -4,6 +4,7 @@
    yetenek etiketleri yalnız doğrulanınca. Canlı ses adayları kaynaklı doğrulama durumuyla, seçilemez biçimde listelenir. */
 import { isLocalBase, SIDE_NAME } from './providers.js';
 import { fold, numberOf, pickByText, searchWords, hasWords } from './onboard.js';
+import { pctOf, jobText } from './dlqueue.js';
 
 const A = () => window.defterApp;
 const el = (tag, props = {}, ...kids) => {
@@ -33,6 +34,9 @@ const IC = {
   mic: sv('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', 22),
   bot: sv('<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01"/>', 22),
   media: sv('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>', 22),
+  image: sv('<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>', 22),
+  dl: sv('<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>', 16),
+  check: sv('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 14),
 };
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -49,7 +53,7 @@ const LIVE = [
   { name: 'Gemma 3n (ses)', id: 'google/gemma-3n', url: 'https://ai.google.dev/gemma/docs/gemma-3n/model_card', desc: 'Ses ve görüntü girişi (≤30 sn klip), yalnız metin çıkışı: çift yönlü değil. Türkçe ses kalitesi doğrulanmadı. Metin modeli olarak Tarayıcı / Yerel listesinde.', badges: ['Yalnız ses girişi', 'Doğrulanmadı'] },
 ];
 
-const S = { d: null, body: null, card: null, list: null, chips: null, q: null, prog: null, cat: 'featured', side: '', items: [], loading: false, task: '', head: null, shown: 0, view: '' };
+const S = { d: null, body: null, card: null, list: null, chips: null, q: null, prog: null, cat: 'featured', side: '', items: [], loading: false, task: '', head: null, shown: 0, view: '', jobs: new Map(), gpuOk: false, webimgHave: false };
 /* Sohbetteki kartta liste kendi içinde kaymaz (sohbeti kaydıran parmağı yakalıyordu): ilk STEP model görünür, altta "N model daha göster". */
 const STEP = 8;
 
@@ -97,15 +101,40 @@ const favs = () => new Set(lsGet(FAV, []));
 const toggleFav = (id) => { const f = favs(); if (f.has(id)) f.delete(id); else f.add(id); lsSet(FAV, [...f]); };
 
 /* ---------- kaynaklar ---------- */
+const busyJob = (j) => !!j && (j.state === 'queued' || j.state === 'downloading');
+/* Tarayıcıda çalışan GGUF modelleri: "İndir" arka planda indirir (kartta çubuk), bitince "Kullan" önbellekten açar */
 function browserItems() {
-  const cur = A()?.engine; const last = A()?.lastModel?.();
-  return (A()?.presets || []).map((p, i) => { const fit = fits(sizeGB(p.note)); const using = cur?.kind === 'wllama' && cur.label?.includes(p.name.split(' (')[0]) && !p.vision === !/Görür/.test(cur.label || ''); return { fit,
-    key: 'wllama:' + p.file + (p.vision ? ':gorur' : ''), cat: ['chat'], side: 'local', name: p.name.replace(/\s*\(.*\)$/, ''), id: p.file, icon: IC.chip,
-    desc: `${p.note}. Ajan olarak tarayıcıda (WebAssembly, GGUF) çalışır; bir kez indirilir, sonra çevrimdışı ve her açılışta kaldığı yerden açılır.`, size: (p.note.match(/≈[\d.,]+\s*[MG]B/) || [''])[0],
-    badges: ['Ajan', i === 1 ? 'Önerilen' : '', p.vision ? 'Görür' : '', 'Tarayıcı · GGUF', fitBadge(fit), using ? 'Kullanılıyor' : last?.url?.endsWith('/' + p.file) ? 'Son model' : ''].filter(Boolean),
-    link: `https://huggingface.co/${p.repo}`, featured: fit !== false && i <= 3,
-    act: { label: 'İndir ve kullan', run: () => A().loadPreset(p.id, { inline: !!S.card?.alive() }) },
-  }; });
+  const app = A(); const cur = app?.engine; const last = app?.lastModel?.(); const D = app?.downloads;
+  return (app?.presets || []).map((p, i) => {
+    const fit = fits(sizeGB(p.note));
+    const using = cur?.kind === 'wllama' && cur.label?.includes(p.name.split(' (')[0]) && !p.vision === !/Görür/.test(cur.label || '');
+    const jid = D?.job(p.id); const job = jid ? D.get(jid) : null;
+    const have = !!D?.presetCached(p.id) || job?.state === 'done'; const busy = busyJob(job);
+    return { fit, chat: true,
+      key: 'wllama:' + p.file + (p.vision ? ':gorur' : ''), cat: ['chat'], side: 'local', name: p.name.replace(/\s*\(.*\)$/, ''), id: p.file, icon: IC.chip,
+      desc: `${p.note}. Ajan olarak tarayıcıda (WebAssembly, GGUF) çalışır; bir kez indirilir, sonra çevrimdışı ve her açılışta kaldığı yerden açılır.`, size: (p.note.match(/≈[\d.,]+\s*[MG]B/) || [''])[0],
+      badges: ['Ajan', i === 1 ? 'Önerilen' : '', p.vision ? 'Görür' : '', 'Tarayıcı · GGUF', fitBadge(fit), using ? 'Kullanılıyor' : have ? 'İndirildi' : last?.url?.endsWith('/' + p.file) ? 'Son model' : ''].filter(Boolean),
+      link: `https://huggingface.co/${p.repo}`, featured: fit !== false && i <= 3, dl: jid, have, busy,
+      act: using || busy ? null : have ? { label: 'Kullan', run: () => D.use(p.id) } : { label: job?.state === 'error' ? 'Yeniden dene' : 'İndir', icon: IC.dl, run: () => D.add(p.id) },
+      /* yazıyla seçilince ("1", "gemma 270m"): indir ve kullan */
+      pick: using ? null : { label: have ? 'Kullan' : busy ? 'İndiriliyor, bitince açılacak' : 'İndir ve kullan', run: () => D.use(p.id) },
+    };
+  });
+}
+/* Tarayıcıda görsel üretimi (WebGPU, Janus-Pro 1B): sunucusuz; ekran kartına ulaşılamayan tarayıcıda seçilemez */
+function webImageItems() {
+  const D = A()?.downloads; if (!D?.webImage) return [];
+  const W = D.webImage; const job = D.get(W.job);
+  const have = S.webimgHave || job?.state === 'done'; const busy = busyJob(job);
+  const using = have && A()?.CFG?.imgEngine === 'browser'; const ok = S.gpuOk;
+  return [{ key: 'webimg', cat: ['image'], side: 'local', name: 'Janus-Pro 1B · tarayıcıda görsel', id: 'onnx-community/Janus-Pro-1B-ONNX', icon: IC.image, fit: ok,
+    desc: ok ? 'Görseli bu cihazda, tarayıcının içinde üretir (WebGPU): yerel sunucu, Ollama ya da API anahtarı gerekmez. Bir kez indirilir, sonra internetsiz çalışır. Görsel 384×384 olur. Ağırlıklar: DeepSeek Model License.'
+      : 'Görseli tarayıcının içinde üretir ama ekran kartı (WebGPU) gerekir; bu tarayıcı WebGPU ile ekran kartına ulaşamıyor. Güncel Chrome / Edge (telefonda Android Chrome 121+) ile açınca seçilebilir.',
+    size: '1 GB’tan büyük', link: 'https://huggingface.co/onnx-community/Janus-Pro-1B-ONNX', featured: ok && !DEV.phone, dl: W.job, have, busy,
+    badges: ['Ajan', 'Tarayıcı · WebGPU', ok ? (DEV.phone ? 'Telefonda yavaş olabilir' : FIT_OK()) : 'Bu tarayıcıda çalışmaz', using ? 'Kullanılıyor' : have ? 'İndirildi' : ''].filter(Boolean),
+    act: !ok || using || busy ? null : have ? { label: 'Kullan', run: () => W.use() } : { label: job?.state === 'error' ? 'Yeniden dene' : 'İndir', icon: IC.dl, run: () => W.add() },
+    pick: !ok || using ? null : { label: have ? 'Kullan' : 'İndir ve kullan', run: () => (have ? W.use() : W.add({ use: true })) },
+  }];
 }
 async function serverItems() {
   if (!isLocal()) return [];
@@ -206,54 +235,89 @@ async function visionTest(btn) {
 }
 
 /* ---------- arayüz ---------- */
-const CATS = [['all', 'Tümü'], ['featured', 'Öne çıkan'], ['chat', 'Sohbet'], ['gemma', 'Gemma'], ['live', 'Canlı'], ['image', 'Görsel'], ['video', 'Video'], ['audio', 'Ses'], ['music', 'Müzik'], ['agents', 'Görevler']];
+const CATS = [['dl', 'İndirmeler'], ['all', 'Tümü'], ['featured', 'Öne çıkan'], ['chat', 'Sohbet'], ['gemma', 'Gemma'], ['live', 'Canlı'], ['image', 'Görsel'], ['video', 'Video'], ['audio', 'Ses'], ['music', 'Müzik'], ['agents', 'Görevler']];
 /* Taraf: ajan = yerel (tarayıcıdaki GGUF, yerel sunucu, Ollama / LM Studio); yapay zekâ = çevrimiçi API. Kategoriyle birlikte süzer. */
 const SIDES = [['', 'Hepsi', 'Ajan ve yapay zekâ'], ['local', 'Ajan', 'Yerel: GGUF (tarayıcı), yerel sunucu, Ollama / LM Studio — görsel, yazı ya da ses'], ['ai', 'Yapay zekâ', 'Çevrimiçi: Gemini, OpenAI, OpenRouter, Groq…']];
+/* İndirme kutusu: çubuk, yüzde / boyut / kalan süre, Durdur. İndirme sürerken her yüzde değişiminde yalnız bu kutu güncellenir. */
+function paintDl(box, j) {
+  const p = pctOf(j); const stop = box.querySelector('.msDlX');
+  box.dataset.state = j.state; box.dataset.total = j.total ? '1' : '';
+  box.querySelector('.msDlFill').style.width = (j.state === 'queued' || j.state === 'cancelled' ? 0 : p) + '%';
+  box.querySelector('.msDlTrack').setAttribute('aria-valuenow', String(p));
+  box.querySelector('.msDlT').textContent = jobText(j);
+  stop.hidden = !(j.state === 'queued' || (j.state === 'downloading' && j.cancelable));
+}
+function dlBox(it) {
+  const D = A()?.downloads; const j = it.dl && D?.get(it.dl); if (!j) return null;
+  const track = el('div', { className: 'msDlTrack', role: 'progressbar', 'aria-label': `${it.name} indirme`, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, el('i', { className: 'msDlFill' }));
+  const box = el('div', { className: 'msDl', 'data-dl': j.id },
+    track,
+    el('div', { className: 'msDlRow' }, el('span', { className: 'msDlT' }),
+      el('button', { type: 'button', className: 'msDlX', text: 'Durdur', onclick: () => D.cancel(j.id) })));
+  paintDl(box, j);
+  return box;
+}
+const STATUS = new Set(['Kullanılıyor', 'İndirildi']);
 function card(it, i) {
   const f = favs().has(it.key);
   const bm = lsGet(BENCH, {}); const app = A(); const curKey = app ? `${app.engine.kind}:${app.engine.label}` : '';
   const isCur = (it.badges || []).includes('Kullanılıyor');
-  const b = isCur ? bm[curKey] : null;
-  return el('article', { className: 'msCard' + (isCur ? ' on' : '') },
+  const b = isCur && it.chat ? bm[curKey] : null;
+  const tags = (it.badges || []).filter((x) => !STATUS.has(x));
+  const status = isCur ? 'Kullanılıyor' : (it.badges || []).includes('İndirildi') && !it.busy ? 'İndirildi' : '';
+  const sub = [it.size, it.ctx].filter(Boolean).join(' · ');
+  return el('article', { className: 'msCard' + (isCur ? ' on' : '') + (it.side ? ' sd-' + it.side : ''), 'data-key': it.key },
     el('div', { className: 'msTop' },
       el('span', { className: 'msIc', html: it.icon || IC.spark }),
       el('div', { className: 'msName' },
-        el('div', { className: 'msT' }, S.card?.alive() ? el('span', { className: 'msNo', 'aria-hidden': 'true', text: String(i + 1) }) : null, el('b', { text: it.name }), ...(it.badges || []).map((x) => el('span', { className: 'msB' + (x === 'Ajan' ? ' sdL' : x === 'Yapay zekâ' ? ' sdA' : /Kullanılıyor|Çalışıyor|Yüklü$|Önerilen|✓|uygun|Bağlı$|Son model/.test(x) ? ' ok' : /Doğrulanmadı|yok|Bağlantı|ağır|çalışmaz/.test(x) ? ' warn' : ''), text: x }))),
-        el('code', { text: it.id })),
+        el('div', { className: 'msT' }, S.card?.alive() ? el('span', { className: 'msNo', 'aria-hidden': 'true', text: String(i + 1) }) : null, el('b', { text: it.name })),
+        el('div', { className: 'msSub' }, el('code', { text: it.id, title: it.id }), sub ? el('span', { className: 'msSz', text: sub }) : null)),
       el('div', { className: 'msActs' },
         el('button', { type: 'button', className: 'msA' + (f ? ' on' : ''), title: f ? 'Yıldızı kaldır' : 'Yıldızla', 'aria-label': 'Yıldızla', 'aria-pressed': String(f), html: IC.star, onclick: () => { toggleFav(it.key); render(); } }),
         el('button', { type: 'button', className: 'msA', title: 'Kimliği kopyala', 'aria-label': 'Kimliği kopyala', html: IC.copy, onclick: async () => { try { await navigator.clipboard.writeText(it.id); toast('Kopyalandı: ' + it.id); } catch { toast(it.id); } } }),
         it.link ? el('a', { className: 'msA', href: it.link, target: '_blank', rel: 'noopener noreferrer', title: 'Model sayfası', 'aria-label': 'Model sayfası', html: IC.open }) : null)),
-    it.desc ? el('p', { className: 'msL' }, el('span', { html: IC.info }), el('span', { text: it.desc })) : null,
-    it.size || it.ctx ? el('p', { className: 'msL' }, el('span', { html: IC.size }), el('span', { text: [it.size, it.ctx].filter(Boolean).join(' · ') })) : null,
+    tags.length ? el('div', { className: 'msTags' }, ...tags.map((x) => el('span', { className: 'msB' + (x === 'Ajan' ? ' sdL' : x === 'Yapay zekâ' ? ' sdA' : /Çalışıyor|Yüklü$|Önerilen|✓|uygun|Bağlı$|Son model/.test(x) ? ' ok' : /Doğrulanmadı|yok|Bağlantı|ağır|çalışmaz|yavaş/.test(x) ? ' warn' : ''), text: x }))) : null,
+    it.desc ? el('p', { className: 'msD', text: it.desc }) : null,
     it.price ? el('p', { className: 'msL' }, el('span', { html: IC.price }), el('span', { text: it.price })) : null,
     it.date ? el('p', { className: 'msL' }, el('span', { html: IC.date }), el('span', { text: 'Çıkış: ' + it.date })) : null,
     b ? el('p', { className: 'msL' }, el('span', { html: IC.speed }), el('span', { text: `≈ ${b.tps.toFixed(1)} token/sn · ${b.tok} token ${b.sec.toFixed(1)} sn (bu cihazda ölçüldü)` })) : null,
-    it.act || isCur ? el('div', { className: 'msRow' },
-      it.act && !isCur ? el('button', { type: 'button', className: 'btn primary sm', text: it.act.label, onclick: async (e) => { e.currentTarget.disabled = true; try { await it.act.run(); } catch (er) { toast(er.message || String(er)); } render(); } }) : null,
-      isCur ? el('button', { type: 'button', className: 'btn sm', text: 'Hızı ölç', onclick: (e) => bench(e.currentTarget) }) : null,
-      isCur && A()?.engine.kind === 'openai' ? el('button', { type: 'button', className: 'btn sm', text: 'Görüntü girişini test et', onclick: (e) => visionTest(e.currentTarget) }) : null) : null);
+    dlBox(it),
+    it.act || status || (isCur && it.chat) ? el('div', { className: 'msRow' },
+      status ? el('span', { className: 'msSt' + (isCur ? ' on' : '') }, el('span', { html: IC.check }), el('span', { text: status })) : null,
+      it.act ? el('button', { type: 'button', className: 'btn primary sm msGo', onclick: async (e) => { e.currentTarget.disabled = true; try { await it.act.run(); } catch (er) { toast(er.message || String(er)); } refreshLocal(); } }, it.act.icon ? el('span', { className: 'msGoI', html: it.act.icon }) : null, el('span', { text: it.act.label })) : null,
+      isCur && it.chat ? el('button', { type: 'button', className: 'btn sm', text: 'Hızı ölç', onclick: (e) => bench(e.currentTarget) }) : null,
+      isCur && it.chat && A()?.engine.kind === 'openai' ? el('button', { type: 'button', className: 'btn sm', text: 'Görüntü girişini test et', onclick: (e) => visionTest(e.currentTarget) }) : null) : null);
 }
 /* cihaza uygun olan önde, ağır olan sonda; API listesi araya karışmasın diye yollar ve tarayıcı modelleri ondan önce */
 const rank = (it) => (it.fit === true ? 2 : it.fit === false ? -1 : 0) + ((it.badges || []).includes('Önerilen') ? 1 : 0) + (String(it.key).startsWith('api:') ? -0.5 : 0);
+/* İndirmeler süzgecinde: inenler önde, sonra sıradakiler, hatalılar, bitenler; aynı durumda basılma sırası */
+const DL_ORDER = { downloading: 0, queued: 1, error: 2, cancelled: 3, done: 4 };
+function dlSort(a, b) {
+  const D = A()?.downloads; const L = D?.list?.() || []; const ja = D?.get(a.dl), jb = D?.get(b.dl);
+  return ((DL_ORDER[ja?.state] ?? 9) - (DL_ORDER[jb?.state] ?? 9)) || (L.indexOf(ja) - L.indexOf(jb));
+}
 function filtered() {
   const ws = fold(S.q.value).split(' ').filter(Boolean); const f = favs();
-  return S.items.filter((it) => {
+  const rows = S.items.filter((it) => {
     if (S.cat === 'featured' && !(it.featured || f.has(it.key) || (it.badges || []).includes('Kullanılıyor'))) return false;
     if (S.cat === 'fav' && !f.has(it.key)) return false;
+    if (S.cat === 'dl' && !(it.dl && A()?.downloads?.get(it.dl))) return false;
     if (S.cat === 'gemma' && !/gemma/i.test(it.name + it.id)) return false;
     if (S.side && it.side !== S.side) return false;
-    if (!['all', 'featured', 'fav', 'gemma'].includes(S.cat) && !(it.cat || []).includes(S.cat)) return false;
+    if (!['all', 'featured', 'fav', 'gemma', 'dl'].includes(S.cat) && !(it.cat || []).includes(S.cat)) return false;
     return !ws.length || hasWords(`${it.name} ${it.id} ${it.desc}`, ws); /* Türkçe harf ve ek fark etmez: "gemmayı" → Gemma */
-  }).sort((a, b) => (f.has(b.key) - f.has(a.key)) || ((b.badges || []).includes('Kullanılıyor') - (a.badges || []).includes('Kullanılıyor'))
+  });
+  if (S.cat === 'dl') return rows.sort(dlSort);
+  return rows.sort((a, b) => (f.has(b.key) - f.has(a.key)) || ((b.badges || []).includes('Kullanılıyor') - (a.badges || []).includes('Kullanılıyor'))
     || (rank(b) - rank(a)));
 }
+const dlCount = () => (A()?.downloads?.list?.() || []).filter((j) => j.state !== 'removed').length;
 function render() {
   if (!S.body) return;
   const f = favs();
   S.chips.replaceChildren(
-    el('button', { type: 'button', className: 'msChip msCount' + (S.cat === 'fav' ? ' on' : ''), title: 'Yıldızlılar', onclick: () => { S.cat = 'fav'; render(); } }, el('span', { text: String(f.size) })),
-    ...CATS.map(([id, label]) => el('button', { type: 'button', className: 'msChip' + (S.cat === id ? ' on' : ''), 'aria-pressed': String(S.cat === id), text: label, onclick: () => { S.cat = id; render(); } })));
+    el('button', { type: 'button', className: 'msChip msCount' + (S.cat === 'fav' ? ' on' : ''), title: 'Yıldızlılar', 'aria-label': `Yıldızlılar (${f.size})`, 'aria-pressed': String(S.cat === 'fav'), onclick: () => { S.cat = 'fav'; render(); } }, el('i', { 'aria-hidden': 'true', html: IC.star }), el('span', { text: String(f.size) })),
+    ...CATS.filter(([id]) => id !== 'dl' || dlCount() || S.cat === 'dl').map(([id, label]) => el('button', { type: 'button', className: 'msChip' + (S.cat === id ? ' on' : '') + (id === 'dl' ? ' msDlChip' : ''), 'aria-pressed': String(S.cat === id), text: id === 'dl' ? `${label} (${dlCount()})` : label, onclick: () => { S.cat = id; render(); } })));
   const rows = filtered();
   const inChat = !!S.card?.alive();
   const view = `${S.cat}|${S.side}|${S.q.value}`; if (view !== S.view) { S.view = view; S.shown = STEP; } /* süzgeç değişince baştan */
@@ -266,15 +330,35 @@ function render() {
     ...vis.map((it, i) => card(it, i)),
     rest > 0 ? el('button', { type: 'button', className: 'msMore', text: `${Math.min(rest, 12)} model daha göster (${rest} kaldı)`, onclick: () => { S.shown += 12; render(); } }) : null,
     inChat && S.shown > STEP && !rest && rows.length > STEP ? el('button', { type: 'button', className: 'msMore', text: 'Daralt', onclick: () => { S.shown = STEP; render(); S.card?.show(); } }) : null,
-    ...(!S.loading && !rows.length ? [el('p', { className: 'msEmpty', text: S.cat === 'fav' ? 'Henüz yıldızlı model yok.' : S.side ? `Bu kategoride ${SIDE_NAME[S.side].toLocaleLowerCase('tr')} yok.` : 'Bu kategoride model yok.' })] : []),
+    ...(!S.loading && !rows.length ? [el('p', { className: 'msEmpty', text: S.cat === 'fav' ? 'Henüz yıldızlı model yok.' : S.cat === 'dl' ? 'Henüz indirme yok. Bir modelin “İndir” düğmesine bas; birkaç model birden inebilir.' : S.side ? `Bu kategoride ${SIDE_NAME[S.side].toLocaleLowerCase('tr')} yok.` : 'Bu kategoride model yok.' })] : []),
     el('div', { className: 'msFoot' },
       el('button', { type: 'button', className: 'btn sm', text: 'Kendi GGUF dosyamı içe aktar', onclick: () => { close(); A().openModel?.(); setTimeout(() => { const d = document.querySelector('#modelDlg details'); if (d) d.open = true; document.getElementById('ggufFile')?.focus(); }, 80); } }),
       el('button', { type: 'button', className: 'btn sm', text: 'API sağlayıcısı ekle', onclick: () => { close(); if (!A().pickProvider?.()) toast('Bir not defteri aç, sohbete “sağlayıcı seç” yaz.'); } })));
 }
+/* indirilmiş modeller (tarayıcı önbelleği) ve ekran kartı (WebGPU) — kartlarda "İndirildi" / "Bu tarayıcıda çalışmaz" için */
+async function prepLocal() {
+  const D = A()?.downloads; if (!D) return;
+  await Promise.all([D.cached(true).catch(() => null), (async () => { try { const wi = navigator.gpu ? await import('./webimage.js') : null; S.gpuOk = !!(wi && (await wi.webImageReady())); } catch { S.gpuOk = false; } })(),
+    (async () => { try { S.webimgHave = !!(await D.webImage?.cached?.()); } catch { S.webimgHave = false; } })()]);
+}
+/* İndirme durumu değişince (sıraya girdi, başladı, bitti, hata) tarayıcı kartları yeniden çizilir; yalnız yüzde değişince sadece çubuk */
+function onJob(j) {
+  if (!S.body) return;
+  const prev = S.jobs.get(j.id); S.jobs.set(j.id, j.state);
+  if (prev === j.state) { S.list?.querySelectorAll(`[data-dl="${CSS.escape(j.id)}"]`).forEach((n) => paintDl(n, j)); return; }
+  if (isOpen()) refreshLocal();
+}
+/* tarayıcıdaki modellerin kartları (indirme durumu, "Kullanılıyor") yeniden kurulur; liste sırası ve öteki kartlar değişmez */
+function refreshLocal() {
+  const fresh = new Map([...browserItems(), ...webImageItems()].map((it) => [it.key, it]));
+  S.items = S.items.map((it) => fresh.get(it.key) || it);
+  render();
+}
 function load() {
   S.loading = true; render();
   return (S.loadP = (async () => {
-    const parts = await Promise.all([routeItems(), browserItems(), serverItems(), apiItems(), mediaItems(), agentItems(), liveItems()].map((p) => Promise.resolve(p).catch(() => [])));
+    await prepLocal();
+    const parts = await Promise.all([routeItems(), browserItems(), webImageItems(), serverItems(), apiItems(), mediaItems(), agentItems(), liveItems()].map((p) => Promise.resolve(p).catch(() => [])));
     S.items = parts.flat(); S.loading = false; render();
   })());
 }
@@ -300,6 +384,7 @@ function build() {
   S.body = el('div', { className: 'msBody' }, S.head, S.prog, el('div', { className: 'msSearch', role: 'search' }, el('span', { className: 'msSi', html: IC.search }), S.q), S.chips, S.list);
   /* Tarayıcı modeli indirilirken app.js ilerlemeyi buraya bildirir */
   A()?.onModelLoad?.((text, pct, done) => { S.prog.set(done && text === 'Hazır.' ? '' : text, pct); if (done && S.card?.alive()) load(); });
+  A()?.downloads?.on?.((j) => onJob(j));
 }
 /* Not defteri açık değilse (ana sayfa) eski tam ekran pencere kullanılır */
 function dialog() {
@@ -328,10 +413,11 @@ const inChat = () => !!S.card?.alive();
 const listText = (rows) => rows.slice(0, 8).map((it, i) => `${i + 1}. ${it.name}${it.size ? ` (${it.size.replace(/^≈\s*/, '≈')})` : ''}`).join('\n') + (rows.length > 8 ? `\n… ve ${rows.length - 8} tane daha (kartta)` : '');
 function choose(it) {
   if ((it.badges || []).includes('Kullanılıyor')) return `**${it.name}** zaten kullanılıyor.`;
-  if (!it.act) return `**${it.name}** buradan seçilemiyor: ${it.desc || 'bilgi kartı'}`;
-  const act = it.act;
+  if (it.busy && it.pick) { setTimeout(() => { it.pick.run(); }, 30); return `**${it.name}** zaten iniyor; bitince açılacak.`; }
+  const act = it.pick || it.act;
+  if (!act) return `**${it.name}** buradan seçilemiyor: ${it.desc || 'bilgi kartı'}`;
   /* cevap önce sohbete yazılsın, iş (indirme, anahtar kartı) sonra başlasın */
-  setTimeout(async () => { try { await act.run(); } catch (e) { toast(e.message || String(e)); } if (S.card?.alive()) render(); }, 30);
+  setTimeout(async () => { try { await act.run(); } catch (e) { toast(e.message || String(e)); } if (S.card?.alive()) refreshLocal(); }, 30);
   return `**${it.name}** seçildi — ${act.label.toLocaleLowerCase('tr')}…`;
 }
 const viewNote = (what) => { const rows = filtered(); return rows.length ? `${what} (${rows.length}):\n${listText(rows)}\n\nNumarasını ya da adını yaz.` : `${what}: bu süzgeçte model yok. “hepsi” yaz.`; };
@@ -349,12 +435,12 @@ async function answer(text) {
   const n = numberOf(text);
   if (n) { const rows = filtered(); const it = rows[n - 1]; return it ? choose(it) : `Listede ${rows.length} model var; 1–${rows.length} arası bir numara yaz.`; }
   if (/^(onerilen(i)?|onerilen model|sen sec|sen karar ver|fark etmez|farketmez|en uygun(u)?|uygun olan(i)?)$/.test(t)) {
-    const rows = filtered().filter((x) => x.act && x.fit !== false);
+    const rows = filtered().filter((x) => (x.pick || x.act) && x.fit !== false);
     const it = rows.find((x) => (x.badges || []).includes('Önerilen')) || rows.find((x) => x.fit === true) || rows[0];
     return it ? choose(it) : 'Bu listede önerebileceğim model yok; “hepsi” yaz.';
   }
-  const view = filtered().filter((x) => x.act);
-  let r = pickByText(view, text); if (r.kind === 'none') r = pickByText(S.items.filter((x) => x.act), text);
+  const view = filtered().filter((x) => x.pick || x.act);
+  let r = pickByText(view, text); if (r.kind === 'none') r = pickByText(S.items.filter((x) => x.pick || x.act), text);
   if (r.kind === 'one') return choose(r.item);
   if (r.kind === 'many') { S.cat = 'all'; S.side = ''; S.q.value = searchWords(text).join(' '); render(); return viewNote(`“${S.q.value}” için birden çok model var`); }
   return null;
@@ -363,7 +449,7 @@ async function answer(text) {
 async function pick(text) {
   if (!inChat()) return null;
   await S.loadP?.catch(() => {});
-  const items = S.items.filter((x) => x.act && x.side === 'local');
+  const items = S.items.filter((x) => (x.pick || x.act) && x.side === 'local');
   /* "bu cihazda gemma 270m": hiçbir modelde geçmeyen sözler ("cihazda") atılır, kalanla aranır */
   const ws = searchWords(text).filter((w) => items.some((it) => hasWords(`${it.name} ${it.id}`, [w])));
   const r = ws.length ? pickByText(items, ws.join(' ')) : { kind: 'none' };

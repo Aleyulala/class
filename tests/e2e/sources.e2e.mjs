@@ -31,7 +31,7 @@ test('Kaynak ekle: başarılı kayıt, API/veri hataları, düzenle, ara, sil, k
   await page.waitForFunction(() => window.defterApp?.createNb);
   const showSources = async () => { if (phone) { await page.evaluate(() => window.defterApp.setTab?.('sources')); await page.waitForTimeout(400); } };
   const cards = () => page.$$eval('#srcList li.srcItem .sOpen b', (b) => b.map((x) => x.textContent));
-  const snack = (rx) => page.waitForFunction((src) => [...document.querySelectorAll('.snack')].some((n) => new RegExp(src, 'i').test(n.textContent)), rx.source, { timeout: 8000 });
+  const snack = (rx) => page.waitForFunction((src) => [...document.querySelectorAll('.snack, #cmpNote .cnT')].some((n) => new RegExp(src, 'i').test(n.textContent)), rx.source, { timeout: 8000 });
 
   await page.evaluate(() => window.defterApp.createNb('E2E defteri'));
   await page.waitForSelector('#srcDlg[open]');

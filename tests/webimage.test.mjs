@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { progressTracker, janusOptions, webImage, WEBIMG_MODEL, TF_URL, webImageReady } from '../docs/webimage.js';
+import { progressTracker, janusOptions, webImage, WEBIMG_MODEL, TF_URL, webImageReady, preloadWebImage, unloadWebImage } from '../docs/webimage.js';
 
 test('tarayıcıda görsel: sabit sürümlü kitaplık ve model, fp16 / fp32 seçenekleri', () => {
   assert.match(TF_URL, /@huggingface\/transformers@3\.8\.1$/);
@@ -42,4 +42,20 @@ test('WebGPU yoksa dürüst hata; varsa (taklit kitaplıkla) üretim akışı ve
     if (prevNav) Object.defineProperty(g, 'navigator', prevNav); else delete g.navigator;
     g.FileReader = prevFR;
   }
+});
+
+test('model sayfasındaki İndir: model önceden indirilir, ilerleme bayt olarak (yüklenen, toplam) bildirilir', async () => {
+  await assert.rejects(preloadWebImage(() => {}), /WebGPU yok/);
+  const g = globalThis; const prevNav = Object.getOwnPropertyDescriptor(g, 'navigator');
+  Object.defineProperty(g, 'navigator', { value: { gpu: { requestAdapter: async () => ({ features: new Set() }) } }, configurable: true });
+  const MB = 1 << 20; const seen = [];
+  const tf = {
+    AutoProcessor: { from_pretrained: async (id, o) => { o.progress_callback({ status: 'progress', file: 'p.json', loaded: MB, total: MB }); return Object.assign(async () => ({}), { num_image_tokens: 4 }); } },
+    MultiModalityCausalLM: { from_pretrained: async (id, o) => { o.progress_callback({ status: 'progress', file: 'lm.onnx', loaded: 10 * MB, total: 99 * MB }); o.progress_callback({ status: 'progress', file: 'lm.onnx', loaded: 99 * MB, total: 99 * MB }); return { generate_images: async () => [] }; } },
+  };
+  try {
+    await unloadWebImage(); /* önceki testte açılan taklit model bellekten atılır: indirme baştan izlenir */
+    assert.equal(await preloadWebImage((a, b) => seen.push([a / MB, b / MB]), { importer: async () => tf }), true);
+    assert.deepEqual(seen, [[1, 1], [11, 100], [100, 100]]);
+  } finally { if (prevNav) Object.defineProperty(g, 'navigator', prevNav); else delete g.navigator; }
 });

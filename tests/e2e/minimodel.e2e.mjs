@@ -1,4 +1,4 @@
-/* Mini model (tarayıcıda GGUF, wllama) zinciri bozulmasın: Modeller → "İndir ve kullan" → yüklenir → sohbette yanıt
+/* Mini model (tarayıcıda GGUF, wllama) zinciri bozulmasın: Modeller → "İndir" (model açık değilse inince kendiliğinden açılır) → yüklenir → sohbette yanıt
    → sayfa yenilenince indirmeden önbellekten açılır. Hugging Face taklit edilir (ağa çıkılmaz); model bellekte üretilen
    küçücük test modelidir (tinygguf.mjs), yanıtı anlamsızdır — denenen yalnız zincirin çalışması.
    Çalıştırma:  node --test tests/e2e/minimodel.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/minimodel.e2e.mjs */
@@ -36,19 +36,20 @@ test('Mini model: indir → yükle → sohbette yanıt → yenileyince önbellek
   await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); });
   if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
 
-  await t.test('Sohbetteki model kartında “İndir ve kullan” → tarayıcıda yüklenir, model bir kez iner', async () => {
+  await t.test('Sohbetteki model kartında “İndir” → çubuk → tarayıcıda yüklenir, model bir kez iner', async () => {
     await page.click('#plusBtn'); await page.click('#tuneBtn');
     await page.waitForSelector('#msgs .ccPick .msCard');
     assert.equal(await page.locator('dialog[open]').count(), 0, 'model seçimi pencere değil, sohbette kart');
-    const card = page.locator('#msgs .ccPick :is(article,li,div)').filter({ hasText: /^.{0,6}Gemma 3 270M IT/ }).filter({ has: page.locator('button', { hasText: 'İndir ve kullan' }) }).last();
-    await card.locator('button', { hasText: 'İndir ve kullan' }).first().click();
+    const card = page.locator('#msgs .ccPick .msCard').filter({ has: page.locator('.msName b', { hasText: /^Gemma 3 270M IT$/ }) }).last();
+    await card.locator('button.msGo', { hasText: /^İndir$/ }).click();
     await page.waitForFunction(() => window.defterApp.engine.kind === 'wllama', null, { timeout: 60000 });
     assert.match(await page.evaluate(() => window.defterApp.engine.label), /Gemma 3 270M IT/);
     assert.deepEqual([...new Set(model)], ['gemma-3-270m-it-Q4_K_M.gguf']);
     assert.equal(served, TINY.length, 'model dosyası bir kez iner (iki kez değil)');
     assert.equal(await page.locator('dialog[open]').count(), 0, 'indirme ilerlemesi kartta; pencere açılmaz');
     await page.waitForSelector('#msgs .ccPick .msCard.on');
-    assert.equal(await page.locator('#msgs .ccPick .msProg').isHidden(), true, 'bitince ilerleme çubuğu gizlenir');
+    assert.equal(await card.locator('.msDl').getAttribute('data-state'), 'done', 'bitince çubuk “Hazır” durumunda');
+    assert.equal(await card.locator('.msSt').textContent(), 'Kullanılıyor');
   });
 
   await t.test('sohbete yazınca yerel model yanıt üretir (hata yok)', async () => {

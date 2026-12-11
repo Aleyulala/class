@@ -131,7 +131,10 @@ const loadWebImage = () => import('./webimage.js').catch((e) => { throw Object.a
 export const browserImageOk = async () => { if (typeof navigator === 'undefined' || !navigator.gpu) return false; try { return !!(await (await loadWebImage()).webImageReady()); } catch { return false; } };
 export async function route(kind) {
   const srv = await srvOk(); const api = !!apiCaps()[kind]; const apiLocal = api && isLocalBase(apiC().base);
-  const gpu = kind === 'image' && !srv && (await browserImageOk());
+  /* model seçiminde tarayıcıdaki görsel modeli "Kullan" denmişse (CFG.imgEngine) sunucu açık olsa da görsel tarayıcıda üretilir */
+  const pref = kind === 'image' && A()?.CFG?.imgEngine === 'browser';
+  const gpu = kind === 'image' && (!srv || pref) && (await browserImageOk());
+  if (pref && gpu) return 'browser';
   const want = A()?.CFG?.route?.[kind] || '';
   if (want === 'ai' && api && !apiLocal) return 'api';
   if (want === 'local') { if (srv) return 'server'; if (apiLocal) return 'api'; if (gpu) return 'browser'; }

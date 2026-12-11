@@ -1,9 +1,9 @@
 {
-  "version": "2.1.21",
-  "buildNumber": 231,
+  "version": "2.1.22",
+  "buildNumber": 232,
   "channel": "stable",
   "releasedAt": "2026-12-11",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "“Düşünüyor…” deyip cevap vermeme düzeltildi. Önce düşünen modeller (DeepSeek R1, Qwen3, QwQ, gpt-oss gibi): düşünce artık cevaba karışmaz, düşünürken “Düşünüyor… model akıl yürütüyor (N karakter)” görünür; <think> etiketleri gizlenir. Saniye sayacı artık ilerler. Model hiç yanıt vermezse önce “henüz yanıt gelmedi” notu çıkar, sınırda (bulut 2 dk, yerel sunucu 3 dk, tarayıcıdaki model 5 dk; yanıt başlayıp durursa daha kısa) istek durdurulur ve ne yapılacağı yazılır. Model düşünüp cevap yazmadan bittiğinde sahte “Tamam.” yerine nedeni ve çözümü yazılır (ör. “cevap uzunluğu 2000” yaz ya da başka model seç). Önceki sürüm (2.1.20): Flash oynatıcı ve sohbette Ayarlar."
+  "notes": "İndirme yöneticisi: model seçimindeki her “İndir” düğmesi kartın içinde ilerleme çubuğu açar (yüzde, inen / toplam boyut, kalan süre) ve bitince “Hazır ✓” yazar. Birden çok modele art arda basılabilir; aynı anda 2 model iner, gerisi sıraya girer; “Durdur” ile iptal edilir, hata olursa “Yeniden dene” çıkar. Hiç model açık değilse ilk inen model kendiliğinden açılır. Bildirimler artık sohbet kutusunun üstüne açılan pencere yerine kutunun içinde, “Kaynaklara sor…” yazısının yerinde görünür; yazarken kutunun alt satırına geçer. Model seçimi kartları yenilendi (simge, boyut, durum, tek ana düğme, “İndirmeler” süzgeci). Tarayıcıda görsel modeli (Janus-Pro 1B, WebGPU) model seçiminden önceden indirilebilir ve “Kullan” ile sunucu açık olsa bile görseller tarayıcıda üretilir. Tarayıcıda video üretimi yok: video için yerel sunucu ya da API gerekir. Önceki sürüm (2.1.21): “Düşünüyor…” düzeltmesi."
 }

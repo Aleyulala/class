@@ -49,7 +49,7 @@ test('Sohbet hatası: anlaşılır Türkçe açıklama, kod yalnız katlı ayrı
   const c = await send('mitoz nedir?');
   assert.match(c.bold, /“gemini-3\.5-flash-lite” ve yedek “gemini-3\.8-flash” modelleri Gemini tarafında bulunamadı\./, 'yedek de denendi ve dürüstçe söylendi');
   assert.match(c.shown, /modelleri listele/);
-  assert.doesNotMatch(await page.evaluate(() => document.querySelector('#ctxInfo')?.textContent || ''), /devam edildi/, 'yedek de başarısızsa "devam edildi" denmez');
+  assert.doesNotMatch(await page.evaluate(() => window.defterApp.noteText?.() || ''), /devam edildi/, 'yedek de başarısızsa "devam edildi" denmez');
 
   next = 'abort';
   const d = await send('ozmoz nedir?');

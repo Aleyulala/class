@@ -135,7 +135,7 @@ test('Class yönlendirici sohbetten adım adım', { skip: !pw && 'playwright yok
     const ch = await chip();
     assert.equal(ch.text, '↪ Groq · llama-3.1-8b-instant'); assert.equal(ch.fell, true, 'yedeğe geçildi işareti');
     assert.match(ch.title, /✗ Gemini · gemini-3\.5-flash-lite: HTTP 429/);
-    assert.match(await page.textContent('#ctxInfo'), /^Gemini: kota \/ hız sınırı → Groq · llama-3\.1-8b-instant yanıtladı\.$/);
+    await page.waitForFunction(() => /^Gemini: kota \/ hız sınırı → Groq · llama-3\.1-8b-instant yanıtladı\.$/.test(window.defterApp.noteText()), null, { timeout: 5000 });
     assert.equal(P.gemini.chats.length, g0 + 1, 'Gemini bir kez denendi (tek anahtar)');
     await shot('yon-5-yedege-gecti', '#msgs > .msg:last-child');
 

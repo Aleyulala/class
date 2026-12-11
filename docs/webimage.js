@@ -9,6 +9,7 @@ export const TF_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.
 export const WEBIMG_MODEL = 'onnx-community/Janus-Pro-1B-ONNX';
 export const WEBIMG = { model: WEBIMG_MODEL, label: 'Janus-Pro 1B (tarayıcıda, WebGPU)', size: 384, note: 'İlk kullanımda 1 GB’tan büyük model bir kez indirilir.' };
 const OK_KEY = 'class-webimg-ok';
+const DL_KEY = 'class-webimg-downloaded'; /* model bir kez eksiksiz açıldı: dosyalar tarayıcı önbelleğinde */
 
 export const webImageSupported = () => typeof navigator !== 'undefined' && !!navigator.gpu;
 /** navigator.gpu bazı cihazlarda var ama ekran kartı vermez (Linux Chrome, bazı Android'ler): indirme onayından önce sorulur. */
@@ -29,7 +30,7 @@ export function progressTracker(set) {
     if (!p || p.status !== 'progress' || !p.total) return;
     files.set(p.file, [p.loaded || 0, p.total]);
     let a = 0, b = 0; for (const [l, t] of files.values()) { a += l; b += t; }
-    set(`Görsel modeli indiriliyor (yalnız ilk seferde)… ${mb(a)} / ${mb(b)}`, b ? (a / b) * 100 : undefined);
+    set(`Görsel modeli indiriliyor (yalnız ilk seferde)… ${mb(a)} / ${mb(b)}`, b ? (a / b) * 100 : undefined, a, b);
   };
 }
 /** WebGPU'da yarım duyarlık (fp16) varsa küçük ve hızlı dtype seti; yoksa fp32 (daha büyük). */
@@ -66,6 +67,7 @@ async function load(set, importer) {
       const processor = await tf.AutoProcessor.from_pretrained(WEBIMG_MODEL, { progress_callback: progress });
       const model = await tf.MultiModalityCausalLM.from_pretrained(WEBIMG_MODEL, janusOptions(fp16, progress));
       loaded = true; lastUsed = Date.now();
+      try { localStorage.setItem(DL_KEY, '1'); } catch { /* yok say */ }
       return { tf, processor, model };
     })();
     loading.catch(() => { loading = null; loaded = false; });
@@ -96,4 +98,16 @@ async function generate(prompt, set, abort, importer) {
   const img = Array.isArray(out) ? out[0] : out;
   if (!img?.toBlob) throw new Error('Model görsel döndürmedi.');
   return toDataUrl(await img.toBlob());
+}
+
+/** Model daha önce bu tarayıcıda eksiksiz açıldı mı (dosyaları önbellekte). Önbellek silinmişse yanlış "evet" dememek için
+    çağıran, önbellekte gerçekten dosya olup olmadığına da bakar (app.js cacheMb). */
+export const webImageDownloaded = () => { try { return localStorage.getItem(DL_KEY) === '1'; } catch { return false; } };
+/** Model sayfasındaki "İndir": modeli indirir ve açar (ilk görseli beklemeden). onProgress(yüklenen, toplam, metin).
+    transformers.js indirmeyi yarıda kesmeyi desteklemez; bu yüzden bu indirme durdurulamaz (kuyrukta öyle işaretlenir). */
+export async function preloadWebImage(onProgress = () => {}, { importer } = {}) {
+  if (!webImageSupported()) throw new Error('Bu tarayıcıda WebGPU yok; görsel modeli bu cihazda çalışamaz.');
+  acceptWebImage(); /* indirmeyi kullanıcı kendisi istedi: ilk görselde yeniden sorulmaz */
+  await load((text, pct, a, b) => { if (b) onProgress(a, b, text); }, importer);
+  return true;
 }
