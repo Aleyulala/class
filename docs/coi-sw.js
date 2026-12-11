@@ -14,7 +14,7 @@ if (typeof window === 'undefined') {
       self.registration.unregister().then(() => self.clients.matchAll()).then((cs) => cs.forEach((c) => c.navigate(c.url)));
     }
   });
-  const CACHE = 'defter-shell-v39';
+  const CACHE = 'defter-shell-v40';
   /* Chromium ve Firefox'ta COEP "credentialless": başka sitelerin resimleri (yazar avatarları, alt bilgi fotoğrafı,
      site simgeleri) CORP başlığı olmadan da yüklenir, sayfa yine çapraz köken yalıtımlı kalır (SharedArrayBuffer çalışır).
      Safari bunu desteklemez; orada require-corp kalır ve resimler CORS ile istenir. */
@@ -25,10 +25,12 @@ if (typeof window === 'undefined') {
   /* tarayıcıda çalışan modellerin kitaplığı (transformers.js + ONNX WASM): sürümlü adres, değişmez; önce önbellek → internetsiz de açılır */
   const LIB = 'class-lib-v1';
   const LIB_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@';
+  /* Flash oynatıcı (Ruffle): sabit sürümlü adres, bir kez indirilir, sonra internetsiz açılır */
+  const RUFFLE_URL = 'https://cdn.jsdelivr.net/npm/@ruffle-rs/ruffle@';
   self.addEventListener('fetch', (e) => {
     let r = e.request;
     if (r.cache === 'only-if-cached' && r.mode !== 'same-origin') return;
-    if (r.method === 'GET' && r.url.startsWith(LIB_URL)) {
+    if (r.method === 'GET' && (r.url.startsWith(LIB_URL) || r.url.startsWith(RUFFLE_URL))) {
       e.respondWith(caches.open(LIB).then(async (k) => {
         const hit = await k.match(r.url);
         if (hit) return wrap(hit);

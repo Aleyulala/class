@@ -154,7 +154,7 @@ async function run(c, { voice = false } = {}) {
     case 'home': app?.goHome?.(); return { text: 'Ana sayfa.', quiet: true };
     case 'newNb': await app?.createNb?.(); return { text: 'Yeni defter açıldı.', quiet: true };
     case 'newChat': await app?.newChat?.(); return { text: 'Yeni sohbet açıldı.', quiet: true };
-    case 'settings': { window.defterSettings?.open?.(); const ok = dlgOpen('setDlg'); return { text: ok ? 'Ayarlar açıldı.' : 'Ayarlar açılamadı.', quiet: ok, ok, undo: ok ? () => document.getElementById('setDlg')?.close() : null }; }
+    case 'settings': { const card = await app?.settingsChat?.(); const ok = !!card; return { text: ok ? 'Ayarlar sohbette açıldı.' : 'Ayarlar açılamadı.', quiet: ok, ok, undo: ok ? () => card.drop?.() : null }; }
     case 'models': { window.defterModels?.open?.('chat'); const ok = !!window.defterModels?.isOpen?.(); return { text: ok ? 'Modeller açıldı.' : 'Modeller açılamadı.', quiet: ok, ok, undo: ok ? () => window.defterModels?.close?.() : null }; }
     case 'sources': app?.setTab?.('sources'); return { text: 'Kaynaklar.', quiet: true };
     case 'chat': app?.setTab?.('chat'); return { text: 'Sohbet.', quiet: true };

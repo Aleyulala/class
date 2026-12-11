@@ -1,9 +1,9 @@
 {
-  "version": "2.1.19",
-  "buildNumber": 229,
+  "version": "2.1.20",
+  "buildNumber": 230,
   "channel": "stable",
-  "releasedAt": "2026-12-10",
+  "releasedAt": "2026-12-11",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Cihaz yöneticisi, mini görev ajanları, fotoğraf gizliliği ve kişiselleştirme — hepsi sohbetten yazıyla, adım adım. “cihaz yöneticisi” / “npu” / “gpu” / “bellek durumu”: canlı panel (cihaz belleği, WebGPU, NPU erişimi, açık modeller, akıcılık; yerel sunucu açıkken bilgisayarın gerçek işlemci, RAM ve NVIDIA ekran kartı yükü). Tarayıcıda ölçülemeyen GPU/NPU yüzdesi “ölçülemez” diye yazılır. Yumuşak bellek sınırı: 4 GB / 6 GB / 8+ GB profilleri, boşta kalan modeller kendiliğinden boşaltılır (“belleği temizle”). “mini ajan oluştur: …”: görev, izinli kaynaklar, sonuç yeri (sohbet / not / e-posta taslağı), ad; “@Ad …” ile çağrılır, modele yalnız izinli kaynaklar gider. “ekip işi: …”: iş alt görevlere bölünür, çevrimiçi modelde aynı anda yapılır, sonra birleştirilir. Fotoğraf gizliliği: sohbete eklenen JPEG/PNG/WEBP'den konum ve cihaz bilgisi gönderilmeden silinir (görüntü yeniden kodlanmaz); “konum bilgisini göster / sil”. “kısayol ekle”, “rozet stili”, “titreşim profili”, “yeni cihaza geç” (yedek artık ayarları da taşır; API anahtarları hariç)."
+  "notes": "Flash oynatıcı ve sohbette Ayarlar. Flash (SWF): sohbete .swf ekle ya da “flash oynat” yaz; oyun/animasyon sohbetin içinde oynar (Ruffle 0.8.0, açık kaynak; ilk seferde yaklaşık 15 MB indirilir, sonra önbellekten açılır). Duraklat, ses, tam ekran, baştan başlat ve kapat düğmeleri dokunarak ya da yazarak çalışır; .swf adresi yazınca da açılır. Flash içeriği internete çıkamaz, sayfa açamaz. Ayarlar düğmesi kalktı: “ayarlar” yaz (ya da komut şeridinden Ayarlar), sohbette adım adım kart açılır: bölüm → ayar → değer. Görünüm, Yapay zekâ motoru, Sohbet, Veri ve yedek, Hakkında ve cihaz bölümlerindeki her ayar burada; kısa cümle de olur: “tema koyu”, “yazı boyutu büyük”, “sıcaklık 0,5”. Tüm verileri silmeden önce onay sorulur."
 }

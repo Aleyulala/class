@@ -25,7 +25,7 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
   await page.waitForSelector('#srcDlg[open]');
   await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); });
   if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
-  const NCMD = 21; /* komut şeridindeki komut sayısı (app.js CMDS) */
+  const NCMD = 23; /* komut şeridindeki komut sayısı (app.js CMDS) */
   const send = async (text) => { await page.fill('#q', text); await page.press('#q', 'Enter'); };
   const slides = () => page.locator('#msgs .msg .slideMsg');
   const hist = () => page.evaluate(async () => (await window.defterApp.db.get('chats:' + window.defterApp.current().id)) || []);

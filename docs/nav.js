@@ -77,14 +77,14 @@ function inNb() { return document.body.classList.contains('in-nb'); }
 const actions = {
   search: () => (inNb() ? (switchTab(-9), $('#q')?.focus()) : click('#searchBtn')),
   create: () => (inNb() ? click('#addFile') : (click('#newPill') || click('.nbNew'))),
-  menu: () => click('#gearBtn'),
+  menu: () => { window.defterSettings?.open?.(); return true; }, /* Ayarlar artık sohbette adım adım */
   theme: () => { const r = document.documentElement; const dark = r.getAttribute('data-theme') ? r.getAttribute('data-theme') === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; const t = dark ? 'light' : 'dark'; try { localStorage.setItem('defter-theme', t); } catch {} r.setAttribute('data-theme', t); announce(t === 'dark' ? 'Koyu tema' : 'Açık tema'); },
   home: () => click('#homeLink') || click('#backBtn'),
   top: () => (scrollable(S.cur) || document.scrollingElement).scrollTo({ top: 0, behavior: 'smooth' }),
 };
 
 /* ---- yardım penceresi ---- */
-const HELP = [['Oklar / D-pad / sol çubuk', 'Odağı taşı'], ['Tab / Shift+Tab', 'Sıradaki / önceki öğe'], ['Enter, Boşluk / A', 'Seç'], ['Esc, Backspace / B', 'Geri, pencereyi kapat'], ['Y, / , s', 'Ara (not defterinde yazma alanı)'], ['X', 'Yeni not defteri / kaynak ekle'], ['LB / RB, [ ve ]', 'Önceki / sonraki sekme'], ['Start, m', 'Ayarlar menüsü'], ['Select, d', 'Açık / koyu tema'], ['h', 'Ana ekran'], ['t', 'En üste kaydır'], ['Sağ çubuk', 'Kaydır'], ['L3, ?', 'Bu yardım']];
+const HELP = [['Oklar / D-pad / sol çubuk', 'Odağı taşı'], ['Tab / Shift+Tab', 'Sıradaki / önceki öğe'], ['Enter, Boşluk / A', 'Seç'], ['Esc, Backspace / B', 'Geri, pencereyi kapat'], ['Y, / , s', 'Ara (not defterinde yazma alanı)'], ['X', 'Yeni not defteri / kaynak ekle'], ['LB / RB, [ ve ]', 'Önceki / sonraki sekme'], ['Start, m', 'Ayarlar (sohbette)'], ['Select, d', 'Açık / koyu tema'], ['h', 'Ana ekran'], ['t', 'En üste kaydır'], ['Sağ çubuk', 'Kaydır'], ['L3, ?', 'Bu yardım']];
 function help() {
   let d = $('#navHelp');
   if (!d) { d = document.createElement('dialog'); d.id = 'navHelp'; const form = document.createElement('form'); form.method = 'dialog'; form.className = 'dlg'; form.innerHTML = '<h3>Klavye ve oyun kolu</h3><table class="helpT"><tbody>' + HELP.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('') + '</tbody></table><div class="row end"><button class="btn primary" value="close">Tamam</button></div>'; d.append(form); document.body.append(d); }

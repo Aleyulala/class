@@ -38,6 +38,8 @@ import { devIntent, memProfile, autoProfileId } from './devmgr.js';
 import { miniIntent } from './miniagents.js';
 import { personalIntent, shortcutFind, badgeView, safeSettings, VIBES } from './personal.js';
 import { mediaIntent, exifInfo, stripMeta, hasPersonal } from './exif.js';
+import { flashIntent, isSwfName } from './flash.js';
+import { settingsIntent } from './setchat.js';
 import { model3dIntent, model3dInstallIntent, model3dMessages, extractProgram, fileSlug, fmtSize as fmt3dSize } from './agents/model3d.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -773,11 +775,14 @@ const cic = {
   bolt: sic('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>'),
   pin: sic('<path d="M12 21s-6.5-5.4-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.6 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/><path d="m4 4 16 16"/>'),
   move: sic('<rect x="2.5" y="6" width="8" height="12" rx="2"/><rect x="13.5" y="6" width="8" height="12" rx="2"/><path d="M9 12h6m-2-2 2 2-2 2"/>'),
+  game: sic('<rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r=".9"/><circle cx="17.8" cy="13.8" r=".9"/>'),
+  gear: sic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
 };
 const CMDS = [['zihin haritası çıkar', SIC.map], ['sesli özet hazırla', SIC.podcast], ['bilgi kartları yap', SIC.cards], ['quiz hazırla', SIC.quiz], ['görsel özet oluştur', SIC.infographic],
   ['ana fikirleri çıkar', SIC.fikir], ['SSS hazırla', SIC.sss], ['çalışma rehberi hazırla', SIC.rehber], ['bilgi sistemi çıkar', SIC.sistem], ['kaynaklardan özet çıkar', SIC.ozet], ['deniz kenarında gün batımı videosu oluştur', cic.video],
   ['sakin piyano müziği yap', cic.music], ['bir kedi resmi çiz', cic.image], ['son cevabı seslendir', cic.speak], ["web'de yapay zeka haberleri ara", cic.web],
-  ['cihaz yöneticisi', cic.chip], ['mini ajan oluştur', cic.team], ['ajanlarım', cic.team], ['kısayol ekle', cic.bolt], ['konum gizliliği', cic.pin], ['yeni cihaza geç', cic.move]];
+  ['cihaz yöneticisi', cic.chip], ['mini ajan oluştur', cic.team], ['ajanlarım', cic.team], ['kısayol ekle', cic.bolt], ['konum gizliliği', cic.pin], ['yeni cihaza geç', cic.move],
+  ['flash oynat', cic.game], ['ayarlar', cic.gear]];
 function sendCmd(t) {
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
   if (q.value.trim()) { toast('Kutuda yazdığın bir şey var; önce onu gönder ya da sil.'); q.focus(); return; } /* taslak ezilmez */
@@ -1061,6 +1066,7 @@ const blobName = (b) => b.name || `class-dosya.${({ 'audio/mpeg': 'mp3', 'image/
 async function attBlob(a) { if (!a?.bid) return null; return attMem.get(a.bid) || (await DB.get('att:' + a.bid).catch(() => null)) || null; }
 async function openAtt(a, m = null) {
   const b = await attBlob(a);
+  if (b && isSwfName(a.name)) { flashCmd({ kind: 'play' }, '', null, { file: b, name: a.name, fromAtt: true }); return; } /* Flash: sohbette yeniden oynar */
   if (b) m ? viewInChat(m, 'att:' + (a.bid || a.name), { blob: b, name: a.name }) : preview({ blob: b, name: a.name });
   else toast(a.bid ? 'Bu ekin dosyası artık bu cihazda yok (200 MB üstüydü ya da veriler silindi).' : 'Bu ek eski bir mesajda; dosyası saklanmadığı için önizlenemez.');
 }
@@ -1332,11 +1338,12 @@ function readableAttachment(f) {
 }
 function addPending(files) {
   for (const f of files) {
-    const ok = readableAttachment(f), img = isImageFile(f);
+    const swf = isSwfName(f.name) || f.type === 'application/x-shockwave-flash';
+    const ok = !swf && readableAttachment(f), img = isImageFile(f);
     const media = MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type);
-    const sub = img ? (visionOk() ? 'görsel · modele gönderilecek (görüntü girişi doğrulandı)' : 'görsel · model görmez (görüntü girişi doğrulanmadı; Model → “Görüntü girişini test et”)')
+    const sub = swf ? 'Flash (SWF) · gönderince sohbette oynar' : img ? (visionOk() ? 'görsel · modele gönderilecek (görüntü girişi doğrulandı)' : 'görsel · model görmez (görüntü girişi doğrulanmadı; Model → “Görüntü girişini test et”)')
       : ok ? (media ? 'yazıya dökülüp kaynak olarak eklenecek (Whisper)' : 'kaynak olarak eklenecek · model okur') : 'okunamaz, yalnızca ad gider';
-    const p = { file: f, name: f.name, size: f.size, sub: fmtSize(f.size) + ' · ' + sub, ok, img, url: img ? URL.createObjectURL(f) : '' };
+    const p = { file: f, name: f.name, size: f.size, sub: fmtSize(f.size) + ' · ' + sub, ok, img, swf, url: img ? URL.createObjectURL(f) : '' };
     pending.push(p);
     if (img && CFG.privacy?.geo !== false && (/^image\/(jpeg|png|webp)$/.test(f.type || '') || /\.(jpe?g|png|webp)$/i.test(f.name || ''))) p.strip = privStrip(p, sub);
   }
@@ -1363,7 +1370,7 @@ function toast(t) { $('#ctxInfo').textContent = t; }
 /* Motor değişince: gizli etiket, Model çipinin ipucu (Ajan / Yapay zekâ) ve bekleyen onay kartı güncellenir */
 const engineWatch = new Set();
 function setModelUi(state, label) {
-  $('#modelDot').className = `dot ${state}`; $('#modelLabel').textContent = label;
+  const dot = $('#modelDot'); if (dot) dot.className = `dot ${state}`; const ml = $('#modelLabel'); if (ml) ml.textContent = label;
   const side = state === 'ok' ? engineSide(engine.kind, CFG.api.base) : '';
   const chip = $('#tuneBtn'); /* + balonundaki "Model seç": alt satırında şu an çalışan model (Ajan / Yapay zekâ) */
   if (chip) {
@@ -2083,6 +2090,8 @@ $('#composer').onsubmit = async (e) => {
     if (r) { clearQ(); userSaid(t); classSay(r, 'Model'); return; }
   }
   if (t && !pending.length) { const sc = shortcutFind(await scList(), t); if (sc) { toast(`Kısayol: “${sc.name}” → ${sc.cmd}`); t = sc.cmd; } } /* kısayol: kısa ad → uzun komut */
+  if (nb) { const swf = pending.find((p) => p.swf); const fi = flashIntent(t, { hasSwf: !!swf }); if (fi && (fi.kind === 'play' ? swf : !pending.length || fi.kind === 'url')) { clearQ(); flashCmd(fi, t, fi.kind === 'play' ? swf : null); return; } } /* Flash (SWF): ekli .swf, "flash oynat", .swf adresi */
+  { const si = t && !pending.length ? settingsIntent(t) : null; if (si) { clearQ(); await settingsChat(si.section, t); return; } } /* Ayarlar: sohbette adım adım kart (düğme ve pencere yok) */
   { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }
   if (t && !pending.length) { const ri = routerIntent(t, { on: routerOn(), combos: RT().combos }); if (ri) { clearQ(); routerCmd(ri, t); return; } } /* Class yönlendirici: "yönlendirici kur", "kullanım raporu"… */
   if (t && !pending.length && omniIntent(t)) { clearQ(); omniWizard({ said: t }); return; } /* "omniroute kur": adım adım kurulum */
@@ -2643,6 +2652,34 @@ const persCtx = () => ({ stepCard, userSaid, classSay, el, toast, CFG, saveCfg, 
   vibe: (p) => { try { return !!navigator.vibrate?.(p); } catch { return false; } },
   pendingImages: () => pending.filter((p) => p.img),
   consumeImages: () => { for (const p of pending.filter((x) => x.img)) if (p.url) URL.revokeObjectURL(p.url); pending = pending.filter((x) => !x.img); renderPending(); } });
+/* ---------- Flash (SWF) oynatıcı: flash.js (saf) + flash-ui.js (sohbet kartı, Ruffle) ---------- */
+function flashUserFile(text, file, before = null) {
+  const u = { id: uid(), at: Date.now(), role: 'user', text: text || '', atts: [{ name: file.name || 'flash.swf', size: file.size, sub: 'Flash (SWF)', type: file.type || 'application/x-shockwave-flash', bid: keepAtt(file) }] };
+  const k = before ? chat.indexOf(before) : -1; if (k >= 0) chat.splice(k, 0, u); else chat.push(u);
+  renderChat(); persistChat();
+}
+const flashCtx = () => ({ stepCard, userSaid, el, toast, userFile: flashUserFile });
+function flashCmd(intent, said, p = null, extra = null) {
+  if (!nb) { toast('Önce bir not defteri aç.'); return; }
+  if (p) { pending = pending.filter((x) => x !== p); renderPending(); flashUserFile(said, p.file); extra = { file: p.file, name: p.name }; if (pending.length) toast('Diğer ekler kutuda bekliyor.'); }
+  import('./flash-ui.js').then((m) => m.flashCard(flashCtx(), intent, p ? '' : said, extra)).catch((e) => toast('Flash oynatıcı açılamadı: ' + (e?.message || e)));
+}
+/* ---------- Ayarlar: sohbette adım adım (setchat.js saf + setchat-ui.js kart). Eski Ayarlar penceresi ve dişli düğmesi kalktı. ---------- */
+const setCtx = () => ({ stepCard, userSaid, el, toast, CFG, saveCfg, getTheme, setTheme, setEngine, engine: () => engine, exportAll, importAll, diagnose, summary: settingsSummary,
+  say: (text) => { chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text }); renderChat(); persistChat(); },
+  runCmd: (c) => { q.value = c; $('#composer').requestSubmit(); },
+  openModels: () => (window.defterModels ? window.defterModels.open() : $('#modelDlg').showModal()),
+  setup: () => startOnboarding({ again: true }) });
+/** Ayarlar kartını açar. Defter açık değilse son defter (yoksa yeni bir defter) açılır; kart sohbette görünür. */
+async function settingsChat(section = '', said = '') {
+  if (!nb) { const last = notebooks.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0]; if (last) await openNb(last.id); else await createNb({ title: 'Class', quiet: true }); }
+  if (!nb) { toast('Ayarlar için bir not defteri açılamadı.'); return null; }
+  if (thr) closeThread();
+  if (pane !== 'chat') setPane('chat');
+  if (matchMedia('(max-width:900px)').matches) setTab('chat');
+  try { const m = await import('./setchat-ui.js'); return m.settingsCard(setCtx(), section, said); }
+  catch (e) { toast('Ayarlar açılamadı: ' + (e?.message || e)); return null; }
+}
 function persCmd(which, intent, said) {
   if (!nb) { toast('Önce bir not defteri aç.'); return; }
   import('./personal-ui.js').then((m) => (which === 'media' ? m.mediaCard : m.personalCard)(persCtx(), intent, said)).catch((e) => toast('Açılamadı: ' + (e?.message || e)));
@@ -4802,19 +4839,7 @@ $('#searchBtn').onclick = () => { if (window.defterSearch) window.defterSearch.o
 $('#searchClose').onclick = () => { $('#searchBar').hidden = true; $('#nbSearch').value = ''; home.query = ''; renderHome(); };
 $('#nbSearch').oninput = (e) => { home.query = e.target.value.trim(); home.more = false; home.shown = 0; renderHome(); };
 $('#nbSearch').onkeydown = (e) => { if (e.key === 'Escape') $('#searchClose').click(); };
-$('#gearBtn').onclick = () => {
-  const th = getTheme();
-  showMenu($('#gearBtn'), [
-    { icon: 'cpu', label: engine.kind === 'none' ? 'Model seç' : 'Modeli değiştir', sub: engine.kind === 'none' ? 'Henüz model yüklenmedi' : engine.label, run: () => (window.defterModels ? window.defterModels.open() : $('#modelDlg').showModal()) },
-    '-',
-    { icon: 'sun', label: 'Açık mod', check: th === 'light', run: () => setTheme('light') },
-    { icon: 'moon', label: 'Koyu mod', check: th === 'dark', run: () => setTheme('dark') },
-    { icon: 'auto', label: 'Cihaz', check: th === 'system', run: () => setTheme('system') },
-    '-',
-    { icon: 'tune', label: 'Klavye ve oyun kolu', sub: 'Kısayollar ve düğme eşleşmeleri', run: () => window.defterHelp?.() },
-    ...(window.defterShell?.menuItems() || []),
-  ]);
-};
+/* Ayarlar düğmesi (dişli) kaldırıldı: ayarlar sohbette adım adım açılır ("ayarlar" yaz ya da komut şeridinden) → settingsChat */
 $('#moreBtn').onclick = () => showMenu($('#moreBtn'), [
   ...chatMenuItems(),
   '-',
@@ -5091,6 +5116,7 @@ async function submitText(t, { voice } = {}) {
     await settle();
     const m = chat.slice(from).reverse().find((x) => x.role !== 'user' && !x.live); return m?.err ? '' : String(m?.text || '').replace(/[*_`]/g, '');
   }
+  { const si = settingsIntent(t); if (si) { const c = await settingsChat(si.section, t); return c?.speak?.() || 'Ayarlar sohbette açıldı.'; } }
   { const sl = slideIntent(t); if (sl) return postSlide(sl, t); }
   { const ri = routerIntent(t, { on: routerOn(), combos: RT().combos }); if (ri) { const c = routerCmd(ri, t); for (let i = 0; i < 20 && c?.alive?.() && c.waiting; i++) await new Promise((r) => setTimeout(r, 150)); return c?.alive?.() ? c.speak() : String(chat.at(-1)?.text || '').replace(/[*_`|#>]/g, ''); } }
   { const tri = mtTake(t); if (tri && !tri.withFiles) { const r = await translateCmd(tri, t); return String(r || '').replace(/[*_`]/g, ''); } } /* sesle çeviri: cevap okunur */
@@ -5144,6 +5170,6 @@ window.defterApp = { mediaApi: () => (CFG.api.provider === ROUTER_ID ? routeMedi
     else if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, newChat, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  }, chatTask, chatFiles, newChat, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, settingsChat, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);

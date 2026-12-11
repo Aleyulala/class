@@ -170,7 +170,7 @@ function buildChips() {
 
 /* ---------- Üst çubuk: tema düğmesi ---------- */
 function buildThemeBtn() {
-  const g = $('#gearBtn'); if (!g || $('#themeBtn')) return;
+  const g = $('#modelLabel'); if (!g || $('#themeBtn')) return; /* dişli (Ayarlar) düğmesi kalktı; tema düğmesi üst çubuğun sonunda */
   const b = el('button', { className: 'ib', id: 'themeBtn', type: 'button', 'aria-label': 'Görünüm ve Tema Modu', title: 'Görünüm ve Tema Ayarları', 'aria-haspopup': 'menu' });
   const upd = () => { b.innerHTML = svg(isDark() ? P.moon : P.sun); };
   b.onclick = () => openAppearance();
