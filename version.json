@@ -1,9 +1,9 @@
 {
-  "version": "2.1.23",
-  "buildNumber": 233,
+  "version": "2.1.24",
+  "buildNumber": 234,
   "channel": "stable",
   "releasedAt": "2026-12-11",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Düğme köşeleri tek tip: sohbet kutusundaki +, mikrofon ve Gönder ile üst çubuk simgeleri, Kaynak ekle seçenekleri, model kartındaki İndir / Kullan, bildirim düğmeleri ve mesaj düğmeleri artık ana sayfadaki “Yeni not defteri” düğmesi gibi köşeli (12 px; küçük düğmelerde orantılı 10 px). Tam yuvarlak kalan tek düğme, çevresinde kaydırma halkası olan yukarı/aşağı düğmesi. Önceki sürüm (2.1.22): indirme yöneticisi, bildirimler sohbet kutusunda, yeni model kartları."
+  "notes": "Ana sayfa slaytının tam ekranı artık Saved'deki medya vitrini gibi: sağ üstte Uzaklaştır, Yakınlaştır, Sola / Sağa döndür, İndir, Bağlantıyı kopyala, Kayan pencere ve Tam ekran; iki yanda Önceki / Sonraki; altta “3 / 10 • Fotoğraf — başlık” sayacı ve #Medya çubuğu (Kapat). On fotoğrafın hepsi vitrinde gezilir; resme dokununca büyür, büyükken sürüklenir, telefonda yana kaydırınca sonraki fotoğraf gelir. Kısayollar: ← →, Z, + −, R / L, F, Esc. Kayan pencere sürüklenir, yeri hatırlanır. Yüklenemeyen fotoğrafta “Yeni sekmede aç” çıkar."
 }

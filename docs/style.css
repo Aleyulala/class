@@ -3139,3 +3139,73 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 :root .msBody .msGo,:root .msBody .msRow .btn.sm:not(.msGo),:root .btn.stAdd{border-radius:var(--rb)}
 :root .msA,:root .msDlX,:root .cmpNote .cnA,:root .cmpNote .cnX,:root .chBody .msgs .rxBtn,:root .vcBar button{border-radius:var(--rbs)}
 :root #srcDlg .adX{border-radius:var(--rbs)}
+
+/* v2.1.24 · Medya vitrini (vitrin.js): ana sayfa slaytındaki fotoğrafların tam ekranı. Saved'deki fsToolbar / fsNavBtn / fsCounter /
+   advBottomBar ölçüleriyle aynı; köşeler Class'taki gibi 12px (küçük düğmeler 10px). Arka plan her temada koyu. */
+.vtr,.vtrFl{color:#fff;font:inherit;box-sizing:border-box}
+.vtr{position:fixed;inset:0;width:100%;height:100%;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.94);padding:0 0 calc(55px + env(safe-area-inset-bottom,0px));user-select:none;-webkit-user-select:none;outline:0}
+.vtr[popover]{inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;overflow:hidden;background:rgba(0,0,0,.94);color:#fff;padding:0 0 calc(55px + env(safe-area-inset-bottom,0px))}
+.vtr[hidden],.vtrFl[hidden]{display:none!important}
+html.vtrOpen{overflow:hidden}
+.vtrStage{position:relative;display:flex;align-items:center;justify-content:center;max-width:88vw;max-height:82vh;overflow:hidden;border-radius:var(--rt,12px)}
+.vtrStage.loading{min-width:120px;min-height:120px}
+.vtrImg{display:block;max-width:86vw;max-height:82vh;object-fit:contain;border-radius:var(--rt,12px);box-shadow:0 25px 50px -12px rgba(0,0,0,.6);transition:transform .2s ease;cursor:zoom-in;user-select:none;-webkit-user-drag:none;touch-action:pan-y pinch-zoom}
+.vtrImg.zoomed{cursor:grab}.vtrImg.drag{cursor:grabbing;transition:none}
+.vtrSpin{display:none;pointer-events:none;position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:vtrSpin .8s linear infinite}
+.vtrStage.loading .vtrSpin{display:block}.vtrStage.loading .vtrImg{opacity:0}
+@keyframes vtrSpin{to{transform:rotate(360deg)}}
+.vtrFail{display:flex;flex-direction:column;align-items:center;gap:12px;padding:40px 24px;border-radius:var(--rt,12px);background:#1e1e1e;color:#e8eaed;text-align:center}
+.vtrFail p{margin:0;font-size:14px}
+.vtrFailA{display:inline-flex;align-items:center;height:28px;padding:0 16px;border-radius:var(--rb,12px);background:#56595e;color:#fff;font-size:12px;text-decoration:none}
+.vtrFailA:hover,.vtrFailA:focus-visible{background:#62666b}
+/* sağ üst araç çubuğu */
+.vtrBar{position:fixed;top:calc(18px + env(safe-area-inset-top,0px));right:20px;z-index:3;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:calc(100vw - 32px)}
+.vtrTool,.vtrNav{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding:0;margin:0;border-radius:var(--rb,12px);background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);color:#fff;cursor:pointer;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);transition:background .15s,border-color .15s,transform .1s}
+.vtrTool{width:36px;height:36px;flex:none}
+.vtrTool svg{width:18px;height:18px;display:block}
+.vtrTool:hover,.vtrNav:hover{background:rgba(255,255,255,.3);border-color:rgba(255,255,255,.6)}
+.vtrTool:active,.vtrNav:active{transform:scale(.95)}
+.vtrNav:active{transform:translateY(-50%) scale(.95)}
+.vtrTool:disabled{opacity:.4;cursor:not-allowed;background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.22)}
+.vtrTool.on{background:#e8eaed;border-color:#e8eaed;color:#111}
+.vtr button:focus-visible,.vtrFl button:focus-visible,.vtrFailA:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* iki yandaki önceki / sonraki */
+.vtrNav{position:fixed;top:50%;transform:translateY(-50%);z-index:3;width:40px;height:40px}
+.vtrNav svg{width:20px;height:20px;display:block}
+.vtrPrev{left:24px}.vtrNext{right:24px}
+.vtrNav[hidden]{display:none}
+/* alt ortadaki sayaç */
+.vtrCount{position:fixed;left:50%;bottom:calc(55px + env(safe-area-inset-bottom,0px) + 14px);transform:translateX(-50%);z-index:3;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;background:rgba(20,22,28,.82);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.08);color:#fff;font-size:13.5px;font-weight:500;padding:8px 18px;border-radius:var(--rp,12px)}
+.vtrCount.note{background:rgba(232,234,237,.95);color:#111}
+/* alt çubuk: #Medya + Kapat */
+.vtrFoot{position:fixed;left:0;right:0;bottom:0;z-index:3;box-sizing:border-box;height:calc(55px + env(safe-area-inset-bottom,0px));padding:0 20px env(safe-area-inset-bottom,0px);display:flex;align-items:center;justify-content:space-between;background:#1e1e1e;border-top:1px solid rgba(255,255,255,.08);color:#fffdfc}
+.vtrFootT{font-size:15px;font-weight:700;letter-spacing:-.2px}
+.vtrClose{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;color:inherit;opacity:.85;cursor:pointer;border-radius:var(--rb,12px);transition:background .2s,opacity .2s}
+.vtrClose:hover{opacity:1;background:rgba(255,255,255,.08)}
+.vtrClose svg{width:18px;height:18px;display:block}
+@media (max-width:640px){
+  .vtrBar{top:calc(12px + env(safe-area-inset-top,0px));right:12px;gap:6px;max-width:calc(100vw - 24px)}
+  .vtrTool svg{width:16px;height:16px}
+  .vtrPrev{left:10px}.vtrNext{right:10px}
+}
+/* kayan pencere */
+.vtrFl{position:fixed;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:2147483000;width:260px;max-width:calc(100vw - 32px);aspect-ratio:16/9;border-radius:var(--rt,12px);overflow:hidden;background:#000;border:1px solid rgba(255,255,255,.1);box-shadow:0 8px 30px rgba(0,0,0,.6);outline:0}
+.vtrFl[popover]{inset:auto;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px));margin:0;padding:0;color:#fff;background:#000;border:1px solid rgba(255,255,255,.1);overflow:hidden}
+@media (min-width:897px){.vtrFl{width:330px}}
+@media (min-width:901px){.vtrFl,.vtrFl[popover]{right:24px;bottom:24px}}
+.vtrFl.drag{box-shadow:0 22px 60px rgba(0,0,0,.85),0 0 0 2px rgba(255,255,255,.5)}
+.vtrFlMedia{position:absolute;inset:0;cursor:zoom-in}
+.vtrFlImg{width:100%;height:100%;object-fit:cover;display:block;user-select:none;-webkit-user-drag:none}
+.vtrFlFail{display:none;position:absolute;inset:0;align-items:center;justify-content:center;font-size:12px;color:#e8eaed;background:#1e1e1e}
+.vtrFl.fail .vtrFlFail{display:flex}.vtrFl.fail .vtrFlImg{display:none}
+.vtrGrip{position:absolute;top:0;left:0;right:0;height:36px;z-index:1;cursor:grab;touch-action:none;background:linear-gradient(to bottom,rgba(0,0,0,.55),transparent)}
+.vtrGrip i{display:block;margin:7px 0 0 12px;width:32px;height:4px;border-radius:999px;background:rgba(255,255,255,.4)}
+.vtrFl.drag .vtrGrip{cursor:grabbing}
+.vtrFlBar{position:absolute;top:6px;right:6px;z-index:2;display:flex;align-items:center;gap:6px}
+.vtrFlBtn{box-sizing:border-box;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;padding:0;border-radius:var(--rbs,10px);background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.15);color:#fff;cursor:pointer}
+.vtrFlBtn svg{width:14px;height:14px;display:block}
+.vtrFlBtn:hover{background:rgba(0,0,0,.85)}
+.vtrFlX:hover{background:rgba(220,38,38,.9)}
+.vtrFlBtn[hidden]{display:none}
+@media (pointer:coarse){.vtrFlBtn{width:32px;height:32px}}
+@media (prefers-reduced-motion:reduce){.vtrImg,.vtrTool,.vtrNav{transition:none}.vtrSpin{animation-duration:2s}}

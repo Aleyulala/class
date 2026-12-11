@@ -1,8 +1,9 @@
 /* Ana sayfa slaytı: Saved'deki resimli slayt (BloggerHeroSlider) ile birebir.
    10 görsel, 5 saniyede bir kendiliğinden geçer; üzerine gelince / dokununca durur.
    Kaydırarak (parmak ya da fare), ← → tuşlarıyla ve alttaki iki çizgiyle gezilir; F ya da sağ üstteki düğme tam ekranda açar.
+   Tam ekran, Saved'deki gibi on fotoğrafın hepsini gezen medya vitrinidir (vitrin.js: yakınlaştır, döndür, indir, kopyala, kayan pencere…).
    Sol alttaki bağlantı düğmesi slaytın Blogger etiket sayfasını açar. */
-import { open as openMedia } from './player.js';
+import { open as openVitrin } from './vitrin.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null) continue; if (n.includes('-')) e.setAttribute(n, v); else e[n] = v; } e.append(...k); return e; };
@@ -51,9 +52,10 @@ function build() {
     restart();
   };
   /* Tam ekran açıkken ya da sayfa görünmezken durur (Saved / Blogger startAutoPlay ile aynı) */
-  const restart = () => { clearInterval(timer); if (!paused) timer = setInterval(() => { if (!document.hidden && !document.documentElement.classList.contains('cpOpen') && !$('#home')?.hidden) show(cur + 1, 1); }, 5000); };
+  const restart = () => { clearInterval(timer); if (!paused) timer = setInterval(() => { if (!document.hidden && !document.documentElement.classList.contains('cpOpen') && !document.documentElement.classList.contains('vtrOpen') && !$('#home')?.hidden) show(cur + 1, 1); }, 5000); };
   const pause = (v) => { paused = v; restart(); };
-  const viewer = () => { const [title, , img] = SLIDES[cur]; openMedia({ img: slides[cur].querySelector('img').src || img, title, type: 'image' }); };
+  /* Saved'deki gibi: vitrin on slaytın hepsiyle, o an görünen slayttan açılır (yüklenemeyen slayt yedek görselle) */
+  const viewer = () => openVitrin(SLIDES.map(([title, , img], i) => ({ title, url: slides[i].querySelector('img').dataset.fb === '1' ? FALLBACK : img })), cur);
 
   prev.onclick = (e) => { e.stopPropagation(); show(cur - 1, -1); };
   next.onclick = (e) => { e.stopPropagation(); show(cur + 1, 1); };

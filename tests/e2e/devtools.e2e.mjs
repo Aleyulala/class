@@ -207,6 +207,8 @@ test('Cihaz araçları ve mini ajanlar sohbetten', { skip: !pw && 'playwright yo
     assert.ok(bytes.n > 100);
     assert.doesNotMatch(bytes.s, /Acme/, 'temiz kopyada cihaz adı yok');
     assert.match(bytes.s, /Exif/, 'yalnız yön bilgisi kalır');
+    /* ek, temiz kopya mesajından hemen sonra kalkar (aynı karede olmayabilir): bekle */
+    await page.waitForFunction(() => !(document.querySelector('#attList')?.innerText || ''), null, { timeout: 3000 }).catch(() => {});
     assert.equal(await attText(), '', 'temiz kopya çıkınca ek kalkar');
     await shot('gizlilik-2-temiz', '#msgs > .msg');
     /* kapalıyken dokunulmaz */
