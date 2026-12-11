@@ -40,6 +40,7 @@ import { personalIntent, shortcutFind, badgeView, safeSettings, VIBES } from './
 import { mediaIntent, exifInfo, stripMeta, hasPersonal } from './exif.js';
 import { flashIntent, isSwfName } from './flash.js';
 import { settingsIntent } from './setchat.js';
+import { reasoningOf, thinkSplitter, dropThinkHead, idleLimits, idleState, thinkLabel, timeoutText, emptyAnswerText, hintText } from './thinkstream.js';
 import { model3dIntent, model3dInstallIntent, model3dMessages, extractProgram, fileSlug, fmtSize as fmt3dSize } from './agents/model3d.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -366,32 +367,42 @@ function saveCfg() { try { localStorage.setItem('class-cfg', JSON.stringify(CFG)
 /* eski sürümde GodMode bir "motor" olarak seçilebiliyordu; artık yalnız yazıyla çalışır ("godmode: soru") */
 if (CFG.engine === 'godmode') { CFG.engine = CFG_DEF.engine; saveCfg(); }
 /* OpenAI uyumlu akış (yerel sunucu /api/llm/chat, LM Studio, Ollama, OpenRouter…): SSE "data:" satırları */
-async function streamSSE(url, headers, body, { signal, onToken, base }) {
+async function streamSSE(url, headers, body, { signal, onToken, base, onThink, onFinish, onAct }) {
   const send = (model) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(model === body.model ? body : { ...body, model }), signal });
   /* Gemini 2.5 yeni anahtarlara kapalı (404): bir kez yedek modelle dene, kullanıcıya söyle */
   const { res, model: used, fellBack } = await geminiFallback(base, body.model, send);
   if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status, model: body.model, ...(fellBack ? { fallback: used } : {}) }); }
   if (fellBack) toast(`“${body.model}” bu anahtarla kullanılamıyor; yanıtı “${used}” verdi. Hep bunu kullanmak için sohbete “modeli ${used} yap” yaz.`);
-  return readSSE(res, onToken);
+  return readSSE(res, onToken, undefined, { onThink, onFinish, onAct });
 }
 /** Yanıt gövdesi (SSE ya da JSON) → onToken; sağlayıcı token sayısını bildirirse onUsage({ prompt_tokens, completion_tokens }) */
-async function readSSE(res, onToken, onUsage) {
+/* onThink: akıl yürüten modellerin ayrı alandaki düşüncesi (reasoning_content / reasoning…), onFinish: bitiş nedeni ("length"…),
+   onAct: herhangi bir bayt geldi (sağlayıcının ": ping" satırları dahil) — bekçi zaman aşımını buna göre sayar */
+async function readSSE(res, onToken, onUsage, { onThink, onFinish, onAct } = {}) {
   if (typeof res.body?.getReader !== 'function' || !/event-stream/i.test(res.headers.get('content-type') || '')) {
     const j = await res.json().catch(() => ({}));
     if (j?.usage) onUsage?.(j.usage);
-    const t = j?.choices?.[0]?.message?.content ?? j?.choices?.[0]?.delta?.content ?? j?.choices?.[0]?.text ?? j?.content ?? j?.response ?? '';
+    const c = j?.choices?.[0]; const th = reasoningOf(c?.message || c?.delta); if (th) onThink?.(th);
+    const t = c?.message?.content ?? c?.delta?.content ?? c?.text ?? j?.content ?? j?.response ?? '';
     if (t) onToken(typeof t === 'string' ? t : '');
+    if (c?.finish_reason) onFinish?.(c.finish_reason);
     return;
   }
   const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
   const take = (ev) => {
     const data = ev.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n').trim();
     if (!data) return false; if (data === '[DONE]') return true;
-    try { const j = JSON.parse(data); if (j.usage) onUsage?.(j.usage); const c = j.choices?.[0]; const t = c?.delta?.content ?? c?.message?.content ?? c?.text ?? j.content ?? j.response ?? ''; if (t) onToken(typeof t === 'string' ? t : ''); } catch {}
+    try {
+      const j = JSON.parse(data); if (j.usage) onUsage?.(j.usage); const c = j.choices?.[0];
+      const th = reasoningOf(c?.delta || c?.message); if (th) onThink?.(th);
+      const t = c?.delta?.content ?? c?.message?.content ?? c?.text ?? j.content ?? j.response ?? ''; if (t) onToken(typeof t === 'string' ? t : '');
+      if (c?.finish_reason) onFinish?.(c.finish_reason);
+    } catch {}
     return false;
   };
   for (;;) {
     const { done, value } = await rd.read(); buf += dec.decode(value || new Uint8Array(), { stream: !done });
+    if (value?.length) onAct?.();
     const evs = buf.split(/\r?\n\r?\n/); buf = evs.pop() || '';
     for (const ev of evs) if (take(ev)) { try { rd.cancel(); } catch {} return; }
     if (done) break;
@@ -442,10 +453,15 @@ function errInto(m, e, ctx = engineCtx(e)) {
   return x;
 }
 
-async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, onUsage, demo, responseFormat, model } = {}) {
+async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, onUsage, demo, responseFormat, model, onThink, onFinish, onAct } = {}) {
   memUse.chat = Date.now(); /* cihaz yöneticisi: sohbet modelinin son kullanımı */
   let out = '';
-  const emit = (t) => { if (signal?.aborted) return; out += t || ''; onToken?.(t); };
+  /* <think>…</think> (Qwen3, DeepSeek R1, QwQ…) cevaba karışmaz: düşünce onThink'e, cevap onToken'a (thinkstream.js) */
+  const sp = thinkSplitter();
+  const think = (t) => { if (!signal?.aborted && t) onThink?.(t); };
+  const put = (o) => { if (o.think) think(o.think); if (o.text) { out += o.text; onToken?.(o.text); } };
+  const emit = (t) => { if (signal?.aborted) return; put(sp.push(t || '')); };
+  const side = { onThink: think, onFinish, onAct };
   const done = async () => {
     if (!onUsage) return;
     const input = Array.isArray(messages) ? messages.map((m) => m.content || '').join('\n') : '';
@@ -459,11 +475,11 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
   try {
     if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
     /* yerel şablonlar (Gemma…) rolleri sıkı ister: system ilk kullanıcı mesajına katılır, roller sırayla gider */
-    if (engine.kind === 'server') return await streamSSE('/api/llm/chat', {}, { messages: alternateRoles(messages), stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
-    if (engine.kind === 'openai' && CFG.api.provider === ROUTER_ID) return await routedSSE({ messages: alternateRoles(messages), stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit });
+    if (engine.kind === 'server') return await streamSSE('/api/llm/chat', {}, { messages: alternateRoles(messages), stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit, ...side });
+    if (engine.kind === 'openai' && CFG.api.provider === ROUTER_ID) return await routedSSE({ messages: alternateRoles(messages), stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit, ...side });
     if (engine.kind === 'openai') {
       const base = CFG.api.base.replace(/\/+$/, '');
-      return await streamSSE(base + '/chat/completions', CFG.api.key ? { Authorization: 'Bearer ' + CFG.api.key } : {}, { model: model || CFG.api.model || undefined, messages: alternateRoles(messages, { foldSystem: isLocalBase(base) }), stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit, base });
+      return await streamSSE(base + '/chat/completions', CFG.api.key ? { Authorization: 'Bearer ' + CFG.api.key } : {}, { model: model || CFG.api.model || undefined, messages: alternateRoles(messages, { foldSystem: isLocalBase(base) }), stream: true, temperature, max_tokens: maxTokens, ...(responseFormat ? { response_format: responseFormat } : {}) }, { signal, onToken: emit, base, ...side });
     }
     if (engine.kind === 'demo') {
       const text = demo || 'Demo kipi: model yüklü değil.';
@@ -476,12 +492,12 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
     const work = (async () => {
       try {
         const stream = await w.createChatCompletion({ messages: wllamaMedia(alternateRoles(messages)), stream: true, max_tokens: maxTokens, temperature, abortSignal: signal, ...(responseFormat ? { response_format: responseFormat } : {}) });
-        for await (const chunk of stream) { const d = chunk?.choices?.[0]?.delta?.content; if (d) emit(d); if (signal?.aborted) break; }
+        for await (const chunk of stream) { const c = chunk?.choices?.[0]; const th = reasoningOf(c?.delta); if (th) think(th); const d = c?.delta?.content; if (d) emit(d); if (c?.finish_reason) onFinish?.(c.finish_reason); if (signal?.aborted) break; }
       } finally { guard.markDone(); }
     })();
     try { if (guard.stopped) await Promise.race([work, guard.stopped]); else await work; }
     finally { guard.cleanup(); }
-  } finally { await done(); }
+  } finally { if (!signal?.aborted) put(sp.done()); await done(); }
 }
 
 /* wllama görsel girişi: OpenAI biçimindeki image_url (data: URL) → { type: 'image', data: bayt } */
@@ -1561,10 +1577,13 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
       if (idle >= 25 && !hinted) { hinted = true; reply.note = 'İlk sözcük gecikiyor. İşlemciyle çalışıyorsa normal olabilir; **Durdur** ile iptal edip daha küçük model ya da CPU seçeneğini deneyebilirsin.'; paintNote(); }
       if (idle >= 180 && !timedOut) { timedOut = true; ctl.abort('Zaman aşımı'); reply.note = 'Model 180 saniye yanıt vermedi; iş iptal edildi.'; paintNote(); }
     }, 1000);
-    const stream = chatStream(messages, { maxTokens, signal, demo, onToken: (t) => { bumpActivity(); setSec(0); if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } reply.text += t; paint(); liveEmit(reply, 'update'); }, onUsage: demo ? undefined : (u) => usage.add({ ...u, kind: cmd ? 'komut' : 'sohbet', label: title || engine.label || CFG.engine }) });
+    /* düşünen model: düşünce gösterilmez, "akıl yürütüyor (N karakter)" ilerlemesi görünür ve canlılık sayılır */
+    let thinkN = 0, finish = '';
+    const onThink = (t) => { bumpActivity(); setSec(0); thinkN += t.length; if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } if (!reply.text) node().innerHTML = `<span class="agThink">${thinkLabel({ chars: thinkN })}</span>`; };
+    const stream = chatStream(messages, { maxTokens, signal, demo, onThink, onFinish: (f) => { finish = f || finish; }, onToken: (t) => { bumpActivity(); setSec(0); if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } reply.text = dropThinkHead(reply.text + t); paint(); liveEmit(reply, 'update'); }, onUsage: demo ? undefined : (u) => usage.add({ ...u, kind: cmd ? 'komut' : 'sohbet', label: title || engine.label || CFG.engine }) });
     await raceAbort(stream, signal);
     if (lastRoute?.at >= reply.at && CFG.api.provider === ROUTER_ID) reply.route = lastRoute.chip;
-    if (!reply.text.trim()) reply.text = timedOut ? 'Model yanıt vermedi. Daha küçük bir model ya da yerel sunucu dene.' : signal.aborted ? '(Durduruldu.)' : '(Boş cevap geldi. Soruyu değiştirmeyi dene.)';
+    if (!reply.text.trim()) reply.text = timedOut ? 'Model yanıt vermedi. Daha küçük bir model ya da yerel sunucu dene.' : signal.aborted ? '(Durduruldu.)' : emptyAnswerText({ thinkChars: thinkN, finish, maxTokens });
   } catch (e) {
     const cancelled = signal.aborted;
     reply.err = !cancelled && !timedOut;
@@ -1665,20 +1684,51 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   $('#ctxInfo').textContent = cites.length ? `${cites.length} kaynak parçası kullanılıyor` : '';
   chat.push({ id: uid(), at: Date.now(), role: 'user', text: question, ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) });
   const node = (m) => $(`#msgs .msg[data-mid="${m.id}"] .mBd`);
-  const onLive = {
-    start: () => { const m = { id: uid(), role: 'assistant', text: '', live: true, at: Date.now() }; chat.push(m); renderChat(); const n = node(m); if (n) n.innerHTML = '<span class="agThink">Düşünüyor…</span>'; liveEmit(m, 'start'); return m; },
-    update: (m) => { const n = node(m); if (n) { n.innerHTML = md(m.text); $('#msgs').scrollTop = $('#msgs').scrollHeight; } liveEmit(m, 'update'); },
-    close: (m) => { delete m.live; liveEmit(m, 'close'); if (!m.text.trim()) { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); } renderChat(); },
+  const sub = (m, s) => $(`#msgs .msg[data-mid="${m.id}"] ${s}`);
+  /* Bekçi (thinkstream.js): saniye sayacı işin başından beri sayar; düşünen modelde "akıl yürütüyor (N karakter)" görünür;
+     model hiç yanıt vermezse önce "gecikiyor" notu, sınırda istek durdurulur ve nedeni yazılır. Araç adımları sürerken bekçi bekler. */
+  const kind = engine.kind === 'openai' || engine.kind === 'server' || engine.kind === 'wllama' ? engine.kind : 'openai';
+  const lim = idleLimits(kind, window.CLASS_IDLE);
+  const t0 = Date.now(); let cur = null, lastAct = t0, got = false, thinkN = 0, finish = '', timedOut = null, hinted = false, toolsRan = false;
+  const act = () => { lastAct = Date.now(); };
+  const paintNote = (m) => {
+    const n = sub(m, '.mWait'); if (!n) return;
+    const box = $('#msgs'), near = box && box.scrollHeight - box.scrollTop - box.clientHeight < 240; /* kullanıcı yukarıda okuyorsa kaydırma */
+    n.innerHTML = m.note ? md(m.note) : ''; n.hidden = !m.note;
+    if (m.note && near) box.scrollTop = box.scrollHeight;
   };
+  const paintThink = (m) => { if (m.text) return; const n = node(m); if (!n) return; let th = n.querySelector('.agThink'); if (!th) { n.innerHTML = '<span class="agThink"></span>'; th = n.firstChild; } th.textContent = thinkLabel({ chars: thinkN }); };
+  const onLive = {
+    start: () => { const m = { id: uid(), role: 'assistant', text: '', live: true, at: Date.now() }; chat.push(m); renderChat(); paintThink(m); liveEmit(m, 'start'); cur = m; act(); got = false; hinted = false; thinkN = 0; finish = ''; return m; },
+    update: (m) => { act(); got = true; if (m.note) { delete m.note; paintNote(m); } const n = node(m); if (n) { n.innerHTML = md(m.text); $('#msgs').scrollTop = $('#msgs').scrollHeight; } liveEmit(m, 'update'); },
+    close: (m) => { cur = null; toolsRan = true; delete m.live; delete m.note; liveEmit(m, 'close'); if (!m.text.trim()) { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); } renderChat(); },
+    think: (m, t) => { act(); got = true; thinkN += String(t || '').length; if (m.note) { delete m.note; paintNote(m); } paintThink(m); },
+    finish: (_m, f) => { finish = f || finish; },
+    act: () => act(),
+  };
+  const tick = setInterval(() => {
+    const m = cur; if (!m) return;
+    const sec = sub(m, '.mLiveSec'); if (sec) sec.textContent = `${Math.round((Date.now() - t0) / 1000)} sn`;
+    if (m.note && sub(m, '.mWait')?.hidden) paintNote(m); /* sohbet yeniden çizildiyse not geri gelsin */
+    if (ctl.signal.aborted || timedOut) return;
+    const idle = (Date.now() - lastAct) / 1000;
+    const st = idleState({ idle, got, limits: lim });
+    if (st === 'hint' && !hinted) { hinted = true; m.note = hintText(kind); paintNote(m); }
+    if (st === 'timeout') { timedOut = { secs: got ? lim.stall : lim.first, got }; ctl.abort('Zaman aşımı'); }
+  }, 1000);
   let last = null;
-  try { last = await singleAgent.run(question, { messages: fitted, cites, signal: ctl.signal, onLive }); }
+  try { last = await raceAbort(singleAgent.run(question, { messages: fitted, cites, signal: ctl.signal, onLive }), ctl.signal); }
   catch (e) {
-    last = chat.filter((m) => m.live).pop() || { id: uid(), role: 'assistant', at: Date.now() };
+    last = chat.filter((m) => m.live).pop() || { id: uid(), role: 'assistant', text: '', at: Date.now() };
     if (!chat.includes(last)) chat.push(last);
     if (!ctl.signal.aborted) errInto(last, e);
+  } finally { clearInterval(tick); }
+  for (const m of chat) if (m.live && m !== last) { delete m.live; delete m.note; }
+  if (last) {
+    delete last.live; delete last.note; last.text = String(last.text || '');
+    if (timedOut) { const msg = timeoutText({ kind, secs: timedOut.secs, got: timedOut.got, thinkChars: thinkN }); if (last.text.trim()) last.text += `\n\n---\n${msg}`; else { last.text = msg; last.err = true; } }
+    else if (!last.err && !last.text.trim()) last.text = ctl.signal.aborted ? '(Durduruldu.)' : toolsRan ? 'Tamam.' : emptyAnswerText({ thinkChars: thinkN, finish, maxTokens: Math.max(CFG.maxTokens || 0, 900) });
   }
-  for (const m of chat) if (m.live && m !== last) delete m.live;
-  if (last) { delete last.live; if (!last.err && !last.text.trim()) last.text = ctl.signal.aborted ? '(Durduruldu.)' : 'Tamam.'; }
   if (last && !last.err && CFG.api.provider === ROUTER_ID && lastRoute?.at >= ctl.startedAt) last.route = lastRoute.chip;
   endTask(ctl); renderChat(); persistChat();
   return last;
@@ -3703,10 +3753,10 @@ async function routedResponse(body, { signal, tools = false } = {}) {
     return { ...out, plan, input: sv.messages };
   } finally { saveRS(); }
 }
-async function routedSSE(body, { signal, onToken }) {
+async function routedSSE(body, { signal, onToken, onThink, onFinish, onAct }) {
   const out = await routedResponse(body, { signal });
   let text = '', use = null;
-  await readSSE(out.res, (t) => { text += t; onToken(t); }, (u) => { use = u; });
+  await readSSE(out.res, (t) => { text += t; onToken(t); }, (u) => { use = u; }, { onThink, onFinish, onAct });
   routeDone(out, text, use);
   return text;
 }

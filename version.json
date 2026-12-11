@@ -1,9 +1,9 @@
 {
-  "version": "2.1.20",
-  "buildNumber": 230,
+  "version": "2.1.21",
+  "buildNumber": 231,
   "channel": "stable",
   "releasedAt": "2026-12-11",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Flash oynatıcı ve sohbette Ayarlar. Flash (SWF): sohbete .swf ekle ya da “flash oynat” yaz; oyun/animasyon sohbetin içinde oynar (Ruffle 0.8.0, açık kaynak; ilk seferde yaklaşık 15 MB indirilir, sonra önbellekten açılır). Duraklat, ses, tam ekran, baştan başlat ve kapat düğmeleri dokunarak ya da yazarak çalışır; .swf adresi yazınca da açılır. Flash içeriği internete çıkamaz, sayfa açamaz. Ayarlar düğmesi kalktı: “ayarlar” yaz (ya da komut şeridinden Ayarlar), sohbette adım adım kart açılır: bölüm → ayar → değer. Görünüm, Yapay zekâ motoru, Sohbet, Veri ve yedek, Hakkında ve cihaz bölümlerindeki her ayar burada; kısa cümle de olur: “tema koyu”, “yazı boyutu büyük”, “sıcaklık 0,5”. Tüm verileri silmeden önce onay sorulur."
+  "notes": "“Düşünüyor…” deyip cevap vermeme düzeltildi. Önce düşünen modeller (DeepSeek R1, Qwen3, QwQ, gpt-oss gibi): düşünce artık cevaba karışmaz, düşünürken “Düşünüyor… model akıl yürütüyor (N karakter)” görünür; <think> etiketleri gizlenir. Saniye sayacı artık ilerler. Model hiç yanıt vermezse önce “henüz yanıt gelmedi” notu çıkar, sınırda (bulut 2 dk, yerel sunucu 3 dk, tarayıcıdaki model 5 dk; yanıt başlayıp durursa daha kısa) istek durdurulur ve ne yapılacağı yazılır. Model düşünüp cevap yazmadan bittiğinde sahte “Tamam.” yerine nedeni ve çözümü yazılır (ör. “cevap uzunluğu 2000” yaz ya da başka model seç). Önceki sürüm (2.1.20): Flash oynatıcı ve sohbette Ayarlar."
 }

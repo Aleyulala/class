@@ -4,7 +4,7 @@
 import { fold } from './translate-chat.js';
 
 /** Uygulama sürümü (Hakkında). version.json ile aynı olmalı — Node testi denetler. */
-export const CLASS_VER = '2.1.20';
+export const CLASS_VER = '2.1.21';
 
 export const SECTIONS = [
   { id: 'look', label: 'Görünüm', sub: 'tema, yazı boyutu, animasyonlar', say: ['gorunum', 'gorunus', 'tema ayarlari', 'gorunum ayarlari'] },

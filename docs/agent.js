@@ -7,6 +7,7 @@
    - Çevrimdışı (yerel sunucu, tarayıcıdaki model): metin protokolü — model "ARAÇ {…}" satırıyla araç ister. */
 
 import { cloudErrorMessage, geminiFallback } from './providers.js';
+import { reasoningOf, thinkSplitter, stripThink, dropThinkHead } from './thinkstream.js';
 
 const MAX_STEPS = 6;
 const H = () => window.defterHub;
@@ -123,7 +124,7 @@ export function createAgent(d) {
   ].filter(Boolean).join('\n\n');
 
   /* ---------- model çağrısı: OpenAI uyumlu, araç çağrılarıyla (akışlı) ---------- */
-  async function callNative(messages, tools, { signal, onToken }) {
+  async function callNative(messages, tools, { signal, onToken, onThink, onFinish, onAct }) {
     const C = d.CFG; const base = C.api.base.replace(/\/+$/, '');
     const body = { model: C.api.model || undefined, messages, stream: true, temperature: C.temperature, max_tokens: Math.max(C.maxTokens, 900), ...(tools.length ? { tools: tools.map(schema), tool_choice: 'auto' } : {}) };
     const send = (model) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify({ ...body, model }), signal });
@@ -132,10 +133,15 @@ export function createAgent(d) {
     const { res, model: used, fellBack } = routed ? { res: routed.res, model: body.model, fellBack: false } : await geminiFallback(base, body.model, send);
     if (fellBack) d.toast?.(`${body.model} bu anahtarla kullanılamıyor (HTTP 404); ${used} ile devam edildi. Kalıcı yapmak için sohbete “modeli ${used} yap” yaz.`);
     if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status }); }
-    let text = '', usage = null; const calls = [];
+    let raw = '', usage = null; const calls = [];
+    /* akıl yürüten modeller: düşünce ayrı alanda (reasoning_content / reasoning) ya da <think> içinde gelir; cevaba karışmaz */
+    const sp = thinkSplitter();
+    const put = (o) => { if (o.think) onThink?.(o.think); if (o.text) onToken(o.text); };
     const eat = (c) => {
       const x = c?.delta || c?.message || {};
-      if (typeof x.content === 'string' && x.content) { text += x.content; onToken(x.content); }
+      const th = reasoningOf(x); if (th) onThink?.(th);
+      if (typeof x.content === 'string' && x.content) { raw += x.content; put(sp.push(x.content)); }
+      if (c?.finish_reason) onFinish?.(c.finish_reason);
       for (const tc of x.tool_calls || []) {
         let i = Number.isInteger(tc.index) ? tc.index : tc.id ? calls.findIndex((y) => y.id === tc.id) : -1; if (i < 0) i = calls.length;
         const cur = (calls[i] ||= { id: '', name: '', args: '' });
@@ -149,6 +155,7 @@ export function createAgent(d) {
       while (!end) {
         const { done, value } = await rd.read(); buf += dec.decode(value || new Uint8Array(), { stream: !done });
         const evs = buf.split(/\r?\n\r?\n/); buf = done ? '' : evs.pop() || '';
+        if (value?.length) onAct?.(); /* sağlayıcının "hâlâ çalışıyorum" satırları (": ping") da canlılık sayılır */
         for (const ev of evs) {
           const data = ev.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n').trim();
           if (!data) continue; if (data === '[DONE]') { end = true; break; }
@@ -158,6 +165,8 @@ export function createAgent(d) {
       }
       try { rd.cancel(); } catch {}
     }
+    put(sp.done());
+    const text = stripThink(raw);
     if (routed) d.routeDone?.(routed, text, usage);
     return { text, calls: calls.filter((c) => c.name).map((c, k) => ({ id: c.id || `call_${Date.now()}_${k}`, name: c.name, args: parseArgs(c.args) })) };
   }
@@ -213,11 +222,11 @@ export function createAgent(d) {
     };
     return { push, done, text: () => full };
   }
-  async function callText(messages, { signal, onToken }) {
+  async function callText(messages, { signal, onToken, onThink, onFinish, onAct }) {
     const f = textFilter(onToken);
-    await d.chatStream(messages, { signal, maxTokens: Math.max(d.CFG.maxTokens, 900), onToken: (t) => f.push(t) });
+    await d.chatStream(messages, { signal, maxTokens: Math.max(d.CFG.maxTokens, 900), onToken: (t) => f.push(t), onThink, onFinish, onAct });
     f.done();
-    const full = f.text(); const c = findCall(full);
+    const full = stripThink(f.text()); const c = findCall(full);
     return { text: c ? c.before : full, calls: c ? [{ id: `txt_${Date.now()}`, name: c.name, args: c.args }] : [], raw: full };
   }
 
@@ -234,11 +243,13 @@ export function createAgent(d) {
     let live = onLive.start(), used = 0;
     for (let turn = 0; ; turn++) {
       const last = used >= MAX_STEPS;
-      const onToken = (t) => { live.text += t; onLive.update(live); };
+      const onToken = (t) => { live.text = dropThinkHead(live.text + t); onLive.update(live); };
+      /* düşünme ilerlemesi, bitiş nedeni ve canlılık: askAgent'in bekçisi (zaman aşımı, sayaç, dürüst boş cevap) kullanır */
+      const hooks = { onThink: (t) => onLive.think?.(live, t), onFinish: (f) => onLive.finish?.(live, f), onAct: () => onLive.act?.(live) };
       let r;
       try {
-        if (native) r = await callNative(msgs, last ? [] : tools, { signal, onToken });
-        else r = await callText(last ? [...msgs, { role: 'user', content: 'Araç sınırına ulaşıldı; artık araç kullanmadan kısaca cevap ver.' }] : msgs, { signal, onToken });
+        if (native) r = await callNative(msgs, last ? [] : tools, { signal, onToken, ...hooks });
+        else r = await callText(last ? [...msgs, { role: 'user', content: 'Araç sınırına ulaşıldı; artık araç kullanmadan kısaca cevap ver.' }] : msgs, { signal, onToken, ...hooks });
       } catch (e) {
         if (native && !signal?.aborted && [400, 404, 422].includes(e.status) && !(e.routed && e.status === 404) && turn === 0 && tools.length) { /* yönlendiricide 404 = model kilidi, araç desteği değil */ nativeOff.add(key); native = false; msgs[0] = { ...base, content: sysText(tools, false) + '\n\n' + sysBase }; live.text = ''; onLive.update(live); continue; }
         throw e;
