@@ -10,10 +10,10 @@
 @media (min-width:896px){
   .top{padding-left:20px!important;padding-right:15px!important}
   .top .tl{gap:0}
-  .top #menuBtn,.top #backBtn{width:30px;height:30px;min-width:30px;border-radius:999px}
+  .top #menuBtn,.top #backBtn{width:30px;height:30px;min-width:30px;border-radius:10px} /* v2.1.23: düğmeler “Yeni not defteri” gibi köşeli */
   .top #menuBtn svg,.top #backBtn svg{width:16px;height:16px}
   .top .tr{gap:4px}
-  .top .tr>.ib,.top .tr>button.ib{width:30px;height:30px;min-width:30px;border-radius:999px}
+  .top .tr>.ib,.top .tr>button.ib{width:30px;height:30px;min-width:30px;border-radius:10px}
   .top .tr .ib svg{width:18px;height:18px}
 }
 

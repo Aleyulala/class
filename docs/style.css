@@ -3124,3 +3124,18 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 @keyframes msIndet{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
 @media (prefers-reduced-motion:reduce){.msDl .msDlFill{animation:none!important;transition:none}}
 @media (max-width:600px){.msTags,.msD,.msBody .msL,.msBody .msRow{padding-left:0}.msDl{margin-left:0}.msBody .msCard{padding:12px}.msBody .msIc{width:40px;height:40px}}
+
+/* v2.1.23 · Tek köşe: düğmeler ana sayfadaki “Yeni not defteri” düğmesiyle aynı köşede (--rb = 12px).
+   Simge düğmeleri ve 34px'ten alçak küçük düğmeler orantılı olarak 10px (--rbs). Sonradan gelen kurallar bazılarını
+   tam yuvarlak (999px / %50) yapmıştı; bu blok dosyanın sonunda durup onları geçersiz kılar. Dokunulmayanlar: kaydırma
+   ilerleme halkalı yukarı/aşağı düğmesi (.tTb, halka yuvarlak), slayt noktaları, etiket çipleri, menü satırları. */
+:root{--rbs:10px}
+:root #composer .cmpFoot .cmpChip,:root #composer .cmpFoot .cmpChip.cmpIc,:root #composer .cmpFoot .sendBtn{border-radius:min(var(--rb),calc(var(--cH,38px) * .32))}
+:root .ib,:root .top .ib,:root .ib.auBtn.is-active,:root .ib.trBtn.is-active{border-radius:var(--rbs)}
+:root .adChip,:root .adOmni .adGo,:root #srcDlg .adOmni .adGo{border-radius:var(--rb)}
+:root #panelSources .srcAct,:root body.in-nb #panelSources .srcAct,:root body.in-nb #panelSources .srcBib{border-radius:var(--rb)}
+:root #srcList .srcUndo button,:root #srcList li.srcNone button{border-radius:var(--rbs)}
+:root .chRail button,:root #panelChat .chRail button{border-radius:var(--rb)}
+:root .msBody .msGo,:root .msBody .msRow .btn.sm:not(.msGo),:root .btn.stAdd{border-radius:var(--rb)}
+:root .msA,:root .msDlX,:root .cmpNote .cnA,:root .cmpNote .cnX,:root .chBody .msgs .rxBtn,:root .vcBar button{border-radius:var(--rbs)}
+:root #srcDlg .adX{border-radius:var(--rbs)}

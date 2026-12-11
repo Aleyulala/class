@@ -1,9 +1,9 @@
 {
-  "version": "2.1.22",
-  "buildNumber": 232,
+  "version": "2.1.23",
+  "buildNumber": 233,
   "channel": "stable",
   "releasedAt": "2026-12-11",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "İndirme yöneticisi: model seçimindeki her “İndir” düğmesi kartın içinde ilerleme çubuğu açar (yüzde, inen / toplam boyut, kalan süre) ve bitince “Hazır ✓” yazar. Birden çok modele art arda basılabilir; aynı anda 2 model iner, gerisi sıraya girer; “Durdur” ile iptal edilir, hata olursa “Yeniden dene” çıkar. Hiç model açık değilse ilk inen model kendiliğinden açılır. Bildirimler artık sohbet kutusunun üstüne açılan pencere yerine kutunun içinde, “Kaynaklara sor…” yazısının yerinde görünür; yazarken kutunun alt satırına geçer. Model seçimi kartları yenilendi (simge, boyut, durum, tek ana düğme, “İndirmeler” süzgeci). Tarayıcıda görsel modeli (Janus-Pro 1B, WebGPU) model seçiminden önceden indirilebilir ve “Kullan” ile sunucu açık olsa bile görseller tarayıcıda üretilir. Tarayıcıda video üretimi yok: video için yerel sunucu ya da API gerekir. Önceki sürüm (2.1.21): “Düşünüyor…” düzeltmesi."
+  "notes": "Düğme köşeleri tek tip: sohbet kutusundaki +, mikrofon ve Gönder ile üst çubuk simgeleri, Kaynak ekle seçenekleri, model kartındaki İndir / Kullan, bildirim düğmeleri ve mesaj düğmeleri artık ana sayfadaki “Yeni not defteri” düğmesi gibi köşeli (12 px; küçük düğmelerde orantılı 10 px). Tam yuvarlak kalan tek düğme, çevresinde kaydırma halkası olan yukarı/aşağı düğmesi. Önceki sürüm (2.1.22): indirme yöneticisi, bildirimler sohbet kutusunda, yeni model kartları."
 }
