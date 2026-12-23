@@ -551,8 +551,13 @@ export function registerCoreTools(tools) {
     const query = searchTerms(input.query || '');
     const server = await ctx.harnesses.pick('server', 'api');
     if (server) {
-      const result = await server.fetchApi('/api/web-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, resultLimit: Number(input.limit) || 5, limit: Number(input.limit) || 5, fetchLimit: 4 }) });
-      const rows = relevantRows(result?.results || result?.sources || [], query); /* konu sözcükleri geçmeyen sayfa atılır */
+      /* kaynak kanalları (site başına sıralı yollar, scripts/search/reach.js); eski sunucuda uç yoksa tek yollu web araması */
+      const post = (path, body) => server.fetchApi(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      let result = null, topic = query;
+      try { result = await post('/api/reach/search', { query, limit: Math.max(6, Number(input.limit) || 8), fetchLimit: 4 }); topic = result?.query || query; }
+      catch (err) { if (!/HTTP 404|Bilinmeyen/.test(String(err?.message || ''))) throw err; }
+      if (!result) result = await post('/api/web-search', { query, resultLimit: Number(input.limit) || 5, limit: Number(input.limit) || 5, fetchLimit: 4 });
+      const rows = relevantRows(result?.results || result?.sources || [], topic); /* konu sözcükleri geçmeyen sayfa atılır */
       return { type: 'web', mime: '', filename: '', query, content: rows, text: rows.length ? `“${query}” için ${rows.length} web kaynağı` : `“${query}” için web’de sonuç yok.`, size: 0, via: 'server' };
     }
     /* yerel sunucu yok: tarayıcıdan Vikipedi (CORS açık, anahtar gerekmez). Tüm web değil; bunu cevapta açıkça söyleriz. */

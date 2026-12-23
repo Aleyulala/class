@@ -45,3 +45,8 @@ This project (`CLASS`) incorporates architectural ideas, UX patterns, and offici
    - URL: https://github.com/vercel-labs/agent-browser
    - License: Apache License 2.0 (checked against the upstream `LICENSE` file and the npm package `agent-browser@0.45.0`, 2026-12-11)
    - Use in Class: the browser agent in chat (`docs/browser.js`, `docs/browser-ui.js`, `scripts/server/browser.cjs`). Class does not bundle agent-browser. The local server runs the user's installed `agent-browser` command, or installs the pinned npm package into `app/agent-browser-runtime/` when the user types “tarayıcı ajanını kur”. Commands are passed as argument arrays without a shell, and only an allowlisted subset is used (no eval, cookies, storage, network or file upload).
+
+9. **Panniantong/agent-reach**
+   - URL: https://github.com/Panniantong/agent-reach
+   - License: MIT License (Copyright (c) 2025 Agent Eyes) (checked against the upstream `LICENSE` file at commit `8d9ecc1`, 2026-12-11)
+   - Use in Class: ideas only, no code copied. Source search and reading in `scripts/search/reach.js` (`/api/reach/search`, `/api/reach/read`, `/api/reach/channels`) follow agent-reach's approach: one ordered list of ways to read each site (web, GitHub, Wikipedia, arXiv, Hacker News, Reddit, YouTube), falling back to the next way when one fails, and recording every attempt. Optional third-party readers (Jina Reader `r.jina.ai`, Exa `mcp.exa.ai`) are used only as fallbacks, are labelled in the chat, and can be turned off (“yedek okuyucuları kapat”, or `CLASS_REACH_THIRD_PARTY=0` on the server). YouTube transcripts use the user's installed `yt-dlp`.

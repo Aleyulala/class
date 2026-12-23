@@ -1,9 +1,9 @@
 {
-  "version": "2.1.26",
-  "buildNumber": 236,
+  "version": "2.1.27",
+  "buildNumber": 237,
   "channel": "stable",
-  "releasedAt": "2026-12-11",
+  "releasedAt": "2026-12-23",
   "repo": "Aleyulala/class",
   "branch": "main",
-  "notes": "Sohbette tarayıcı ajanı (agent-browser, Vercel Labs): “tarayıcıda aç example.com” yazınca sayfa bilgisayarında ayrı, temiz bir tarayıcıda açılır; sohbete başlık, adres, ekran görüntüsü (vitrinde açılır) ve numaralı öğeler (bağlantılar, düğmeler, alanlar) gelir. Öğeye dokunarak ya da yazarak tıkla, yaz, seç, işaretle: “e3’e tıkla”, “e2’ye Ayşe yaz”, “Giriş yap düğmesine tıkla”, “Enter’a bas”, “sayfayı aşağı kaydır”, “geri git”, “numaralı ekran görüntüsü al”, “sayfayı oku / özetle”, “sekmeler”. Parola alanına dokununca gizli kutu açılır; yazılan sohbete ve kayda geçmez. “tarayıcı görevi: …” ile seçili dil modeli tarayıcıyı adım adım sürer; Enter ve önemli düğmelerden önce izin ister, parola alanlarına yazamaz. Class’ın yerel sunucusu gerekir; agent-browser yoksa “tarayıcı ajanını kur” yazman yeter."
+  "notes": "Kaynak araştırması daha geniş ve daha dayanıklı (agent-reach fikirleriyle): “… hakkında kaynak bul” artık aynı anda birkaç yerde arar — web ve Vikipedi her zaman; kod sorularında GitHub, İngilizce ya da akademik sorgularda arXiv, video istenince YouTube. “github’da …”, “arxiv’de …”, “reddit’te …”, “hacker news’te …”, “youtube’da …” yazınca yalnız o sitede arar. Her sonuçta hangi siteden geldiği ve nasıl okunduğu yazar; altta “Arandı: …” satırı nerelerde kaç sonuç bulunduğunu gösterir. Bir sayfa okunamazsa sıradaki yol denenir (Class okuyucu → Jina Reader → Exa); GitHub depolarında README ve yıldız/dil/lisans, issue’larda yorumlar, Vikipedi’de makale metni, arXiv’de künye ve özet, Hacker News ve Reddit’te yorumlar, YouTube’da yt-dlp kuruluysa altyazı okunur. “Kaynak ekle” kısa özetleri eklemeden önce sayfanın tamamını okur. Sohbete bir adres yapıştırıp “ekle” yazınca da aynı okuyucu kullanılır. “kaynak kanalları” yazınca nerelerde arandığı ve neyin eksik olduğu görünür; “yedek okuyucuları kapat / aç” ile üçüncü taraf okuyucular (Jina, Exa) kapatılıp açılabilir. Class’ın yerel sunucusu gerekir; sunucu eskiyse eski arama kullanılır."
 }

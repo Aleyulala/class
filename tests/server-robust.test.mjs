@@ -32,7 +32,7 @@ test('sunucu sağlamlığı: bozuk gövde, yanlış tür, eksik dosya', { timeou
   t.after(() => proc.kill());
   await up(proc);
 
-  for (const path of ['/api/fetch-url', '/api/web-search', '/api/llm/chat', '/api/tts/speak', '/api/llm/delete-model', '/api/godmode/chat', '/api/m3u/check']) {
+  for (const path of ['/api/fetch-url', '/api/web-search', '/api/reach/search', '/api/reach/read', '/api/llm/chat', '/api/tts/speak', '/api/llm/delete-model', '/api/godmode/chat', '/api/m3u/check']) {
     for (const body of ['null', '[1,2]', '42', '"metin"']) {
       const r = await call(path, body);
       assert.equal(r.status, 400, `${path} ${body} → ${r.status} ${r.error || ''}`);
@@ -41,6 +41,15 @@ test('sunucu sağlamlığı: bozuk gövde, yanlış tür, eksik dosya', { timeou
     const broken = await call(path, '{"a":');
     assert.equal(broken.status, 400, `${path} bozuk JSON`);
   }
+
+  /* kaynak kanalları: yanlış türde konu / adres 400; yerel ağ adresi okunmaz; kanal listesi gelir */
+  assert.equal((await call('/api/reach/search', JSON.stringify({ query: { x: 1 } }))).status, 400);
+  assert.equal((await call('/api/reach/read', JSON.stringify({ url: ['http://x'] }))).status, 400);
+  const lan = await call('/api/reach/read', JSON.stringify({ url: 'http://127.0.0.1:' + port + '/' }));
+  assert.equal(lan.status, 400); assert.match(lan.j.error, /yerel|özel/i);
+  const ch = await call('/api/reach/channels', null, 'GET');
+  assert.equal(ch.status, 200); assert.deepEqual(ch.j.channels.map((c) => c.name), ['web', 'wikipedia', 'github', 'arxiv', 'hackernews', 'reddit', 'youtube']);
+  assert.equal((await call('/api/reach/yok', '{}')).status, 404);
 
   const del = await call('/api/llm/delete-model', JSON.stringify({ filename: ['x'] }));
   assert.equal(del.status, 400, 'dizi dosya adı 400 (eskiden asılı kalıyordu)');

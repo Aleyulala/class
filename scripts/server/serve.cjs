@@ -4927,6 +4927,9 @@ const gatewayApi = require("./gateway.cjs").createGateway();
 const model3dApi = require("./model3d.cjs").createModel3d({ root: ROOT });
 /* Tarayıcı ajanı: sohbetten gerçek tarayıcıyı adım adım sürer (agent-browser, Vercel Labs, Apache-2.0) — scripts/server/browser.cjs */
 const browserApi = require("./browser.cjs").createBrowser({ root: ROOT, checkPublic: (u) => assertPublicUrl(u) });
+/* Kaynak kanalları: site başına sıralı yollar ve siteye özel okuyucular (agent-reach fikri, MIT) — scripts/search/reach.js
+   GitHub anahtarı yalnız CLASS_GITHUB_TOKEN verilirse kullanılır (yalnız okuma; başka ortam değişkenine bakılmaz). */
+const reachApi = require("../search/reach").createReach({ cacheDir: path.join(ROOT, "app", "cache", "reach"), githubToken: process.env.CLASS_GITHUB_TOKEN || "" });
 
 function requestHttpsJson(url, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
@@ -8166,6 +8169,7 @@ async function handleRequest(req, res) {
 
   if (req.url.startsWith("/api/3d/") && await model3dApi.handle(req, res, { readJsonBody, json })) return;
   if (req.url.startsWith("/api/browser/") && await browserApi.handle(req, res, { readJsonBody, json })) return;
+  if (req.url.startsWith("/api/reach/") && await reachApi.handle(req, res, { readJsonBody, json })) return;
 
   if (req.url === "/api/nlm/status" && req.method === "GET") {
     return json(res, 200, await nlmStatus());

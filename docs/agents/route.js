@@ -20,6 +20,18 @@ export { trRestore, sourceIntent };
 const FIND_W = '(?:birkaç\\s+|biraz\\s+|yeni\\s+|güvenilir\\s+|iyi\\s+)?(?:web\\s+)?(?:kaynak|kaynaklar|kaynakları|kaynaklari|kaynağı|kaynagi)';
 const FIND_V = '(?:bul|ara|getir|öner|oner|keşfet|kesfet)(?:[ae]bilir|ur|ür|ır|ir|ar|er|un|ün|in|ın)?(?:\\s+m[ıiuü]s[ıiuü]n(?:[ıiuü]z)?)?';
 const FIND_RX = new RegExp(`(?:^|\\s)(?:bana\\s+)?${FIND_W}\\s+${FIND_V}(?=\\s*[.!?]*$|\\s*[:,-]?\\s+\\S)`, 'i');
+/* Kaynak kanalları (sunucu: scripts/search/reach.js): "kaynak kanalları" → hangi sitelerde, hangi yollarla aranıyor;
+   "yedek okuyucuları kapat / aç" → üçüncü taraf okuyucular (Jina Reader, Exa) bu cihazda kapanır / açılır. */
+const REACH_STATUS = /^(?:kaynak\s+kanal(?:lar)?(?:[ıi]n[ıi]?|[ıi])?(?:\s+(?:durumu|göster|goster|listele|neler|hangileri))?|(?:kaynaklar[ıi]\s+)?nerelerde\s+(?:kaynak\s+)?ar[ıi]yorsun|kaynak\s+araması\s+nas[ıi]l\s+çal[ıi]ş[ıi]yor)$/i;
+const REACH_THIRD = /^(?:yedek|üçüncü\s+taraf|ucuncu\s+taraf)\s+okuyucu(?:lar)?(?:[ıi]|lar[ıi])?\s+(kapat|aç|ac)(?:[ıi]l?s[ıi]n|\s+lütfen)?$/i;
+/** { kind: 'status' | 'on' | 'off' } ya da null */
+export function reachIntent(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '');
+  if (!t || t.length > 80) return null;
+  if (REACH_STATUS.test(t)) return { kind: 'status' };
+  const m = REACH_THIRD.exec(t); if (m) return { kind: /kapat/i.test(m[1]) ? 'off' : 'on' };
+  return null;
+}
 /** { topic } (konu yoksa topic: '') ya da null */
 export function srcFindIntent(text) {
   const t = String(text || '').trim();

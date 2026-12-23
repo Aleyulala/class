@@ -18,7 +18,7 @@ import { LANGUAGES, detectLanguage, chunkCode, codeHtml, codeKey } from './code.
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
 import { parseJarvis, planFor, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
-import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent, srcFindIntent } from './agents/route.js';
+import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent, srcFindIntent, reachIntent } from './agents/route.js';
 import { syncNote } from './srcadd.js';
 import { ksysPasted, ksysTarget, ksysMessages, ksysAudit } from './agents/ksys.js';
 import { explainError, errorMarkdown } from './errtext.js';
@@ -1545,15 +1545,36 @@ function offerNode(m) {
   };
   return el('div', { className: 'offerRow' }, b);
 }
+/* web sonuçları: her satırda hangi kanaldan geldiği (GitHub, Vikipedi, arXiv…) ve nasıl okunduğu (Class okuyucu, GitHub API,
+   Jina Reader…); üçüncü taraf okuyucu kullanıldıysa açıkça yazılır. "Kaynak ekle": yalnız özeti gelen sonuçta (GitHub deposu,
+   Vikipedi girişi, kısa metin) sayfanın tamamı sunucunun sıralı yollarıyla okunup eklenir; okunamazsa elde olan eklenir ve söylenir. */
 function webNode(m) {
   const head = el('div'); head.innerHTML = md(m.text || '');
   const rows = (m.web || []).map((r) => {
     const add = el('button', { type: 'button', className: 'btn sm', textContent: r.added ? 'Eklendi ✓' : 'Kaynak ekle', disabled: !!r.added });
-    add.onclick = async () => { await addSource(r.title || r.url, `Kaynak: ${r.url}\n\n${r.content || r.snippet || ''}`, 'Web', '', { silent: true }); r.added = true; add.textContent = 'Eklendi ✓'; add.disabled = true; persistChat(); };
-    return el('li', { className: 'webRes' }, el('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', textContent: r.title || r.url }), el('small', { textContent: r.url }),
-      r.snippet ? el('span', { textContent: r.snippet.slice(0, 220) }) : null, el('div', { className: 'webAct' }, el('em', { textContent: r.content ? `${r.content.length} karakter okundu` : 'yalnızca özet' }), add));
+    const how = el('em', { textContent: r.content ? `${r.content.length.toLocaleString('tr-TR')} karakter okundu${r.viaLabel ? ` · ${r.viaLabel}${r.third ? ' (üçüncü taraf)' : ''}` : ''}` : 'yalnızca özet' });
+    add.onclick = async () => {
+      add.disabled = true; let text = r.content || r.snippet || '', title = r.title || r.url, partly = false;
+      if ((r.partial || text.length < 1500) && r.channel && /^https?:/i.test(r.url || '')) {
+        let srv = false; try { srv = !!(await window.defterHub?.server?.())?.ok; } catch {}
+        if (srv) {
+          add.textContent = 'Okunuyor…';
+          try { const pg = await window.defterHub.gen.page(r.url); if (pg?.text && pg.text.length > text.length) { text = pg.text; r.viaLabel = pg.viaLabel || r.viaLabel; r.third = !!pg.third; } }
+          catch { partly = true; }
+        }
+      }
+      try { await addSource(title, `Kaynak: ${r.url}\n\n${text}`, 'Web', '', { silent: true }); }
+      catch (e) { add.disabled = false; add.textContent = 'Kaynak ekle'; toast(e?.message || String(e)); return; }
+      r.added = true; add.textContent = 'Eklendi ✓'; add.disabled = true;
+      how.textContent = `${text.length.toLocaleString('tr-TR')} karakter eklendi${r.viaLabel ? ` · ${r.viaLabel}${r.third ? ' (üçüncü taraf)' : ''}` : ''}${partly ? ' · sayfanın tamamı okunamadı, özet eklendi' : ''}`;
+      persistChat();
+    };
+    return el('li', { className: 'webRes' }, el('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer', textContent: r.title || r.url }),
+      el('small', {}, r.label ? el('span', { className: 'webCh', textContent: r.label }) : null, document.createTextNode(r.url || '')),
+      r.snippet ? el('span', { textContent: r.snippet.slice(0, 220) }) : null, el('div', { className: 'webAct' }, how, add));
   });
-  return el('div', { className: 'webMsg' }, head, el('ul', { className: 'webList' }, ...rows));
+  const line = m.reach ? window.defterHub?.gen?.reachLine?.(m.reach) : '';
+  return el('div', { className: 'webMsg' }, head, el('ul', { className: 'webList' }, ...rows), line ? el('p', { className: 'webWhere', textContent: line }) : null);
 }
 function filesNode(m) {
   const head = el('div'); head.innerHTML = md(m.text || '');
@@ -2252,6 +2273,7 @@ $('#composer').onsubmit = async (e) => {
     if (bi?.kind === 'task') { askAgentCard(t, { name: 'Tarayıcı ajanı', fn: () => AB.run(bi, t) }); return; }
     if (bi) { clearQ(); AB.run(bi, t); return; }
   }
+  { const ri = t && !pending.length && nb ? reachIntent(t) : null; if (ri) { clearQ(); reachCmd(ri, t); return; } } /* "kaynak kanalları", "yedek okuyucuları kapat" */
   if (nb) { const swf = pending.find((p) => p.swf); const fi = flashIntent(t, { hasSwf: !!swf }); if (fi && (fi.kind === 'play' ? swf : !pending.length || fi.kind === 'url')) { clearQ(); flashCmd(fi, t, fi.kind === 'play' ? swf : null); return; } } /* Flash (SWF): ekli .swf, "flash oynat", .swf adresi */
   { const si = t && !pending.length ? settingsIntent(t) : null; if (si) { clearQ(); await settingsChat(si.section, t); return; } } /* Ayarlar: sohbette adım adım kart (düğme ve pencere yok) */
   { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }
@@ -3137,12 +3159,38 @@ function findSources(topic, raw) {
   chatTask({ cmd: raw, via: 'Kaynak bul', label: `“${q}” için kaynak aranıyor`, run: async (set, signal) => {
     let srv = false; try { srv = !!(await window.defterHub?.server?.())?.ok; } catch {}
     const rows = await G.web(q, set, signal);
-    const m = G.webMsg(q, rows);
-    const where = srv ? '' : '\n\n_Yerel sunucu bağlı değil: tüm web yerine Vikipedi’de arandı._';
+    const m = G.webMsg(q, rows); const meta = rows.meta; const shownQ = meta?.query || q;
+    let where = srv ? '' : '\n\n_Yerel sunucu bağlı değil: tüm web yerine Vikipedi’de arandı._';
+    if (meta) {
+      const hidden = meta.channels.filter((c) => c.found > c.shown).reduce((n, c) => n + c.found - c.shown, 0);
+      if (rows.some((r) => r.third)) where += '\n\n_Bazı sayfaları Class’ın kendi okuyucusu açamadı; üçüncü taraf yedek okuyucuyla okundu (sonucun altında yazıyor). Kapatmak için: “yedek okuyucuları kapat”._';
+      if (!rows.length && hidden) where += `\n\n_${hidden} sonuç geldi ama konu sözcükleri geçmediği için gösterilmedi${meta.explicit ? '; bu sitelerde çoğunlukla İngilizce yazılır, konuyu İngilizce de deneyebilirsin' : ''}._`;
+    }
     m.text = rows.length
-      ? `**“${q}”** için konuyla ilgili ${rows.length} kaynak${topic ? '' : ' (konu: defterin adı)'}. Eklemek istediğinin altındaki “Kaynak ekle”ye dokun.${where}`
-      : `“${q}” için konuyla ilgili kaynak bulunamadı (konuyla ilgisiz sonuçlar gösterilmez). Konuyu daha açık yaz, ör. “fotosentezde ışık evreleri hakkında kaynak bul”.${where}`;
+      ? `**“${shownQ}”** için konuyla ilgili ${rows.length} kaynak${topic ? '' : ' (konu: defterin adı)'}. Eklemek istediğinin altındaki “Kaynak ekle”ye dokun.${where}`
+      : `“${shownQ}” için konuyla ilgili kaynak bulunamadı (konuyla ilgisiz sonuçlar gösterilmez). Konuyu daha açık yaz, ör. “fotosentezde ışık evreleri hakkında kaynak bul”.${where}`;
     return m;
+  } }).catch(() => {});
+}
+/* "kaynak kanalları": kaynak araması hangi sitelerde, hangi sırayla dener (sunucu sorulur; uydurulmaz).
+   "yedek okuyucuları kapat / aç": Jina Reader ve Exa bu cihazda kullanılmaz / kullanılır. */
+function reachCmd(ri, raw) {
+  const G = window.defterHub?.gen;
+  chatTask({ cmd: raw, via: 'Kaynak kanalları', label: ri.kind === 'status' ? 'Kanallar soruluyor' : 'Ayar değişiyor', run: async () => {
+    if (ri.kind !== 'status') {
+      const on = G?.reachThird?.(ri.kind === 'on');
+      return { text: on ? '**Yedek okuyucular açık.** Class bir sayfayı kendisi okuyamazsa (robot denetimi, betikle yüklenen sayfa) adresi Jina Reader’a, o da olmazsa Exa’ya gönderip okutur; sonucun altında hangisinin kullanıldığı yazar.'
+        : '**Yedek okuyucular kapalı.** Sayfalar yalnız Class’ın kendi okuyucusuyla ve sitelerin kendi API’leriyle (GitHub, Vikipedi, arXiv…) okunur; adresler üçüncü taraf hizmetlere gönderilmez. Bazı sayfalar okunamayabilir. Açmak için: “yedek okuyucuları aç”.' };
+    }
+    let srv = false; try { srv = !!(await window.defterHub?.server?.())?.ok; } catch {}
+    if (!srv) return { text: 'Kaynak kanalları Class’ın **yerel sunucusunda** çalışır. Sunucu bağlı değilken “kaynak bul” yalnız Vikipedi’de arar (tarayıcıdan). Class’ı bilgisayarda başlatıcıyla açınca GitHub, arXiv, Hacker News, Reddit, YouTube ve tüm web de aranır.' };
+    let j = null; try { const r = await fetch('/api/reach/channels'); if (r.ok) j = await r.json(); } catch {}
+    if (!j?.channels) return { text: 'Yerel sunucu kaynak kanallarını tanımıyor (eski sürüm). Class’ı güncelleyip yeniden başlat; o zamana kadar yalnız tek yoldan (DuckDuckGo) aranır.' };
+    const on = (G?.reachThird?.() ?? true) && j.thirdParty !== false;
+    const rows = j.channels.map((c) => `- **${c.label}**${c.ready ? '' : ' _(eksik)_'} — arama: ${c.searchLabels.join(' → ')} · okuma: ${c.readLabels.join(' → ')}${c.note ? `\n  _${c.note}_` : ''}`);
+    return { text: `**Kaynak kanalları** · her site için yollar sırayla denenir, biri olmazsa sıradakine geçilir.\n\n${rows.join('\n')}\n\n`
+      + `Yedek okuyucular (Jina Reader, Exa — üçüncü taraf): **${on ? 'açık' : 'kapalı'}**${j.thirdParty === false ? ' (sunucuda kapatılmış)' : ''}. ${on ? '“yedek okuyucuları kapat”' : '“yedek okuyucuları aç”'} yazarak değiştirebilirsin.\n\n`
+      + 'Belirli bir sitede aramak için: “github’da pdf okuyucu için kaynak bul”, “arxiv’de transformer hakkında kaynak bul”, “reddit’te mekanik klavye hakkında kaynak bul”, “youtube’da türev dersi kaynak bul”. Bir adresi kaynak yapmak için adresi “ekle” diye yaz.' };
   } }).catch(() => {});
 }
 /* ---------- 3D model (sand3d) ----------
@@ -3343,12 +3391,14 @@ function studioText(t) {
     if (!nb) { toast('Kaynak eklemek için önce bir not defteri aç.'); return true; }
     const G = window.defterHub?.gen; if (!G?.page) { toast('Web stüdyosu yüklenemedi.'); return true; }
     const url = u[1].replace(/[.,;:!?)\]]+$/, '');
+    /* sayfayı okuyup kaynak yapmak model istemez (tür 'page': onaydan sonra doğrudan yerel sunucu okur) */
     return want('Web ajanı', () => { clearQ();
     chatTask({ cmd: t, via: 'Web', label: 'Sayfa okunuyor', run: async (set) => {
       set?.('Sayfa okunuyor…'); const pg = await G.page(url);
       await addSource(pg.title, pg.text);
-      return { text: `**Kaynak eklendi · ${pg.title}**\n\n${url}\n\n${pg.text.slice(0, 360).trim()}${pg.text.length > 360 ? '…' : ''}` };
-    } }).catch(() => {}); });
+      const how = pg.viaLabel ? `\n\n_Okundu: ${pg.label && pg.label !== 'Web' ? `${pg.label}, ` : ''}${pg.viaLabel}${pg.third ? ' (üçüncü taraf okuyucu)' : ''}${pg.note ? ` · ${pg.note}` : ''}_` : '';
+      return { text: `**Kaynak eklendi · ${pg.title}**\n\n${url}${how}\n\n${pg.text.slice(0, 360).trim()}${pg.text.length > 360 ? '…' : ''}` };
+    } }).catch(() => {}); }, 'page');
   }
   return false;
 }
@@ -3419,8 +3469,8 @@ function routeCmd(t) {
 let planOnly = null;
 const clearQ = () => { q.value = ''; q.style.height = 'auto'; };
 /** Bir yol işini bildirir: plan aşamasındaysa yalnız kaydeder, değilse hemen çalıştırır. */
-function want(name, fn) {
-  if (planOnly) { planOnly.name = name; planOnly.fn = fn; return true; }
+function want(name, fn, kind) {
+  if (planOnly) { planOnly.name = name; planOnly.fn = fn; if (kind) planOnly.kind = kind; return true; }
   fn(); return true;
 }
 /** Yazılan (ya da söylenen) cümle bir ajana gidiyorsa çalıştırmadan önce her zaman sorar (onay kartı). */

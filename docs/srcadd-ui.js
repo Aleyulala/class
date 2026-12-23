@@ -49,12 +49,14 @@ export async function addTorrentFiles(files) {
 }
 export async function addUrl(url, { set = () => {} } = {}) {
   needNb();
-  if (/youtu\.?be/i.test(url)) throw new Error('YouTube bağlantısı eklenemez: videonun sesini indirip dosya olarak ekle (yazıya dökülür) ya da altyazısını metin olarak yapıştır.');
+  /* YouTube: yerel sunucu altyazıyı okur (yt-dlp kuruluysa; değilse yalnız başlık ve bunu söyler); sunucusuz eklenemez */
+  if (/youtu\.?be/i.test(url) && !(await H()?.server?.())?.ok) throw new Error('YouTube bağlantısı için Class’ın yerel sunucusu gerekir (videonun altyazısını o okur). Ya da videonun sesini dosya olarak ekle (yazıya dökülür).');
   const G = H()?.gen; if (!G?.page) throw new Error('Web aracı yüklenemedi; sayfayı yenileyip yeniden dene.');
   set('Sayfa okunuyor…');
   const pg = await G.page(url);
   const s = await A().addSource(pg.title || url, `Kaynak: ${url}\n\n${pg.text}`, 'Web', '');
-  return { source: s, title: pg.title || url, note: `${pg.text.length.toLocaleString('tr-TR')} karakter okundu.` };
+  const how = pg.viaLabel ? ` · ${pg.label && pg.label !== 'Web' ? `${pg.label}, ` : ''}${pg.viaLabel}${pg.third ? ' (üçüncü taraf okuyucu)' : ''}` : '';
+  return { source: s, title: pg.title || url, note: `${pg.text.length.toLocaleString('tr-TR')} karakter okundu${how}.${pg.note ? ` ${pg.note}` : ''}` };
 }
 export async function addCite(ref) {
   needNb();

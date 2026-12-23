@@ -150,9 +150,22 @@ export async function apiTranscribe(blob, { language = 'auto', name = 'ses.wav',
   const a = apiC(); const fd = new FormData(); fd.append('file', blob, name); fd.append('model', a.m.stt); if (language && language !== 'auto') fd.append('language', language);
   const j = await (await apiFetch('/audio/transcriptions', null, fd, signal)).json(); return String(j.text || '').trim();
 }
-/* bir web sayfasının metni: yerel sunucu her siteyi okur; yoksa tarayıcı dener (CORS izin verirse) */
-export async function fetchPage(u) {
-  if (await srvOk()) { const j = await J('/api/fetch-url', { method: 'POST', body: { url: u } }); if (!j.text) throw new Error('Sayfada okunabilir metin bulunamadı.'); return { title: j.title || u, text: j.text }; }
+/* Kaynak kanalları (sunucu: scripts/search/reach.js, agent-reach fikri): her site için sıralı yollar — GitHub API, Vikipedi API,
+   arXiv, Hacker News, Reddit, YouTube altyazısı (yt-dlp), Class okuyucu → Jina Reader → Exa. Jina ve Exa üçüncü taraf hizmetlerdir;
+   yalnız yedek olarak kullanılır ve sohbette "yedek okuyucuları kapat" ile kapatılır (bu cihazda saklanır). */
+const REACH_THIRD = 'class-reach-third';
+export const reachThird = (on) => { try { if (on !== undefined) localStorage.setItem(REACH_THIRD, on ? '1' : '0'); return localStorage.getItem(REACH_THIRD) !== '0'; } catch { return on !== undefined ? !!on : true; } };
+const noReach = (e) => e?.status === 404 || /bu uç yok/.test(e?.message || '');
+/* bir web sayfasının metni: yerel sunucu her siteyi okur (sıralı yollarla); yoksa tarayıcı dener (CORS izin verirse) */
+export async function fetchPage(u, { signal } = {}) {
+  if (await srvOk()) {
+    try {
+      const j = await J('/api/reach/read', { method: 'POST', body: { url: u, thirdParty: reachThird() }, signal });
+      if (!j.text) throw new Error('Sayfada okunabilir metin bulunamadı.');
+      return { title: j.title || u, text: j.text, url: j.url || u, channel: j.channel, label: j.label, via: j.via, viaLabel: j.viaLabel, third: !!j.third, weak: !!j.weak, note: j.note || '' };
+    } catch (e) { if (!noReach(e)) throw e; }
+    const j = await J('/api/fetch-url', { method: 'POST', body: { url: u }, signal }); if (!j.text) throw new Error('Sayfada okunabilir metin bulunamadı.'); return { title: j.title || u, text: j.text };
+  }
   let html; try { html = await (await fetch(u)).text(); } catch { throw new Error('Tarayıcı bu siteyi doğrudan okuyamadı (CORS). Yerel sunucuyla açınca her site okunur.'); }
   const h = new DOMParser().parseFromString(html, 'text/html'); h.querySelectorAll('script,style,nav,footer,header,aside,noscript').forEach((n) => n.remove());
   const text = (h.body?.innerText || h.body?.textContent || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); if (!text) throw new Error('Sayfada okunabilir metin bulunamadı.');
@@ -253,11 +266,27 @@ export async function webSearch(query, set = () => {}, signal) {
   const { browserSearch, searchTerms, relevantRows } = await import('./agents/webanswer.js'); const q = searchTerms(query);
   /* yerel sunucu yokken: tarayıcıdan Vikipedi (CORS açık, anahtarsız); tüm web değil */
   if (!(await srvOk())) { set('Vikipedi’de aranıyor (yerel sunucu yok)…'); return browserSearch(q, { signal }); }
-  set('Aranıyor ve sayfalar okunuyor…');
-  const j = await J('/api/web-search', { method: 'POST', body: { query: q, resultLimit: 8, fetchLimit: 4 }, signal }); return relevantRows(j.sources || [], q).slice(0, 6);
+  set('Kaynak kanallarında aranıyor ve sayfalar okunuyor…');
+  let j = null;
+  try { j = await J('/api/reach/search', { method: 'POST', body: { query: q, limit: 10, fetchLimit: 4, thirdParty: reachThird() }, signal }); }
+  catch (e) { if (!noReach(e)) throw e; }
+  if (!j) { const o = await J('/api/web-search', { method: 'POST', body: { query: q, resultLimit: 8, fetchLimit: 4 }, signal }); return relevantRows(o.sources || [], q).slice(0, 6); }
+  /* konu sözcükleri geçmeyen sonuç atılır; kanal adı ("github'da") konu sayılmaz: sunucunun temizlediği sorguyla süzülür */
+  const topic = j.query || q; const rows = relevantRows(j.sources || [], topic).slice(0, 8);
+  const shown = new Map(); for (const r of rows) shown.set(r.channel, (shown.get(r.channel) || 0) + 1);
+  return Object.defineProperty(rows, 'meta', { value: { query: topic, explicit: !!j.explicit, thirdParty: j.thirdParty !== false, channels: (j.channels || []).map((c) => ({ name: c.name, label: c.label, ok: !!c.ok, via: c.viaLabel || '', found: c.count || 0, shown: shown.get(c.name) || 0, error: c.error || '' })) } });
+}
+/** "Arandı: Web (DuckDuckGo) 4 · Vikipedi 2 · arXiv: sonuç yok" — sonuçların hangi kanaldan, hangi yolla geldiği */
+export function reachLine(meta) {
+  if (!meta?.channels?.length) return '';
+  const part = (c) => (!c.ok ? `${c.label}: ${/zaman aşımı/.test(c.error) ? 'zaman aşımı' : /sınır/.test(c.error) ? 'istek sınırı doldu' : /kurulu değil/.test(c.error) ? 'araç kurulu değil' : 'sonuç yok'}`
+    : `${c.label}${c.via && c.via !== c.label ? ` (${c.via})` : ''} ${c.shown}${c.found > c.shown ? `/${c.found}` : ''}`);
+  return `Arandı: ${meta.channels.map(part).join(' · ')}`;
 }
 /* web sonuçları sohbet mesajı olarak (içerik kısaltılarak saklanır; "Kaynak ekle" düğmesiyle eklenir) */
-export const webMsg = (q, src) => ({ kind: 'web', web: src.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet || '', content: (r.content || '').slice(0, 8000) })), text: src.length ? `**“${q}”** için ${src.length} sonuç` : `“${q}” için sonuç bulunamadı.` });
+export const webMsg = (q, src) => ({ kind: 'web', web: src.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet || '', content: (r.content || '').slice(0, 8000),
+  ...(r.channel ? { channel: r.channel, label: r.label || '', viaLabel: r.viaLabel || '', third: !!r.third, partial: !!r.partial } : {}) })),
+  ...(src.meta ? { reach: src.meta } : {}), text: src.length ? `**“${q}”** için ${src.length} sonuç` : `“${q}” için sonuç bulunamadı.` });
 /* iki sesli sesli özet: Ayşe kadın, Can erkek sesiyle; sesler birleştirilip tek WAV olur */
 export function podVoices(vs) {
   const fem = (vs.find((v) => /ema_kadin|^tr.*f|female/i.test(v.id + ' ' + v.gender)) || vs[0])?.id;
@@ -422,12 +451,12 @@ function pWeb() {
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter') search.click(); });
   const addUrl = btn('Sayfayı ekle', async () => {
     const u = url.value.trim(); if (!/^https?:\/\//i.test(u)) { st.set('http(s) ile başlayan bir adres yazın.', 'err'); return; }
-    if (/youtu\.?be/i.test(u)) { st.set('YouTube için: videonun sesini indirip “Yazıya dök” sekmesine ekleyin; altyazı varsa metni yapıştırın.', 'err'); return; }
+    if (/youtu\.?be/i.test(u) && !(await server()).ok) { st.set('YouTube için Class’ın yerel sunucusu gerekir (videonun altyazısını o okur); ya da videonun sesini “Yazıya dök” sekmesine ekleyin.', 'err'); return; }
     addUrl.disabled = true; st.set('Sayfa okunuyor…');
     try {
       let title = u, text = '';
       const s = await server();
-      if (s.ok) { const j = await J('/api/fetch-url', { method: 'POST', body: { url: u } }); title = j.title; text = j.text; }
+      if (s.ok) { const pg = await fetchPage(u); title = pg.title; text = pg.text; }
       else { const r = await fetch(u); const h = new DOMParser().parseFromString(await r.text(), 'text/html'); h.querySelectorAll('script,style,nav,footer,header,aside').forEach((n) => n.remove()); title = h.title || u; text = (h.body?.innerText || h.body?.textContent || '').replace(/\n{3,}/g, '\n\n').trim(); }
       if (!text) throw new Error('Sayfada okunabilir metin bulunamadı.');
       await A().addSource(title, `Kaynak: ${u}\n\n${text}`, 'Web', '', { silent: true }); st.set(`“${title}” kaynak olarak eklendi.`, 'ok'); url.value = '';
@@ -547,7 +576,7 @@ export function openHub(id) {
   /* PC: Stüdyo sütunu kaldırıldı; "ses stüdyosunu aç" gibi yazınca stüdyonun ayar paneli pencerede açılır */
   const h = hubDialog(); h.show(t); if (!h.d.open) h.d.showModal();
 }
-window.defterHub = { open: openHub, panelEl, PANELS, speak, server, refreshServer: () => server(true), ttsVoices, gen: { need, apiCaps, route, browserImage: browserImageOk, transcribe: apiTranscribe, page: fetchPage, image: genImage, imagePrompt, speech: genSpeech, music: genMusic, video: genVideo, web: webSearch, webMsg, podcast: podcastAudio, podVoices } };
+window.defterHub = { open: openHub, panelEl, PANELS, speak, server, refreshServer: () => server(true), ttsVoices, gen: { need, apiCaps, route, browserImage: browserImageOk, transcribe: apiTranscribe, page: fetchPage, image: genImage, imagePrompt, speech: genSpeech, music: genMusic, video: genVideo, web: webSearch, webMsg, reachLine, reachThird, podcast: podcastAudio, podVoices } };
 
 /* Stüdyolar düğme olarak görünmez: sohbete ne yazılırsa ilgili ajan/üretici çalışır ve sonucu sohbete gönderir.
    Bir stüdyonun ayar paneli gerekirse "ses stüdyosunu aç" gibi yazarak açılır. */
