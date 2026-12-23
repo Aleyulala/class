@@ -46,6 +46,8 @@ import { reasoningOf, thinkSplitter, dropThinkHead, idleLimits, idleState, think
 import { browserIntent } from './browser.js';
 import { createBrowserChat } from './browser-ui.js';
 import { model3dIntent, model3dInstallIntent, model3dMessages, extractProgram, fileSlug, fmtSize as fmt3dSize } from './agents/model3d.js';
+import { compactIntent, budgets as sumBudgets, summarizable, transcriptChunks, summaryPrompt, cleanSummary, digest as sumDigest, summaryNote, lastSumIndex, contextWindow, promptLimit, fitMessages, compactStat, promptProfile, isSmallTalk, isAck, readingLabel, speedNote } from './compact.js';
+import { rulesFor } from './sysrules.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 /* Telefon klavyesi: Android Chrome (108+) ve iOS Safari klavye açılınca yalnız görünür alanı (visualViewport)
@@ -365,7 +367,7 @@ const PRESETS = [
 ];
 const engine = { kind: 'none', wllama: null, label: '', nctx: MOBILE ? 2048 : 4096, hardStopped: false };
 /* Ayarlar (Ayarlar panelinden değişir; yalnızca bu tarayıcıda saklanır) */
-const CFG_DEF = { temperature: 0.3, maxTokens: MOBILE ? 420 : 700, sys: '', enterSend: true, engine: 'wllama', ctx: MOBILE ? 2048 : 8192, agent: true, api: { base: '', key: '', model: '', provider: '' }, media: { image: '', tts: '', voice: '', voice2: '', stt: '' } };
+const CFG_DEF = { temperature: 0.3, maxTokens: MOBILE ? 420 : 700, sys: '', enterSend: true, engine: 'wllama', ctx: MOBILE ? 2048 : 8192, agent: true, autoCompact: false, api: { base: '', key: '', model: '', provider: '' }, media: { image: '', tts: '', voice: '', voice2: '', stt: '' } };
 const CFG = (() => { try { const c = JSON.parse(localStorage.getItem('class-cfg') || '{}'); return { ...CFG_DEF, ...c, api: { ...CFG_DEF.api, ...(c.api || {}) }, media: { ...CFG_DEF.media, ...(c.media || {}) } }; } catch { return { ...CFG_DEF, api: { ...CFG_DEF.api }, media: { ...CFG_DEF.media } }; } })();
 function saveCfg() { try { localStorage.setItem('class-cfg', JSON.stringify(CFG)); } catch {} }
 /* eski sürümde GodMode bir "motor" olarak seçilebiliyordu; artık yalnız yazıyla çalışır ("godmode: soru") */
@@ -441,6 +443,7 @@ function hardStopWllama(w = engine.wllama) {
     engine.wllama = null;
     engine.kind = 'none';
     engine.hardStopped = true;
+    lastRun = null;
     setModelUi('', 'Model durduruldu — yeniden yükle');
   }
   try { Promise.resolve(w.exit?.()).catch(() => {}); } catch {}
@@ -457,7 +460,30 @@ function errInto(m, e, ctx = engineCtx(e)) {
   return x;
 }
 
-async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, onUsage, demo, responseFormat, model, onThink, onFinish, onAct } = {}) {
+/* Yerel model soruyu bu kadarlık dilimlerle okur: her dilimden sonra ilerleme bildirir ve iptale bakar. Varsayılan (2048) dilimle
+   uzun bir soru tek parça okunuyor, ilerleme görünmüyor ve iptal okuma bitene dek görülmüyordu.
+   Görsel okuyan (mmproj) modelde dilim küçültülmez: çalıştırıcı bir görseli tek dilimde okumak ister, dar dilim görsel ayrıntısını kısar. */
+const readBatch = (useGpu, vision = false) => (vision ? undefined : useGpu ? 256 : 128);
+/* Okuma sırasında Durdur'dan sonra çalıştırıcının kendiliğinden durması için beklenecek süre (ms): son dilimin 2,5 katı, 1,5–8 sn arası;
+   henüz hiçbir dilim bitmediyse 4 sn. */
+const readPatience = (stepMs) => Math.min(8000, Math.max(1500, stepMs > 0 ? Math.round(stepMs * 2.5) : 4000));
+/* Tarayıcıdaki yerel modelde istek bağlamı aşarsa çalıştırıcı hiç cevap vermez ("request exceeds the available context size").
+   Bu yüzden istek gönderilmeden önce modelin kendi sözlüğüyle ölçülür; sığana dek en eski geçmiş atılır, sonra en uzun parça kırpılır
+   (compact.js fitMessages). lastFit: son isteğin ölçümü (sohbet durumu ve ipucu için). */
+let lastFit = null;
+let lastRun = null; /* yerel modelin son cevabındaki hız: okunan / yazılan token ve süreleri (çalıştırıcının kendi ölçümü) */
+async function fitLocal(w, messages, maxTokens) {
+  let nctx = engine.nctx; try { nctx = w.getLoadedContextInfo?.()?.n_ctx || nctx; } catch {}
+  const limit = promptLimit(nctx, maxTokens);
+  if (!limit) return messages;
+  const count = async (t) => { if (!t) return 0; try { return (await w.tokenize(t)).length; } catch { return Math.ceil(t.length / 2.5); } };
+  try {
+    const r = await fitMessages(messages, { count, limit });
+    lastFit = { dropped: r.dropped, clipped: r.clipped, tokens: r.tokens, limit, nctx, at: Date.now() };
+    return r.messages;
+  } catch (e) { console.warn('Bağlama sığdırma atlandı:', e); return messages; }
+}
+async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = CFG.temperature, signal, onToken, onUsage, demo, responseFormat, model, onThink, onFinish, onAct, onProgress, speed } = {}) {
   memUse.chat = Date.now(); /* cihaz yöneticisi: sohbet modelinin son kullanımı */
   let out = '';
   /* <think>…</think> (Qwen3, DeepSeek R1, QwQ…) cevaba karışmaz: düşünce onThink'e, cevap onToken'a (thinkstream.js) */
@@ -492,11 +518,29 @@ async function chatStream(messages, { maxTokens = CFG.maxTokens, temperature = C
     }
     const w = engine.wllama;
     if (!w) throw new Error(engine.hardStopped ? 'Model durduruldu. Model seç → yeniden yükle.' : 'Model yüklü değil. Model seç → Yükle (ya da Demo kipini dene).');
-    const guard = createStopGuard({ signal, hasOutput: () => !!out, activeTasks, hardStop: () => hardStopWllama(w) });
+    /* Durdur, model soruyu okurken (henüz sözcük yokken) gelirse: çalıştırıcı iptali okuduğu dilimin sonunda görür. O kadar beklenir ki model
+       yüklü kalsın — eskiden hemen kapatılıyor, kullanıcı modeli yeniden seçip yüklemek zorunda kalıyordu. Sabır son dilimin süresine göre
+       (1,5–8 sn; ilk dilim bitmeden 4 sn); dolarsa çalıştırıcı yine kapatılır (takılan model için kurtarma). */
+    let stepMs = 0, stepAt = 0;
+    const guard = createStopGuard({ signal, hasOutput: () => !!out, activeTasks, hardStop: () => hardStopWllama(w), patience: () => readPatience(stepMs) });
     const work = (async () => {
       try {
-        const stream = await w.createChatCompletion({ messages: wllamaMedia(alternateRoles(messages)), stream: true, max_tokens: maxTokens, temperature, abortSignal: signal, ...(responseFormat ? { response_format: responseFormat } : {}) });
-        for await (const chunk of stream) { const c = chunk?.choices?.[0]; const th = reasoningOf(c?.delta); if (th) think(th); const d = c?.delta?.content; if (d) emit(d); if (c?.finish_reason) onFinish?.(c.finish_reason); if (signal?.aborted) break; }
+        const fitted = await fitLocal(w, messages, maxTokens);
+        if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError');
+        /* return_progress: çalıştırıcı soruyu okurken kaç sözcük parçasını bitirdiğini bildirir → "Model soruyu okuyor… %N" (bekçi de canlı sayar) */
+        const t0 = Date.now(); stepAt = t0;
+        const stream = await w.createChatCompletion({ messages: wllamaMedia(alternateRoles(fitted)), stream: true, max_tokens: maxTokens, temperature, abortSignal: signal, return_progress: true, ...(responseFormat ? { response_format: responseFormat } : {}) });
+        for await (const chunk of stream) {
+          /* İptalden sonra gelen parçalar yok sayılır ama akış sonuna dek okunur: çalıştırıcı iptali kendi hatasıyla bildirir; döngü yarıda
+             bırakılırsa o hata sahipsiz kalır (konsolda "Operation aborted"). */
+          if (signal?.aborted) continue;
+          const pp = chunk?.prompt_progress;
+          if (pp) { const now = Date.now(); if (pp.processed > pp.cache) stepMs = now - stepAt; stepAt = now; }
+          if (pp && !signal?.aborted) { onAct?.(); onProgress?.({ total: pp.total, cache: pp.cache, processed: pp.processed, elapsedMs: Date.now() - t0 }); }
+          /* hız kaydı yalnız sohbet cevabında (speed): özet, çeviri, hız sınaması gibi yan çağrılar "son cevap" satırını ezmesin */
+          const tm = chunk?.timings; if (speed && tm && (tm.prompt_n > 0 || tm.predicted_n > 0)) lastRun = { promptN: tm.prompt_n || 0, promptMs: tm.prompt_ms || 0, cacheN: tm.cache_n || 0, outN: tm.predicted_n || 0, outMs: tm.predicted_ms || 0, at: Date.now() };
+          const c = chunk?.choices?.[0]; const th = reasoningOf(c?.delta); if (th) think(th); const d = c?.delta?.content; if (d) emit(d); if (c?.finish_reason) onFinish?.(c.finish_reason);
+        }
       } finally { guard.markDone(); }
     })();
     try { if (guard.stopped) await Promise.race([work, guard.stopped]); else await work; }
@@ -710,6 +754,8 @@ function openNote(n) {
 }
 function noteToChat(n) { chat.push({ id: uid(), role: 'assistant', text: `**${n.icon || '📝'} ${n.title}**\n\n${n.text}`, at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
 function outToChat(o) { chat.push({ id: uid(), role: 'assistant', kind: 'slides', outId: o.id, text: `${TYPES[o.type].emoji} ${o.title} (${TYPES[o.type].label})`, at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
+let foldOld = true; /* sıkıştırılmış sohbette özetten önceki mesajlar katlı mı (yalnız görünüm; "Sohbeti sıkıştır" bölümü) */
+const longHint = new Set(); /* "sohbet uzadı" ipucu defter başına bir kez */
 function renderChat() {
   const box = $('#msgs'); box.replaceChildren();
   if (thr && !byId(thr)) { thr = null; replyTo = null; paintReplyBar(); } /* kök mesaj gitti (sohbet değişti / silindi) */
@@ -723,7 +769,16 @@ function renderChat() {
     const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>' + (matchMedia('(max-width:900px)').matches ? 'Kaynaklar’dan PDF ya da metin ekle, sonra soru sor veya yapılacak işi düz yazıyla iste.' : 'Soldan PDF ya da metin ekle, sonra soru sor veya yapılacak işi düz yazıyla iste.') + '</p><p class="small">Bir komuta dokunarak da başlayabilirsin. Hepsinin listesi: <span class="nw">soldaki ⋮ Daha fazla → Neler yapabilirim?</span></p>' });
     w.append(cmdSlide()); box.append(w);
   }
-  chat.forEach((m, i) => { if (thRoot(m)) return; const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
+  /* sıkıştırılmış sohbet: son özetten önceki mesajlar tek satıra katlanır (silinmez; arama sırasında hepsi görünür) */
+  const sumAt = lastSumIndex(chat); const fold = foldOld && !chatF.q ? sumAt : -1; let folded = 0;
+  chat.forEach((m, i) => { if (thRoot(m)) return; if (i < fold) { folded++; return; } const n = msgNode(m, i); n.hidden = !chatVisible(m); box.append(n); });
+  if (sumAt > 0 && !chatF.q) {
+    /* sayı: özetlenen eski mesajlar (sıkıştırma komutunun kendi balonu sayılmaz) */
+    const n = chat.slice(0, sumAt).filter((m, i) => !thRoot(m) && !(m.cmd && chat[i + 1]?.sum)).length;
+    const row = el('button', { type: 'button', className: 'foldRow', ariaExpanded: String(!folded), title: 'Bu mesajlar özetlendi: model artık özeti ve yeni mesajları görüyor. Mesajlar silinmedi.', onclick: () => { foldOld = !foldOld; renderChat(); if (!foldOld) $('#msgs').scrollTop = 0; } },
+      el('span', { className: 'foldN', textContent: `${n} eski mesaj` }), el('span', { className: 'foldGo', textContent: folded ? 'Göster' : 'Gizle' }));
+    if (folded) box.prepend(row); else box.querySelector(`.msg[data-mid="${CSS.escape(chat[sumAt].id || '')}"]`)?.before(row);
+  }
   markVitrin(); /* oynayan ses / videonun kartında yeniden "Oynatılıyor" */
   box.scrollTop = box.scrollHeight; updateChatRail();
 }
@@ -788,13 +843,28 @@ function paintReplyBar() {
   else bar.replaceChildren(quoteRef(replyTo), el('button', { type: 'button', className: 'attRm', title: thr ? 'Konuya yanıta dön' : 'Yanıtı iptal et', ariaLabel: thr ? 'Konuya yanıta dön' : 'Yanıtı iptal et', textContent: '✕', onclick: () => { replyTo = null; cancelReply(); } }));
   bar.hidden = false;
 }
-/* modele giden geçmiş: ana akış; konudaysa kökten önceki mesaj + kök + konunun son yanıtları */
-function ctxPool() {
-  const main = chat.filter((m) => !thRoot(m) && !m.err && !m.card);
-  if (!thr) return main.slice(-6);
+/* modele giden geçmiş: ana akışın son 6 içerik mesajı (araya giren uygulama komutları pencereyi doldurmaz; sohbet sıkıştırıldıysa
+   özetten sonrası — compact.js contextWindow); konudaysa kökten önceki mesaj + kök + konunun son yanıtları.
+   P: istek profili — telefondaki küçük modelde (yalın) geçmiş her iki görünümde de 4 mesajla sınırlıdır; GodMode bulut modellerine gittiği için geniş profili verir. */
+const ctxMain = () => chat.filter((m) => !thRoot(m) && !m.err && !m.card && !m.live);
+const WIDE = promptProfile({});
+function ctxPool(P = promptProfile(engine)) {
+  const main = ctxMain();
+  if (!thr) return contextWindow(main, P.keep, 2, P.cap, { dropChatter: P.dropChatter }).pool;
   const k = main.findIndex((m) => m.id === thr);
-  return [...main.slice(Math.max(0, k - 1), k + 1), ...thReplies(thr).filter((m) => !m.err && !m.live).slice(-5)];
+  const replies = thReplies(thr).filter((m) => !m.err && !m.live);
+  return P.lite ? [...main.slice(Math.max(0, k), k + 1), ...replies.slice(-(P.keep - 1))] : [...main.slice(Math.max(0, k - 1), k + 1), ...replies.slice(-5)];
 }
+/* Alıntılı gönderim ("Yanıtla" ya da konu görünümü): modele "şu mesaja yanıt" ön eki. Yalın istekte alıntı kısadır; konu kökü zaten geçmişin
+   başında gittiği için yinelenmez (önceden kök 600 karakterle iki kez gidiyor, telefonda istek yeniden binlerce karaktere çıkıyordu). */
+function withQuote(question, rq) {
+  if (!rq) return question;
+  const P = promptProfile(engine);
+  if (P.lite && thr && rq.id === thr) return question;
+  return `(${rq.who} mesajına yanıt: "${(chat.find((m) => m.id === rq.id)?.text || rq.text || '').slice(0, P.lite ? 200 : 600)}")\n\n${question}`;
+}
+/* sıkıştırılmış sohbetin özeti (yoksa ''): sistem notuna girer; konu görünümünde kullanılmaz */
+const ctxSummary = () => (thr ? '' : contextWindow(ctxMain(), 6).summary);
 /* Komutlar ve Konular sohbetin içinde: "komutlar" yazınca, Konular'a dokununca ya da "konular" yazınca (üstte Komutlar sekmesi yok)
    sohbete kaydırmalı bir şerit düşer (Konular şeridiyle aynı görünüm, .chRail). Komuta dokununca komut yazılmış gibi
    gönderilir (aynı onay kartı / ajan yolu, cevap sohbete); konuya dokununca o sohbet açılır. Sabit bir yerde durmaz. */
@@ -1137,6 +1207,7 @@ function flashMsg(id) {
   if (pane !== 'chat') setPane('chat');
   const m = byId(id);
   if (m && !$('#msgs').querySelector(`[data-mid="${CSS.escape(id)}"]`)) { const r = thRoot(m); if (r) openThread(r); else if (thr) closeThread(); }
+  if (m && foldOld && !$('#msgs').querySelector(`[data-mid="${CSS.escape(id)}"]`)) { foldOld = false; renderChat(); } /* sıkıştırmayla katlanmış eski mesaj */
   const t = $('#msgs').querySelector(`[data-mid="${CSS.escape(id)}"]`); if (!t) { toast('Yanıtlanan mesaj artık sohbette yok.'); return; }
   t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 3200);
 }
@@ -1219,6 +1290,7 @@ function msgNode(m, i) {
   d.append(msgHead(m, me, i));
   const bd = el('div', { className: 'mBd' }); d.append(bd);
   if (m.card) { d.classList.add('ccMsg'); bd.append(cardNode(m)); return d; }
+  if (m.sum) d.classList.add('sumMsg');
   if (m.steps?.length && !m.live) d.insertBefore(el('div', { className: 'agSteps', 'aria-label': 'Asistanın yaptıkları' }, ...m.steps.map((t) => el('span', { className: 'agStep', textContent: t }))), bd);
   const mm = withBlob(m);
   if ((mm.audio || mm.video || mm.img) && m.kind !== 'browser') bd.append(mediaCard(mm, { key: vKey(m, 'media'), onOpen: () => showInVitrin(m, 'media'), onFloat: () => showInVitrin(m, 'media', { floating: true }) }));
@@ -1433,7 +1505,8 @@ async function archiveCurrent() {
   const msgs = chat.filter((m) => !m.live);
   if (!nb || !msgs.length) return;
   const h = await loadHist(nb.id);
-  h.unshift({ id: uid(), title: chatTitle(msgs), at: msgs[msgs.length - 1].at || Date.now(), n: msgs.length, msgs: msgs.slice(-60) });
+  /* arşive de "özet + son 59" gider: özet, sınırın dışında kalan eski mesajların tek kaydıdır (önceden slice(-60) özeti düşürüyordu) */
+  h.unshift({ id: uid(), title: chatTitle(msgs), at: msgs[msgs.length - 1].at || Date.now(), n: msgs.length, msgs: keepTail(msgs) });
   await DB.set(histKey(nb.id), h.slice(0, 50));
 }
 async function updateHistN() { if (pane !== 'chat') renderPane(); const b = $('#histN'); if (!b || !nb) return; const n = (await loadHist(nb.id)).length; b.textContent = n; b.hidden = !n; }
@@ -1482,8 +1555,98 @@ async function openHist() {
   H.list.replaceChildren(...rows);
   if (!H.d.open) H.d.showModal();
 }
-async function persistChat() { try { if (nb) { await DB.set('chat:' + nb.id, chat.filter((m) => !m.live && !m.card).slice(-60)); await touchNb(); } } catch (e) { console.warn('Sohbet kaydedilemedi:', e); toast('Sohbet cihaza kaydedilemedi; depolama dolu ya da kısıtlı olabilir.'); } }
+/* Bu cihazda sohbetin son 60 mesajı saklanır; sıkıştırma özeti bunların dışında kaldıysa o da saklanır (model öncesini unutmasın). */
+const keepTail = (all) => { const k = lastSumIndex(all); const tail = all.slice(-60); return k >= 0 && k < all.length - 60 ? [all[k], ...tail.slice(1)] : tail; };
+const keepChat = (list) => keepTail(list.filter((m) => !m.live && !m.card));
+async function persistChat() { try { if (nb) { await DB.set('chat:' + nb.id, keepChat(chat)); await touchNb(); } } catch (e) { console.warn('Sohbet kaydedilemedi:', e); toast('Sohbet cihaza kaydedilemedi; depolama dolu ya da kısıtlı olabilir.'); } }
 
+/* ---------------- Sohbeti sıkıştır (compact.js) ----------------
+   Modele her istekte yalnız son birkaç mesaj gider; sohbet uzayınca öncesi unutulur. "sohbeti sıkıştır" yazınca son özetten (yoksa baştan)
+   beri konuşulanlar kısa bir özete iner: özet sohbete tek mesaj olarak düşer (m.sum), model bundan sonra özeti + yeni mesajları görür,
+   ekranda özetten önceki mesajlar tek satıra katlanır. Hiçbir mesaj silinmez; "sıkıştırmayı geri al" özeti kaldırır.
+   Model varsa özeti model yazar; yoksa (ya da model boş / bozuk cevap verirse) mesajların ilk cümlelerinden çıkarılır ve bu açıkça söylenir. */
+const sumHasModel = () => ['wllama', 'server', 'openai'].includes(engine.kind);
+const sumFresh = () => { const k = lastSumIndex(chat); return summarizable(chat.slice(k + 1).filter((m) => !thRoot(m))); };
+async function compactChat({ said = '', auto = false } = {}) {
+  if (!nb) { toast('Sıkıştırmak için önce bir not defteri aç.'); return null; }
+  if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return null; }
+  if (thr) closeThread();
+  const k = lastSumIndex(chat); const prev = k >= 0 ? String(chat[k].sumText || '') : '';
+  const fresh = sumFresh();
+  if (fresh.length < 3) {
+    if (auto) return null;
+    userSaid(said || 'sohbeti sıkıştır');
+    classSay(k >= 0 ? `Son sıkıştırmadan beri yalnız ${fresh.length} yeni mesaj var; yeniden sıkıştırmaya gerek yok. Özeti görmek için **sohbet özeti** yaz.` : `Sohbet henüz kısa (${fresh.length} mesaj): model hepsini zaten görüyor, sıkıştırmaya gerek yok.`, 'Sıkıştırma');
+    return null;
+  }
+  const b = sumBudgets(engine.nctx, engine.kind === 'openai' && !isLocalBase(CFG.api.base));
+  return chatTask({ cmd: auto ? '' : (said || 'sohbeti sıkıştır'), via: 'Sıkıştırma', label: 'Sohbet sıkıştırma', run: async (set, signal) => {
+    let text = '', by = 'digest';
+    if (sumHasModel()) {
+      const chunks = transcriptChunks(fresh, { input: b.input, clip: b.clip });
+      let acc = prev;
+      try {
+        for (let i = 0; i < chunks.length; i++) {
+          if (chunks.length > 1) set(`Sohbet sıkıştırılıyor… (${i + 1}/${chunks.length})`);
+          const clean = cleanSummary(await complete(summaryPrompt(chunks[i], acc, b), { signal, maxTokens: b.maxOut, temperature: 0.2 }), b.maxSummary);
+          if (!clean) { acc = ''; break; }
+          acc = clean;
+        }
+        if (acc && acc !== prev) { text = acc; by = 'model'; }
+      } catch (e) { if (signal.aborted) throw e; console.warn('Özet modeli cevap vermedi:', e); }
+    }
+    if (!text) text = sumDigest(fresh, b.maxSummary, prev);
+    foldOld = true; longHint.delete(nb.id);
+    const why = by === 'model' ? '' : sumHasModel() ? '\n\n_Model özet yazamadı; özet, mesajların ilk cümlelerinden çıkarıldı._' : '\n\n_Model yüklü olmadığı için özet, mesajların ilk cümlelerinden çıkarıldı. Model seçip yeniden sıkıştırırsan daha iyi olur._';
+    return { sum: true, sumText: text, sumN: fresh.length, sumBy: by, ...(auto ? { sumAuto: true } : {}),
+      text: `**Sohbet sıkıştırıldı**${auto ? ' (otomatik)' : ''} · ${compactStat(fresh, text)}\n\n${text}${why}\n\nModel bundan sonra bu özeti ve yeni mesajları görür. Eski mesajlar silinmedi, yukarıda katlandı. Geri almak için **sıkıştırmayı geri al** yaz.` };
+  } });
+}
+function compactStatus(said) {
+  const k = lastSumIndex(chat); const w = { summary: ctxSummary(), pool: ctxPool() }; const all = chat.filter((m) => !m.card && !m.live).length; const fresh = sumFresh().length;
+  const L = [`**Sohbet durumu** · ${all} mesaj`];
+  L.push(k >= 0 ? `Sıkıştırıldı: ${chat[k].sumN || '?'} mesaj ${String(chat[k].sumText || '').length} karakterlik özete indi (${chat[k].sumBy === 'model' ? 'özeti model yazdı' : 'özet ilk cümlelerden çıkarıldı'}). Özetten sonra ${fresh} yeni mesaj var.` : 'Henüz sıkıştırılmadı.');
+  L.push(`Model bir sonraki soruda ${w.summary ? 'özeti ve ' : ''}son ${w.pool.length} mesajı görecek.`);
+  if (engine.kind === 'wllama' && lastRun) { const sp = speedNote(lastRun); if (sp) L.push(sp); }
+  if (engine.kind === 'wllama' && lastFit && (lastFit.dropped || lastFit.clipped)) L.push(`Son soruda ${lastFit.dropped ? lastFit.dropped + ' eski mesaj modele sığmadığı için gönderilmedi' : 'uzun bir metin modele sığmadığı için kısaltıldı'}${lastFit.dropped && lastFit.clipped ? ', uzun bir metin de kısaltıldı' : ''} (bağlam uzunluğu ${lastFit.nctx}).`);
+  L.push(`Otomatik sıkıştırma **${CFG.autoCompact ? 'açık' : 'kapalı'}** (değiştirmek için: otomatik sıkıştırmayı ${CFG.autoCompact ? 'kapat' : 'aç'}).`);
+  if (all >= 60) L.push('Bu cihazda sohbetin son 60 mesajı saklanır; daha eskiler sayfa yenilenince görünmez (özet saklanır).');
+  if (k >= 0) L.push('', '**Özet**', String(chat[k].sumText || ''));
+  else if (fresh >= 3) L.push('', 'Sıkıştırmak için **sohbeti sıkıştır** yaz.');
+  userSaid(said); classSay(L.join('\n'), 'Sıkıştırma');
+}
+function compactUndo(said) {
+  const k = lastSumIndex(chat);
+  userSaid(said);
+  if (k < 0) { classSay('Bu sohbet sıkıştırılmamış; geri alınacak özet yok.', 'Sıkıştırma'); return; }
+  const before = chat[k - 1]; chat.splice(k, 1);
+  if (before && before.role === 'user' && before.cmd && compactIntent(before.text)?.kind === 'run') chat.splice(k - 1, 1); /* komut balonu da gider */
+  classSay(lastSumIndex(chat) >= 0 ? 'Son sıkıştırma geri alındı; bir önceki özet yeniden geçerli.' : 'Sıkıştırma geri alındı: özet kaldırıldı, eski mesajlar yeniden açık. Model yine yalnız son mesajları görüyor.', 'Sıkıştırma');
+}
+function compactCmd(ci, said) {
+  if (ci.kind === 'run') return compactChat({ said }).catch((e) => toast(e?.message || 'Sohbet sıkıştırılamadı.'));
+  if (ci.kind === 'status') return compactStatus(said);
+  if (ci.kind === 'undo') return compactUndo(said);
+  if (ci.kind === 'show' || ci.kind === 'hide') {
+    if (lastSumIndex(chat) < 0) { toast('Bu sohbette katlanmış eski mesaj yok.'); return null; }
+    foldOld = ci.kind === 'hide'; renderChat(); if (!foldOld) $('#msgs').scrollTop = 0;
+    toast(foldOld ? 'Eski mesajlar katlandı.' : 'Eski mesajlar açıldı.'); return null;
+  }
+  CFG.autoCompact = !!ci.on; saveCfg(); userSaid(said);
+  classSay(ci.on ? 'Otomatik sıkıştırma **açık**: sohbet uzadıkça (yaklaşık her 16 mesajda) eski mesajları kendim özetlerim; her özet bir model isteği harcar. Kapatmak için **otomatik sıkıştırmayı kapat** yaz.' : 'Otomatik sıkıştırma **kapalı**. İstediğinde **sohbeti sıkıştır** yazabilirsin.', 'Sıkıştırma');
+  return null;
+}
+/* cevap bittikten sonra: otomatik sıkıştırma (açıksa) ya da defter başına bir kez ipucu */
+function afterAnswer() {
+  if (!nb || thr || busy) return;
+  const fresh = sumFresh().length;
+  if (CFG.autoCompact && fresh >= 16) { compactChat({ auto: true }).catch((e) => console.warn('Otomatik sıkıştırma:', e)); return; }
+  const cut = engine.kind === 'wllama' && lastFit && lastFit.dropped > 0 && Date.now() - lastFit.at < 120000;
+  if ((fresh >= 12 || (cut && fresh >= 4)) && !longHint.has(nb.id)) {
+    longHint.add(nb.id);
+    notify(cut ? 'Eski mesajların bir kısmı bu modele sığmadı.' : 'Sohbet uzadı: model yalnız son mesajları görüyor.', { kind: 'info', action: { label: 'Sohbeti sıkıştır', run: () => compactCmd({ kind: 'run' }, 'sohbeti sıkıştır') } });
+  }
+}
 /* ---------------- Stüdyo işleri sohbette ----------------
    Araçlar, Stüdyo panelleri ve yazılan emirler aynı yoldan geçer: (varsa) emir balonu → canlı ilerleme → sonuç.
    Sonuç görsel / ses / video (adres ya da dosya), web sonuçları, dosya listesi ya da metin olabilir. */
@@ -1614,13 +1777,14 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
       const idle = Math.max(0, Math.round((Date.now() - lastTokenAt) / 1000));
       setSec(idle);
       if (signal.aborted) { if (!timedOut && reply.note !== 'Durduruluyor…') { reply.note = 'Durduruluyor…'; paintNote(); } return; }
-      if (idle >= 25 && !hinted) { hinted = true; reply.note = 'İlk sözcük gecikiyor. İşlemciyle çalışıyorsa normal olabilir; **Durdur** ile iptal edip daha küçük model ya da CPU seçeneğini deneyebilirsin.'; paintNote(); }
+      if (idle >= 25 && !hinted) { hinted = true; reply.note = hintText(engine.kind === 'wllama' ? 'wllama' : engine.kind === 'openai' ? 'openai' : 'server'); paintNote(); }
       if (idle >= 180 && !timedOut) { timedOut = true; ctl.abort('Zaman aşımı'); reply.note = 'Model 180 saniye yanıt vermedi; iş iptal edildi.'; paintNote(); }
     }, 1000);
     /* düşünen model: düşünce gösterilmez, "akıl yürütüyor (N karakter)" ilerlemesi görünür ve canlılık sayılır */
     let thinkN = 0, finish = '';
     const onThink = (t) => { bumpActivity(); setSec(0); thinkN += t.length; if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } if (!reply.text) node().innerHTML = `<span class="agThink">${thinkLabel({ chars: thinkN })}</span>`; };
-    const stream = chatStream(messages, { maxTokens, signal, demo, onThink, onFinish: (f) => { finish = f || finish; }, onToken: (t) => { bumpActivity(); setSec(0); if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } reply.text = dropThinkHead(reply.text + t); paint(); liveEmit(reply, 'update'); }, onUsage: demo ? undefined : (u) => usage.add({ ...u, kind: cmd ? 'komut' : 'sohbet', label: title || engine.label || CFG.engine }) });
+    const onProgress = (p) => { bumpActivity(); hinted = true; if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } if (!reply.text && !thinkN) node().innerHTML = `<span class="agThink">${readingLabel(p)}</span>`; };
+    const stream = chatStream(messages, { maxTokens, signal, demo, onThink, onProgress, speed: true, onFinish: (f) => { finish = f || finish; }, onToken: (t) => { bumpActivity(); setSec(0); if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } reply.text = dropThinkHead(reply.text + t); paint(); liveEmit(reply, 'update'); }, onUsage: demo ? undefined : (u) => usage.add({ ...u, kind: cmd ? 'komut' : 'sohbet', label: title || engine.label || CFG.engine }) });
     await raceAbort(stream, signal);
     if (lastRoute?.at >= reply.at && CFG.api.provider === ROUTER_ID) reply.route = lastRoute.chip;
     if (!reply.text.trim()) reply.text = timedOut ? 'Model yanıt vermedi. Daha küçük bir model ya da yerel sunucu dene.' : signal.aborted ? '(Durduruldu.)' : emptyAnswerText({ thinkChars: thinkN, finish, maxTokens });
@@ -1663,20 +1827,36 @@ function extractImageToolRequest(text) {
 const VOICE_HINT = '\n\nSESLİ SOHBET: Cevabın yüksek sesle okunacak. Doğal, sıcak ve samimi bir konuşma diliyle kısa cevap ver (genelde 2–4 cümle). Başlık, madde işareti, tablo, kod, bağlantı ve emoji kullanma. Kullanıcı derdini anlatıyorsa önce dinlediğini ve anladığını göster, yargılama; sonra nazikçe yardımcı ol ya da kısa bir soru sor.';
 /* canlı cevap metni: sesli sohbet cümle cümle seslendirebilsin diye */
 const liveEmit = (m, phase) => { try { window.dispatchEvent(new CustomEvent('defter:live', { detail: { id: m.id, text: m.text || '', phase } })); } catch {} };
-function buildChatMessages(question, { voice, fileCtx } = {}) {
-  const on = enabledSources();
+function buildChatMessages(question, { voice, fileCtx, raw = question } = {}) {
+  /* İstek profili (compact.js promptProfile): tarayıcıdaki küçük modelde (telefon) istek yalın tutulur; model her sözcüğü cihazın işlemcisiyle okur. */
+  const P = promptProfile(engine);
+  const pool = ctxPool(P);
+  /* raw: kullanıcının yazdığı söz (alıntı ön eki olmadan). Asistan soruyla bitirdiyse ("… anlatayım mı?") "olur / evet anlat" bir cevaptır:
+     kaynaklar asistanın sorusuyla aranır. Yoksa selamlaşma / teşekkür gibi kısa sözlere kaynak parçası eklenmez: "Merhaba" için binlerce
+     karakter okutmak cevabı geciktirir, model de "kaynaklarda yok" der. */
+  const lastA = pool.length && pool[pool.length - 1].role !== 'user' ? String(pool[pool.length - 1].text || '').trim() : '';
+  const ack = /\?$/.test(lastA) && isAck(raw);
+  const on = isSmallTalk(raw) && !ack ? [] : enabledSources();
+  const query = ack ? `${lastA.slice(-300)} ${question}` : question;
+  const hint = P.imageHint ? IMAGE_TOOL_HINT : ''; /* küçük modelde görsel isteğini sohbet kutusundaki komut ayrıştırıcısı yakalar */
   /* geçmişte eklenen dosyaların adı da hatırlansın ("o dosyada…") */
-  const hist = ctxPool().map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: ((m.role === 'user' && m.atts?.length ? `[Ekler: ${m.atts.map((a) => a.name).join(', ')}] ` : '') + (m.text || '')).slice(0, 1200) }));
+  const hist = pool.map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: ((m.role === 'user' && m.atts?.length ? `[Ekler: ${m.atts.map((a) => a.name).join(', ')}] ` : '') + (m.text || '')).slice(0, P.clip) }));
   const files = fileCtx ? `\n\nKULLANICININ BU MESAJLA EKLEDİĞİ DOSYALAR (türü dosyanın kendi baytlarından tanındı, uzantıdan değil):\n${fileCtx}\nKullanıcı "bu dosya", "bunu", "ekteki" derse bu dosyaları kastediyor. İçeriği verilmeyen dosyanın içeriğini uydurma; yalnız türünü ve bilinenleri söyle.` : '';
-  const extra = files + (CFG.sys.trim() ? `\n\nKullanıcının ek talimatı: ${CFG.sys.trim().slice(0, 1200)}` : '') + (window.defterJarvis?.memoryText?.() || '') + (voice ? VOICE_HINT : '');
-  if (!on.length) return { messages: [{ role: 'system', content: 'Yardımsever bir asistansın. Türkçe, kısa ve net cevap ver.' + IMAGE_TOOL_HINT + extra }, ...hist, { role: 'user', content: question }], cites: [] };
+  /* Sıra önemli: sistem notu bağlama sığmazsa sondan kırpılır (fitSystem, fitMessages). Bu yüzden çalışma kuralları, sohbet özeti,
+     kullanıcının kendi talimatı ve hafıza başta durur; uzun kaynak parçaları en sonda (önceden talimat ve hafıza sonda kalıp kırpılabiliyordu). */
+  const extra = rulesFor({ kind: engine.kind, nctx: engine.nctx, local: engine.kind === 'openai' && isLocalBase(CFG.api.base) }) + summaryNote(ctxSummary())
+    + (CFG.sys.trim() ? `\n\nKullanıcının ek talimatı: ${CFG.sys.trim().slice(0, 1200)}` : '') + (window.defterJarvis?.memoryText?.() || '') + (voice ? VOICE_HINT : '') + files;
+  if (!on.length) return { messages: [{ role: 'system', content: 'Yardımsever bir asistansın. Türkçe, kısa ve net cevap ver.' + hint + extra }, ...hist, { role: 'user', content: question }], cites: [] };
   const histChars = hist.reduce((n, h) => n + h.content.length, 0);
-  let hits = search(question, on, 8); let used = 0; const picked = [];
-  for (const h of hits) { if (used + h.text.length > budgetChars(histChars + question.length + 500)) break; picked.push(h); used += h.text.length; }
+  const room = Math.min(P.chunkMax, budgetChars(histChars + question.length + 500 + extra.length));
+  let hits = search(query, on, 8); let used = 0; const picked = [];
+  for (const h of hits) { if (used + h.text.length > room) break; picked.push(h); used += h.text.length; }
+  if (!picked.length && hits.length) picked.push({ ...hits[0], text: hits[0].text.slice(0, room) }); /* en ilgili parça tek başına sığmıyorsa kırpılıp yine de verilir */
   const cites = picked.map((h, i) => ({ n: i + 1, title: h.src.title, text: h.text }));
   const ctx = cites.map((c) => `[${c.n}] (${c.title})\n${c.text}`).join('\n\n');
-  const sys = 'Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca aşağıdaki kaynak parçalarına dayanarak Türkçe cevap ver. Kullandığın her bilginin sonuna parça numarasını köşeli parantezle yaz, örneğin [1] veya [2][3]. Kaynaklarda cevap yoksa bunu açıkça söyle, uydurma.' + IMAGE_TOOL_HINT + '\n\nKAYNAK PARÇALARI:\n' + ctx;
-  return { messages: [{ role: 'system', content: sys + extra }, ...hist, { role: 'user', content: question }], cites };
+  const sys = (P.lite ? 'Aşağıdaki kaynak parçalarına dayanarak Türkçe ve kısa cevap ver. Kullandığın bilginin sonuna parça numarasını [1] gibi yaz. Kaynaklarda cevap yoksa bunu söyle, uydurma.'
+    : 'Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca aşağıdaki kaynak parçalarına dayanarak Türkçe cevap ver. Kullandığın her bilginin sonuna parça numarasını köşeli parantezle yaz, örneğin [1] veya [2][3]. Kaynaklarda cevap yoksa bunu açıkça söyle, uydurma.') + hint + extra + '\n\nKAYNAK PARÇALARI:\n' + ctx;
+  return { messages: [{ role: 'system', content: sys }, ...hist, { role: 'user', content: question }], cites };
 }
 async function fitSystem(messages) {
   const sys = messages.find((m) => m.role === 'system');
@@ -1717,8 +1897,7 @@ const singleAgent = createAgent({
 });
 
 async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
-  const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((m) => m.id === rq.id)?.text || rq.text).slice(0, 600)}")\n\n${question}` : question;
-  const { messages, cites } = buildChatMessages(full, { voice, fileCtx });
+  const { messages, cites } = buildChatMessages(withQuote(question, rq), { voice, fileCtx, raw: question });
   const fitted = await fitSystem(messages);
   const ctl = beginTask('asistan'); if (!ctl) return null;
   ctxSay(cites.length ? `${cites.length} kaynak parçası kullanılıyor` : '');
@@ -1728,8 +1907,9 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   /* Bekçi (thinkstream.js): saniye sayacı işin başından beri sayar; düşünen modelde "akıl yürütüyor (N karakter)" görünür;
      model hiç yanıt vermezse önce "gecikiyor" notu, sınırda istek durdurulur ve nedeni yazılır. Araç adımları sürerken bekçi bekler. */
   const kind = engine.kind === 'openai' || engine.kind === 'server' || engine.kind === 'wllama' ? engine.kind : 'openai';
+  const lite = promptProfile(engine).lite;
   const lim = idleLimits(kind, window.CLASS_IDLE);
-  const t0 = Date.now(); let cur = null, lastAct = t0, got = false, thinkN = 0, finish = '', timedOut = null, hinted = false, toolsRan = false;
+  const t0 = Date.now(); let cur = null, lastAct = t0, got = false, thinkN = 0, finish = '', timedOut = null, hinted = false, toolsRan = false, reading = false;
   const act = () => { lastAct = Date.now(); };
   const paintNote = (m) => {
     const n = sub(m, '.mWait'); if (!n) return;
@@ -1739,7 +1919,9 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   };
   const paintThink = (m) => { if (m.text) return; const n = node(m); if (!n) return; let th = n.querySelector('.agThink'); if (!th) { n.innerHTML = '<span class="agThink"></span>'; th = n.firstChild; } th.textContent = thinkLabel({ chars: thinkN }); };
   const onLive = {
-    start: () => { const m = { id: uid(), role: 'assistant', text: '', live: true, at: Date.now() }; chat.push(m); renderChat(); paintThink(m); liveEmit(m, 'start'); cur = m; act(); got = false; hinted = false; thinkN = 0; finish = ''; return m; },
+    start: () => { const m = { id: uid(), role: 'assistant', text: '', live: true, at: Date.now() }; chat.push(m); renderChat(); paintThink(m); liveEmit(m, 'start'); cur = m; act(); got = false; hinted = false; reading = false; thinkN = 0; finish = ''; return m; },
+    /* yerel model soruyu okurken: gerçek ilerleme ("Model soruyu okuyor… %N · yaklaşık M sn kaldı"); "gecikiyor" notu gerekmez */
+    progress: (m, p) => { act(); reading = true; if (m.note) { delete m.note; paintNote(m); } if (m.text || thinkN) return; const n = node(m); if (!n) return; let th = n.querySelector('.agThink'); if (!th) { n.innerHTML = '<span class="agThink"></span>'; th = n.firstChild; } th.textContent = readingLabel(p); },
     update: (m) => { act(); got = true; if (m.note) { delete m.note; paintNote(m); } const n = node(m); if (n) { n.innerHTML = md(m.text); $('#msgs').scrollTop = $('#msgs').scrollHeight; } liveEmit(m, 'update'); },
     close: (m) => { cur = null; toolsRan = true; delete m.live; delete m.note; liveEmit(m, 'close'); if (!m.text.trim()) { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); } renderChat(); },
     think: (m, t) => { act(); got = true; thinkN += String(t || '').length; if (m.note) { delete m.note; paintNote(m); } paintThink(m); },
@@ -1753,7 +1935,7 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
     if (ctl.signal.aborted || timedOut) return;
     const idle = (Date.now() - lastAct) / 1000;
     const st = idleState({ idle, got, limits: lim });
-    if (st === 'hint' && !hinted) { hinted = true; m.note = hintText(kind); paintNote(m); }
+    if (st === 'hint' && !hinted && !reading) { hinted = true; m.note = hintText(kind); paintNote(m); }
     if (st === 'timeout') { timedOut = { secs: got ? lim.stall : lim.first, got }; ctl.abort('Zaman aşımı'); }
   }, 1000);
   let last = null;
@@ -1767,7 +1949,8 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   if (last) {
     delete last.live; delete last.note; last.text = String(last.text || '');
     if (timedOut) { const msg = timeoutText({ kind, secs: timedOut.secs, got: timedOut.got, thinkChars: thinkN }); if (last.text.trim()) last.text += `\n\n---\n${msg}`; else { last.text = msg; last.err = true; } }
-    else if (!last.err && !last.text.trim()) last.text = ctl.signal.aborted ? '(Durduruldu.)' : toolsRan ? 'Tamam.' : emptyAnswerText({ thinkChars: thinkN, finish, maxTokens: Math.max(CFG.maxTokens || 0, 900) });
+    /* yalın istekte cevap sınırı kullanıcının ayarıdır (900'e yükseltilmez): açıklamadaki sayı gönderilen sınırla aynı olsun */
+    else if (!last.err && !last.text.trim()) last.text = ctl.signal.aborted ? '(Durduruldu.)' : toolsRan ? 'Tamam.' : emptyAnswerText({ thinkChars: thinkN, finish, maxTokens: lite ? CFG.maxTokens : Math.max(CFG.maxTokens || 0, 900) });
   }
   if (last && !last.err && CFG.api.provider === ROUTER_ID && lastRoute?.at >= ctl.startedAt) last.route = lastRoute.chip;
   endTask(ctl); renderChat(); persistChat();
@@ -1788,7 +1971,7 @@ async function runGodmodeChatTurn(question, { typed, reply: rq, atts, fileCtx } 
   if (!G) { toast('GodMode yüklenemedi; sayfayı yenile.'); return; }
   await G.probeGateway().catch(() => {});
   const list = G.targets();
-  const history = ctxPool().map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: String(m.text || '').slice(0, 1500) })).filter((m) => m.content);
+  const history = ctxPool(WIDE).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: String(m.text || '').slice(0, 1500) })).filter((m) => m.content);
   const user = { id: uid(), at: Date.now(), role: 'user', text: typed || question, ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) };
   if (!list.length) {
     chat.push(user, { id: uid(), role: 'assistant', via: 'GodMode', at: Date.now(), err: true, text: '**GodMode için bağlı model yok.** Sahte yanıt üretilmez; en az bir gerçek model gerekir.\n\n' + G.statusText({ on: gmOn }) });
@@ -1864,8 +2047,7 @@ async function ask(question, { reply: rq, atts, voice, fileCtx } = {}) {
   if (CFG.agent !== false && engine.kind !== 'demo' && engine.kind !== 'none') {
     return askAgent(question, { reply: rq, atts, voice, fileCtx });
   }
-  const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((m) => m.id === rq.id)?.text || rq.text).slice(0, 600)}")\n\n${question}` : question;
-  const { messages, cites } = buildChatMessages(full, { voice, fileCtx });
+  const { messages, cites } = buildChatMessages(withQuote(question, rq), { voice, fileCtx, raw: question });
   const fitted = await fitSystem(messages);
   ctxSay(cites.length ? `${cites.length} kaynak parçası kullanıldı · bağlam ${engine.nctx}` : '');
   const res = await run({ userText: question, messages: fitted, cites, maxTokens: CFG.maxTokens, demo: demoAnswer(cites), reply: rq, atts });
@@ -2094,10 +2276,11 @@ function restoreLastModel({ quiet = false } = {}) {
       return false;
     }
     if (engine.kind === 'none') setModelUi('busy', `Son model açılıyor: ${src.label}`);
-    await w.loadModelFromUrl(modelSource(src), { n_ctx: src.nctx, ...(src.useGpu ? {} : { n_gpu_layers: 0 }) });
+    await w.loadModelFromUrl(modelSource(src), { n_ctx: src.nctx, n_batch: readBatch(src.useGpu, !!src.mmprojUrl), ...(src.useGpu ? {} : { n_gpu_layers: 0 }) });
+    lastRun = null;
     /* açılırken başka bir motor seçildiyse (API, sunucu, demo) o seçim kalır; bu model bellekten atılır */
     if (engine.kind !== before) { try { await w.exit(); } catch {} if (engine.wllama === w) engine.wllama = null; return false; }
-    engine.kind = 'wllama'; engine.nctx = src.nctx; engine.label = src.label; engine.hardStopped = false; CFG.engine = 'wllama'; saveCfg(); setModelUi('ok', src.label);
+    engine.kind = 'wllama'; engine.nctx = src.nctx; engine.gpu = !!(src.useGpu && navigator.gpu); engine.label = src.label; engine.hardStopped = false; CFG.engine = 'wllama'; saveCfg(); setModelUi('ok', src.label);
     return true;
   })().catch((e) => { if (engine.kind === 'none') setModelUi('', 'Son model açılamadı'); if (!quiet) toast('Son model açılamadı: ' + (e?.message || e)); console.warn('Son model açılamadı:', e); return false; })
     .finally(() => { restoring = null; });
@@ -2124,7 +2307,7 @@ async function loadModel() {
     if (restoring) { dlSay('Son model açılıyor; bitince seçtiğin yüklenecek…'); await restoring; }
     if (engine.kind === 'wllama' && engine.wllama) { try { await engine.wllama.exit(); } catch {} engine.wllama = null; engine.kind = 'none'; }
     const w = await getWllama();
-    const opts = { n_ctx: nctx, ...(useGpu ? {} : { n_gpu_layers: 0 }), progressCallback: ({ loaded, total }) => {
+    const opts = { n_ctx: nctx, n_batch: readBatch(useGpu), ...(useGpu ? {} : { n_gpu_layers: 0 }), progressCallback: ({ loaded, total }) => {
       const pct = total ? Math.round((loaded / total) * 100) : 0;
       if (total && loaded >= total && !downloadedAt) downloadedAt = Date.now();
       dlSay(downloadedAt ? 'İndirildi; model belleğe alınıyor…' : `İndiriliyor… %${pct} (${(loaded / 1e9).toFixed(2)} / ${(total / 1e9).toFixed(2)} GB)`, pct);
@@ -2137,10 +2320,10 @@ async function loadModel() {
     else if (preset.vision) {
       dlSay('Görüntü kodlayıcı aranıyor…');
       mmproj = await resolveMmproj(preset.repo);
-      await w.loadModelFromUrl({ url: hfUrl(preset.repo, preset.file), mmprojUrl: hfUrl(preset.repo, mmproj) }, opts); label = preset.name;
+      await w.loadModelFromUrl({ url: hfUrl(preset.repo, preset.file), mmprojUrl: hfUrl(preset.repo, mmproj) }, { ...opts, n_batch: readBatch(useGpu, true) }); label = preset.name;
     }
     else { await w.loadModelFromUrl(hfUrl(preset.repo, preset.file), opts); label = preset.name; }
-    engine.kind = 'wllama'; engine.nctx = nctx; engine.label = label; engine.hardStopped = false; CFG.engine = 'wllama'; saveCfg(); setModelUi('ok', label); dlSay('Hazır.', 100, true); $('#modelDlg').close();
+    engine.kind = 'wllama'; engine.nctx = nctx; engine.gpu = !!(useGpu && navigator.gpu); engine.label = label; engine.hardStopped = false; lastRun = null; CFG.engine = 'wllama'; saveCfg(); setModelUi('ok', label); dlSay('Hazır.', 100, true); $('#modelDlg').close();
     notify(`${label.replace(/\s*\(.*\)$/, '')} hazır ✓ Sohbete yazabilirsin.`, { kind: 'ok' });
     /* diskten seçilen dosya geri açılamaz: kayıtta kaynak tutulmaz (yoksa önbellekteki hazır model yanlışlıkla açılırdı) */
     lastModelRec = file ? { label, nctx, useGpu, local: true } : { label, nctx, useGpu, preset: preset?.id, repo, file: hfile, url, ...(mmproj ? { mmproj } : {}) };
@@ -2275,6 +2458,7 @@ $('#composer').onsubmit = async (e) => {
   }
   { const ri = t && !pending.length && nb ? reachIntent(t) : null; if (ri) { clearQ(); reachCmd(ri, t); return; } } /* "kaynak kanalları", "yedek okuyucuları kapat" */
   if (nb) { const swf = pending.find((p) => p.swf); const fi = flashIntent(t, { hasSwf: !!swf }); if (fi && (fi.kind === 'play' ? swf : !pending.length || fi.kind === 'url')) { clearQ(); flashCmd(fi, t, fi.kind === 'play' ? swf : null); return; } } /* Flash (SWF): ekli .swf, "flash oynat", .swf adresi */
+  { const ci = t && !pending.length && nb ? compactIntent(t) : null; if (ci) { clearQ(); await compactCmd(ci, t); return; } } /* "sohbeti sıkıştır", "sohbet özeti", "sıkıştırmayı geri al", "otomatik sıkıştırmayı aç" */
   { const si = t && !pending.length ? settingsIntent(t) : null; if (si) { clearQ(); await settingsChat(si.section, t); return; } } /* Ayarlar: sohbette adım adım kart (düğme ve pencere yok) */
   { const sl = t && !pending.length ? slideIntent(t) : null; if (sl) { clearQ(); await postSlide(sl, t); return; } }
   if (t && !pending.length) { const ri = routerIntent(t, { on: routerOn(), combos: RT().combos }); if (ri) { clearQ(); routerCmd(ri, t); return; } } /* Class yönlendirici: "yönlendirici kur", "kullanım raporu"… */
@@ -3020,6 +3204,7 @@ async function sendPlain(t) {
   const { atts, files, rq, fileCtx } = await takeComposer();
   if (!t) { chat.push({ id: uid(), at: Date.now(), role: 'user', text: '', atts, ...(rq ? { reply: rq } : {}) }); renderChat(); persistChat(); toast(`${files.filter((f) => f.ok).length} dosya kaynak olarak eklendi.`); return; }
   await ask(t, { reply: rq, atts, fileCtx });
+  afterAnswer();
 }
 $('#attBtn').onclick = () => $('#chatFile').click();
 
@@ -5385,6 +5570,6 @@ window.defterApp = { mediaApi: () => (CFG.api.provider === ROUTER_ID ? routeMedi
     else if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, newChat, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, settingsChat, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  }, chatTask, chatFiles, newChat, compact: { run: (o) => compactChat(o), intent: compactIntent, summary: () => ctxSummary(), folded: () => foldOld && lastSumIndex(chat) > 0, lastFit: () => lastFit, lastRun: () => lastRun }, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, settingsChat, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);

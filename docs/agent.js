@@ -8,6 +8,7 @@
 
 import { cloudErrorMessage, geminiFallback } from './providers.js';
 import { reasoningOf, thinkSplitter, stripThink, dropThinkHead } from './thinkstream.js';
+import { promptProfile } from './compact.js';
 
 const MAX_STEPS = 6;
 const H = () => window.defterHub;
@@ -113,6 +114,11 @@ export function createAgent(d) {
     const smallLocal = d.engine?.kind !== 'openai' && (d.engine?.nctx || 0) > 0 && d.engine.nctx <= 2048;
     return { sources: d.sources().length > 0, image: true, tts: srv || !!api.tts || browserTts, music: srv, video: srv, web: srv, jarvis: typeof d.jarvis === 'function' && !smallLocal };
   }
+
+  /* Tarayıcıda işlemciyle çalışan model (telefon; bağlam ≤ 2048 ya da ekran kartı yok): araç listesi ve ajan yönergesi hiç gönderilmez. Liste tek başına ~2.600 karakterdi;
+     küçük model onu okurken kullanıcı bir dakikadan uzun bekliyordu ve araç çağırmayı zaten beceremiyordu. Görsel, ses, özet, kaynak ekleme
+     gibi işler bu modelde de yazıyla çalışır: onları sohbet kutusundaki komut ayrıştırıcıları (modelsiz) yapar. */
+  const isLite = () => promptProfile({ kind: d.engine?.kind, nctx: d.engine?.nctx, gpu: d.engine?.gpu }).lite;
 
   const sysText = (tools, native) => [
     'Sen Class’ın tek sohbet asistanısın. Kullanıcıyla Türkçe konuşursun; gerektiğinde aşağıdaki araçları kendin, sırayla kullanırsın ve her şey bu sohbette olur.',
@@ -222,9 +228,14 @@ export function createAgent(d) {
     };
     return { push, done, text: () => full };
   }
-  async function callText(messages, { signal, onToken, onThink, onFinish, onAct }) {
+  async function callText(messages, { signal, onToken, onThink, onFinish, onAct, onProgress, lite }) {
+    if (lite) { /* araçsız düz sohbet: cevap süzülmeden akar, uzunluk kullanıcının ayarı kadar */
+      let all = '';
+      await d.chatStream(messages, { signal, maxTokens: d.CFG.maxTokens, onToken: (t) => { all += t; onToken(t); }, onThink, onFinish, onAct, onProgress, speed: true });
+      const text = stripThink(all); return { text, calls: [], raw: text };
+    }
     const f = textFilter(onToken);
-    await d.chatStream(messages, { signal, maxTokens: Math.max(d.CFG.maxTokens, 900), onToken: (t) => f.push(t), onThink, onFinish, onAct });
+    await d.chatStream(messages, { signal, maxTokens: Math.max(d.CFG.maxTokens, 900), onToken: (t) => f.push(t), onThink, onFinish, onAct, onProgress, speed: true });
     f.done();
     const full = stripThink(f.text()); const c = findCall(full);
     return { text: c ? c.before : full, calls: c ? [{ id: `txt_${Date.now()}`, name: c.name, args: c.args }] : [], raw: full };
@@ -233,19 +244,20 @@ export function createAgent(d) {
   /* ---------- döngü ---------- */
   const nativeOff = new Set(); /* araç çağırmayı desteklemeyen sağlayıcı + model */
   async function run(question, { messages, cites, signal, onLive }) {
-    const c = await caps(); const tools = TOOLS.filter((t) => t.avail(c));
+    const lite = isLite();
+    const c = lite ? null : await caps(); const tools = lite ? [] : TOOLS.filter((t) => t.avail(c));
     const key = `${d.CFG.api.base}|${d.CFG.api.model}`;
     /* yönlendiricide kurul / boru hattı birden çok modele sorar: araç çağrısı yazıyla (ARAÇ satırı) yapılır, yanıtlar birleştirilebilsin */
     let native = d.engine.kind === 'openai' && !nativeOff.has(key) && !d.routeMulti?.();
     const x = { cites: [...(cites || [])], steps: [], signal };
     const base = messages[0]; const sysBase = base.content;
-    const msgs = [...messages]; msgs[0] = { ...base, content: sysText(tools, native) + '\n\n' + sysBase };
+    const msgs = [...messages]; if (!lite) msgs[0] = { ...base, content: sysText(tools, native) + '\n\n' + sysBase };
     let live = onLive.start(), used = 0;
     for (let turn = 0; ; turn++) {
       const last = used >= MAX_STEPS;
       const onToken = (t) => { live.text = dropThinkHead(live.text + t); onLive.update(live); };
       /* düşünme ilerlemesi, bitiş nedeni ve canlılık: askAgent'in bekçisi (zaman aşımı, sayaç, dürüst boş cevap) kullanır */
-      const hooks = { onThink: (t) => onLive.think?.(live, t), onFinish: (f) => onLive.finish?.(live, f), onAct: () => onLive.act?.(live) };
+      const hooks = { onThink: (t) => onLive.think?.(live, t), onFinish: (f) => onLive.finish?.(live, f), onAct: () => onLive.act?.(live), onProgress: (p) => onLive.progress?.(live, p), lite };
       let r;
       try {
         if (native) r = await callNative(msgs, last ? [] : tools, { signal, onToken, ...hooks });

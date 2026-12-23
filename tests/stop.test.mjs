@@ -40,6 +40,58 @@ test('sözcük geldiyse ve iş takılırsa worker kurtarma ile sonlandırılır'
   guard.cleanup();
 });
 
+test('çıktı yokken sabır verildiyse ve iş o sürede biterse worker korunur (okuma sırasında Durdur)', async () => {
+  const ctl = new AbortController();
+  let hard = 0;
+  const guard = createStopGuard({ signal: ctl.signal, hasOutput: () => false, hardStop: () => { hard += 1; }, patience: () => 40 });
+  const work = sleep(10).then(() => guard.markDone());
+  const race = Promise.race([work, guard.stopped]);
+  ctl.abort();
+  await assert.rejects(race, (e) => e?.name === 'AbortError'); /* çağıran yine hemen serbest kalır */
+  await sleep(80);
+  assert.equal(hard, 0);
+  guard.cleanup();
+});
+
+test('çıktı yokken sabır dolarsa worker sonlandırılır', async () => {
+  const ctl = new AbortController();
+  let hard = 0;
+  const guard = createStopGuard({ signal: ctl.signal, hasOutput: () => false, hardStop: () => { hard += 1; }, patience: 40 });
+  const race = Promise.race([new Promise(() => {}), guard.stopped]);
+  ctl.abort();
+  await race.catch(() => {});
+  assert.equal(hard, 0); /* hemen değil */
+  await sleep(90);
+  assert.equal(hard, 1);
+  guard.cleanup();
+});
+
+test('sabır beklerken yeni görev başladıysa worker öldürülmez', async () => {
+  const ctl = new AbortController();
+  const newer = { startedAt: Date.now() + 1000, signal: new AbortController().signal };
+  let hard = 0;
+  const guard = createStopGuard({ signal: ctl.signal, hasOutput: () => false, activeTasks: [newer], hardStop: () => { hard += 1; }, patience: 40 });
+  const race = Promise.race([new Promise(() => {}), guard.stopped]);
+  ctl.abort();
+  await race.catch(() => {});
+  await sleep(90);
+  assert.equal(hard, 0);
+  guard.cleanup();
+});
+
+test('sabır işlevi hata verirse ya da sayı değilse eski davranış: hemen sonlandırılır', async () => {
+  for (const patience of [() => { throw new Error('x'); }, () => NaN, -5, 'abc']) {
+    const ctl = new AbortController();
+    let hard = 0;
+    const guard = createStopGuard({ signal: ctl.signal, hasOutput: () => false, hardStop: () => { hard += 1; }, patience });
+    const race = Promise.race([new Promise(() => {}), guard.stopped]);
+    ctl.abort();
+    await race.catch(() => {});
+    assert.equal(hard, 1);
+    guard.cleanup();
+  }
+});
+
 test('yeni görev başladıysa eski iptal worker öldürmez', async () => {
   const ctl = new AbortController();
   const newer = { startedAt: Date.now() + 1000, signal: new AbortController().signal };

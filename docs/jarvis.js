@@ -369,6 +369,7 @@ export const HELP = [
   '- **en üste çık** / **en alta in**, bir adres + **aç**',
   '- **hatırla: …** (aklımda tutarım, sohbette kullanırım), **neleri hatırlıyorsun**, **unut: …**, **hafızanı temizle**',
   '- **geri al**: son yaptığım işi geri alır · **ne yaptın**: bu oturumda yaptıklarım · **zamanlayıcıyı iptal et**',
+  '- **sohbeti sıkıştır**: uzayan sohbeti kısa bir özete indirir (model öncesini unutmaz; mesajlar silinmez) · **sohbet özeti** · **sıkıştırmayı geri al**',
   '',
   'Birkaç işi tek cümlede söyleyebilirsin: “koyu temaya geç, 10 dakika sonra mola hatırlat ve ayarları aç”. Adımları sohbette tek tek gösterir, her birini kontrol ederim.',
   'Türkçe karakter olmadan ya da küçük yazım hatasıyla yazsan da anlarım (“ayarlari ac”); öyle anladığımı da söylerim.',

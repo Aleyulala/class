@@ -103,10 +103,12 @@ export function thinkLabel({ chars = 0, secs = 0 } = {}) {
   const t = secs > 0 ? ` · ${secs} sn` : '';
   return chars > 0 ? `Düşünüyor… model akıl yürütüyor (${fmtK(chars)} karakter)${t}` : `Düşünüyor…${t}`;
 }
+/* Öğütler yalnız gerçekten işe yarayan adımları söyler. "Sohbeti sıkıştır" burada önerilmez: modele her istekte zaten yalnız son birkaç
+   mesaj gider; sıkıştırma isteği kısaltmaz (üstüne özeti ekler) ve yerel modelde kendisi de uzun sürer. */
 const KIND_TIP = {
   openai: 'Sağlayıcı şu an yoğun olabilir ya da bağlantı kopmuş olabilir. Yeniden gönder; sürerse başka bir model seç (“model seç” yaz).',
   server: 'Yerel sunucudaki model hâlâ yükleniyor ya da takılmış olabilir. Sunucu penceresine bak; gerekirse sunucuyu yeniden başlat.',
-  wllama: 'Tarayıcıdaki model bu cihazda çok yavaş çalışıyor olabilir. Daha küçük bir model seç (“model seç” yaz) ya da daha kısa bir soru dene.',
+  wllama: 'Tarayıcıdaki model bu cihazda çok yavaş çalışıyor olabilir. Daha kısa bir soru dene; soru kaynaklarla ilgili değilse Kaynaklar’da “Tümünü seç” işaretini kaldır. Sürerse “model seç” yaz: daha küçük bir model varsa onu, yoksa çevrimiçi bir modeli seç.',
 };
 /** Zaman aşımı açıklaması (markdown). got: önceden bir şey gelmiş miydi. */
 export function timeoutText({ kind, secs, got, thinkChars = 0 }) {
@@ -129,5 +131,7 @@ export function emptyAnswerText({ thinkChars = 0, finish = '', maxTokens = 0 } =
 export function hintText(kind) {
   return kind === 'openai'
     ? 'Sağlayıcıdan henüz yanıt gelmedi. Biraz daha bekleyebilir ya da **Durdur**’a basıp başka bir model seçebilirsin.'
-    : 'İlk sözcük gecikiyor. Model işlemciyle çalışıyorsa normal olabilir; **Durdur** ile iptal edip daha küçük bir model deneyebilirsin.';
+    : kind === 'wllama'
+      ? 'İlk sözcük gecikiyor: model önce soruyu, son mesajları ve kaynak parçalarını okur; işlemciyle çalışırken bu yavaş olabilir. Bekleyebilir ya da **Durdur** ile iptal edebilirsin. Soru kaynaklarla ilgili değilse Kaynaklar’da “Tümünü seç” işaretini kaldırmak okunacak yazıyı azaltır.'
+      : 'İlk sözcük gecikiyor. Model hâlâ yükleniyor ya da işlemciyle çalışıyor olabilir; **Durdur** ile iptal edip daha küçük bir model deneyebilirsin.';
 }

@@ -44,6 +44,10 @@ test('hata türleri: sağlayıcıların gerçek mesajları', () => {
   assert.equal(k(400, 'User location is not supported for the API use.'), 'region');
   assert.equal(k(403, 'Permission denied'), 'perm');
   assert.equal(k(400, "This model's maximum context length is 8192 tokens"), 'long');
+  /* tarayıcıdaki yerel modelin (wllama / llama.cpp) bağlam taşması: gerçek çalıştırıcının verdiği metin */
+  assert.equal(k(0, 'request (2643 tokens) exceeds the available context size (2048 tokens), try increasing it'), 'long');
+  assert.equal(k(400, 'the request exceeds the context window', 'exceed_context_size_error'), 'long');
+  assert.match(explainError({ message: 'request (2643 tokens) exceeds the available context size (2048 tokens), try increasing it' }, { kind: 'wllama' }).fix, /Soruyu kısalt ya da Kaynaklar’dan daha az kaynak seç/);
   assert.equal(k(503, 'The model is overloaded. Please try again later.'), 'server');
   assert.equal(k(0, 'Sunucuya ulaşılamadı', 'GATEWAY_OFFLINE'), 'local');
   assert.equal(k(400, 'Invalid value at messages[0]'), 'badreq');

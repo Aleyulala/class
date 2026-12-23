@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { reasoningOf, thinkSplitter, stripThink, dropThinkHead, idleLimits, idleState, thinkLabel, timeoutText, emptyAnswerText } from '../docs/thinkstream.js';
+import { reasoningOf, thinkSplitter, stripThink, dropThinkHead, idleLimits, idleState, thinkLabel, timeoutText, emptyAnswerText, hintText } from '../docs/thinkstream.js';
 
 const feed = (parts) => {
   const sp = thinkSplitter(); let text = '', think = '';
@@ -70,7 +70,7 @@ test('metinler: düşünme ilerlemesi, zaman aşımı, boş cevap — sahte "Tam
   assert.equal(thinkLabel({ secs: 7 }), 'Düşünüyor… · 7 sn');
   assert.match(thinkLabel({ chars: 1500, secs: 12 }), /akıl yürütüyor \(1,5 bin karakter\) · 12 sn/);
   assert.match(timeoutText({ kind: 'openai', secs: 120, got: false }), /120 saniyedir hiç yanıt vermedi/);
-  assert.match(timeoutText({ kind: 'wllama', secs: 300, got: false }), /Daha küçük bir model/);
+  assert.match(timeoutText({ kind: 'wllama', secs: 300, got: false }), /daha küçük bir model/);
   assert.match(timeoutText({ kind: 'server', secs: 60, got: true, thinkChars: 900 }), /Düşünmeye başlamıştı/);
   const lim = emptyAnswerText({ thinkChars: 3200, finish: 'length', maxTokens: 900 });
   assert.match(lim, /sınırına ulaştı/); assert.match(lim, /cevap uzunluğu 2000/);
@@ -128,4 +128,12 @@ test('ajan (metin protokolü): açılışı istemde kalan "…</think>" cevabı 
   });
   const { r } = await runAgent(agent);
   assert.equal(r.text, 'Selam!');
+});
+
+test('gecikme ipucu ve zaman aşımı: yalnız işe yarayan adımlar; "sohbeti sıkıştır" hız öğüdü olarak verilmez', () => {
+  for (const t of [hintText('wllama'), hintText('openai'), hintText('server'), timeoutText({ kind: 'wllama', secs: 300, got: false }), timeoutText({ kind: 'openai', secs: 9, got: true }), timeoutText({ kind: 'server', secs: 9, got: true })])
+    assert.doesNotMatch(t, /sıkıştır/);
+  assert.match(hintText('wllama'), /Durdur/); assert.match(hintText('wllama'), /Tümünü seç/);
+  const tl = timeoutText({ kind: 'wllama', secs: 300, got: false });
+  assert.match(tl, /Daha kısa bir soru dene/); assert.match(tl, /çevrimiçi bir modeli seç/);
 });

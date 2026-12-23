@@ -3291,3 +3291,10 @@ a.abUrl:hover{color:var(--ac);text-decoration:underline}
 .abTaskDone .abSteps{margin-top:6px}
 .abConfirm{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;border:1px solid var(--ac);background:var(--p)}
 @media (pointer:coarse){.abChip,.abMore{min-height:40px}.abAct .btn,.abBtns .btn,.abOpts .btn{min-height:44px}}
+
+/* ---- Sohbeti sıkıştır: katlanan eski mesajlar + özet mesajı ---- */
+.foldRow{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:44px;margin:2px 0 10px;padding:8px 14px;border:1px dashed color-mix(in srgb,var(--mu) 45%,transparent);border-radius:var(--r);background:transparent;color:var(--mu);font:inherit;font-size:13px;cursor:pointer}
+.foldRow:hover{background:var(--p2);color:var(--tx)}
+.foldRow:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.foldRow .foldGo{color:var(--ac);font-weight:600}
+.msg.sumMsg .mBd{border-left:3px solid var(--ac);padding-left:12px}

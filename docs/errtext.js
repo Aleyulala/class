@@ -26,7 +26,7 @@ export function errorKind(e = {}) {
   if (status === 402 || /insufficient credits|requires more credits|payment required/i.test(s)) return 'credit';
   if (status === 429 || /QUOTA_EXCEEDED|RATE_LIMITED|RESOURCE_EXHAUSTED|quota|rate.?limit|too many requests/i.test(s)) return 'quota';
   if (status === 401 || /MISSING_API_KEY|AUTH_ERROR|API_KEY_INVALID|api key not valid|invalid api.?key|incorrect api key|no auth credentials|unauthori[sz]ed|invalid x-api-key|authentication|missing.{0,20}(api.?)?key/i.test(s)) return 'key';
-  if (status === 413 || /context.?length|maximum context|too long|token limit|exceeds the (maximum|limit)|PAYLOAD_TOO_LARGE/i.test(s)) return 'long';
+  if (status === 413 || /context.?length|maximum context|too long|token limit|exceeds the (maximum|limit|available context)|exceed_context_size|context (size|window)|PAYLOAD_TOO_LARGE/i.test(s)) return 'long';
   if (/\bSAFETY\b|blocked|content.?policy|moderation|flagged/i.test(s)) return 'safety';
   if (status === 403 || /PERMISSION_DENIED|permission|forbidden|not allowed/i.test(s)) return 'perm';
   if (status === 404 || /model_not_found|is not found|not found for api|does not exist|no such model|unknown model|invalid model/i.test(s)) return 'model';
@@ -71,7 +71,7 @@ export function explainError(e, ctx = {}) {
       'Sohbete “modelleri listele” yaz, listeden birini “modeli … yap” diye seç.'],
     credit: [`${who} hesabında kredi kalmadı.`, `Hesabına kredi ekle ya da ücretsiz bir servise geç. ${other}`],
     quota: [`${who} kullanım sınırı doldu.`, `Kısa sürede çok istek gitti ya da kullanım hakkı (kota) bitti. Birkaç dakika bekleyip yeniden dene; sürerse hesabındaki kotaya bak. ${other}`],
-    long: ['Mesaj ya da seçili kaynaklar bu model için çok uzun.', 'Kaynaklar’dan daha az kaynak seç ya da soruyu kısalt.'],
+    long: ['Soru, son mesajlar ya da seçili kaynaklar bu model için çok uzun.', 'Soruyu kısalt ya da Kaynaklar’dan daha az kaynak seç. Sürerse “yeni sohbet” yazıp temiz bir sohbette sor.'],
     safety: [`${who} bu soruyu kendi güvenlik kuralları yüzünden yanıtlamadı.`, 'Soruyu farklı sözcüklerle yeniden sor.'],
     server: [`${who} şu an yanıt veremiyor.`, 'Sorun servisin kendisinde; biraz sonra yeniden dene.'],
     badreq: [`${who} isteği kabul etmedi.`, 'Seçili model ya da bir ayar bu servise uymuyor olabilir. “modelleri listele” yazıp listedeki bir modeli seç.'],
