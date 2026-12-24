@@ -129,11 +129,12 @@ test('yeni cihazda yedek: Genel sohbet iki tane olmaz, konuşmalar ve ayarlar ge
 
 /** Plan isteğini bekletir; bırak() cevabı yollar */
 async function heldPlan(page) {
-  const st = { hits: 0, go: () => {}, stopped: 0 };
+  const st = { hits: 0, go: () => {}, stopped: 0, fail: false };
   await page.context().route(API, async (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
     if (!/adıma böl/.test(r.request().postData() || '')) return r.fulfill(reply('Kısa cevap.'));
-    st.hits++; await new Promise((x) => { st.go = x; }); return r.fulfill(reply('1. Konuları listele\n2. Özet çıkar\n3. Soru çöz')).catch(() => { st.stopped++; });
+    st.hits++; await new Promise((x) => { st.go = x; }); if (st.fail) return r.fulfill({ status: 401, headers: CORS, contentType: 'application/json', body: '{"error":{"message":"Invalid API key provided"}}' });
+    return r.fulfill(reply('1. Konuları listele\n2. Özet çıkar\n3. Soru çöz')).catch(() => { st.stopped++; });
   });
   return st;
 }
@@ -171,10 +172,16 @@ test('“… için plan yap”: istendiği deftere yazılır; beklerken görün�
     P.go(); await until(async () => (await todo(biyo)).length === 5, 'plan'); assert.deepEqual(await todo(biyo), ['deney raporu', 'kitabı getir', ...PLAN]);
     await page.waitForFunction(() => /3 adım/.test([...document.querySelectorAll('#msgs > .msg')].at(-1).innerText)); assert.equal(await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg.me')].at(-1).innerText.includes('plan yap')), true);
   });
+  await t.test('plan arkada hazırlanırken öbür defterde soru sorulabilir; model hata verirse nedeni Türkçe söylenir, liste aynı kalır', async () => {
+    const L = await todo(biyo); await send('lab için plan yap'); await until(() => P.hits === 4, 'plan isteği'); await page.click('#backBtn'); await page.waitForFunction(() => !window.defterApp.current(), null, { timeout: 4000 });
+    await go(tarih); await send('Lozan ne zaman imzalandı?'); await page.waitForFunction(() => /Kısa cevap/.test([...document.querySelectorAll('#msgs > .msg')].at(-1).innerText)); P.fail = true; const k0 = await page.evaluate(() => window.__notes.length); P.go();
+    const n = await page.waitForFunction((k) => window.__notes.slice(k).find((x) => /hazırlanamadı/.test(x)) || false, k0, { timeout: 6000 }).then((h) => h.jsonValue()); assert.match(n, /Biyoloji/); assert.doesNotMatch(n, ENG); assert.doesNotMatch(n, /Invalid/);
+    P.fail = false; assert.deepEqual(await todo(biyo), L); assert.doesNotMatch(await text(), /lab için/); await go(biyo);
+  });
   await t.test('defter bu arada silindiyse hiçbir şey yazılmaz', async () => {
-    await send('final için plan yap'); await until(() => P.hits === 4, 'plan isteği'); await page.click('#backBtn'); await page.waitForFunction(() => !window.defterApp.current(), null, { timeout: 4000 });
+    const L = await todo(biyo); await send('final için plan yap'); await until(() => P.hits === 5, 'plan isteği'); await page.click('#backBtn'); await page.waitForFunction(() => !window.defterApp.current(), null, { timeout: 4000 });
     await page.locator('.pxCard', { hasText: 'Biyoloji' }).first().locator('.pxMore').click(); await page.getByRole('menuitem', { name: /^Sil/ }).click(); await until(async () => !(await titles(page)).includes('Biyoloji'), 'silme');
-    P.go(); await page.waitForTimeout(700); assert.ok(!(await todo(biyo)).some((x) => PLAN.includes(x))); assert.equal((await todoNote(biyo)).length, 0); assert.deepEqual(await titles(page), ['Tarih']); assert.equal(((await kv(page, 'chat:' + biyo)) || []).length, 0);
+    P.go(); await page.waitForTimeout(700); assert.deepEqual(await todo(biyo), L); assert.equal((await todoNote(biyo)).length, 0); assert.deepEqual(await titles(page), ['Tarih']); assert.equal(((await kv(page, 'chat:' + biyo)) || []).length, 0);
   });
   assert.deepEqual(errs, []);
 });
@@ -194,19 +201,22 @@ test('veritabanı bağlantısı koparsa kendiliğinden yeniden kurulur; soru, no
 test('depolama dolunca: her yolda aynı Türkçe neden; “kaydedildi” denmez; yer açılınca sohbet kendiliğinden kaydedilir', opt, async (t) => {
   const { page, errs, mk, cur, nbs, notes, say, send, asked, text, lastMsg, go } = await open(t, { model: () => reply('Kısa cevap.') });
   await mk('Boş'); const bos = (await cur()).id; await mk('Tarih'); const id = (await cur()).id; await say('hatırla: ders salı', { wait: 'msg' });
-  const cdp = await page.context().newCDPSession(page), origin = new URL(page.url()).origin; const quota = (q) => cdp.send('Storage.overrideQuotaForOrigin', { origin, ...(q ? { quotaSize: q } : {}) });
+  /* tarayıcı kalan yeri 30 sn önbelleğinde tuttuğu için gerçek kota burada taklit edilir (gerçeğiyle elle de denendi) */
+  await page.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (window.__full) throw new DOMException('The current transaction exceeded its quota limitations.', 'QuotaExceededError'); return put.apply(this, a); }; });
+  const quota = (on) => page.evaluate((x) => { window.__full = !!x; }, on);
   const FULL = /Depolama (?:alanı )?dol/i, k = () => page.evaluate(() => window.__notes.length), seen = (k0) => page.waitForFunction((x) => window.__notes.slice(x).find((y) => /depolama (?:alanı )?dol/i.test(y)) || false, k0, { timeout: 8000 }).then((h) => h.jsonValue());
   await quota(1);
   await t.test('soru: neden söylenir, soru ekranda kalır', async () => { const k0 = await k(); await send('Kurtuluş Savaşı ne zaman başladı?'); await asked(1); const n = await seen(k0); assert.doesNotMatch(n, ENG); assert.match(await text(), /Kurtuluş Savaşı/); });
   await t.test('“not al”, Nota kaydet, Yeni sohbet, defter oluştur', async () => {
     await say('not al: Malazgirt 1071', { wait: 'msg' }); assert.match((await lastMsg()).text, FULL); assert.doesNotMatch((await lastMsg()).text, /Not alındı|kaydedildi/); assert.deepEqual(await notes(), []);
     let k0 = await k(); await page.locator('#msgs > .msg:not(.me)', { hasText: 'Kısa cevap' }).first().locator('.mMore').click(); await page.getByRole('menuitem', { name: /^Nota kaydet/ }).click(); await seen(k0);
-    k0 = await k(); await page.evaluate(() => document.querySelector('#clearChat').onclick()); await seen(k0); assert.match(await text(), /Kurtuluş Savaşı/, 'sohbet yerinde durur');
+    k0 = await k(); await page.evaluate(() => { document.querySelector('#clearChat').onclick(); }); await seen(k0); assert.match(await text(), /Kurtuluş Savaşı/, 'sohbet yerinde durur');
     await say('Kimya adında defter oluştur', { wait: 'msg' }); assert.match((await lastMsg()).text, FULL); assert.deepEqual(await nbs(), ['Boş', 'Tarih'], 'kaydedilemeyen defter listede görünmez');
     assert.ok(!(await page.evaluate(() => window.__notes)).some((x) => /Nota kaydedildi|Yeni sohbet başladı/.test(x)));
   });
   await t.test('defterden çıkılsa da sohbet durur; yer açılınca kendiliğinden kaydedilir', async () => {
-    await go(bos); await go(id); assert.match(await text(), /Kurtuluş Savaşı/); await go(bos); await quota(0);
+    await go(bos); await go(id); assert.match(await text(), /Kurtuluş Savaşı/); await go(bos);
+    assert.match(JSON.stringify((await page.evaluate(() => window.defterApp.exportAll())).kv), /Kurtuluş Savaşı/, 'bu sırada alınan yedekte de var'); await quota(0);
     await until(async () => ((await kv(page, 'chat:' + id)) || []).some((m) => /Kurtuluş Savaşı/.test(m.text)), 'kendiliğinden kayıt', 25000);
     await reopen(page); await go(id); assert.match(await text(), /Kurtuluş Savaşı/); assert.match(await text(), /Kısa cevap/);
   });

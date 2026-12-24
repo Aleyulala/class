@@ -3604,20 +3604,28 @@ function persCmd(which, intent, said) {
    Liste kv deposunda "todo:<defter>" olarak durur; Notlar'da da "Yapılacaklar" notu olarak görünür (her değişiklikte güncellenir).
    Sohbetteki kart canlıdır: kutucuğa dokununca işaretlenir; eski kartlar o anki listeyi gösterir. */
 let todos = [], todosFor = '';
-async function loadTodos() { if (!nb) return []; if (todosFor !== nb.id) { todos = (await DB.get('todo:' + nb.id).catch(() => null)) || []; todosFor = nb.id; } return todos; }
-async function saveTodos(list) {
-  if (!nb) return; todos = list; todosFor = nb.id; await DB.set('todo:' + nb.id, list);
-  const body = list.length ? todoMarkdown(list) : '_Liste boş._';
-  let n = notes.find((x) => x.nbId === nb.id && x.todo);
-  if (n) { n.text = body; n.addedAt = Date.now(); await DB.put('notes', n); } else if (list.length) { n = { id: uid(), nbId: nb.id, title: 'Yapılacaklar', text: body, addedAt: Date.now(), todo: true }; notes.push(n); await DB.put('notes', n); }
-  renderNotes(); renderChat();
+/* her seferinde kayıttan okunur: yedek, öbür sekme ya da arkada biten bir plan listeyi değiştirmiş olabilir. Okunamazsa hata verir; boş liste sanılıp üstüne yazılmaz */
+async function loadTodos(id = nb?.id) { if (!id) return []; const l = (await DB.get('todo:' + id)) || []; if (nb?.id === id) { todos = l; todosFor = id; } return l; }
+/** Listeyi (ya da eldeki listeyi değiştiren işlevi) o defterin kaydına yazar; "Yapılacaklar" notu aynı işlemde yenilenir. Defter silinmişse yazmaz, false döner. */
+async function saveTodos(next, id = nb?.id) {
+  if (!id) return false; let list = null, note = null;
+  await DB.edit([['kv', 'todo:' + id], ['notebooks', id], ['notes']], ([t, b, all]) => {
+    list = note = null; if (!b) return null;
+    list = typeof next === 'function' ? next(Array.isArray(t?.value) ? t.value : []) : next;
+    const old = all.find((x) => x.nbId === id && x.todo), body = list.length ? todoMarkdown(list) : '_Liste boş._';
+    note = old ? { ...old, text: body, addedAt: Date.now() } : list.length ? { id: uid(), nbId: id, title: 'Yapılacaklar', text: body, addedAt: Date.now(), todo: true } : null;
+    return { puts: [{ s: 'kv', row: { key: 'todo:' + id, value: list } }, ...(note ? [{ s: 'notes', row: note }] : [])] };
+  });
+  if (!list) return false;
+  if (nb?.id === id) { todos = list; todosFor = id; const n = note && notes.find((x) => x.id === note.id); if (n) Object.assign(n, note); else if (note) notes.push(note); renderNotes(); renderChat(); }
+  return true;
 }
 function todoNode(m) {
   const live = nb && todosFor === nb.id; const list = live ? todos : m.todo || [];
   const head = el('div'); head.innerHTML = md(m.text || '');
   if (!list.length) return el('div', { className: 'todoMsg' }, head, el('p', { className: 'muted', textContent: 'Liste boş. “… yapılacaklara ekle” yaz ya da söyle.' }));
   return el('div', { className: 'todoMsg' }, head, el('ul', { className: 'todoList' }, ...list.map((x, i) => el('li', { className: x.done ? 'done' : '' },
-    el('label', {}, el('input', { type: 'checkbox', checked: x.done, disabled: !live, onchange: async (e) => { const l = todos.map((y) => (y.id === x.id ? { ...y, done: e.target.checked } : y)); await saveTodos(l); } }),
+    el('label', {}, el('input', { type: 'checkbox', checked: x.done, disabled: !live, onchange: async (e) => { const b = e.target, on = b.checked; try { await saveTodos((l) => l.map((y) => (y.id === x.id ? { ...y, done: on } : y))); } catch (er) { b.checked = !on; throw er; } } }),
       el('span', { className: 'todoN', textContent: `${i + 1}.` }), el('span', { textContent: x.text }))))),
     ...(live ? [] : [el('small', { className: 'muted', textContent: 'Bu kart eski; güncel liste için “yapılacaklar” yaz.' })]));
 }
@@ -3627,7 +3635,40 @@ function stay(kept) {
   const n = notebooks.find((x) => x.id === kept);
   throw Object.assign(new Error(n ? `bu iş “${qt(n.title, 40)}” defterinde yapılmıştı; önce o defteri aç` : 'o defter silinmiş'), { later: !!n });
 }
-const todoCardMsg = (text) => ({ text, extra: { kind: 'todo', todo: todos.map((x) => ({ ...x })) } });
+const todoCardMsg = (text, list = todos) => ({ text, extra: { kind: 'todo', todo: list.map((x) => ({ ...x })) } });
+/** "… için plan yap": adımları model yazar; istendiği defterin listesine eklenir. Beklerken görünür ve Durdur çalışır. Başka sayfaya geçilirse çevrimiçi istek
+    arkada sürer: sonuç yine o defterin listesine ve sohbetine yazılır, bulunulan yerde yalnız haber verilir. */
+async function planOp(c, here, later) {
+  const no = (text) => ({ text, ok: false }), AWAY = 'Sayfa değiştirildi';
+  if (needModel()) return no('Plan çıkarmak için bir model gerekiyor (yerel GGUF ya da çevrimiçi). Maddeleri kendin de “… yapılacaklara ekle” diye ekleyebilirsin.');
+  const ctl = beginTask('plan'); if (!ctl) return no('Yanıt sürüyor; önce Durdur’a bas.');
+  const name = qt(nb.title, 40), req = new AbortController(), t0 = Date.now(); let r = null, err = null, steps = [];
+  const ask = { id: uid(), at: t0, role: 'user', cmd: true, text: c.said || `${c.goal} için plan yap` }, row = { id: uid(), role: 'assistant', via: 'Jarvis', at: t0, text: 'Plan hazırlanıyor…', live: 'task' };
+  if (!c.multi) { chat.push(ask, row); renderChat(); } /* çok adımlı işte ilerlemeyi plan kartı gösterir */
+  const tick = setInterval(() => { const n = $(`#msgs .msg[data-mid="${row.id}"] .mLiveSec`); if (n) n.textContent = `${Math.round((Date.now() - t0) / 1000)} sn`; }, 1000);
+  /* geçici iki satır kalkar; kalıcısını (soru + sonuç) çağıran yazar */
+  const end = () => { clearInterval(tick); chat = chat.filter((m) => m !== ask && m !== row); if (activeTasks.has(ctl)) endTask(ctl); };
+  ctl.signal.addEventListener('abort', () => {
+    const why = ctl.signal.reason; if (why !== AWAY || engine.kind === 'wllama' || c.multi) { req.abort(why); return; }
+    end(); toast(`Plan arkada hazırlanıyor; “${name}” defterine eklenecek.`);
+  });
+  try {
+    const out = await complete([{ role: 'system', content: 'Kullanıcının hedefini 3-7 kısa, somut, yapılabilir adıma böl. Her satıra bir adım yaz, numaralandır. Açıklama, giriş ya da kapanış cümlesi yazma. Türkçe.' }, { role: 'user', content: c.goal }], { maxTokens: 300, temperature: 0.3, signal: req.signal });
+    if (!req.signal.aborted) steps = planSteps(out);
+    if (steps.length && !(await saveTodos((l) => (r = todoAdd(l, steps.join('\n'))).list, here))) return { text: '', quiet: true }; /* defter bu arada silinmiş */
+  } catch (e) { err = e; r = null; } finally { end(); }
+  if (!r) {
+    const x = err && !err.db ? explainError(err, engineCtx(err)) : { title: err?.message || '' };
+    const why = req.signal.aborted ? 'Plan durduruldu; listeye bir şey eklenmedi.' : err ? `Plan hazırlanamadı: ${x.title.replace(/[.\s]+$/, '')}.${x.fix ? ` ${x.fix}` : ''}` : 'Model kullanılabilir bir plan yazmadı; hedefi biraz daha açık yazıp yeniden dene.';
+    if (nb?.id === here && req.signal.reason !== AWAY) return no(why);
+    toast(`“${name}”: ${why}`); return { text: '', ok: false }; /* başka defterin sohbetine yazılmaz */
+  }
+  const ids = new Set(r.added.map((x) => x.id)), back = (l) => l.filter((x) => !ids.has(x.id));
+  const card = todoCardMsg(ids.size ? `**${c.goal}** için ${ids.size} adım yapılacaklara eklendi (model yazdı; gözden geçir):` : 'Planın adımları zaten listede:', r.list);
+  if (nb?.id === here) return { ...card, undo: ids.size ? later(back) : null };
+  await DB.edit([['kv', 'chat:' + here], ['notebooks', here]], ([k, n]) => (n ? { puts: [{ s: 'kv', row: { key: 'chat:' + here, value: [...(k?.value || []), ask, { id: uid(), role: 'assistant', via: 'Jarvis', at: Date.now(), text: card.text, ...card.extra }] } }] } : null)).catch(() => {}); /* liste yazıldı; sohbet satırı yazılamasa da iş olmuştur */
+  return { text: ids.size ? `“${name}” yapılacaklarına ${ids.size} adım eklendi.` : `“${name}”: planın adımları zaten listede.`, quiet: true, undo: ids.size ? async () => { if (!(await saveTodos(back, here))) throw new Error('o defter silinmiş'); } : null };
+}
 async function todoOp(c) {
   if (!nb) return { text: 'Not ve yapılacaklar için önce bir not defteri aç.', ok: false };
   const here = nb.id;
@@ -3637,7 +3678,7 @@ async function todoOp(c) {
   }
   const list = await loadTodos();
   /* geri alma yalnız aynı defterde ve ilgili maddeye dokunur (sonradan elle yapılan değişiklikler korunur) */
-  const later = (fn) => async () => { stay(here); await loadTodos(); await saveTodos(fn(todos)); };
+  const later = (fn) => async () => { stay(here); await saveTodos(fn, here); };
   if (c.act === 'todoAdd') {
     const r = todoAdd(list, c.text); await saveTodos(r.list); const ids = new Set(r.added.map((x) => x.id));
     return { ...todoCardMsg(r.added.length ? `Yapılacaklara eklendi: ${r.added.map((x) => `**${x.text}**`).join(', ')} · ${todoSummary(r.list)}.` : 'Bu madde zaten listede.'),
@@ -3655,13 +3696,7 @@ async function todoOp(c) {
     const n = list.length; const gone = c.done ? list.filter((x) => x.done) : list.slice(); await saveTodos(c.done ? list.filter((x) => !x.done) : []);
     return { ...todoCardMsg(c.done ? `${n - todos.length} tamamlanan madde silindi · ${todoSummary(todos)}.` : n ? `Liste temizlendi (${n} madde). Geri getirmek için “geri al” yaz.` : 'Liste zaten boştu.'), undo: gone.length ? later((l) => [...gone.filter((x) => !l.some((y) => y.id === x.id)), ...l]) : null };
   }
-  if (c.act === 'todoPlan') {
-    if (needModel()) return { text: 'Plan çıkarmak için bir model gerekiyor (yerel GGUF ya da çevrimiçi). Maddeleri kendin de “… yapılacaklara ekle” diye ekleyebilirsin.', ok: false };
-    const out = await complete([{ role: 'system', content: 'Kullanıcının hedefini 3-7 kısa, somut, yapılabilir adıma böl. Her satıra bir adım yaz, numaralandır. Açıklama, giriş ya da kapanış cümlesi yazma. Türkçe.' }, { role: 'user', content: c.goal }], { maxTokens: 300, temperature: 0.3 });
-    const steps = planSteps(out); if (!steps.length) return { text: 'Model kullanılabilir bir plan yazmadı; hedefi biraz daha açık yazıp yeniden dene.', ok: false };
-    const r = todoAdd(list, steps.join('\n')); await saveTodos(r.list); const ids = new Set(r.added.map((x) => x.id));
-    return { ...todoCardMsg(`**${c.goal}** için ${r.added.length} adım yapılacaklara eklendi (model yazdı; gözden geçir):`), undo: r.added.length ? later((l) => l.filter((x) => !ids.has(x.id))) : null };
-  }
+  if (c.act === 'todoPlan') return planOp(c, here, later);
   return null;
 }
 /* ---------- Uygulama komutları: defter, kaynak, not, sohbet, görünüm (ayrıştırıcı: appcmd.js) ----------
