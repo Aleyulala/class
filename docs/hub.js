@@ -2,7 +2,7 @@
    Görsel (Stable Diffusion), Ses (Kokoro/EMA TTS), Yazıya dök (Whisper), Müzik, Video, Web (arama + adres), Modeller, Sistem.
    Her panel bir kez oluşturulur; hem "Stüdyolar" penceresinde hem çalışma alanında (dock) aynı öğe kullanılır. */
 import { pi } from './icons.js';
-import { cloudErrorMessage } from './providers.js';
+import { cloudErrorMessage, ownLabel } from './providers.js';
 import { localAddress, modelFetch, localModels } from './localonly.js';
 import { pConvert, ICON as CONVERT_ICON } from './convert.js';
 import { pageText, decodePage } from './extract.js';
@@ -481,7 +481,7 @@ function pModels() {
     const loadInst = () => J('/api/llm/models').then((j) => {
       const rows = localModels(j.models).map((m) => {
         const f = typeof m === 'string' ? m : m.filename || m.name;
-        const use = btn('Kullan', async () => { st.set('Model başlatılıyor…'); try { await J('/api/llm/start', { method: 'POST', body: { model: f, contextSize: A().CFG.ctx } }); for (let i = 0; i < 150; i++) { const s = await J('/api/llm/status'); if (s.ready) break; if (s.error) throw new Error(s.error); await sleep(1200); } A().CFG.engine = 'server'; A().saveCfg(); A().setEngine('server', 'Yerel sunucu · ' + (m.displayName || f), A().CFG.ctx); st.set('Sohbet artık bu modelle çalışır.', 'ok'); } catch (e) { st.set(e.message, 'err'); } });
+        const use = btn('Kullan', async () => { st.set('Model başlatılıyor…'); try { await J('/api/llm/start', { method: 'POST', body: { model: f, contextSize: A().CFG.ctx } }); for (let i = 0; i < 150; i++) { const s = await J('/api/llm/status'); if (s.ready) break; if (s.error) throw new Error(s.error); await sleep(1200); } A().CFG.engine = 'server'; A().saveCfg(); A().setEngine('server', ownLabel(m.displayName || f), A().CFG.ctx); st.set('Sohbet artık bu modelle çalışır.', 'ok'); } catch (e) { st.set(e.message, 'err'); } });
         const del = btn('Sil', async () => { if (!confirm(`${f} silinsin mi?`)) return; try { await J('/api/llm/delete-model', { method: 'POST', body: { filename: f } }); loadInst(); } catch (e) { st.set(e.message, 'err'); } }, 'danger');
         return el('div', { className: 'hbItem' }, el('span', {}, el('b', { textContent: m.displayName || f }), el('small', { textContent: m.size || fmtB(m.sizeBytes) || '' })), el('span', { className: 'stBtns' }, use, del));
       });
@@ -622,7 +622,7 @@ async function chatUse(q, set, signal) {
   set(`${m.name} başlatılıyor…`);
   await J('/api/llm/start', { method: 'POST', body: { model: m.filename, contextSize: A().CFG.ctx }, signal });
   for (let i = 0; i < 150; i++) { const s = await J('/api/llm/status', { signal }); if (s.ready) break; if (s.error) throw new Error(s.error); await sleep(1200, signal); }
-  A().CFG.engine = 'server'; A().saveCfg(); A().setEngine('server', 'Yerel sunucu · ' + (m.name || m.filename), A().CFG.ctx);
+  A().CFG.engine = 'server'; A().saveCfg(); A().setEngine('server', ownLabel(m.name || m.filename), A().CFG.ctx);
   return { text: `**${m.name} hazır.** Sohbet artık bu modelle (yerel sunucu) çalışıyor.` };
 }
 async function chatUpdateCheck(set, signal) {

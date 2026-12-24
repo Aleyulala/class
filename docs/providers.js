@@ -18,8 +18,8 @@ export function serverId(api) {
 export const serverName = (api) => ({ ollama: 'Ollama', lmstudio: 'LM Studio' })[serverId(api)] || 'Yerel sunucu';
 /** Çalışan modelin etiketi: "Ollama · gemma3:1b", "LM Studio · …", "Yerel sunucu · …" */
 export const serverLabel = (api) => `${serverName(api)} · ${api?.model || at(api?.base, 'host')}`;
-/** Class'ın kendi sunucusunda (serve.cjs) çalışan modelin etiketi */
-export const ownLabel = (model) => `Class sunucusu · ${model}`;
+/** Class'ın kendi sunucusunda (serve.cjs) çalışan modelin etiketi; sunucunun ada eklediği "[Yerel GGUF]" ve ".gguf" yazılmaz */
+export const ownLabel = (model) => ['Class sunucusu', String(model || '').replace(/\s*\[[^\]]*\]$/, '').replace(/\.gguf$/i, '')].filter(Boolean).join(' · ');
 /** Etiketten yalnız model adı */
 export const plainModel = (label) => String(label || '').replace(/^(?:Ollama|LM Studio|Yerel sunucu|Class sunucusu) · /, '');
 

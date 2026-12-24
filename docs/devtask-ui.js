@@ -6,6 +6,7 @@
      onaylanınca kaynak güncellenir. */
 import { createTaskRunner, createMemoryWorkspace, STATUS, STATUS_LABEL, parseCriteria, parseReview, buildReviewMessages } from './devtask.js';
 import { createIndexedDbStore, createMemoryStore, TASK_DB } from './agents/store.js';
+import { serverName, plainModel } from './providers.js';
 
 const A = () => window.defterApp;
 const el = (tag, props = {}, ...kids) => {
@@ -32,9 +33,9 @@ const MAX_ROUNDS = 3;
 function modelInfo() {
   const app = A(); const e = app?.engine || { kind: 'none' }; const C = app?.CFG || { api: {} };
   const host = (() => { try { return new URL(C.api.base).host; } catch { return ''; } })();
-  const id = e.kind === 'openai' ? (C.api.model || 'API modeli') : (e.label || '').replace(/^(Yerel sunucu · |API · )/, '') || e.kind;
-  const conn = { openai: `API · ${host}`, server: 'Yerel sunucu (llama-server)', wllama: 'Tarayıcıda (wllama, WebAssembly)', demo: 'Demo (model yok)', none: 'Model seçilmedi' }[e.kind] || e.kind;
-  const local = e.kind === 'server' || e.kind === 'wllama' || (e.kind === 'openai' && /^(localhost|127\.|10\.|192\.168\.)/.test(host));
+  const id = e.kind === 'openai' ? (C.api.model || 'API modeli') : plainModel(e.label) || e.kind;
+  const conn = { openai: `${serverName(C.api)} · ${host}`, server: 'Class sunucusu (llama-server)', wllama: 'Tarayıcıda (wllama, WebAssembly)', demo: 'Demo (model yok)', none: 'Model seçilmedi' }[e.kind] || e.kind;
+  const local = !['none', 'demo'].includes(e.kind); /* Class yalnız yerel modele bağlanır */
   const rv = cfg().reviewer.trim();
   const reviewer = e.kind === 'openai' && rv ? rv : `${id} (ayrı bağlam)`;
   return { kind: e.kind, id, conn, local, implementer: id, reviewer, reviewerModel: e.kind === 'openai' ? rv : '', usable: !['none', 'demo'].includes(e.kind), key: `${e.kind}:${id}` };

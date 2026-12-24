@@ -2,12 +2,13 @@
    (göreve göre kategoriler, boyut/durum, indir/kullan, ölçüm, kendi GGUF'unu içe aktar).
    Yalnız gerçekten bilinen bilgi gösterilir: fiyat ve çıkış tarihi yalnız sağlayıcı verirse (ör. OpenRouter),
    yetenek etiketleri yalnız doğrulanınca. Canlı ses adayları kaynaklı doğrulama durumuyla, seçilemez biçimde listelenir. */
-import { SIDE_NAME } from './providers.js';
+import { serverLabel, plainModel } from './providers.js';
 import { modelFetch, localModels } from './localonly.js';
 import { fold, numberOf, pickByText, searchWords, hasWords } from './onboard.js';
 import { pctOf, jobText } from './dlqueue.js';
 
 const A = () => window.defterApp;
+const SIDE_NAME = { local: 'Ajan', ai: 'Yapay zekâ' };
 const el = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -175,7 +176,7 @@ async function apiItems() {
         ctx: m.context_length ? `${Math.round(m.context_length / 1000)}K bağlam` : '',
         badges: [SIDE_NAME[side], side === 'local' ? 'Yerel API' : 'API', C.api.model === id && A().engine.kind === 'openai' ? 'Kullanılıyor' : '', /:free$/.test(id) ? 'Ücretsiz' : '', lsGet(VERK, {})[`openai:${id}`]?.image ? 'Görüntü girişi ✓' : ''].filter(Boolean),
         link: /openrouter\.ai/.test(base) ? `https://openrouter.ai/${id}` : '', featured: C.api.model === id,
-        act: { label: 'Kullan', run: () => { C.engine = 'openai'; C.api.model = id; A().saveCfg(); A().setEngine('openai', `API · ${id}`, C.ctx); toast(`Sohbet artık ${id} ile çalışıyor.`); } },
+        act: { label: 'Kullan', run: () => { C.engine = 'openai'; C.api.model = id; A().saveCfg(); A().setEngine('openai', serverLabel(C.api), C.ctx); toast(`Sohbet artık ${id} ile çalışıyor.`); } },
       };
     }).filter(Boolean);
   } catch (e) { return [{ key: 'api:err', cat: [], side, name: 'API modelleri alınamadı', id: host, icon: IC.cloud, desc: `${host}/models: ${e.message}. Anahtarı ve adresi sohbette denetle: “ayarlarımı göster”, “anahtarımı kaydet”.`, badges: ['Bağlantı yok'] }]; }
@@ -214,7 +215,7 @@ async function bench(btn) {
     const out = await app.complete([{ role: 'user', content: 'Türkçe olarak 1’den 30’a kadar sayıları virgülle yaz.' }], { maxTokens: 96, temperature: 0 });
     const sec = (performance.now() - t0) / 1000; const tok = app.usage?.estimate ? app.usage.estimate(out) : Math.round(String(out).length / 4);
     const all = lsGet(BENCH, {}); all[`${app.engine.kind}:${app.engine.label}`] = { tps: tok / Math.max(sec, 0.01), sec, tok, at: Date.now() }; lsSet(BENCH, all);
-    const v = lsGet(VERK, {}); v[`${app.engine.kind}:${app.engine.kind === 'openai' ? (app.CFG.api.model || 'API modeli') : (app.engine.label || '').replace(/^(Yerel sunucu · |API · )/, '')}`] = { text: Date.now(), ms: Math.round(sec * 1000) }; lsSet(VERK, v);
+    const v = lsGet(VERK, {}); v[`${app.engine.kind}:${app.engine.kind === 'openai' ? (app.CFG.api.model || 'API modeli') : plainModel(app.engine.label)}`] = { text: Date.now(), ms: Math.round(sec * 1000) }; lsSet(VERK, v);
     toast(`≈ ${(tok / Math.max(sec, 0.01)).toFixed(1)} token/sn (${tok} token, ${sec.toFixed(1)} sn)`);
   } catch (e) { toast('Ölçüm başarısız: ' + (e.message || e)); }
   render();

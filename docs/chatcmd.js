@@ -13,7 +13,7 @@ const PROVIDER_RX = [
   ['xai', /\bgrok|\bxai\b/i],
   ['ollama', /\bollama/i],
   ['lmstudio', /lm\s*studio/i],
-  ['omniroute', /omni\s*e?\s*route/i],
+  ['omniroute', /omni\s*e?\s*route|yönlendirici|\brouter/i],
   ['hf', /hugging\s*face|\bhf\b/i],
 ];
 /** Metinde geçen servis (ilk eşleşen); yoksa ''. */
@@ -21,7 +21,7 @@ export function findProvider(t) {
   for (const [id, rx] of PROVIDER_RX) if (rx.test(String(t || ''))) return id;
   return '';
 }
-const NAME_FILL = /^(?:api|ai|pro|flash|lite|mini|nano|ultra|turbo|plus|sonnet|opus|haiku|(?:model|servis|sunucu|saglayici)\w*|v?\d[\d.o]*|s?i?[ny]?[aeiu]|y?l[ae])$/;
+const NAME_FILL = /^(?:api|ai|pro|flash|lite|mini|nano|ultra|turbo|plus|sonnet|opus|haiku|yerel|bilgisayarimdaki|(?:model|servis|sunucu|saglayici)\w*|v?\d[\d.o]*|s?i?[ny]?[aeiu]|y?l[ae])$/;
 /** Metnin tamamı bir servisin adı mı ("gemini'yi", "gemini 3 pro", "openai api'si")? "gpt-oss" ve "gemini ile gpt" değildir → ''. */
 export function providerName(t) {
   const id = findProvider(t); if (!id) return '';
@@ -116,7 +116,7 @@ export function parseSettingCommand(text) {
   /* "sağlayıcıyı openrouter yap", "gemini'ye geç", "openai kullan", "ollama'ya bağlan"; soru değil ("gemini nedir?") ve yalnız servisin adı ("gpt-oss" değil) */
   const ask = isQuestion(t);
   m = !ask && (t.match(new RegExp(`^(?:sağlayıcı(?:yı)?|api(?:['’]?(?:yi|yı))?)\\s*(?:[:=]\\s*|\\s+)(.+?)(?:\\s+(?:yap|olsun|seç))?${END}`, 'i'))
-    || t.match(new RegExp(`^(.+?)\\s+(?:geç(?:elim)?|kullan(?:alım)?|bağla(?:n|nalım)?|seç|kur|aç|başlat|ile\\s+(?:devam(?:\\s+et)?|çalış|konuş|bağlan))${END}`, 'i')));
+    || t.match(new RegExp(`^(.+?)\\s+(?:geç(?:elim)?|kullan(?:alım|mak\\s+istiyorum)?|bağla(?:n|nalım)?|seç|ekle|kur|aç|başlat|olsun|ile\\s+(?:devam(?:\\s+et)?|çalış|konuş|bağlan))${END}`, 'i')));
   const srv = m ? providerName(m[1]) : '';
   if (srv && srv !== 'hf') return { op: 'provider', provider: srv };
   const pick = (cat, w) => { const f = fold(w); return AUTO_RX.test(f) ? { op: 'pickModel', cat, auto: true } : PICK_RX.test(f) ? { op: 'pickModel', cat } : null; };
@@ -135,7 +135,7 @@ export function parseSettingCommand(text) {
   m = t.match(new RegExp(`^(?:(.{0,30}?)\\s+)?(?:api\\s+|sunucu\\s+)?adres(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(https?:\\/\\/[^\\s]+?)(?:\\s+(?:yap|olsun|kullan))?${END}`, 'i'));
   if (m) return { op: 'base', provider: findProvider(m[1] || ''), url: m[2].replace(/\/+$/, '') };
   /* bilgisayardaki sunucu kartı ("yapay zekâ seç", "motor seç": app.js model listesini açar) */
-  if (new RegExp(`^(?:(?:api\\s+)?sağlayıcı(?:(?:yı|mı)?\\s+(?:seç|değiştir|ayarla|göster))?|(?:api(?:['’]?(?:yi|yı))?|yapay\\s+zekâ(?:yı)?|yapay\\s+zeka(?:yı)?|motoru?)\\s+(?:seç|bağla|değiştir|ayarla)|api\\s+ayarları(?:nı)?(?:\\s+aç)?|api\\s+bağla(?:ntısı)?|(?:(?:yerel|bilgisayarımdaki)\\s+)?sunucu(?:yu|ya|mu|ma)?\\s+(?:seç|bağla|bağlan|değiştir|ayarla)|bilgisayarımdaki\\s+sunucu)${END}`, 'i').test(t)) return { op: 'pick' };
+  if (new RegExp(`^(?:(?:api\\s+)?sağlayıcı(?:(?:yı|mı)?\\s+(?:seç|ekle|değiştir|ayarla|göster))?|(?:api(?:['’]?(?:yi|yı))?|yapay\\s+zekâ(?:yı)?|yapay\\s+zeka(?:yı)?|motoru?)\\s+(?:seç|ekle|bağla|değiştir|ayarla)|api\\s+ayarları(?:nı)?(?:\\s+aç)?|api\\s+bağla(?:ntısı)?|(?:(?:yerel|bilgisayarımdaki)\\s+)?sunucu(?:yu|ya|mu|ma)?\\s+(?:seç|ekle|bağla|bağlan|değiştir|ayarla)|bilgisayarımdaki\\s+sunucu)${END}`, 'i').test(t)) return { op: 'pick' };
   /* modelleri listele (sunucunun /models ucu) */
   if (new RegExp(`^(?:(?:api\\s+)?modelleri(?:mi)?\\s+(?:listele|göster|getir|say)|hangi\\s+modeller\\s+var|model\\s+listesi|bağlantıyı\\s+(?:test\\s+et|dene|sına))${END}`, 'i').test(t)) return { op: 'models' };
   m = t.match(new RegExp(`^(?:sohbet\\s+)?model(?:i|imi)?\\s*(?:[:=]\\s*|\\s+)(\\S+)\\s+(?:yap|olsun|seç)${END}`, 'i'))
