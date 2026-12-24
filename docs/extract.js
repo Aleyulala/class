@@ -181,6 +181,12 @@ export function decodeText(u8) {
   const t = dec('utf-8'); let lost = 0, good = 0; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c === 0xfffd) lost++; else if (c > 127) good++; }
   return lost > good ? dec('windows-1254') : t;
 }
+/** Web sayfası baytları → HTML metni. UTF-8 dışında bir harf kodu yazıyorsa (yanıt başlığı ya da <meta>) o; yoksa içerikten anlaşılır */
+export function decodePage(u8, type = '') {
+  const cs = (/charset=["']?([\w-]+)/i.exec(type) || /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(new TextDecoder('latin1').decode(u8.subarray(0, 4096))))?.[1];
+  if (cs && !/^utf-?8$/i.test(cs)) try { return new TextDecoder(cs).decode(u8); } catch {}
+  return decodeText(u8) ?? new TextDecoder().decode(u8);
+}
 /** Uzantısından belge olduğu anlaşılmayan dosya: içeriğine göre metin, PDF ya da belge; hiçbiri değilse nedenini söyleyen hata */
 export async function readText(file, readPdf) {
   const u8 = new Uint8Array(await file.arrayBuffer()), head = new TextDecoder('latin1').decode(u8.subarray(0, 64));

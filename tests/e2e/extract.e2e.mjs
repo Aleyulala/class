@@ -142,8 +142,8 @@ test('adres ekleme: hata sayfası kaynak olmaz, PDF okunur, cevap vermeyen adres
   });
   await t.test('PDF adresi PDF olarak okunur (türünü söylemeyen de); resim adresi eklenmez', async () => {
     await omni('https://ornek.example/ders.pdf'); await st(/eklendi/); await omni('https://ornek.example/indir'); await st(/eklendi/);
-    const s = await app.sources(); assert.equal(s.length, 2);
-    assert.match(s[0].text, /^Kaynak: https:\/\/ornek\.example\/ders\.pdf\n\nFotosentez dersi/); assert.match(s[1].text, /Turunu soylemeyen PDF/); assert.equal(s[0].kind, 'Web');
+    const s = await app.sources(), of = (u) => s.find((x) => x.text.startsWith(`Kaynak: https://ornek.example/${u}\n\n`)); assert.equal(s.length, 2);
+    assert.match(of('ders.pdf').text, /Fotosentez dersi/); assert.match(of('indir').text, /Turunu soylemeyen PDF/); assert.equal(of('ders.pdf').kind, 'Web'); assert.equal(of('ders.pdf').title, 'ders.pdf');
     await omni('https://ornek.example/foto.jpg'); await st(/resim/); assert.equal((await app.sources()).length, 2);
   });
   await t.test('eski harf kodlu sayfa doğru okunur, satırlar yapışmaz', async () => {
@@ -173,9 +173,17 @@ test('adres ekleme: hata sayfası kaynak olmaz, PDF okunur, cevap vermeyen adres
     await held[2].fulfill(html('<p>Geç gelen sayfa</p>', 'Geç')).catch(() => {}); await page.waitForTimeout(600);
     assert.equal((await app.sources()).length, n);
   });
-  await t.test('Web panelindeki "Sayfayı ekle" de hata sayfasını eklemez', async () => {
-    const n = (await app.sources()).length;
-    const m = await page.evaluate(async () => { try { await window.defterHub.gen.page('https://ornek.example/yok'); return ''; } catch (e) { return e.message; } }); assert.match(m, /bulunamadı/); assert.equal((await app.sources()).length, n);
+  await t.test('Web panelindeki "Sayfayı ekle": hata sayfasını eklemez, gerçek nedeni yazar; doğru adresi ekler', async () => {
+    const n = (await app.sources()).length; await app.closeDlg(); await page.evaluate(() => window.defterHub.open('web'));
+    const b = page.locator('button:has-text("Sayfayı ekle")'), box = page.locator('.hbRow', { has: b }).locator('input'), stat = (rx) => page.waitForFunction((s) => [...document.querySelectorAll('.hbStat')].some((x) => new RegExp(s, 'i').test(x.textContent)), rx.source, { timeout: 15000 });
+    await box.fill('https://ornek.example/yok'); await b.click(); await stat(/Eklenemedi: Sayfa bulunamadı/); assert.equal((await app.sources()).length, n);
+    await box.fill('https://ornek.example/panel'); await b.click(); await stat(/Güneş.*eklendi/); const s = await app.sources(); assert.equal(s.length, n + 1); assert.ok(s.some((x) => x.text.startsWith('Kaynak: https://ornek.example/panel\n\n')));
+  });
+  await t.test('iptal: belge çözülürken ya da baştan durdurulmuşken de hemen biter', async () => {
+    const r = await page.evaluate(async () => {
+      const c = new AbortController(), real = window.defterApp.readFile; window.defterApp.readFile = () => new Promise(() => {}); setTimeout(() => c.abort(), 300); const out = [];
+      for (const s of [c.signal, c.signal]) out.push(await window.defterHub.gen.page('https://ornek.example/ders.pdf', { signal: s }).then(() => 'bitti', (e) => e.code)); window.defterApp.readFile = real; return out;
+    }); assert.deepEqual(r, ['ABORT', 'ABORT']);
   });
   assert.deepEqual(app.errs, []);
 });

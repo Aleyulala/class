@@ -4568,9 +4568,8 @@ function studioText(t) {
     const url = trimUrl(u[1]); /* parantezle biten adres bozulmaz: …/Merkür_(gezegen) */
     /* sayfayı okuyup kaynak yapmak model istemez (tür 'page': onaydan sonra doğrudan yerel sunucu okur) */
     return want('Web ajanı', () => { clearQ();
-    chatTask({ cmd: t, via: 'Web', label: 'Sayfa okunuyor', run: async (set) => {
-      set?.('Sayfa okunuyor…'); const pg = await G.page(url);
-      await addSource(pg.title, pg.text);
+    chatTask({ cmd: t, via: 'Web', label: 'Sayfa okunuyor', run: async (set, signal) => {
+      const nbId = nb.id, { page: pg } = await (await import('./srcadd-ui.js')).addUrl(url, { set, signal, nbId }); /* pencereden eklenenle aynı kayıt: adresi içinde, türü Web */
       const how = pg.viaLabel ? `\n\n_Okundu: ${pg.label && pg.label !== 'Web' ? `${pg.label}, ` : ''}${pg.viaLabel}${pg.third ? ' (üçüncü taraf okuyucu)' : ''}${pg.note ? ` · ${pg.note}` : ''}_` : '';
       return { text: `**Kaynak eklendi · ${pg.title}**\n\n${url}${how}\n\n${pg.text.slice(0, 360).trim()}${pg.text.length > 360 ? '…' : ''}` };
     } }).catch(() => {}); }, 'page');

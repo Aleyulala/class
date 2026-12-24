@@ -107,7 +107,7 @@ export async function findCapture(tg, per, { signal, set = () => {} } = {}) {
  * Sayfanın arşiv kopyasını kaynak olarak ekler (künye: web, arşiv bağlantısı). Dönen: { source, title, ts, view, text }
  */
 export async function addArchivedSource({ text = '', url = '', set = () => {}, signal } = {}) {
-  const app = A(); if (!app?.current?.()) throw new Error('Kaynak eklemek için önce bir not defteri aç.');
+  const app = A(), nbId = app?.current?.()?.id; if (!nbId) throw new Error('Kaynak eklemek için önce bir not defteri aç.');
   const tg = parseTarget(url || text);
   const per = tg.ts ? null : parseWhen(text);
   set(`${tg.host} arşivde aranıyor…`);
@@ -118,7 +118,8 @@ export async function addArchivedSource({ text = '', url = '', set = () => {}, s
   if (!r.ok) throw new WaybackError('HTTP', `Arşiv kopyası açılamadı (HTTP ${r.status}).`);
   const bytes = new Uint8Array(await r.arrayBuffer());
   const d = await archivedSourceData({ bytes, ctype: r.headers.get('content-type') || cap.mimetype || '', ts: cap.ts, original: cap.original, host: tg.host, path: tg.path });
-  const source = await app.addSource(d.title, d.text, 'Web', '', { cite: d.cite, origin: 'wayback' });
+  if (signal?.aborted) throw new WaybackError('ABORT', 'Durduruldu.');
+  const source = await app.addSource(d.title, d.text, 'Web', '', { cite: d.cite, origin: 'wayback', nbId });
   if (!source) throw new WaybackError('EMPTY', 'Kaynak eklenemedi.');
   return { source, title: d.title, ts: cap.ts, view: d.view, original: cap.original, note: cap.note, chars: d.chars };
 }
