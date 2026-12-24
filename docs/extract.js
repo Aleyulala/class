@@ -144,7 +144,7 @@ function oleWhy(u8) {
 }
 async function otherWhy(file) {
   const c = await import('./agents/filekind.js').then((m) => m.identifyFile(file)).then((i) => i.category, () => '');
-  return { image: 'bu bir resim, yazısı buradan okunamıyor. Resmi sohbete ekleyip sorabilirsin.', archive: 'sıkıştırılmış dosya. Önce aç, sonra içindeki dosyaları ekle.', program: 'bu bir uygulama dosyası, belge değil.',
+  return { image: 'bu bir resim, içindeki yazı okunamıyor.', archive: 'sıkıştırılmış dosya. Önce aç, sonra içindeki dosyaları ekle.', program: 'bu bir uygulama dosyası, belge değil.',
     audio: 'bu ses biçimi okunamıyor. MP3 olarak ekle.', video: 'bu video biçimi okunamıyor. MP4 olarak ekle.' }[c] || 'belge ya da metin dosyası değil.';
 }
 /** Belge → metin. Tür içerikten anlaşılır (adı .zip ya da .docm olan Word dosyası da okunur). */
@@ -254,7 +254,7 @@ export function chunkText(text, max = 900, language = null) {
     if (!goesOn) {
       const two = rank === 1 && headRank(at(h + 1), at(h + 2)) === 2 ? 1 : 0; /* iki satırlık başlık */
       const pre = [...(HEADING.test(lines[0]) || !sheet ? [] : [sheet]), ...lines.slice(0, Math.min(h, 3)).map((l) => show(l).slice(0, 120)), ...(rank ? lines.slice(h, h + 1 + rule + two).map(show) : [])].join('\n');
-      tab = { sep, w, pre: pre.length > 600 ? pre.slice(0, pre.lastIndexOf(' ', 600)) + ' …' : pre };
+      tab = { sep, w, pre: pre.length > 590 ? pre.slice(0, pre.lastIndexOf(' ', 588)) + ' …' : pre }; /* parça en çok 1500: küçük modelde kaynağa ayrılan yer bu kadar */
     }
     const body = lines.map(show), all = body.join('\n'), pre = goesOn ? tab.pre + '\n' : '';
     if (all.length <= max) { if ((cur + '\n\n' + all).length > max) push(); cur = cur ? `${cur}\n\n${all}` : pre + all; return; }
