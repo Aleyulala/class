@@ -2,7 +2,7 @@
 // Motor: tarayıcıda wllama (WASM/WebGPU), kendi bilgisayarındaki yerel sunucu ya da seçtiğin OpenAI uyumlu API.
 // Veriler bu cihazda saklanır; yalnızca seçtiğin motora/sunucuya gönderilir.
 
-import { readDoc, toWav16k, DOC_RX, MEDIA_RX } from './extract.js';
+import { readDoc, toWav16k, chunkText, DOC_RX, MEDIA_RX } from './extract.js';
 import { TYPES, parseJson, normalize, demo } from './rich.js';
 import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
@@ -230,30 +230,16 @@ const STOP = new Set('ve veya ile için bir bu şu o da de mi mı mu mü ne nas�
 const norm = (s) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '');
 const tokens = (s) => norm(s).split(/[^\p{L}\p{N}]+/u).filter((t) => t.length > 1 && !STOP.has(t)).map((t) => t.slice(0, 5)); // Türkçe ekler için ön ek eşleşmesi
 
-function chunkText(text, max = 900, language = null) {
-  if (language) return chunkCode(text, max, language);
-  const paras = text.replace(/\r/g, '').split(/\n{2,}/).map((p) => p.replace(/[ \t]+/g, ' ').trim()).filter(Boolean);
-  const out = []; let cur = '';
-  const push = () => { if (cur.trim()) out.push(cur.trim()); cur = ''; };
-  for (const p of paras) {
-    if (p.length > max) { push(); const sents = p.split(/(?<=[.!?…])\s+/); for (const s of sents) { if ((cur + ' ' + s).length > max) push(); cur += (cur ? ' ' : '') + s; } push(); continue; }
-    if ((cur + '\n\n' + p).length > max) push();
-    cur += (cur ? '\n\n' : '') + p;
-  }
-  push();
-  return out;
-}
-
 function search(query, sources, k = 6) {
   const chunks = [];
   for (const s of sources) {
-    const lang = s.lang || detectLanguage(s.title, s.text)?.id;
+    const lang = /\.(?:csv|tsv|xlsx|ods)$/i.test(s.title) ? null : s.lang || detectLanguage(s.title, s.text)?.id; /* "class;import" sütunlu tablo kod sanılmasın */
     chunkText(s.text, 900, lang).forEach((t, i) => chunks.push({ src: s, i, text: t, tf: null }));
   }
   const qt = [...new Set(tokens(query))];
   if (!chunks.length) return [];
   const N = chunks.length; let avg = 0;
-  chunks.forEach((c) => { const tk = tokens(c.text); c.len = tk.length; avg += c.len; const tf = new Map(); tk.forEach((t) => tf.set(t, (tf.get(t) || 0) + 1)); c.tf = tf; });
+  chunks.forEach((c) => { const tk = tokens(c.text); c.len = tk.length; avg += c.len; const tf = new Map(); for (const t of tk) if (qt.includes(t)) tf.set(t, (tf.get(t) || 0) + 1); c.tf = tf; });
   avg /= N || 1;
   const df = new Map(); qt.forEach((t) => df.set(t, chunks.reduce((n, c) => n + (c.tf.has(t) ? 1 : 0), 0)));
   const k1 = 1.4, b = 0.75;
@@ -2270,8 +2256,8 @@ function buildChatMessages(question, { voice, fileCtx, raw = question } = {}) {
   const histChars = hist.reduce((n, h) => n + h.content.length, 0);
   const room = Math.min(P.chunkMax, budgetChars(histChars + question.length + 500 + extra.length));
   let hits = search(query, on, 8); let used = 0; const picked = [];
-  for (const h of hits) { if (used + h.text.length > room) break; picked.push(h); used += h.text.length; }
-  if (!picked.length && hits.length) picked.push({ ...hits[0], text: hits[0].text.slice(0, room) }); /* en ilgili parça tek başına sığmıyorsa kırpılıp yine de verilir */
+  if (hits[0]?.text.length > room) hits[0] = { ...hits[0], text: hits[0].text.slice(0, room) }; /* en ilgili parça tek başına sığmıyorsa kırpılıp yine de verilir */
+  for (const h of hits) { if (used + h.text.length > room) continue; picked.push(h); used += h.text.length; } /* sığmayan parça atlanır, sonraki kısa parçalar yine denenir */
   const cites = picked.map((h, i) => ({ n: i + 1, title: h.src.title, text: h.text }));
   const ctx = cites.map((c) => `[${c.n}] (${c.title})\n${c.text}`).join('\n\n');
   const sys = (P.lite && nb?.general ? 'Türkçe ve kısa cevap ver. Aşağıdaki kaynak parçaları soruyla ilgiliyse onlara dayan ve parça numarasını [1] gibi yaz; ilgili değilse kendi bilginle cevap ver.'
@@ -2406,7 +2392,7 @@ async function runGodmodeChatTurn(question, { typed, reply: rq, atts, fileCtx } 
   const ctl = beginTask('GodMode'); if (!ctl) { toast('Başka bir işlem sürüyor; önce Durdur’a bas.'); return; }
   const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((x) => x.id === rq.id)?.text || rq.text || '').slice(0, 500)}")\n\n${question}` : question;
   const on = enabledSources(); let context = '';
-  if (on.length) { let used = 0; for (const h of search(question, on, 6)) { if (used + h.text.length > 6000) break; context += `[${h.src.title}]\n${h.text}\n\n`; used += h.text.length; } }
+  if (on.length) { let used = 0; for (const h of search(question, on, 6)) { const t = used ? h.text : h.text.slice(0, 6000); if (used + t.length > 6000) continue; context += `[${h.src.title}]\n${t}\n\n`; used += t.length; } }
   if (fileCtx) context += `Kullanıcının bu mesajla eklediği dosyalar:\n${String(fileCtx).slice(0, 4000)}`;
   const gm = { id: uid(), role: 'assistant', kind: 'godmode', via: 'GodMode', at: Date.now(), live: true, text: '', gm: { prompt: question, panes: [] } };
   chat.push(user, gm); renderChat(); persistChat();
