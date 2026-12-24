@@ -3314,7 +3314,7 @@ body.gen.genOpen .gsScrim{opacity:1!important;pointer-events:auto!important}
 :root body.gen #panelChat.chFew>.chHead{display:none}
 :root body.gen #panelChat>:is(.chHead,#replyBar,#attList,#ctxInfo,.vcBar){align-self:center;width:min(748px,100% - 32px);margin-inline:auto}
 :root body.gen #panelChat>#composer{align-self:center;width:min(764px,100% - 24px);margin:4px auto calc(12px + env(safe-area-inset-bottom,0px))}
-body.gen .chBody .msgs:not(.inTopic){padding:8px 16px 20px}body.gen .chMain>.chPane{padding-inline:14px}
+body.gen .chBody .msgs:not(.inTopic){padding:14px 16px 20px}body.gen .chMain>.chPane{padding-inline:14px}
 @media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
  :root body.gen #cols:not([data-wm=on]){grid-template-columns:minmax(0,1fr);gap:0;padding:0}
  :root body.gen.genOpen #cols:not([data-wm=on]){grid-template-columns:292px minmax(0,1fr)}
@@ -3335,7 +3335,7 @@ body.gen .chBody .msgs:not(.inTopic){padding:8px 16px 20px}body.gen .chMain>.chP
  #genTop{--pu-l:8px}#genTop .pu-grp .pu-ib{border-radius:22px}
  html.kbOpen body.gen #genTop{display:none}
  :root body.gen #panelChat>#composer{width:calc(100% - 28px);margin:2px auto calc(8px + env(safe-area-inset-bottom,0px))}
- body.gen .chBody .msgs:not(.inTopic){padding:2px 20px 12px}
+ body.gen .chBody .msgs:not(.inTopic){padding:10px 20px 12px}
  #genSide.over{inset-inline-start:calc(78px + env(safe-area-inset-left,0px));width:min(360px,60vw);padding-inline-start:10px;transform:translateX(-14px);opacity:0;border-inline-end:1px solid var(--pu-ln);transition:opacity .16s,transform .2s cubic-bezier(.16,1,.3,1),visibility 0s .2s}
  body.gen.genOpen #genSide.over{opacity:1;transition:opacity .16s,transform .2s cubic-bezier(.16,1,.3,1)}
  .gsScrim{inset-inline-start:calc(78px + env(safe-area-inset-left,0px))!important}

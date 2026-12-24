@@ -26,8 +26,9 @@
 .pu-nav .pu-land{display:none}
 @media (hover:hover){.pu-nav li>:not(.on):hover{background:var(--pu-s1);color:var(--pu-tx)}}
 
-/* ---- Üst çubuk: yuvarlak düğme · ad (altında küçük bilgi) · bitişik düğme grubu ---- */
-.pu-top{flex:none;display:flex;align-items:center;gap:10px;padding:calc(8px + var(--pu-t)) calc(12px + var(--pu-r)) 8px calc(12px + var(--pu-l))}
+/* ---- Üst çubuk: yuvarlak düğme · ad (altında küçük bilgi) · bitişik düğme grubu. Altından kayan yazı kesilmez, yumuşakça silinir ---- */
+.pu-top{position:relative;z-index:1;flex:none;display:flex;align-items:center;gap:10px;padding:calc(8px + var(--pu-t)) calc(12px + var(--pu-r)) 8px calc(12px + var(--pu-l))}
+.pu-top::after{content:"";position:absolute;inset:100% 0 auto;height:14px;background:linear-gradient(var(--pu-at,var(--pu-bg)),transparent);pointer-events:none}
 .pu-ib{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--pu-s2);color:var(--pu-tx);cursor:pointer;transition:background-color .16s,transform .16s,color .16s}
 .pu-ib svg{width:21px;height:21px}.pu-ib:active{transform:scale(.94)}.pu-ib.bare{background:none}
 @media (hover:hover){.pu-ib:hover{background:var(--pu-s3)}}
@@ -38,7 +39,7 @@
 .pu-grp .pu-ib:first-child{border-start-start-radius:22px;border-end-start-radius:22px}.pu-grp .pu-ib:last-child{border-start-end-radius:22px;border-end-end-radius:22px}
 
 /* ---- Panel: tam sayfa, alttan sayfa (sheet) ya da yan sütun ---- */
-.pu-panel{flex:1;display:flex;flex-direction:column;min-height:0;background:var(--pu-sf);color:var(--pu-tx)}
+.pu-panel{--pu-at:var(--pu-sf);flex:1;display:flex;flex-direction:column;min-height:0;background:var(--pu-sf);color:var(--pu-tx)}
 .pu-panel.sheet{position:fixed;inset:auto 0 0;margin-inline:auto;max-width:760px;height:min(86dvh,860px);border-radius:28px 28px 0 0;box-shadow:var(--pu-sh);overflow:hidden}
 .pu-grip{flex:none;align-self:center;width:36px;height:4px;margin:9px 0 1px;border-radius:4px;background:var(--pu-s3)}
 .pu-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px calc(var(--pu-pad) + var(--pu-r)) 24px calc(var(--pu-pad) + var(--pu-l))}
@@ -93,7 +94,7 @@
  .pu-nav .pu-land{display:flex}.pu-nav .pu-port{display:none}
  .pu-nav .pu-new,.pu-nav .pu-end{flex:0 0 42px}.pu-nav .pu-new{margin-bottom:auto}.pu-nav .pu-end{margin-top:auto}.pu-nav .pu-new>*{width:42px;height:42px;background:var(--pu-tx);color:var(--pu-bg)!important}.pu-nav .pu-end>*{width:42px;height:42px;background:var(--pu-s2);color:var(--pu-tx)}
  .pu-main>.pu-panel:not(.sheet){border-start-start-radius:20px}
- .pu-top{padding-block:calc(5px + var(--pu-t)) 5px}.pu-top .pu-ib{height:40px;width:40px}.pu-top .pu-grp .pu-ib{width:44px}
+ .pu-top{padding-block:calc(5px + var(--pu-t)) 5px}.pu-top::after{height:10px}.pu-top .pu-ib{height:40px;width:40px}.pu-top .pu-grp .pu-ib{width:44px}
  .pu-name{flex-direction:row;align-items:baseline;gap:10px}.pu-name small{flex:none;max-width:45%}
  .pu-foot{padding-block:2px calc(8px + var(--pu-b))}.pu-box{padding:4px}.pu-box .pu-ib{width:40px;height:40px}.pu-box textarea{min-height:40px;max-height:88px;padding-block:8px}
  .pu-empty{gap:12px;padding-block:8px}.pu-empty h2{font-size:26px}.pu-chips{flex-wrap:nowrap;max-width:100%;overflow:auto;justify-content:safe center;scrollbar-width:none}.pu-chip{flex:none;min-height:38px}
