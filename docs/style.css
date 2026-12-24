@@ -1010,6 +1010,8 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 /* --- Stüdyo: emoji yerine Görsel/Ses şeridiyle aynı çizgi simgeler --- */
 #panelNotes .outItem .tIc,.sldHd .tIc{flex:none;width:34px;height:34px;border-radius:12px;display:grid;place-items:center;margin:0;color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
 .sldHd .tIc{width:30px;height:30px}
+/* çalışma kartının başlığı: ad üstte, türü altında, sağda “Aç” / “Dinle” (telefonda ad kısalmasın) */
+.sldHd{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:10px;row-gap:0}.sldHd .tIc{grid-row:1/3}.sldHd b{grid-area:1/2}.sldHd small{grid-area:2/2;margin:0}.sldHd .sldGo{grid-area:1/3/3/4;min-height:36px;padding:0 16px}
 /* --- Stüdyo panelleri: sunucu yokken ince durum şeridi, menüler görünür --- */
 .hbOff{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:12px;border-radius:12px;border:1px solid var(--line);background:var(--btn)}
 .hbOff>i{flex:none;width:8px;height:8px;border-radius:50%;background:#e8a33d;box-shadow:0 0 0 3px color-mix(in srgb,#e8a33d 25%,transparent)}

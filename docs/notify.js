@@ -134,7 +134,8 @@ function resume() { if (!N.cur) return; clearTimeout(N.timer); N.started = Date.
 export function notify(text, { kind = 'info', action = null, timeout } = {}) {
   text = String(text ?? '').trim();
   if (!text) return { close() {} };
-  if (!composerVisible()) return snack(text, { kind, action, timeout });
+  /* telefonda Kaynaklar alt sayfası açıkken kutu sayfanın arkasındadır: bildirim görünmez, “Geri al”a dokunulamazdı */
+  if (!composerVisible() || document.querySelector('.hubSheet.on')) return snack(text, { kind, action, timeout });
   clearTimeout(N.timer);
   const it = { id: ++N.seq, text, kind, action };
   N.cur = it; N.left = lifetime(kind, action, timeout);
