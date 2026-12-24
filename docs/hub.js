@@ -2,6 +2,7 @@
    Görsel (Stable Diffusion), Ses (Kokoro/EMA TTS), Yazıya dök (Whisper), Müzik, Video, Web (arama + adres), Modeller, Sistem.
    Her panel bir kez oluşturulur; hem "Stüdyolar" penceresinde hem çalışma alanında (dock) aynı öğe kullanılır. */
 import { pi } from './icons.js';
+import { phone } from './ekran.js';
 import { isGeminiBase, isOpenRouterBase, isLocalBase, geminiFallback, cloudErrorMessage, GEMINI_IMAGE_MODEL } from './providers.js';
 import { pConvert, ICON as CONVERT_ICON } from './convert.js';
 import { pageText, decodePage } from './extract.js';
@@ -598,7 +599,7 @@ export function openHub(id) {
   const [pid, sub] = String(t || '').split(':'); t = pid; if (sub && pid === 'convert') window.ClassConvert?.showTool?.(sub);
   if (!PANELS.some((p) => p.id === t)) t = 'image';
   if (window.defterDock?.openHub(t)) { try { localStorage.setItem('class-hub-tab', t); } catch {} return; } /* pencere düzeni açıksa sekme olarak açılır */
-  if (innerWidth <= 900 && window.defterSlide?.openHub(t)) return; /* telefonda alttan docker sayfası */
+  if (phone() && window.defterSlide?.openHub(t)) return; /* telefonda alttan docker sayfası */
   /* PC: Stüdyo sütunu kaldırıldı; "ses stüdyosunu aç" gibi yazınca stüdyonun ayar paneli pencerede açılır */
   const h = hubDialog(); h.show(t); if (!h.d.open) h.d.showModal();
 }

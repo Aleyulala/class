@@ -4,6 +4,7 @@
    Kitaplık: Dockview 8.8.3 (MIT, vendor/dockview) — yalnızca bu mod açılınca yüklenir.
    Düzen her yön (yatay / dikey) için ayrı saklanır. Telefonda klasik sekmeler kalır. */
 import { pi } from './icons.js';
+import { wide as bigScreen } from './ekran.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-')) e.setAttribute(n, v === true ? '' : v); else e[n] = v; } e.append(...k.filter((x) => x != null && x !== false)); return e; };
@@ -29,7 +30,7 @@ const ic = (k, n = 16) => (DI[k] ? DI[k].replace('width="16" height="16"', `widt
 const ver = (document.querySelector('script[src*="dock.js"]')?.src.match(/v=(\d+)/) || [])[1] || '1';
 const orient = () => (innerWidth >= innerHeight ? 'yatay' : 'dikey');
 const LKEY = () => 'class-dock-' + orient();
-const wide = () => innerWidth > 900 && innerHeight >= 520; /* yatay telefonda (kısa ekran) klasik görünüm kalır */
+const wide = () => bigScreen() && innerHeight >= 520; /* yatay telefonda (kısa ekran) klasik görünüm kalır */
 const cols = () => document.getElementById('cols');
 
 const old = lsGet('defter-wm', null);

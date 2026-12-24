@@ -6,7 +6,8 @@
    - Sayfa aşağı kaydırınca kapanır: tutamaçtan ya da içerik en üstteyken içerikten aşağı çek.
      Tutamaçla boyu da ayarlanır (yukarı büyür); arka plana dokununca ya da Esc ile de kapanır.
    - Üretim çubuğu (… hazırlanıyor · Durdur) her ekranda sohbetin Tümü / Konular / Tepkiler satırının altında (index.html).
-   Geniş ekranda dock.js (pencere düzeni) devreye girer; bu dosya yalnızca dar ekranda çalışır. */
+   Geniş ekranda dock.js (pencere düzeni) devreye girer; bu dosya yalnızca telefon düzeninde çalışır (ekran.js). */
+import { phone } from './ekran.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-')) e.setAttribute(n, v === true ? '' : v); else e[n] = v; } e.append(...k.filter((x) => x != null && x !== false)); return e; };
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
@@ -14,9 +15,8 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 const sv = (d, n = 18) => `<svg viewBox="0 0 24 24" width="${n}" height="${n}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const KEY = 'class-slide';
 const cols = () => document.getElementById('cols');
-const narrow = () => innerWidth <= 900;
 const enabled = () => lsGet(KEY, 'on') !== 'off';
-const active = () => enabled() && narrow() && !!cols() && !cols().hidden;
+const active = () => enabled() && phone() && !!cols() && !cols().hidden;
 /* Kaynaklar sayfası kapanınca odak alt menüdeki Kaynaklar'a döner */
 const focusMob = (k) => { if (k === 'sources') $('#mobM .mobB[aria-label="Kaynaklar"]')?.focus(); };
 const DESC = {
@@ -46,7 +46,7 @@ function toolsList() {
 }
 function sync() {
   const c = cols(); if (!c) return;
-  const on = enabled() && narrow();
+  const on = enabled() && phone();
   if (on) c.dataset.slide = 'on'; else delete c.dataset.slide;
   if (c.dataset.tab === 'studio') c.dataset.tab = 'chat'; /* eski kayıt / eklenti: Stüdyo sekmesi yok */
   if (on && c.dataset.tab === 'sources') { c.dataset.tab = 'chat'; showSheet('sources'); }
@@ -150,7 +150,7 @@ window.defterSlide = {
   enabled, active, take,
   set: (on) => { lsSet(KEY, on ? 'on' : 'off'); sync(); },
   /* hub.js sorar: hem mobil hem PC'de (dock kapalıyken) mobil tarzı temiz Stüdyo sayfası açılır */
-  openHub: (id) => { if (!window.defterHub) return false; if (narrow() && !enabled()) return false; hubSheet().show(id || 'tools'); return true; },
+  openHub: (id) => { if (!window.defterHub) return false; if (phone() && !enabled()) return false; hubSheet().show(id || 'tools'); return true; },
   hideHub: () => H?.hide(),
   back: () => { if (!H?.sheet.classList.contains('on')) return false; const was = H.cur; H.back1(); if (!H.cur) focusMob(was); return true; },
 };

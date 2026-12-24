@@ -1,7 +1,6 @@
 /* Yeni nesil bağlam menüsü: hem PC hem mobilde ekranın altından açılan,
    üstteki tutamaçtan ya da başlıktan aşağı çekince kapanan pencere. */
-const MQ = matchMedia('(max-width: 900px)');
-export const phone = () => MQ.matches;
+import { phone } from './ekran.js';
 export const alwaysSheet = () => true;
 
 export function sheetize(m, { close, title } = {}) {

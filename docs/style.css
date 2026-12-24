@@ -57,9 +57,9 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--p);color
 .drop{border:1.5px dashed var(--line);border-radius:12px;padding:30px 16px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;text-align:center;transition:border-color .18s,background .18s}
 .drop:hover,.drop.over{border-color:var(--ac);background:var(--p2)}.dropIco{width:46px;height:46px;border-radius:12px;background:var(--p3);display:grid;place-items:center;font-size:20px}
 .list li,.msg,.preset{border-radius:12px}
-@media (max-width:900px){.nbTitle{width:40vw}.home{padding-top:18px}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.nbTitle{width:40vw}.home{padding-top:18px}}
 [hidden]{display:none!important}
-@media (max-width:900px){
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
  .top{padding:8px 12px;gap:8px}.model #modelLabel{display:none}.model .btn{white-space:nowrap;padding:7px 11px}
  .nbTitle{font-size:14px}
 }
@@ -78,7 +78,7 @@ body.in-nb .logoLink{display:none}
 .nbTitle{font-size:18px;font-weight:600;width:auto;flex:1;max-width:520px}
 /* segmentli sekmeler (mobil) */
 .tabs[hidden]{display:none}
-@media (max-width:900px){.tabs:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:4px 14px 8px;background:var(--p);border-radius:99px;padding:4px;border:0}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.tabs:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:4px 14px 8px;background:var(--p);border-radius:99px;padding:4px;border:0}
  .tabs button{background:none;border:0;border-radius:99px;padding:11px 8px;color:var(--mu);font-weight:600;font-size:15px;cursor:pointer;transition:background .15s,color .15s}
  .tabs button.on{background:var(--p3);color:var(--tx);box-shadow:none}.tabs button:hover{color:var(--tx)}}
 /* ana ekran: son kullanılan not defterleri */
@@ -116,14 +116,14 @@ input.chk:checked{background:var(--ac);border-color:var(--ac)}input.chk:checked:
 .sendBtn{width:44px;height:44px;border-radius:50%;border:0;background:var(--ac);color:var(--acfg);display:inline-grid;place-items:center;cursor:pointer;flex:none;transition:filter .15s,transform .15s}.sendBtn:hover{filter:brightness(1.08)}.sendBtn.stop{background:var(--p2);color:var(--tx)}.sendBtn:disabled{opacity:.4}
 .disc{text-align:center;color:var(--mu);font-size:12.5px;margin:8px 8px 2px}
 .welcome h3{font-weight:600}
-@media (max-width:900px){
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
  .cols{padding:0 10px 10px;gap:0}.panel{border:0;background:transparent;padding:6px 4px}
  .ph h2{display:none}.ph{margin:0}#panelChat .ph{justify-content:flex-end}.ph .btn.sm{display:none}
  .nbTitle{font-size:17px}
 }
 .cols>*{min-width:0}.composer textarea{min-width:0;width:0;flex:1 1 0}.welcome{max-width:100%;padding:0 12px}
-@media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:900px){.panel{display:none}.cols[data-tab=sources] #panelSources,.cols[data-tab=chat] #panelChat{display:flex}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.panel{display:none}.cols[data-tab=sources] #panelSources,.cols[data-tab=chat] #panelChat{display:flex}
  .composer textarea{font-size:16px;line-height:1.35}.composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .pillAct{white-space:nowrap;font-size:14px;padding:12px 8px}
 
@@ -145,7 +145,7 @@ input.chk:checked{background:var(--ac);border-color:var(--ac)}input.chk:checked:
 .btn{background:var(--btn)}.btn:hover{background:var(--btnh);box-shadow:0 4px 14px rgba(0,0,0,.25)}.btn.primary{background:var(--ac)}.btn.primary:hover{background:var(--ac)}
 .sendBtn{width:42px;height:42px;border-radius:var(--rb)}
 .tabs{border-radius:12px}.tabs button{border-radius:var(--rb)}
-@media (max-width:900px){.tabs:not([hidden]){border-radius:12px;background:var(--p)}.tabs button.on{background:var(--btn);box-shadow:0 2px 8px rgba(0,0,0,.2)}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.tabs:not([hidden]){border-radius:12px;background:var(--p)}.tabs button.on{background:var(--btn);box-shadow:0 2px 8px rgba(0,0,0,.2)}}
 .composer{border-radius:var(--rp);background:var(--btn)}
 .searchBar{border-radius:12px;background:var(--btn)}
 .menu{border-radius:var(--rp)}.menu button:hover,.menu button:focus-visible{background:var(--btnh)}
@@ -159,7 +159,7 @@ input.chk:checked{background:var(--ac);border-color:var(--ac)}input.chk:checked:
 dialog{border-radius:var(--rp)}
 .logo{border-radius:12px}
 .ib.gear .dot{border-color:var(--btn)}
-@media (min-width:901px){.nbT{flex:0 0 auto;margin-top:auto}}
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.nbT{flex:0 0 auto;margin-top:auto}}
 
 /* ================= Stüdyo: zengin çıktılar ================= */
 .grid .btn.tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:84px;text-align:left}
@@ -173,7 +173,7 @@ dialog{border-radius:var(--rp)}
 dialog.vw{width:min(920px,96vw);max-width:none;height:min(86vh,820px);padding:0;display:none;flex-direction:column;overflow:hidden}dialog.vw[open]{display:flex}
 .vwHead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}.vwHead h3{flex:1;margin:0;font-size:16px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vwBody{flex:1;overflow:auto;padding:16px}
-@media (max-width:900px){dialog.vw{width:100vw;height:var(--vvh,100dvh);max-height:none;border-radius:0;border:0}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){dialog.vw{width:100vw;height:var(--vvh,100dvh);max-height:none;border-radius:0;border:0}}
 .vwCards{display:flex;flex-direction:column;gap:14px;max-width:560px;margin:0 auto}
 .fc{min-height:260px;border-radius:12px;border:1px solid var(--line);background:radial-gradient(circle at 50% 0,var(--ca),var(--cb));color:var(--tx);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:24px;cursor:pointer;text-align:center;transition:transform .15s}
 .fc:hover{transform:translateY(-2px)}.fc.back{background:radial-gradient(circle at 50% 0,#1f4d3a,#10241c);color:#fff}.fc small{opacity:.7;text-transform:uppercase;letter-spacing:.08em;font-size:11px}.fcT{font-size:20px;font-weight:600;line-height:1.4}.fcH{opacity:.5;font-size:12px}
@@ -310,7 +310,7 @@ dialog.fs::backdrop{background:var(--bg)}
 
 /* ---- Blogger şablonundaki (XML) başlık: .headT + .head-brand-mark ---- */
 .top{background:#1e1e1e!important;border-bottom:1px solid #252526!important;color:#fffdfc;min-height:55px}
-@media (min-width:901px){.top{min-height:60px}}
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.top{min-height:60px}}
 .logoLink{display:inline-flex;align-items:center;vertical-align:middle;text-decoration:none;color:#fffdfc;margin-inline-start:5px;user-select:none}
 .wm{font:400 16px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fffdfc;white-space:nowrap}
 .wmI{display:inline-flex;align-items:center;justify-content:center;margin-inline-start:10px;color:#fffdfc;flex-shrink:0;line-height:1;transition:all .25s cubic-bezier(.16,1,.3,1)}
@@ -350,16 +350,15 @@ dialog.fs::backdrop{background:var(--bg)}
 .menu button{border-radius:12px}
 @media (prefers-reduced-motion:reduce){.dwSub .dwItem,.plSlide{transition:none}}
 
-/* ---- Mobil menü: Blogger XML .mobM/.mobC (alt çubuk, üst köşeler 12px, 55px, simge + etiket) ---- */
-.mobM{display:none}
-@media (max-width:900px){
- .mobM{display:block;flex:none;width:100%;z-index:35;animation:fsIn .3s both}
- .mobC{list-style:none;margin:0;padding:0 12px env(safe-area-inset-bottom,0);height:calc(55px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;background:#1e1e1e;color:#fffdfc;border-top:1px solid #252526;border-start-start-radius:12px;border-start-end-radius:12px;box-shadow:0 -20px 30px rgba(30,30,30,.1)}
- .mobC li{display:flex;justify-content:center;flex:1 0 20%;min-width:0}
- .mobB{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:44px;height:44px;padding:0 6px;border:0;border-radius:12px;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:11px;opacity:.8;transition:color .15s,opacity .15s,background .15s;position:relative}
- .mobB svg{width:20px;height:20px;display:block}.mobB span{opacity:.85;white-space:nowrap;max-width:68px;overflow:hidden;text-overflow:ellipsis}
- .mobB:hover,.mobB:focus-visible{background:rgba(255,255,255,.08);opacity:1}.mobB:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
- .mobB.on{color:var(--ac);opacity:1}.mobB.on::after{content:"";position:absolute;bottom:-2px;width:4px;height:4px;border-radius:50%;background:var(--ac)}
+/* ---- Mobil menü (Blogger XML .mobM/.mobC): görünümü plusui.css .pu-nav; burada yalnız bilgisayarda gizlenir ---- */
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.mobM{display:none}}
+
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
+
+
+
+
+
  #tabs:not([hidden]){display:none!important}
  .panel{padding-bottom:6px}
 }
@@ -407,7 +406,7 @@ dialog.fs::backdrop{background:var(--bg)}
 
 /* ---- Masaüstü ray: Saved BloggerSidebar 1:1 (kapalı 75px yalnız ikon + hover flyout, açık 230px) ---- */
 .rail{display:none}
-@media (min-width:901px){
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
  body.hasRail>.home,body.hasRail>.cols{margin-inline-start:var(--railW,75px);transition:margin .25s ease}
  .rail{position:fixed;z-index:40;left:0;top:var(--railTop,60px);bottom:0;width:var(--railW,75px);display:flex;flex-direction:column;justify-content:space-between;gap:8px;padding:0;background:#1e1e1e;color:#d4d4d4;border-right:0!important;transition:width .25s ease}
  :root[data-theme="light"] .rail{background:#ffffff;color:#1f1f1f;border-right:0!important}
@@ -518,7 +517,7 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .qeI:checked~.qeL>:nth-child(7){bottom:42px;inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(8){bottom:80px;inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(9){bottom:118px}
 .qeI:checked~.qeL>:nth-child(10){inset-inline-end:118px}.qeI:checked~.qeL>:nth-child(11){bottom:118px;inset-inline-end:42px}.qeI:checked~.qeL>:nth-child(12){bottom:42px;inset-inline-end:118px}
 .qeI:checked~.qeL>:nth-child(13){bottom:118px;inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(14){bottom:80px;inset-inline-end:118px}.qeI:checked~.qeL>:nth-child(15){bottom:118px;inset-inline-end:118px}
-@media (max-width:900px){.qeF{bottom:calc(86px + env(safe-area-inset-bottom,0px));inset-inline-end:70px}body.inNb.inChat:not(#_) .qeF{bottom:calc(176px + env(safe-area-inset-bottom,0px))}.mobM.isHome .mobB span{display:none}.mobM.isHome .mobB{min-width:52px}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.qeF{bottom:calc(86px + env(safe-area-inset-bottom,0px));inset-inline-end:70px}body.inNb.inChat:not(#_) .qeF{bottom:calc(176px + env(safe-area-inset-bottom,0px))}}
 .ntfBar{position:relative;display:flex;align-items:center;gap:8px;padding:4px 6px;margin:0 0 12px;border-radius:14px;background:var(--soft)}
 .ntfX{position:relative;flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--tx);cursor:pointer;padding:0}.ntfX:hover{color:var(--ac)}.ntfX svg{width:17px;height:17px}
 .ntfS{position:relative;flex:1;height:34px;min-width:0}
@@ -528,7 +527,7 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .ntfDots{flex:none;display:flex;align-items:center;gap:6px;padding-right:8px}
 .ntfDots button{width:14px;height:6px;border:0;border-radius:6px;background:rgba(127,127,127,.4);padding:0;cursor:pointer;transition:width .25s,background .25s}.ntfDots button.on{width:28px;background:var(--tx);opacity:.85}
 /* telefonda alt menüdeki Koyu/Açık yerine #Sohbet geldi (Saved gibi): tema düğmesi ana sayfanın üst çubuğunda kalır */
-@media (max-width:900px){body.inNb:not(#_) #themeBtn{display:none}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){body.inNb:not(#_) #themeBtn{display:none}}
 @media (prefers-reduced-motion:reduce){.qeL>*,.ntfSl,.fCls{transition:none}}
 
 /* ---- Çekmece: Blogger ile aynı görünüm (rozetler soluk, kayan şeritler çerçevesiz) ---- */
@@ -545,10 +544,10 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 /* ---- Simge tarzı (Blogger XML: svg.line, ince çizgi; üst çubuk 20px, menü 18px, küçük 16px) ---- */
 :where(svg[fill="none"]),svg.line{stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .top .ib svg,.top .ib .ibi{width:20px;height:20px}
-.mobB svg{width:20px;height:20px}
+
 .dwItem .mi svg,.qeF svg,.spIco svg,.spGo svg,.spClr svg,.spItIco svg,.ntfX svg,.plIc svg,.fsBar svg,.menu .mi svg{width:18px;height:18px}
 .wmB svg,.plNext svg,.mc svg{width:16px;height:16px}
-.mobB svg,.qeF svg,.dwItem svg{opacity:.85}
+.qeF svg,.dwItem svg{opacity:.85}
 #themeBtn svg{width:20px;height:20px}
 .tcPop{position:fixed;z-index:70;padding:12px;border-radius:var(--rp);background:var(--p);border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.45);display:grid;grid-template-columns:repeat(5,34px);gap:10px;animation:menuIn .2s cubic-bezier(.16,1,.3,1) both}
 .tcPop h4{grid-column:1/-1;margin:0;font-size:12.5px;font-weight:600;color:var(--mu)}
@@ -591,7 +590,7 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .msgs .rxPill .rxCount{color:var(--ac)}
 .msgs .rxPop{left:0;bottom:calc(100% + 8px)}
 .msg.flash{border-radius:0!important}
-@media (max-width:900px){body.inNb.inChat:not(#_) .qeF{display:none}.chRail{width:40px}.chRail button{width:36px;height:36px}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){body.inNb.inChat:not(#_) .qeF{display:none}.chRail{width:40px}.chRail button{width:36px;height:36px}}
 /* yazma alanı: Blogger composer kartı */
 .composer{border-radius:var(--rp)!important;padding:8px 8px 8px 8px!important;gap:6px!important}
 .composer .sendBtn{width:44px;height:44px;border-radius:var(--rb)}
@@ -646,7 +645,7 @@ dialog.ct .chSearch{flex-direction:row;align-items:center}
 :root .pillBtn:hover,:root .pillAct:hover,:root .btn:not(.sm):hover,:root .ctSend:hover,:root .ctStep:hover,:root .sendBtn:hover,:root .newPill:hover{transform:translateY(-2px);box-shadow:0 4px 14px rgba(0,0,0,.28)}
 :root .pillBtn:hover,:root .pillAct:hover,:root .btn:not(.primary):not(.sm):hover,:root .ctSend:hover{background:var(--btnh)}
 :root .pillAct svg,:root .newPill svg,:root .btn svg,:root .pillBtn svg{width:18px;height:18px}
-@media (max-width:900px){:root .pillAct{padding:0 12px;font-size:14px}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){:root .pillAct{padding:0 12px;font-size:14px}}
 
 /* ---- Yazma alanı: İletişim "Mesaj Yaz" kartı gibi (üstte giriş satırı, altta düğme satırı), komutlar kartın altında ---- */
 #composer.composer{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:6px 12px 12px!important;border-radius:var(--rp)!important;background:color-mix(in srgb,var(--p) 80%,transparent)!important;border:1px solid var(--line);margin-top:10px}
@@ -768,9 +767,9 @@ html,body{height:100%}@supports (height:100dvh){body{height:var(--vvh,100dvh)}}
 #nbTitle{flex:1 1 auto;min-width:60px;width:auto;max-width:520px}
 @media (max-width:430px){#newNbBtn,#shareBtn{display:none!important}.top{gap:4px}.top .ib{width:36px;height:36px}}
 /* --- kısa ekranlar (yatay telefon, oyun konsolu ekranı küçültülmüş): sohbet tek parça kaysın --- */
-@media (max-width:900px) and (max-height:560px){
+@media (max-width:900px) and (max-height:560px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
  .top{min-height:46px;padding-block:2px}
- .mobC{height:calc(44px + env(safe-area-inset-bottom,0px))}.mobB{height:38px}.mobB span{display:none}
+
  .cols[data-tab=chat] #panelChat{display:block!important;overflow-y:auto;overscroll-behavior:contain}
  #panelChat .chHead{margin-bottom:6px}#panelChat .chSearch{height:36px}
  #panelChat .chBody{min-height:calc(var(--vvh,100dvh) - 210px)}#panelChat .msgs{overflow:visible}
@@ -780,7 +779,7 @@ html,body{height:100%}@supports (height:100dvh){body{height:var(--vvh,100dvh)}}
  .qeF{bottom:calc(56px + env(safe-area-inset-bottom,0px))!important}
  .ntfBar{margin-bottom:8px}.hiRow{margin-bottom:10px}
 }
-@media (min-width:901px) and (max-height:600px){.cols{overflow-y:auto}.cols>.panel{min-height:calc(var(--vvh,100dvh) - 76px)}}
+@media (min-width:901px) and (max-height:600px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.cols{overflow-y:auto}.cols>.panel{min-height:calc(var(--vvh,100dvh) - 76px)}}
 /* --- tablet dikey: içerik çok yayılmasın --- */
 @media (min-width:600px) and (max-width:900px){.chBody .msgs,.composer{max-width:760px}#panelChat{align-items:center}#panelChat>*{width:100%;max-width:760px;margin-inline:auto}}
 
@@ -797,9 +796,9 @@ html,body{height:100%}@supports (height:100dvh){body{height:var(--vvh,100dvh)}}
 /* sayfanın ortasında yalnızca dişli gizlenir; yukarı/aşağı düğmesi görünür kalır (Blogger'daki gibi) */
 .tTb.off,body.flMid .qeF{animation:none;opacity:0;visibility:hidden;transform:translateY(12px);pointer-events:none}
 @media (prefers-reduced-motion:reduce){.qeF,.tTb{transition:none}}
-@media (max-width:900px){.tTb{bottom:calc(86px + env(safe-area-inset-bottom,0px))}body.inNb.inChat:not(#_) .tTb{display:none}}
-@media (max-width:900px) and (max-height:560px){.tTb{bottom:calc(56px + env(safe-area-inset-bottom,0px))}}
-@media (max-width:900px){.tTb,.qeF{bottom:calc(64px + env(safe-area-inset-bottom,0px))}.tTb{inset-inline-end:16px}body.flTop .tTb{opacity:0;visibility:hidden;pointer-events:none}.qeF{inset-inline-end:62px}body.flTop .qeF{inset-inline-end:16px}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.tTb{bottom:calc(86px + env(safe-area-inset-bottom,0px))}body.inNb.inChat:not(#_) .tTb{display:none}}
+@media (max-width:900px) and (max-height:560px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.tTb{bottom:calc(56px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.tTb,.qeF{bottom:calc(64px + env(safe-area-inset-bottom,0px))}.tTb{inset-inline-end:16px}body.flTop .tTb{opacity:0;visibility:hidden;pointer-events:none}.qeF{inset-inline-end:62px}body.flTop .qeF{inset-inline-end:16px}}
 
 /* --- Ayarlar ve Kurulum --- */
 dialog.set>.stBody{max-width:720px;padding:22px 16px 28px;gap:16px}
@@ -829,21 +828,21 @@ dialog.set>.stBody{max-width:720px;padding:22px 16px 28px;gap:16px}
 .stMsg{color:var(--mu);font-size:12.5px}.stDiag{max-height:180px;overflow:auto;font-size:11.5px;white-space:pre-wrap}
 .stSrv{display:flex;flex-direction:column;gap:8px}
 /* kısa ekranlarda (her genişlik) sohbet tek parça kayar, yazma alanı altta yapışık ve opak */
-@media (max-height:600px){
+@media (max-height:600px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
  #cols:not([data-wm=on]) #panelChat{display:block!important;overflow-y:auto;overscroll-behavior:contain}
  #cols:not([data-wm=on]) #panelChat .chBody{min-height:max(220px,calc(var(--vvh,100dvh) - 230px))}
  #cols:not([data-wm=on]) #panelChat .msgs{overflow:visible}
  #cols:not([data-wm=on]) #panelChat .composer{position:sticky;bottom:0;z-index:3;background:var(--p)!important;box-shadow:0 -10px 24px rgba(0,0,0,.35)}
  #cols:not([data-wm=on]) #panelChat .disc{display:none}
 }
-@media (max-width:900px) and (max-height:600px){.cols[data-tab]:not([data-tab=chat]) #panelChat{display:none!important}}
+@media (max-width:900px) and (max-height:600px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.cols[data-tab]:not([data-tab=chat]) #panelChat{display:none!important}}
 /* dar masaüstü / yatay tablet / yatay büyük telefon (901–1019px): iki sütun (Kaynaklar + Notlar | Sohbet) */
 .dlg label.chk{display:flex;flex-direction:row;align-items:center;gap:10px;width:auto;height:auto;border:0;white-space:normal;cursor:pointer;color:var(--tx)}
 .dlg label.preset{flex-direction:row;align-items:center;justify-content:flex-start;text-align:left;gap:12px}
 .dlg label.preset input[type=radio]{flex:none;width:18px;height:18px;margin:0;accent-color:var(--ac)}
 .dlg label.preset>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .dlg label.preset b{color:var(--tx)}
-@media (min-width:901px) and (max-width:1019px){
+@media (min-width:901px) and (max-width:1019px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
  #cols:not([data-wm=on]){grid-template-columns:minmax(220px,260px) minmax(0,1fr);grid-template-rows:calc(var(--vvh,100dvh) - 84px);overflow-y:auto;align-content:start}
  #cols:not([data-wm=on]) .ramCard.ramBanner{max-width:340px}
 }
@@ -851,7 +850,7 @@ dialog.set>.stBody{max-width:720px;padding:22px 16px 28px;gap:16px}
 .panel .row.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 :root .panel .pillAct{min-width:0;padding:0 10px;overflow:hidden;text-overflow:ellipsis}
 /* masaüstünde defter açıkken hızlı menü sol raya taşınır (Stüdyo yazılarının üstüne binmesin) */
-@media (min-width:901px){body.inNb:not(#_) .qeF{inset-inline-end:auto;inset-inline-start:19px;bottom:72px;direction:rtl}body.inNb:not(#_) .qeF .qeL>*::before{direction:ltr}}
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){body.inNb:not(#_) .qeF{inset-inline-end:auto;inset-inline-start:19px;bottom:72px;direction:rtl}body.inNb:not(#_) .qeF .qeL>*::before{direction:ltr}}
 dialog.set>.stBody>*,.stCard>*,.stOpt>*{flex-shrink:0}
 .stRow.stCol .stL{flex:none}
 .dlg label.stRow{flex-direction:row;align-items:center;gap:12px;font-size:inherit;color:inherit}
@@ -894,7 +893,7 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 .dlg label.hbF{color:var(--tx)}
 
 /* ---- Telefonda Krita mobil tarzı kayan paneller (slide.js) ---- */
-@media (max-width:900px){
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
  #cols[data-slide=on]>#panelSources{display:none!important}
  #cols[data-slide=on]>#panelTools{display:flex!important;position:fixed;z-index:60;top:var(--slTop,56px);bottom:var(--slBot,60px);width:min(88vw,380px);box-sizing:border-box;margin:0;padding:12px 14px 16px!important;background:var(--p)!important;border:1px solid var(--line)!important;box-shadow:0 18px 40px rgba(0,0,0,.45);overflow-y:auto;overscroll-behavior:contain;visibility:hidden;transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s linear .3s;will-change:transform}
  #cols[data-slide=on]>#panelTools{left:0;border-left:0!important;border-radius:0 var(--rp) var(--rp) 0!important;transform:translateX(-104%)}
@@ -1014,7 +1013,7 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 @media (prefers-reduced-motion:reduce){.cpDisc,.cpNow i{animation:none}}
 .cpFl{position:fixed;inset:auto;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:2147483000;width:min(320px,calc(100vw - 32px));border-radius:12px;overflow:hidden;background:#12141a;box-shadow:0 16px 45px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.12);touch-action:none;cursor:grab}
 .cpFl[popover]{inset:auto;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px))}
-@media (min-width:901px){.cpFl,.cpFl[popover]{bottom:24px}}
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.cpFl,.cpFl[popover]{bottom:24px}}
 .cpFl.drag{cursor:grabbing;box-shadow:0 22px 60px rgba(0,0,0,.85),0 0 0 2px var(--ac)}
 .cpFl .cpStage{aspect-ratio:16/9;background:#000;display:flex;align-items:center;justify-content:center}
 .cpFl .cpMedia{width:100%;height:100%;object-fit:contain}
@@ -1028,7 +1027,7 @@ html.cpOpen{overflow:hidden}
 .hbP>.hbOff{flex-direction:row;text-align:left}
 #panelNotes .stEmpty span{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent);opacity:1}
 /* telefonda sohbet süzgeçleri mesajların yanında değil, üstünde yatay bir sıra */
-@media (max-width:900px){
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
  .chBody{flex-direction:column;gap:6px}
  .chRail{width:auto;flex-direction:row;align-items:center;gap:6px;padding:0 0 2px;overflow-x:auto;scrollbar-width:none}
  .chRail::-webkit-scrollbar{display:none}
@@ -1044,7 +1043,7 @@ html.cpOpen{overflow:hidden}
 .fsGrip{display:none;flex:none;height:22px;border:0;background:transparent;place-items:center;cursor:ns-resize;touch-action:none;padding:0}
 .fsGrip span{width:44px;height:5px;border-radius:5px;background:var(--mu);opacity:.5}.fsGrip:hover span,.fsGrip:focus-visible span{opacity:.9;background:var(--ac)}
 @keyframes fsUp{from{transform:translateY(28px);opacity:.5}to{transform:none;opacity:1}}
-@media (max-width:900px){
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
  dialog.fs{top:auto;bottom:0;margin:0;height:calc(var(--vvh,100dvh) - 64px);max-height:calc(var(--vvh,100dvh) - 12px);border-radius:12px 12px 0 0;border-top:1px solid var(--line);box-shadow:0 -12px 40px rgba(0,0,0,.45);transition:transform .2s ease}
  dialog.fs[open]{animation:fsUp .28s cubic-bezier(.2,.8,.2,1)}
  dialog.fs.fsDrag{transition:none}
@@ -1052,7 +1051,7 @@ html.cpOpen{overflow:hidden}
  dialog.fs .fsGrip{display:grid}
  dialog.fs>.dlg,dialog.fs>form.dlg{padding-top:10px}
 }
-@media (max-width:900px) and (prefers-reduced-motion:reduce){dialog.fs[open]{animation:none}}
+@media (max-width:900px) and (prefers-reduced-motion:reduce),(pointer:coarse) and (max-height:500px) and (min-width:560px) and (prefers-reduced-motion:reduce){dialog.fs[open]{animation:none}}
 .hsBar .hsHome{margin-inline-end:2px}.hsHome[hidden]{display:none!important}
 /* --- Sohbet geçmişi --- */
 .chSep{flex:none;width:24px;height:1px;background:var(--line);margin:4px auto}
@@ -1071,16 +1070,16 @@ html.cpOpen{overflow:hidden}
 .histItem .x{flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:12px;background:transparent;color:var(--mu);cursor:pointer}
 .histItem .x:hover{color:#ff6b6b;background:var(--btn)}.histItem .x svg{width:18px;height:18px}
 .histEmpty{padding:18px 4px;font-size:13px;line-height:1.5}
-@media (max-width:900px){.chSep{width:1px;height:20px;margin:0 2px}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.chSep{width:1px;height:20px;margin:0 2px}}
 #histDlg .list.histList li.histItem{border:1px solid var(--line);border-radius:12px;margin:0;padding:10px 12px}
 #histDlg .list.histList li.histItem.on{border-color:color-mix(in srgb,var(--ac) 60%,var(--line))}
 dialog.fs>.dlg:focus,dialog.fs>.dlg:focus-visible,dialog.fs>form.dlg:focus{outline:none}
-@media (max-width:900px){
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
  .chRail [data-act]{order:-2}.chRail .chSep{order:-1}
  .chRail [data-act="new"]{padding:0;width:34px;justify-content:center}.chRail [data-act="new"]::after{content:none}
  .chRail button{padding:0 11px 0 9px;font-size:12.5px}
 }
-@media (max-width:900px){.chRail button,.chRail .chSep{flex:none}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.chRail button,.chRail .chSep{flex:none}}
 /* Tema rengi: Saved'deki .thmP ile aynı — 26px yuvarlak halka, seçilide dış halka, dörtlü ızgara */
 .tcDot{--c:#9aa0a6;position:relative;width:26px;height:26px;border:0;border-radius:50%;background:transparent!important;box-shadow:inset 0 0 0 7px var(--c);outline:none;padding:0;cursor:pointer}
 .tcDot::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--c);opacity:0;transition:opacity .2s ease}
@@ -1155,7 +1154,7 @@ dialog.fs>.dlg:focus,dialog.fs>.dlg:focus-visible,dialog.fs>form.dlg:focus{outli
  :root:not([data-theme]) .prfName{color:#1f1f1f}
  :root:not([data-theme]) .prfRole,:root:not([data-theme]) .prfBio{color:#5f6368}
 }
-@media (max-width:900px){
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
  .popAuthors.cSheet{max-height:min(80dvh,calc(var(--vvh,100dvh) - 56px))!important}
  .popAuthors.cSheet .popH{height:auto;padding:4px 14px 14px 18px}
  .popAuthors.cSheet .popBody{padding:0 14px calc(16px + env(safe-area-inset-bottom,0px))}
@@ -1212,7 +1211,7 @@ dialog.fs>.dlg:focus,dialog.fs>.dlg:focus-visible,dialog.fs>form.dlg:focus{outli
 :root[data-theme="light"] .popTrans{background:#fff;color:#1f1f1f;box-shadow:0 10px 30px rgba(0,0,0,.12)}
 :root[data-theme="light"] .popTrans .popItem:hover{background:rgba(0,0,0,.05)}
 @media (prefers-color-scheme:light){:root:not([data-theme]) .popTrans{background:#fff;color:#1f1f1f;box-shadow:0 10px 30px rgba(0,0,0,.12)}:root:not([data-theme]) .popTrans .popItem:hover{background:rgba(0,0,0,.05)}}
-@media (max-width:900px){
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
  .popTrans.cSheet{max-height:min(80dvh,calc(var(--vvh,100dvh) - 56px))!important}
  .popTrans.cSheet .popH{padding:2px 21px 6px}
  .popTrans.cSheet .popItem{height:46px;font-size:15px}
@@ -1299,11 +1298,10 @@ body .VIpgJd-ZVi9od-aZ2wEe>*,body .VIpgJd-ZVi9od-aZ2wEe .VIpgJd-ZVi9od-aZ2wEe-Jt
 .hubSheet .hsTabs{display:none}
 
 /* ---------- Sohbet satırı ve Kaynaklar sayfasındaki Notlar (Araçlar çipleri kaldırıldı: sohbete yazınca çalışır) ---------- */
-@media (max-width:900px){
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
  .chBody>#genBar{margin:0}
 }
 #hubSheet .hsSrcNotes{display:flex;flex-direction:column}
-
 
 /* ---------- Stüdyo sonuçları sohbette: web sonuçları ve dosya listesi (app.js webNode / filesNode) ---------- */
 .webMsg,.filesMsg{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -1334,7 +1332,7 @@ body .VIpgJd-ZVi9od-aZ2wEe>*,body .VIpgJd-ZVi9od-aZ2wEe .VIpgJd-ZVi9od-aZ2wEe-Jt
 .ramVal{font-size:25px;font-weight:700;line-height:1.1;letter-spacing:-.02em}
 .ramTrack{height:6px;border-radius:99px;overflow:hidden;background:var(--p2,var(--btn))}.ramTrack i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--ac),#7dd3fc);transition:width .4s ease}
 .ramLine{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--mu);font-size:11.5px}.ramLine span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:900px){.usageCard{padding:12px 13px}.usageTotal b{font-size:26px}.usageStats{gap:6px}.usageStat{padding:7px 8px}.usageFoot{align-items:flex-start;flex-direction:column}.usageKinds{max-width:100%;white-space:normal}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.usageCard{padding:12px 13px}.usageTotal b{font-size:26px}.usageStats{gap:6px}.usageStat{padding:7px 8px}.usageFoot{align-items:flex-start;flex-direction:column}.usageKinds{max-width:100%;white-space:normal}}
 /* ---------- Cevaptaki adım çipleri ---------- */
 .agSteps{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px}
 .agStep{display:inline-flex;align-items:center;max-width:100%;padding:3px 10px;border:1px solid var(--line);border-radius:12px;color:var(--mu);font-size:12px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1453,10 +1451,10 @@ dialog.dlgFallback{position:fixed;inset:0;margin:auto;z-index:300;box-shadow:0 0
 
 /* Not defteri çalışma alanı (#cols): iki sütun — Kaynaklar (altında Notlar) | Sohbet. Stüdyo sütunu kaldırıldı. */
 body.in-nb .qeF,body.in-nb .tTb{display:none!important}
-@media (min-width:1020px){
+@media (min-width:1020px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
   #cols:not([data-wm=on]){grid-template-columns:minmax(260px,300px) minmax(0,1fr);gap:14px;padding:10px 16px 14px;width:auto}
 }
-@media (min-width:901px){
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
   #panelSources,#panelChat{border:0;background:var(--p);border-radius:16px;min-width:0;overflow:hidden}
   #cols:not([data-wm=on])>#panelSources{overflow-y:auto;overscroll-behavior:contain}
   #cols:not([data-wm=on])>#panelSources>*{flex-shrink:0}
@@ -1597,10 +1595,7 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .homeMain .hRow #filterBtn{padding:0 12px}.homeMain .hRow #sortBtn{width:40px}
 .homeMain .hRow :is(#filterBtn,#sortBtn):hover{background:var(--softH);transform:none;box-shadow:none}
 /* ---- Tema: Saved ile aynı yüzeyler ---- */
-.mobC{background:var(--navBg)!important;color:var(--navTx)!important;border-top-color:var(--navLine)!important}
-.mobB:hover,.mobB:focus-visible{background:var(--navHov)}
-:root[data-theme="light"] .mobC{box-shadow:0 -12px 30px rgba(0,0,0,.06)}
-@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .mobC{box-shadow:0 -12px 30px rgba(0,0,0,.06)}}
+
 .top{border-bottom-color:transparent!important}
 .home{background:var(--homeBg)}
 :root:is([data-theme],:not([data-theme])) .top{border-bottom-color:transparent!important}
@@ -1633,7 +1628,7 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .plIc{position:relative;display:inline-flex}.plIc svg{width:14px!important;height:14px!important}
 .plIc::after{content:"";position:absolute;top:-3px;right:-3px;width:6px;height:6px;border-radius:50%;background:var(--ac)}
 /* PC kenar çubuğu: sayfayla aynı zemin, kenarlık yok; klasör yazısı kalın, rozet yanında, ok sağda aşağı */
-@media (min-width:901px){
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
  .rail{background:var(--navBg)!important;border:0!important}
  .rail .rlFolder .ml{flex:0 1 auto!important;font-size:12px;font-weight:600;color:var(--drTx)}
  .rail .rlBadge{color:#989b9f!important;margin-inline-start:0!important}
@@ -1974,7 +1969,7 @@ button.attCard:hover .attTitle,button.attCard:focus-visible .attTitle{color:var(
 /* ===== Telefon klavyesi açıkken (html.kbOpen, app.js): alttan açılan pencereler klavyenin üstüne oturur ===== */
 html.kbOpen dialog.fs,html.kbOpen dialog.spot,html.kbOpen .cSheet{bottom:var(--vvBottom,0px)!important}
 html.kbOpen .hubSheet{bottom:var(--vvBottom,0px)}
-@media (max-width:900px){html.kbOpen dialog.vw{inset:auto 0 var(--vvBottom,0px) 0;margin:0 auto}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){html.kbOpen dialog.vw{inset:auto 0 var(--vvBottom,0px) 0;margin:0 auto}}
 /* yazarken alt menü ve yüzen düğmeler yer kaplamasın, klavye kayarken ortada belirmesin */
 html.kbOpen .mobM,html.kbOpen .qeF,html.kbOpen .tTb{display:none!important}
 
@@ -2231,7 +2226,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .bibEmpty{margin:0;padding:18px 12px;border:1px dashed var(--line);border-radius:12px;color:var(--mu);font-size:13px;line-height:1.5;text-align:center}.bibEmpty[hidden]{display:none}
 /* bildirimler (açık pencere varken pencerenin içine eklenir) */
 .snackHost{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;flex-direction:column;gap:8px;width:min(460px,calc(100vw - 24px));transform:translateX(-50%);pointer-events:none}
-@media (max-width:900px){body>.snackHost{bottom:calc(86px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){body>.snackHost{bottom:calc(86px + env(safe-area-inset-bottom,0px))}}
 .snack{display:flex;align-items:center;gap:8px;padding:8px 6px 8px 14px;border:1px solid var(--line);border-left:3px solid var(--ac);border-radius:12px;background:var(--p3);box-shadow:0 10px 30px rgba(0,0,0,.28);color:var(--tx);font-size:13.5px;line-height:1.4;pointer-events:auto;animation:snIn .2s ease-out}
 .snack.ok{border-left-color:var(--ok)}.snack.err{border-left-color:var(--er)}.snack.out{opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s}
 .snackT{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -2425,13 +2420,6 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 @media (prefers-color-scheme:light){
   :root:not([data-theme]) .top{background:rgba(255,255,255,.84)!important;border-bottom:1px solid rgba(0,0,0,.07)!important}
 }
-@media (max-width:900px){
-  .mobC{background:rgba(30,30,30,.84)!important;-webkit-backdrop-filter:blur(24px) saturate(140%);backdrop-filter:blur(24px) saturate(140%);border-top:1px solid rgba(255,255,255,.07)!important}
-  :root[data-theme="light"] .mobC{background:rgba(255,255,255,.88)!important;border-top-color:rgba(0,0,0,.07)!important}
-  @media (prefers-color-scheme:light){
-    :root:not([data-theme]) .mobC{background:rgba(255,255,255,.88)!important;border-top-color:rgba(0,0,0,.07)!important}
-  }
-}
 
 /* 2. WCAG AA contrast fixes (>= 4.5:1) for light/dark metadata and folder badges */
 .pxFt,.pxUpd time{color:var(--mu)}
@@ -2446,11 +2434,11 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 
 /* 4. System accessibility states: Reduced Transparency & Increased Contrast */
 @media (prefers-reduced-transparency:reduce){
-  .top,.mobC,.headSearchPill,dialog.fs::backdrop,dialog.spot::backdrop,.fCls{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  .top,.mobC{background:#1e1e1e!important}
-  :root[data-theme="light"] .top,:root[data-theme="light"] .mobC{background:#ffffff!important}
+  .top,.headSearchPill,dialog.fs::backdrop,dialog.spot::backdrop,.fCls{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .top{background:#1e1e1e!important}
+  :root[data-theme="light"] .top{background:#ffffff!important}
   @media (prefers-color-scheme:light){
-    :root:not([data-theme]) .top,:root:not([data-theme]) .mobC{background:#ffffff!important}
+    :root:not([data-theme]) .top{background:#ffffff!important}
   }
   .headSearchPill{background:#252526!important}
   :root[data-theme="light"] .headSearchPill{background:#f0f4f9!important}
@@ -2605,7 +2593,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 #composer .cmpRow>span.cmpIc{display:none}
 :root #composer:has(#q:not(:placeholder-shown)) .cmpFoot #send{background:var(--ac);border-color:var(--ac);color:var(--acfg)}
 :root #composer:has(#q:not(:placeholder-shown)) .cmpFoot #send:hover{filter:brightness(1.08)}
-@media (max-width:900px){
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
   .chBody .msgs .mBd{font-size:16px}
   .chBody .msgs .msg.c{padding:4px 6px}
   .chBody .msgs .msg.c.me>.mBd{max-width:88%}
@@ -2654,7 +2642,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 :root body.in-nb #chPkr b{box-shadow:0 0 0 2px var(--p)}
 /* yazma kutusu: yüzen kart */
 :root body.in-nb #composer.composer{background:var(--cmpBg)!important;border:1px solid var(--line);border-radius:16px!important;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px -8px rgba(0,0,0,.14)}
-@media (min-width:901px){
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
   :root body.in-nb #cols:not([data-wm=on]){gap:16px;padding:2px 16px 16px 6px}
   :root body.in-nb #cols:not([data-wm=on])>#panelSources{padding:8px 4px 8px 6px;border:0;border-radius:0;background:transparent;box-shadow:none}
   :root body.in-nb .rail{background:transparent!important}
@@ -2698,7 +2686,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 @media (pointer:coarse){.chBody .msgs .msg.c.me:not(.tpRep){margin-bottom:2px}.chBody .msgs .msg.c.me>.mHd{margin-top:-6px}} /* dokunma alanı 40 px kalır, satır balona yaklaşır */
 .pnTitle .pnCnt{white-space:nowrap}
 /* bilgisayar: ray kalkınca mesajlar da arama ve yazma kutusuyla aynı ortalanmış sütunda (en çok 780 px); kaydırma çubuğu panelin kenarında kalır */
-@media (min-width:901px){
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
   :root body.in-nb #panelChat:not(.inTopic) .chMain>.msgs,:root body.in-nb #panelChat .chMain>.chPane{padding-inline:max(2px,calc((100% - 780px) / 2))}
 }
 
@@ -3151,7 +3139,7 @@ html.vtrOpen{overflow:hidden}
 .vtrFl{position:fixed;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:2147483000;width:260px;max-width:calc(100vw - 32px);aspect-ratio:16/9;border-radius:var(--rt,12px);overflow:hidden;background:#000;border:1px solid rgba(255,255,255,.1);box-shadow:0 8px 30px rgba(0,0,0,.6);outline:0}
 .vtrFl[popover]{inset:auto;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px));margin:0;padding:0;color:#fff;background:#000;border:1px solid rgba(255,255,255,.1);overflow:hidden}
 @media (min-width:897px){.vtrFl{width:330px}}
-@media (min-width:901px){.vtrFl,.vtrFl[popover]{right:24px;bottom:24px}}
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.vtrFl,.vtrFl[popover]{right:24px;bottom:24px}}
 .vtrFl.drag{box-shadow:0 22px 60px rgba(0,0,0,.85),0 0 0 2px rgba(255,255,255,.5)}
 .vtrFlMedia{position:absolute;inset:0;cursor:zoom-in}
 .vtrFlImg{width:100%;height:100%;object-fit:cover;display:block;user-select:none;-webkit-user-drag:none}
@@ -3330,3 +3318,14 @@ a.abUrl:hover{color:var(--ac);text-decoration:underline}
 @media (max-width:400px) and (pointer:coarse){.rxBub{flex-wrap:nowrap}.rxBub .rxOpt{width:calc((100vw - 44px) / 8);max-width:44px}}
 /* bilgisayarda tepki verilmiş eski mesajda da üzerine gelince Kopyala / Yanıtla çıkar */
 @media (hover:hover) and (pointer:fine){#msgs:not(.inTopic)>.msg.c.hasRx:not(.lastA):is(:hover,:focus-within)>.acts :is(.rxBtn,.ghost){display:inline-flex}}
+
+/* ================= Telefon yan çevrilince (ekran.js land(), plusui.css ile aynı koşul) =================
+   Menü solda sütun olur, üst çubuk incelir, sayfa yanında tam boy kayar. */
+@media (pointer:coarse) and (max-height:500px) and (min-width:560px){
+ body{display:grid;grid-template:auto auto minmax(0,1fr)/auto minmax(0,1fr)}
+ #mobM{grid-area:1/1/-1/2}#top,#tabs,#home,#cols{grid-column:2;min-width:0}#top{grid-row:1}#tabs{grid-row:2}#home,#cols{grid-row:3;min-height:0}
+ .top{min-height:50px;padding:4px max(14px,env(safe-area-inset-right,0px)) 4px 6px;border-bottom:0!important}
+ .top #menuBtn{display:none}
+ .qeF{display:none}.tTb{bottom:calc(14px + env(safe-area-inset-bottom,0px))!important}
+ html.kbOpen .top{display:none}
+}

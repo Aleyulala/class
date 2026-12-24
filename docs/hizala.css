@@ -2,12 +2,12 @@
    Ölçüler 1858 px genişlikte Saved'den alındı; değerler Saved'deki Tailwind sınıflarıyla birebir. */
 
 /* Arama kutusu: ekranın değil, soldaki rayın sağında kalan içerik alanının ortasında (Saved: left calc(50% + 42px)) */
-@media (min-width:896px){
+@media (min-width:896px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
   body:not(.in-nb) .headSearchWrap{left:calc(50% + 42px)}
 }
 
 /* Üst çubuk: sol boşluk 20 px, 30 px menü düğmesi + 16 px simge, logo 5 px sonra; sağda 30 px düğmeler, 4 px aralık, 15 px boşluk */
-@media (min-width:896px){
+@media (min-width:896px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
   .top{padding-left:20px!important;padding-right:15px!important}
   .top .tl{gap:0}
   .top #menuBtn,.top #backBtn{width:30px;height:30px;min-width:30px;border-radius:10px} /* v2.1.23: düğmeler “Yeni not defteri” gibi köşeli */
@@ -18,7 +18,7 @@
 }
 
 /* Ana ekran sütunları: Saved'de içerik üst çubuktan 30 px aşağıda başlar */
-@media (min-width:901px){
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
   body:not(.in-nb) .homeLayout{padding-top:0}
 }
 

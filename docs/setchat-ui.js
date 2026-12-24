@@ -3,6 +3,7 @@
    Eski paneldeki her ayar burada: Görünüm, Yapay zekâ motoru, Sohbet, Veri ve yedek, Hakkında ve cihaz. */
 import { SECTIONS, CLASS_VER, ONOFF, strictSetting, numIn, normSet, quickItem, quickSetting } from './setchat.js';
 import { classStorage, hasFiles } from './storage.js';
+import { phone } from './ekran.js';
 
 let X = null;
 const VIA = 'Ayarlar';
@@ -27,7 +28,7 @@ function items(id) {
     ...(window.defterDock?.wide?.() ? [{ id: 'dock', label: 'Pencere düzeni', say: ['pencere duzeni', 'pencereler', 'calisma alani'], cur: () => (window.defterDock.enabled() ? window.defterDock.ws() : 'off'), hint: 'Krita gibi: sekmeleri sürükle, böl, yüzdür.',
       choices: [['off', 'Klasik', ['klasik', 'kapali', 'kapat']], ...Object.entries(window.defterDock.WS || {}).map(([k, w]) => [k, w.t, []])],
       set: (v) => { if (v === 'off') window.defterDock.setOn(false); else { window.defterDock.setWs(v); window.defterDock.setOn(true); } } }] : []),
-    ...(window.defterSlide && innerWidth <= 900 ? [{ id: 'slide', label: 'Telefonda paneller', say: ['telefonda paneller', 'paneller', 'kayan paneller'], cur: () => (window.defterSlide.enabled() ? 'on' : 'off'), hint: 'Kayan: Kaynaklar ve notlar alttan açılır, aşağı kaydırınca kapanır.',
+    ...(window.defterSlide && phone() ? [{ id: 'slide', label: 'Telefonda paneller', say: ['telefonda paneller', 'paneller', 'kayan paneller'], cur: () => (window.defterSlide.enabled() ? 'on' : 'off'), hint: 'Kayan: Kaynaklar ve notlar alttan açılır, aşağı kaydırınca kapanır.',
       choices: [['on', 'Kayan', ['kayan']], ['off', 'Sekmeler', ['sekmeler', 'sekme']]], set: (v) => window.defterSlide.set(v === 'on') }] : []),
     { id: 'motion', label: 'Animasyonlar', say: ['animasyon', 'animasyonlar', 'animasyonlari', 'hareket', 'gecisler'], cur: () => (lsGet('class-motion', 'auto') === 'off' ? 'off' : 'on'), hint: 'Kapalıyken kaydırma belirmesi ve geçişler durur.',
       choices: ONOFF, set: (v) => { lsSet('class-motion', v === 'on' ? 'auto' : 'off'); applyPrefs(); } },

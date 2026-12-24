@@ -7,7 +7,7 @@ import { TYPES, parseJson, normalize, demo } from './rich.js';
 import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
 import { open as openVitrin, close as closeVitrin, mark as markVitrin } from './vitrin.js';
-import { sheetize, phone } from './sheet.js';
+import { sheetize } from './sheet.js';
 import { createAgent, settle, streamFault, streamEnd, dropped, outLimit, isContinue, resumeParts, resumeNote } from './agent.js';
 import { alternateRoles, isLocalBase } from './roles.js';
 import { cloudErrorMessage, geminiFallback, isGeminiBase, engineSide, SIDE_NAME, GEMINI_IMAGE_MODEL, PROVIDER_PRESETS } from './providers.js';
@@ -60,6 +60,7 @@ import { homePlace } from './homecmd.js';
 import { pullLinks, LINK_MARK } from './links.js';
 import { createLists, isItem, indentOf } from './mdlist.js';
 import { helpNode, helpText, HELP_SAY } from './help.js';
+import { phone } from './ekran.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 /* Telefon klavyesi: Android Chrome (108+) ve iOS Safari klavye açılınca yalnız görünür alanı (visualViewport)
@@ -137,7 +138,7 @@ const noteIc = (n) => SIC[NOTE_IC[n.icon]] || SIC.note;
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); kids.flat().forEach((k) => { if (k != null && k !== false) e.append(k); }); return e; }; /* boş alan (null) yazı olarak görünmez */
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 const params = new URLSearchParams(location.search);
-const MOBILE = matchMedia('(pointer: coarse)').matches || innerWidth <= 900 || (navigator.deviceMemory && navigator.deviceMemory <= 4);
+const MOBILE = matchMedia('(pointer: coarse)').matches || phone() || (navigator.deviceMemory && navigator.deviceMemory <= 4);
 
 /* ---------------- Simgeler, açılır menü, tema ---------------- */
 const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
@@ -3776,7 +3777,7 @@ async function cardRoom() {
   if (!nb) { toast('Sohbet açılamadı; yeniden dene.'); return false; }
   if (thr) closeThread();
   if (pane !== 'chat') setPane('chat');
-  if (matchMedia('(max-width:900px)').matches) setTab('chat');
+  if (phone()) setTab('chat');
   return true;
 }
 /** Kart açmadan, tek cümleyle ayar: söylenecek metin ya da null (cümle ayar değil). Defter açık değilse sonuç bildirim olarak görünür. */
@@ -6128,7 +6129,7 @@ function modelPickCard(body, onDrop) {
   if (!nb) return null;
   if (thr) closeThread();
   if (pane !== 'chat') setPane('chat');
-  if (matchMedia('(max-width:900px)').matches && $('#cols')?.dataset.tab !== 'chat') setTab('chat');
+  if (phone() && $('#cols')?.dataset.tab !== 'chat') setTab('chat');
   if (pickCard && chat.includes(pickCard)) dropCard(pickCard);
   let m = null;
   const drop = () => { if (m && chat.includes(m)) { dropCard(m); renderChat(); } if (pickCard === m) pickCard = null; onDrop?.(); };
@@ -6264,7 +6265,7 @@ async function startOnboarding({ again = false } = {}) {
   lsPut(ONB_NB, nb.id);
   if (thr) closeThread();
   if (pane !== 'chat') setPane('chat');
-  if (matchMedia('(max-width:900px)').matches) setTab('chat');
+  if (phone()) setTab('chat');
   onb.mini = false;
   const declined = Date.now() - (+lsRaw('defter-install-no') || 0) < 7 * 864e5;
   onb.steps = ['theme', 'zoom', ...(window.defterShell?.canInstall?.() && !declined ? ['install'] : []), 'engine'];

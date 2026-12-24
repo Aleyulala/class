@@ -1,4 +1,5 @@
 /* Class kabuğu: sol çekmece, pencere düzeni (Krita tarzı), uygulama kurulumu */
+import { wide } from './ekran.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null) continue; if (n.includes('-')) e.setAttribute(n, v); else e[n] = v; } e.append(...k); return e; };
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -51,7 +52,6 @@ if (isIOS()) setTimeout(maybeAsk, 3000);
 
 /* ---------- Pencere düzeni: dock.js (Dockview, Krita tarzı sekmeli ve yüzen pencereler) ---------- */
 const cols = () => $('#cols');
-const wide = () => innerWidth > 900;
 const D = () => window.defterDock;
 const dockOn = () => !!D()?.enabled();
 const setWm = (on) => D()?.setOn(on);
@@ -192,8 +192,11 @@ function openDrawer() {
   document.addEventListener('keydown', drawerKey, true); setTimeout(() => drawer?.querySelector('.dwItem')?.focus({ preventScroll: true, focusVisible: false }), 60);
 }
 
-/* ---------- Mobil menü (XML: sec_Mobile_Menu / .mobM .mobC) ---------- */
+/* ---------- Mobil menü (XML: sec_Mobile_Menu / .mobM .mobC): görünümü plusui.css'teki pu-nav'dan gelir.
+   Dik telefonda altta, telefon yan çevrilince solda durur; yan çevriliyken en üstte + (yeni), en altta Ayarlar eklenir. ---------- */
 const MI = {
+  plus: SVG('<path d="M12 5v14M5 12h14"/>'),
+  gear: SVG('<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   home: SVG('<path d="M9 2.8 3.6 7C2.7 7.7 2 9.2 2 10.4v7.4C2 20.1 3.9 22 6.2 22h11.6c2.3 0 4.2-1.9 4.2-4.2v-7.3c0-1.2-.8-2.8-1.8-3.5l-6.2-4.3c-1.4-1-3.7-1-5 .1z"/><path d="M12 17.5v-3"/>'),
   search: SVG('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
   menu: SVG('<circle cx="7.5" cy="7.5" r="3.5"/><circle cx="16.5" cy="7.5" r="3.5"/><circle cx="7.5" cy="16.5" r="3.5"/><circle cx="16.5" cy="16.5" r="3.5"/>'),
@@ -210,7 +213,7 @@ const MI = {
 };
 function buildMobileMenu() {
   if ($('#mobM')) return;
-  const bar = el('nav', { className: 'mobM', id: 'mobM', 'aria-label': 'Mobil menü' }, el('ul', { className: 'mobC' }));
+  const bar = el('nav', { className: 'mobM pu pu-nav', id: 'mobM', 'aria-label': 'Mobil menü' }, el('ul', { className: 'mobC' }));
   document.body.append(bar);
   const view = () => (cols().hidden ? 'home' : 'nb');
   const tab = () => cols().dataset.tab;
@@ -224,26 +227,33 @@ function buildMobileMenu() {
     for (const s of ['#hubSheet.on .hsBody', '#panelChat', '#msgs', '#panelSources', '#home']) { const e = $(s); if (e && e.scrollTop > 0) e.scrollTo({ top: 0, behavior: 'smooth' }); }
     scrollTo({ top: 0, behavior: 'smooth' });
   };
+  /* at: 'new' en üstte, 'end' en altta, 'land' arada (üçü yalnız yan çevrilince); 'port' yalnız dik ekranda */
+  const settings = { k: 'set', i: 'gear', t: 'Ayarlar', at: 'end', run: () => window.defterSettings?.open() };
   const defs = () => view() === 'nb'
-    ? [{ k: 'home', i: 'home', t: 'Ana sayfa', run: () => A().goHome() },
+    ? [{ k: 'new', i: 'plus', t: 'Yeni sohbet', at: 'new', run: () => A().newChat() },
+       { k: 'home', i: 'home', t: 'Ana sayfa', run: () => A().goHome() },
        /* Kaynaklar aç / kapa: kayan modda alttan sayfa, sekme modunda Kaynaklar ↔ Sohbet */
        { k: 'sources', i: 'src', t: 'Kaynaklar', on: tab() === 'sources' || document.body.dataset.hs === 'sources', run: () => press(tab() === 'sources' ? 'chat' : 'sources') },
        { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer },
        /* Saved ile aynı düzen: Yukarı en sağda, bir önceki yerde #İletişim (#Sohbet şeritteki yazı slaytında) */
        { k: 'contact', i: 'smsEdit', t: '#İletişim', on: contactOn(), run: openContact },
-       { k: 'top', i: 'top', t: 'Yukarı', run: toTop }]
-    : [{ k: 'home', i: 'home', t: 'Ana sayfa', on: true, run: () => scrollTo({ top: 0 }) || $('#home').scrollTo?.({ top: 0, behavior: 'smooth' }) },
-       { k: 'search', i: 'search', t: 'Ara', run: () => $('#searchBtn').click() },
+       { k: 'top', i: 'top', t: 'Yukarı', at: 'port', run: toTop }, settings]
+    : [{ k: 'new', i: 'plus', t: 'Yeni not defteri', at: 'new', run: () => A().createNb() },
+       { k: 'home', i: 'home', t: 'Ana sayfa', on: true, run: () => scrollTo({ top: 0 }) || $('#home').scrollTo?.({ top: 0, behavior: 'smooth' }) },
+       { k: 'search', i: 'search', t: 'Ara', at: 'port', run: () => $('#searchBtn').click() },
+       /* yan çevrilince arama üst çubukta durur; yerine sohbet gelir */
+       { k: 'chat', i: 'chat', t: 'Genel sohbet', at: 'land', run: () => A().general() },
        { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer },
        /* Saved ile aynı: Yukarı en sağda, bir önceki yerde #İletişim. #Sohbet şeritteki yazı slaytında; tema üst çubuktaki düğmede */
        { k: 'contact', i: 'smsEdit', t: '#İletişim', on: contactOn(), run: openContact },
-       { k: 'top', i: 'top', t: 'Yukarı', run: toTop }];
+       { k: 'top', i: 'top', t: 'Yukarı', at: 'port', run: toTop }, settings];
+  const AT = { new: 'pu-land pu-new', end: 'pu-land pu-end', land: 'pu-land', port: 'pu-port' };
   function render() {
     bar.classList.toggle('isHome', view() === 'home');
     const ul = bar.firstChild; ul.replaceChildren();
     for (const d of defs()) {
       const b = el('button', { type: 'button', className: 'mobB' + (d.on ? ' on' : ''), 'aria-label': d.t, 'aria-current': d.on ? 'page' : null, innerHTML: MI[d.i] }, el('span', { textContent: d.t }));
-      b.onclick = d.run; ul.append(el('li', {}, b));
+      b.onclick = d.run; ul.append(el('li', { className: AT[d.at] || '' }, b));
     }
   }
   render();
