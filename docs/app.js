@@ -2,7 +2,7 @@
 // Motor: tarayıcıda wllama (WASM/WebGPU), kendi bilgisayarındaki yerel sunucu ya da seçtiğin OpenAI uyumlu API.
 // Veriler bu cihazda saklanır; yalnızca seçtiğin motora/sunucuya gönderilir.
 
-import { readDoc, toWav16k, chunkText, DOC_RX, MEDIA_RX } from './extract.js';
+import { readDoc, readText, pdfWhy, pdfScanned, toWav16k, chunkText, DOC_RX, MEDIA_RX } from './extract.js';
 import { TYPES, parseJson, normalize, demo } from './rich.js';
 import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
@@ -314,14 +314,18 @@ function md(text) {
 
 /* ---------------- Dosya okuma ---------------- */
 async function readPdf(file) {
-  const pdfjs = await import('./vendor/pdfjs/pdf.min.mjs');
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  let out = '';
-  for (let i = 1; i <= doc.numPages; i++) {
-    const tc = await (await doc.getPage(i)).getTextContent();
-    out += tc.items.map((it) => it.str + (it.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+\n/g, '\n') + '\n\n';
-  }
+  let out = '', task;
+  try {
+    const pdfjs = await import('./vendor/pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+    task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+    const doc = await task.promise;
+    for (let i = 1; i <= doc.numPages; i++) {
+      const tc = await (await doc.getPage(i)).getTextContent();
+      out += tc.items.map((it) => it.str + (it.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+\n/g, '\n') + '\n\n';
+    }
+  } catch (e) { throw new Error(pdfWhy(e)); } finally { task?.destroy().catch(() => {}); }
+  if (pdfScanned(out)) throw new Error('taranmış PDF: sayfalar resim, içinde okunacak yazı yok. Sayfanın görüntüsünü sohbete ekleyip sorabilirsin.');
   return out;
 }
 /* Yerel sunucu Whisper: ses/video → yazı (gerekirse konuşma motorunu başlatır) */
@@ -345,11 +349,10 @@ async function transcribe(blob, { language = 'auto', name = 'ses.wav', onPhase }
 }
 async function readFile(file) {
   if (/\.torrent$/i.test(file.name) || file.type === 'application/x-bittorrent') return (await (await import('./srcadd-ui.js')).torrentFileText(file)).text;
-  if (DOC_RX.test(file.name)) return readDoc(file);
   if (MEDIA_RX.test(file.name) || /^(audio|video)\//.test(file.type)) return transcribe(file, { name: file.name, onPhase: (t) => toast(`${file.name}: ${t}`) });
-  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') return readPdf(file);
-  const t = await file.text();
-  if (/\.html?$/i.test(file.name)) { const d = new DOMParser().parseFromString(t, 'text/html'); d.querySelectorAll('script,style,nav,footer').forEach((n) => n.remove()); return d.body.textContent.replace(/\n{3,}/g, '\n\n'); }
+  if (!file.size) throw new Error('dosya boş.');
+  const t = DOC_RX.test(file.name) ? await readDoc(file) : /\.pdf$/i.test(file.name) || file.type === 'application/pdf' ? await readPdf(file) : await readText(file, readPdf);
+  if (!t.trim()) throw new Error('içinde okunabilir yazı yok.');
   return t;
 }
 

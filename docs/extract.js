@@ -4,6 +4,10 @@
    - chunkText: kaynağın metnini arama parçalarına böler. */
 import { chunkCode } from './code.js';
 
+/* Okunamama nedeni kullanıcıya olduğu gibi gösterilir ("mektup.doc eklenemedi: …"); tr: metin zaten hazır, üstüne yazılmaz */
+const why = (m) => Object.assign(new Error(m), { tr: true });
+const BROKEN = 'dosya bozuk ya da yarım inmiş. Yeniden indirip dene.';
+
 /* ---- ZIP (yalnızca okuma; merkezi dizinden) ---- */
 const RAW_INFLATE = (() => { try { return !!new DecompressionStream('deflate-raw'); } catch { return false; } })();
 const decodePath = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -11,7 +15,7 @@ async function unzip(buf) {
   const u8 = new Uint8Array(buf), dv = new DataView(buf);
   let eocd = -1;
   for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new Error('ZIP dizini bulunamadı (dosya bozuk olabilir).');
+  if (eocd < 0) throw why(BROKEN);
   const count = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
   const files = new Map(); const dec = new TextDecoder();
   for (let n = 0; n < count; n++) {
@@ -27,8 +31,8 @@ async function unzip(buf) {
       const lnl = dv.getUint16(f.off + 26, true), lxl = dv.getUint16(f.off + 28, true);
       const data = u8.subarray(f.off + 30 + lnl + lxl, f.off + 30 + lnl + lxl + f.csize);
       if (f.method === 0) return dec.decode(data);
-      if (f.method !== 8) throw new Error('Desteklenmeyen sıkıştırma yöntemi');
-      if (!RAW_INFLATE) throw new Error('Bu tarayıcı sıkıştırılmış belgeleri açamıyor (deflate-raw desteklenmiyor). Tarayıcıyı güncelleyin ya da Class yerel uygulamasını kullanın.');
+      if (f.method !== 8) throw why(BROKEN);
+      if (!RAW_INFLATE) throw why('bu tarayıcı Word ve Excel dosyalarını açamıyor. Tarayıcını güncelleyip yeniden dene.');
       const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
       return await new Response(ds).text();
     },
@@ -42,7 +46,7 @@ function wordText(doc) {
   doc.querySelectorAll('p').forEach((p) => { let s = ''; p.querySelectorAll('t, tab, br').forEach((n) => { s += n.localName === 't' ? n.textContent : n.localName === 'tab' ? '\t' : '\n'; }); out.push(s); });
   return out.join('\n');
 }
-async function docx(z) { const t = await z.text('word/document.xml'); if (!t) throw new Error('word/document.xml yok'); return tidy(wordText(xml(t))); }
+async function docx(z) { const t = await z.text('word/document.xml'); if (!t) throw why(BROKEN); return tidy(wordText(xml(t))); }
 async function pptx(z) {
   const slides = z.names().filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => +a.match(/\d+/)[0] - +b.match(/\d+/)[0]);
   const out = [];
@@ -131,14 +135,65 @@ async function epub(z) {
 }
 export const DOC_RX = /\.(docx|pptx|xlsx|odt|odp|ods|epub)$/i;
 export const MEDIA_RX = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm|mp4|m4v|mov|mkv)$/i;
-export async function readDoc(file) {
-  const z = await unzip(await file.arrayBuffer()); const ext = file.name.split('.').pop().toLowerCase();
-  if (ext === 'docx') return docx(z);
-  if (ext === 'pptx') return pptx(z);
-  if (ext === 'xlsx') return xlsx(z);
-  if (ext === 'epub') return epub(z);
-  return odf(z);
+/* Eski Office (.doc/.xls/.ppt) ve parolalı .docx/.xlsx aynı kapta durur; hangisi olduğu içindeki bölüm adından anlaşılır */
+function oleWhy(u8) {
+  if (u8[0] !== 0xd0 || u8[1] !== 0xcf || u8[2] !== 0x11 || u8[3] !== 0xe0) return '';
+  const t = new TextDecoder('latin1').decode(u8), has = (n) => t.includes([...n].join('\0')), old = (app, ext, to) => `eski ${app} dosyası (.${ext}) okunamıyor. ${to} olarak kaydedip yeniden ekle.`;
+  return has('EncryptedPackage') ? 'dosya parolalı. Parolasını kaldırıp yeniden ekle.' : has('WordDocument') ? old('Word', 'doc', '.docx ya da PDF') : has('PowerPoint Document') ? old('PowerPoint', 'ppt', '.pptx ya da PDF')
+    : has('Workbook') || has('Book') ? old('Excel', 'xls', '.xlsx ya da .csv') : 'bu dosya türü okunamıyor.';
 }
+async function otherWhy(file) {
+  const c = await import('./agents/filekind.js').then((m) => m.identifyFile(file)).then((i) => i.category, () => '');
+  return { image: 'bu bir resim, yazısı buradan okunamıyor. Resmi sohbete ekleyip sorabilirsin.', archive: 'sıkıştırılmış dosya. Önce aç, sonra içindeki dosyaları ekle.', program: 'bu bir uygulama dosyası, belge değil.',
+    audio: 'bu ses biçimi okunamıyor. MP3 olarak ekle.', video: 'bu video biçimi okunamıyor. MP4 olarak ekle.' }[c] || 'belge ya da metin dosyası değil.';
+}
+/** Belge → metin. Tür içerikten anlaşılır (adı .zip ya da .docm olan Word dosyası da okunur). */
+export async function readDoc(file) {
+  const buf = await file.arrayBuffer(), no = oleWhy(new Uint8Array(buf)); if (no) throw why(no);
+  try {
+    const z = await unzip(buf), n = z.names(), any = (rx) => n.some((x) => rx.test(x));
+    const read = n.includes('word/document.xml') ? docx : any(/^xl\/worksheets\//) ? xlsx : any(/^ppt\/slides\//) ? pptx : n.includes('META-INF/container.xml') ? epub : n.includes('content.xml') ? odf : null;
+    if (!read) throw why(DOC_RX.test(file.name) ? BROKEN : await otherWhy(file));
+    return await read(z);
+  } catch (e) { throw e.tr ? e : why(BROKEN); }
+}
+
+/** HTML → { title, text }. Belge ekrana çizilmediği için tarayıcı satır koymaz: bloklar arasına satır, hücreler arasına sekme konur (yoksa "BaşlıkParagraf" yapışır). */
+export function pageText(html, drop = 'script,style,noscript,template,nav,footer,header,aside') {
+  const d = new DOMParser().parseFromString(html, 'text/html'), title = (d.title || '').trim(), all = (q, f) => d.body.querySelectorAll(q).forEach(f); if (!d.body) return { title, text: '' };
+  all(drop, (n) => n.remove());
+  const w = d.createTreeWalker(d.body, 4); while (w.nextNode()) if (!w.currentNode.parentNode.closest('pre')) w.currentNode.data = w.currentNode.data.replace(/\s+/g, ' ');
+  all('td,th', (n) => { if (n.nextElementSibling) n.append('\t'); }); all('br', (n) => n.replaceWith('\n'));
+  all('div,li,tr,dt,dd,caption,figcaption,option,summary', (n) => { n.prepend('\n'); n.append('\n'); });
+  all('p,h1,h2,h3,h4,h5,h6,table,ul,ol,dl,pre,blockquote,section,article,main,figure', (n) => { n.prepend('\n\n'); n.append('\n\n'); });
+  return { title, text: tidy(d.body.textContent.replace(/\u00a0/g, ' ').replace(/ *\n */g, '\n')) };
+}
+/** Dosya baytları → metin; metin değilse null. Sıra: imza (BOM) → imzasız UTF-16 → ikili dosya → UTF-8 → eski Türkçe dosya (Windows-1254) */
+export function decodeText(u8) {
+  const dec = (e, o) => new TextDecoder(e, o).decode(u8);
+  if (u8[0] === 0xff && u8[1] === 0xfe) return dec('utf-16le'); if (u8[0] === 0xfe && u8[1] === 0xff) return dec('utf-16be');
+  const n = Math.min(u8.length, 65536), nul = [0, 0]; let ctl = 0;
+  for (let i = 0; i < n; i++) { const c = u8[i]; if (!c) nul[i & 1]++; if (c < 32 && (c < 9 || c > 13) && c !== 26 && c !== 27) ctl++; }
+  if (nul[1] > n * 0.35 && nul[0] < n * 0.02) return dec('utf-16le'); if (nul[0] > n * 0.35 && nul[1] < n * 0.02) return dec('utf-16be');
+  if (ctl > Math.max(1, n * 0.02)) return null;
+  try { return dec('utf-8', { fatal: true }); } catch {}
+  /* tek bozuk bayt bütün dosyayı eski harf koduna çevirmesin: hangisi çoksa o */
+  const t = dec('utf-8'); let lost = 0, good = 0; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c === 0xfffd) lost++; else if (c > 127) good++; }
+  return lost > good ? dec('windows-1254') : t;
+}
+/** Uzantısından belge olduğu anlaşılmayan dosya: içeriğine göre metin, PDF ya da belge; hiçbiri değilse nedenini söyleyen hata */
+export async function readText(file, readPdf) {
+  const u8 = new Uint8Array(await file.arrayBuffer()), head = new TextDecoder('latin1').decode(u8.subarray(0, 64));
+  if (/^\s*%PDF-/.test(head)) return readPdf(file);
+  if (head.startsWith('PK\x03\x04')) return readDoc(file);
+  if (head.startsWith('{\\rtf')) throw why('RTF dosyası okunamıyor. .docx ya da .txt olarak kaydedip yeniden ekle.');
+  const t = decodeText(u8); if (t == null) throw why(oleWhy(u8) || await otherWhy(file));
+  /* birçok site .xls / .doc adıyla HTML tablosu verir */
+  return /\.html?$/i.test(file.name) || (/\.(?:xls|doc)$/i.test(file.name) && /<(?:html|table|body)\b/i.test(t.slice(0, 3000))) ? pageText(t, 'script,style,nav,footer').text : t;
+}
+export const pdfWhy = (e) => (e?.name === 'PasswordException' ? 'PDF parolalı. Parolasını kaldırıp yeniden ekle.' : /worker|import/i.test(e?.message) ? 'PDF okuyucu yüklenemedi. İnternetini denetleyip yeniden dene.' : 'PDF bozuk ya da yarım inmiş. Yeniden indirip dene.');
+/** Taranmış PDF: sayfalar resimdir; tarama uygulamasının damgası yazı sayılmaz */
+export const pdfScanned = (t) => !t.replace(/(?:scanned (?:with|by)\s+)?camscanner(?:\s+ile tarandı)?/gi, '').trim();
 
 /* ---- Metin → arama parçaları ----
    Düz yazı paragraf ve cümle sonundan bölünür. Uzun tabloda bölme satır sonundandır ve başlık satırı her parçaya yazılır:

@@ -1,8 +1,8 @@
 /* Dosyadan metin çıkarma ve metni arama parçalarına bölme (docs/extract.js). Çalıştırma: node --test tests/extract.test.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readDoc, chunkText, dateKind, dateText } from '../docs/extract.js';
-import { zipOf, xlsxOf } from './e2e/fixtures/dosyalar.mjs';
+import { readDoc, readText, decodeText, pdfWhy, pdfScanned, chunkText, dateKind, dateText } from '../docs/extract.js';
+import { zipOf, xlsxOf, win1254 } from './e2e/fixtures/dosyalar.mjs';
 
 /* 2.1.31'deki bölücü: düz yazıda parçalar (dolayısıyla cevaplardaki alıntılar) birebir aynı kalmalı */
 function eski(text, max = 900) {
@@ -84,4 +84,27 @@ test('tarih biçimi tanıma: tarih olmayan biçim tarihe çevrilmez', () => {
   for (const c of ['General', '0.00', '#,##0.00\\ "TL"', '#,##0\\ "gün"', '[Red]0', '[$₺-41F]#,##0.00', '_-* #,##0.00\\ _T_L_-', '@', '0.00E+00', '"Sayı: "0']) assert.equal(k(c), '', c);
   assert.equal(k('dd/mm/yyyy;@'), 'd'); assert.equal(k('[$-41F]d mmmm yyyy'), 'd'); assert.equal(k('mmm-yy'), 'd'); assert.equal(k('dd.mm.yyyy hh:mm'), 'dt'); assert.equal(k('[h]:mm'), 't'); assert.equal(k('hh:mm:ss AM/PM'), 'ts'); assert.equal(dateKind(14), 'd'); assert.equal(dateKind(22), 'dt'); assert.equal(dateKind(4), '');
   assert.equal(dateText(1, 'd'), '01.01.1900'); assert.equal(dateText(61, 'd'), '01.03.1900'); assert.equal(dateText(45351, 'd'), '29.02.2024'); assert.equal(dateText(1.5, 't'), '36:00', 'süre'); assert.equal(dateText(0, 'd'), '0'); assert.equal(dateText(-5, 'd'), '-5');
+});
+
+const TR = "Şükrü ağabey, ığdır'dan çiğ köfte getirdi. İĞÜŞÖÇ";
+const enc = (s) => new TextEncoder().encode(s), u16 = (s, be) => { const b = Buffer.from(s, 'utf16le'); return new Uint8Array(be ? b.swap16() : b); };
+test('metin çözme: UTF-8, UTF-16, Windows-1254; gerçek metin ikili sanılmaz', () => {
+  assert.equal(decodeText(enc(TR)), TR); assert.equal(decodeText(new Uint8Array([0xef, 0xbb, 0xbf, ...enc(TR)])), TR);
+  assert.equal(decodeText(new Uint8Array(win1254(TR))), TR); assert.equal(decodeText(new Uint8Array(win1254('ğ'))), 'ğ');
+  assert.equal(decodeText(new Uint8Array([0xff, 0xfe, ...u16(TR)])), TR); assert.equal(decodeText(new Uint8Array([0xfe, 0xff, ...u16(TR, true)])), TR); assert.equal(decodeText(u16(TR)), TR, 'imzasız'); assert.equal(decodeText(u16(TR, true)), TR);
+  for (const t of ['', 'a', 'ğ', '\n', 'BMW fiyat listesi 2026 ve diğer modeller', 'PK kısaltması', 'print("merhaba")\n\x1a', '\x1b[32mtamam\x1b[0m günlük', 'sayfa 1\x0csayfa 2', 'x\x01y', '日本語のテキスト', '😀']) assert.equal(decodeText(enc(t)), t, JSON.stringify(t));
+  const kesik = enc(TR.repeat(20)).slice(0, -1); assert.ok(decodeText(kesik).startsWith(TR), 'yarım kalan son harf bütün dosyayı bozmaz');
+});
+test('metin olmayan dosya ayırt edilir', () => {
+  const jpg = [0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: 3000 }, (_, i) => (i * 73 + (i >> 3) * 31) & 255)];
+  for (const b of [jpg, [0, 1, 2, 3], new Uint8Array(zipOf({ 'a.txt': 'x' })), Array(100).fill(0)]) assert.equal(decodeText(new Uint8Array(b)), null);
+});
+test('belge okuma: neden Türkçe söylenir, uzantısı yanlış belge yine okunur', async () => {
+  const f = (b, n) => new File([b], n), pdf = async () => 'PDF METNİ', oku2 = (b, n) => readText(f(b, n), pdf), ole = (d) => Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(504), Buffer.from(d, 'utf16le'), Buffer.alloc(80)]);
+  await assert.rejects(readDoc(f('PK bozuk', 'a.docx')), /^Error: dosya bozuk/); await assert.rejects(readDoc(f(zipOf({ 'a.txt': 'x' }), 'a.xlsx')), /dosya bozuk/); await assert.rejects(readDoc(f(ole('EncryptedPackage'), 'a.xlsx')), /dosya parolalı/);
+  for (const [d, rx] of [['WordDocument', /eski Word.*\.docx/], ['Workbook', /eski Excel.*\.xlsx/], ['PowerPoint Document', /eski PowerPoint.*\.pptx/], ['Başka', /okunamıyor/]]) await assert.rejects(oku2(ole(d), 'a.doc'), rx);
+  await assert.rejects(oku2('{\\rtf1 a}', 'a.rtf'), /RTF/); await assert.rejects(oku2(zipOf({ 'a.txt': 'x' }), 'a.zip'), /sıkıştırılmış/); await assert.rejects(oku2(Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 1, 2, 3, 4]), 'a.png'), /resim/); await assert.rejects(oku2(Buffer.from([1, 2, 3, 4, 5, 6]), 'a.dat'), /belge ya da metin dosyası değil/);
+  assert.equal(await oku2('%PDF-1.4 …', 'a.bin'), 'PDF METNİ'); assert.equal(await oku2('PDF anlatımı: dosya %PDF-1.4 ile başlar', 'a.txt'), 'PDF anlatımı: dosya %PDF-1.4 ile başlar');
+  assert.equal(await oku2(xlsxOf([{ name: 'S', rows: [['Ad', 1]] }]), 'a.xlsm'), '## S\nAd\t1');
+  assert.ok(pdfScanned(' \n\nCamScanner ile tarandı\n\n Scanned with CamScanner')); assert.ok(!pdfScanned('Merhaba')); assert.match(pdfWhy({ name: 'PasswordException' }), /parolalı/); assert.match(pdfWhy(new Error('Invalid PDF structure.')), /bozuk/); assert.match(pdfWhy(new Error('Setting up fake worker failed')), /yüklenemedi/);
 });
