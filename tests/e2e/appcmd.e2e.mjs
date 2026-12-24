@@ -252,6 +252,18 @@ test('Defter, kaynak, not, sohbet ve görünüm işleri sohbetten yapılır', { 
     assert.match(String(bodies.at(-1).messages.at(-1).content), /bu defteri paylaş/);
   });
 
+  await t.test('saatli hatırlatma: yanlış süre kurulmaz, modele gitmez; süreli örnek kutuya gelir ve çalışır', async () => {
+    const n0 = bodies.length;
+    await say("yarın saat 10'da toplantıyı hatırlat", { wait: 'msg' }); const m = await lastMsg();
+    assert.match(m.text, /Saatli hatırlatmayı henüz kuramıyorum/); assert.match(m.text, /Hiçbir şey kurulmadı/); assert.match(m.text, /“30 dakika sonra toplantıyı hatırlat”/); assert.equal(await page.evaluate(() => window.defterJarvis.timers()), 0, 'zamanlayıcı kurulmadı');
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/appcmd-saatli-${phone ? 'phone' : 'pc'}.png` });
+    await page.fill('#q', 'süreyle kur'); await page.press('#q', 'Enter'); await page.waitForFunction(() => document.querySelector('#q').value === '30 dakika sonra toplantıyı hatırlat', null, { timeout: 8000 });
+    await say('45 dakika sonra toplantıyı hatırlat', { wait: 'msg' }); assert.match((await lastMsg()).text, /45 dakika sonra haber vereceğim \(toplantıyı\)/); assert.equal(await page.evaluate(() => window.defterJarvis.timers()), 1);
+    await say('zamanlayıcıyı iptal et', { wait: 'any' }); assert.equal(await page.evaluate(() => window.defterJarvis.timers()), 0);
+    assert.match(await page.evaluate(() => window.defterApp.submitText("akşam 8'e alarm kur", { voice: true })), /Saatli hatırlatmayı henüz kuramıyorum/i, 'sesle de'); assert.equal(bodies.length, n0, 'modele istek gitmedi');
+    await say('2', { wait: 'msg' }); await until(() => bodies.length > n0); assert.match(String(bodies.at(-1).messages.at(-1).content), /akşam 8'e alarm kur/); await page.waitForFunction(() => /ışıkla besin üretmesidir/.test([...document.querySelectorAll('#msgs > .msg')].at(-1).innerText), null, { timeout: 15000 });
+  });
+
   await t.test('sesli yol aynı işleri yapar: defter adı, ayar, sürüm, tanınmayan emir', async () => {
     const speak = (x) => page.evaluate((v) => window.defterApp.submitText(v, { voice: true }), x);
     assert.match(await speak('sürüm kaç'), /Class \d+\.\d+\.\d+/);

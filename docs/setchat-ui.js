@@ -44,7 +44,7 @@ function items(id) {
     { id: 'demo', label: 'Demo kipi (model yok)', say: ['demo', 'demo kipi', 'modelsiz'], sub: () => 'cevaplar örnektir; model çalışmaz', act: () => { X.setEngine('demo', 'Demo kipi (model yok)'); return 'Demo kipi açıldı: cevaplar örnektir, model çalışmaz. Gerçek cevap için “Model seç”.'; } },
   ];
   if (id === 'chat') return [
-    { id: 'temp', label: 'Yaratıcılık (sıcaklık)', say: ['yaraticilik', 'sicaklik', 'temperature', 'sicakligi', 'sicakligini'], cur: () => C.temperature, num: [0, 1.5], fmt: (v) => num(v), hint: 'Düşük: kaynağa sadık · Yüksek: daha serbest. 0 ile 1,5 arası bir sayı da yazabilirsin.',
+    { id: 'temp', label: 'Yaratıcılık (sıcaklık)', say: ['yaraticilik', 'yaraticilig', 'sicaklik', 'temperature', 'sicakligi', 'sicakligini'], cur: () => C.temperature, num: [0, 1.5], step: (d) => Math.min(1.5, Math.max(0, Math.round(((C.temperature ?? 0.7) + d * 0.3) * 10) / 10)), fmt: (v) => num(v), hint: 'Düşük: kaynağa sadık · Yüksek: daha serbest. 0 ile 1,5 arası bir sayı da yazabilirsin.',
       choices: [[0.2, 'Kaynağa sadık (0,2)', ['sadik', 'dusuk']], [0.7, 'Dengeli (0,7)', ['dengeli', 'orta']], [1, 'Yaratıcı (1)', ['yaratici']], [1.3, 'Çok serbest (1,3)', ['serbest', 'cok serbest', 'yuksek']]],
       set: (v) => { C.temperature = v; X.saveCfg(); } },
     { id: 'max', label: 'En uzun cevap', say: ['en uzun cevap', 'cevap uzunlugu', 'yanit uzunlugu', 'cevap uzunlugunu', 'yanit uzunlugunu', 'token', 'max token'], cur: () => C.maxTokens, num: [128, 4096], fmt: (v) => `${v} token`, hint: '128 ile 4096 arası bir sayı da yazabilirsin.',

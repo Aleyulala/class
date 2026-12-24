@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseJarvis, calc, trNumber, parseTimer, stripWake, fmtDuration, frameDiff, toGray, pickMmproj, timeText, dateText } from '../docs/jarvis.js';
+import { parseJarvis, calc, trNumber, parseTimer, clockAsk, stripWake, fmtDuration, frameDiff, toGray, pickMmproj, timeText, dateText } from '../docs/jarvis.js';
 
 const act = (t) => parseJarvis(t)?.act || null;
 
@@ -85,8 +85,24 @@ test('zamanlayıcı: süre ve hatırlatılacak şey', () => {
   assert.deepEqual(parseTimer('Jarvis on dakika sonra toplantıyı hatırlat'), { seconds: 600, label: 'toplantıyı' });
   assert.equal(parseTimer('5 dakika önce geldim'), null);
   assert.equal(parseTimer('25 saat sonra hatırlat'), null, 'en çok 24 saat');
+  assert.deepEqual(parseTimer('1 saat 30 dakika sonra uyar'), { seconds: 5400, label: '' }, 'baştaki saat de sayılır');
+  assert.deepEqual(parseTimer('bir buçuk saat sonra çayı hatırlat'), { seconds: 5400, label: 'çayı' });
+  assert.deepEqual(parseTimer('2 saat sonra beni uyandır'), { seconds: 7200, label: '' });
+  assert.deepEqual(parseTimer('5 dakikaya alarm kur'), { seconds: 300, label: '' });
   assert.equal(parseJarvis('5 dakika sonra çayı hatırlat').act, 'timer');
   assert.equal(fmtDuration(3725), '1 saat 2 dakika 5 saniye');
+});
+
+/* Saatli hatırlatma henüz kurulamıyor. "yarın saat 10'da" 30 dakikaya ("yarım saat") dönmemeli, modele de gitmemeli: model kurmuş gibi anlatabilir. */
+test('saatli hatırlatma: süre sanılmaz, ayrıca tanınır; içerik isteği değildir', () => {
+  for (const [t, label] of [["yarın saat 10'da toplantıyı hatırlat", 'toplantıyı'], ["yarin saat 10'da toplantiyi hatirlat", null], ["akşam 8'de ilacı hatırlat", 'ilacı'], ["her gün 9'da su içmeyi hatırlat", 'su içmeyi'], ["yarın 10'a alarm kur", ''], ["yarın 7'de uyandır", ''],
+    ["yarın 10'daki toplantıyı 15 dakika önce hatırlat", null], ['2 saatte bir su içmeyi hatırlat', 'su içmeyi'], ['48 saat sonra siparişi hatırlat', 'siparişi'], ["25 Aralık'ta hediye almayı hatırlat", 'hediye almayı'], ['ilacımı içmeyi hatırlat', 'ilacımı içmeyi'], ['alarm kur', ''],
+    ['hatırlatmayı 1 saat ertele', ''], ["hatırlat: yarın 10'da toplantı", 'toplantı'], ["cuma 14:00'te dişçiyi hatırlatır mısın?", 'dişçiyi']]) {
+    assert.equal(parseSmart(t), null, `${t} → komut sanıldı`); const c = clockAsk(t); assert.ok(c, t); if (label !== null) assert.equal(c.label, label, t);
+  }
+  for (const t of ["Fransız İhtilali'nin nedenlerini hatırlat", 'bana fotosentezi hatırlat', 'yarın sınavım var, fotosentezi hatırlat', "1789'da ne olduğunu hatırlat", "23 Nisan 1920'de ne olduğunu hatırlat", 'pazartesi konuştuğumuz konuyu hatırlat', "sayfa 10'daki formülü hatırlat",
+    "soru 3'te ne yapmıştık hatırlat", 'alarm nasıl kurulur', 'uyandır kelimesi ne demek', 'hatırlat bakalım mitoz neydi', "sabah 8'de çalan alarm hakkında hikaye yaz", 'saat kaç', "saat 10'da başlayan ders kaçta biter", 'her gün için çalışma planı hazırla', '5 dakika sonra çayı hatırlat', '', 'yarın 10’da\nhatırlat'])
+    assert.equal(clockAsk(t), null, t);
 });
 
 test('saat ve tarih metni', () => {

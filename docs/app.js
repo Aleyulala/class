@@ -20,7 +20,7 @@ import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml, codeKey } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
-import { planFor, describe, GATES, WIPES, pickMmproj, screenNote, todoAdd, textMatch, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
+import { planFor, describe, GATES, WIPES, pickMmproj, screenNote, todoAdd, textMatch, todoMarkdown, todoSummary, planSteps, clockAsk } from './jarvis.js';
 import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent, srcFindIntent, reachIntent } from './agents/route.js';
 import { syncNote } from './srcadd.js';
 import { ksysPasted, ksysTarget, ksysMessages, ksysAudit } from './agents/ksys.js';
@@ -3336,16 +3336,19 @@ async function onSend() {
   if (t && naturalCmd(t)) return;
   if (t && !pending.length && window.defterJarvis?.watching()) { clearQ(); await screenAsk(t); return; }
   { const li = t && !pending.length ? leanUrlIntent(t) : null; if (li) { clearQ(); await leanUrlCmd(li, t); return; } } /* yalın kip: adresli kısa mesaj modele gitmez (sayfayı okuyamaz) */
-  if (t && !pending.length && nb && almostApp(t)) { almostCard(t); return; } /* tanınmayan uygulama emri: sessizce modele gitmez */
+  if (t && !pending.length && nb) { const ck = clockAsk(t); if (ck || almostApp(t)) { almostCard(t, ck); return; } } /* saatli hatırlatma ya da tanınmayan uygulama emri: sessizce modele gitmez */
   await sendPlain(t);
 };
-/** "defteri paylaş", "kaynakları kilitle" gibi tanınmayan uygulama emri: model uygulamada iş yapamaz, yapmış gibi anlatabilir. Önce sorulur. */
-function almostCard(t) {
+/** "defteri paylaş", "kaynakları kilitle" gibi tanınmayan uygulama emri: model uygulamada iş yapamaz, yapmış gibi anlatabilir. Önce sorulur.
+    clock ({ label }): saatli hatırlatma isteği; süreyle kurulan örneği kutuya yazmayı önerir. */
+function almostCard(t, clock = null) {
   const rq = replyTo; cancelReply(); clearQ(); userSaid(t); const mine = chat[chat.length - 1];
-  const card = stepCard({ title: 'Bunu yazıyla henüz yapamıyorum', via: 'Class', cls: 'ccAsk' });
-  card.ask({ cancel: false, title: 'Bunu yazıyla henüz yapamıyorum', short: 'Seçim',
-    who: 'Uygulamada yapılacak bir iş gibi görünüyor, ama tanıdığım komutlardan biri değil. Hiçbir şey değişmedi.',
-    opts: [{ label: 'Yapabildiklerimi göster', rec: true, say: ['yardim', 'komutlar', 'goster', 'yapabildiklerin'], run: () => { card.chose(''); card.end('Tanıdığım komutlar aşağıda.'); return jarvisCmd('neler yapabilirsin'); } },
+  const title = clock ? 'Saatli hatırlatmayı henüz kuramıyorum' : 'Bunu yazıyla henüz yapamıyorum', ex = clock ? `30 dakika sonra ${clock.label ? `${clock.label} hatırlat` : 'haber ver'}` : '';
+  const card = stepCard({ title, via: 'Class', cls: 'ccAsk' });
+  card.ask({ cancel: false, title, short: 'Seçim',
+    who: clock ? `Hiçbir şey kurulmadı. Süre söylersen kurarım: “${ex}”. Class o sırada açık kalmalı.` : 'Uygulamada yapılacak bir iş gibi görünüyor, ama tanıdığım komutlardan biri değil. Hiçbir şey değişmedi.',
+    opts: [clock ? { label: 'Süreyle kur', rec: true, sub: 'Örnek kutuya gelir; süreyi değiştirip gönder.', say: ['sureyle kur', 'sureyle', 'kur', 'tamam', 'evet', 'olur'], run: () => { card.chose(''); card.end('Örneği kutuya yazdım. Süreyi değiştirip gönder.'); $('#q').value = ex; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); } }
+      : { label: 'Yapabildiklerimi göster', rec: true, say: ['yardim', 'komutlar', 'goster', 'yapabildiklerin'], run: () => { card.chose(''); card.end('Tanıdığım komutlar aşağıda.'); return jarvisCmd('neler yapabilirsin'); } },
       { label: 'Yine de modele sor', sub: 'Model yalnız cevap yazar; uygulamada iş yapamaz.', say: ['modele sor', 'sor', 'yapay zekaya sor'], run: () => { card.drop(); const k = chat.indexOf(mine); if (k >= 0) { chat.splice(k, 1); renderChat(); } return sendPlain(t, { files: [], rq }); } }] });
   return card;
 }
@@ -7389,7 +7392,7 @@ async function submitText(t, { voice } = {}) {
     if (!visionOk()) { await screenAsk(t); return SEE_HELP.replace(/[*_`]/g, ''); }
     await screenAsk(t);
   } else {
-    if (nb && almostApp(t)) return almostCard(t).speak(); /* tanınmayan uygulama emri: modele gitmez, sorulur */
+    { const ck = nb ? clockAsk(t) : null; if (ck || (nb && almostApp(t))) return almostCard(t, ck).speak(); } /* saatli hatırlatma, tanınmayan uygulama emri: modele gitmez, sorulur */
     if (needModel()) throw new Error('Önce bir model seç.');
     await ask(t, { voice });
     /* burada otomatik sıkıştırma başlatılmaz: sesli turların arasına girerdi (sıradaki söz "önceki iş sürüyor" cevabını alır, araya girmek özeti yarıda keserdi).
