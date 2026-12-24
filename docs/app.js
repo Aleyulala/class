@@ -558,6 +558,7 @@ const dataUrlBytes = (u) => { const b = atob(String(u).split(',')[1] || ''); con
 const wllamaMedia = (msgs) => msgs.map((m) => (Array.isArray(m.content) ? { ...m, content: m.content.map((c) => (c?.type === 'image_url' ? { type: 'image', data: dataUrlBytes(c.image_url?.url) } : c)) } : m));
 /* ---------------- Durum ---------------- */
 let notebooks = [], nb = null, sources = [], notes = [], outputs = [], chat = [], busy = false, abortCtl = null;
+let chatGen = 0; /* açık sohbet değişince artar (başka defter, yeni sohbet, eski konu): gecikmeli bir iş yanlış sohbete yazmasın */
 /* ---------------- Tarayıcı ajanı (agent-browser, Vercel Labs) — browser-ui.js ----------------
    (erken tanımlı: sohbet çizimi ve gönderim bunu kullanır; içindeki işlevler sonra çağrılır) */
 const AB = createBrowserChat({
@@ -1384,12 +1385,13 @@ function retryErr(m) {
   chat.splice(i - 1, 2); renderChat();
   /* yeniden gönderim hiç başlayamazsa (hata verirse ya da sohbete hiçbir şey eklemeden biterse) eski soru ve hata yerine konur: soru ortadan
      kaybolmaz. Karar yeni mesaj gelip gelmediğine bakar (kimlikle): aynı yazıyla daha önce sorulmuş başka bir soru ya da bu arada eski bölümün
-     Konular’a taşınması bu denetimi yanıltmasın. */
-  const had = new Set(chat);
-  const back = (quiet) => { if (busy || chat.includes(p) || chat.some((x) => !had.has(x))) return; chat.splice(Math.min(i - 1, chat.length), 0, p, m); renderChat(); persistChat(); if (!quiet) toast('Yeniden deneme başlatılamadı.'); };
+     Konular’a taşınması bu denetimi yanıltmasın. Cevap geldiyse iş bitmiştir; bu arada yeni sohbet ya da başka defter açıldıysa oraya yazılmaz
+     (önceden "Yeniden dene"nin hemen ardından açılan boş sohbete eski soru ve hatası düşüyordu). */
+  const had = new Set(chat), gen = chatGen, came = () => chat.some((x) => !had.has(x));
+  const back = (quiet) => { if (busy || gen !== chatGen || chat.includes(p) || came()) return; chat.splice(Math.min(i - 1, chat.length), 0, p, m); renderChat(); persistChat(); if (!quiet) toast('Yeniden deneme başlatılamadı.'); };
   try {
     const r = p.cmd ? redoCmd(p.text) : ask(p.text, { reply: p.reply, atts: p.atts });
-    Promise.resolve(r).then(() => setTimeout(() => back(true), 1500), (e) => { console.warn('Yeniden deneme:', e); back(); });
+    Promise.resolve(r).then(() => { if (!came()) setTimeout(() => back(true), 1500); }, (e) => { console.warn('Yeniden deneme:', e); back(); });
   } catch (e) { console.warn('Yeniden deneme:', e); back(); }
   return true;
 }
@@ -1703,7 +1705,7 @@ async function saveHist(id, h) {
 async function updateHistN() { if (pane !== 'chat') renderPane(); const b = $('#histN'); if (!b || !nb) return; const n = (await loadHist(nb.id)).length; b.textContent = n; b.hidden = !n; }
 async function newChat() {
   if (busy || !nb) return; if (!chat.some((m) => !m.live)) { setTab('chat'); $('#q').focus(); return; }
-  const note = await archiveCurrent(); releaseBlobUrls(); closeVitrin(); chat = []; cancelReply(); clearChatFilter(); foldOld = true; await DB.set('chat:' + nb.id, []); renderChat(); updateHistN(); setTab('chat');
+  const note = await archiveCurrent(); releaseBlobUrls(); closeVitrin(); chat = []; chatGen++; cancelReply(); clearChatFilter(); foldOld = true; await DB.set('chat:' + nb.id, []); renderChat(); updateHistN(); setTab('chat');
   if (note) notify(`Yeni sohbet başladı. Öncekine Konular’dan dönebilirsin. ${note}`, { timeout: 12000 }); else toast('Yeni sohbet başladı. Öncekine Konular’dan dönebilirsin.');
 }
 let HD = null, histGone = [];
@@ -1730,7 +1732,7 @@ async function openTopic(it) {
   /* Sıra, yarıda kesilirse hiçbir sohbet kaybolmayacak biçimdedir: açık sohbet önce Konular’a yazılır, seçilen konu açık sohbet olarak
      kaydedilir, en son Konular’dan çıkarılır (en kötü hâlde konu iki yerde birden durur; önceden bir an için hiçbir yerde durmuyordu). */
   await archiveCurrent({ cap: false });
-  chat = pick.msgs || []; cancelReply(); clearChatFilter(); foldOld = true; await persistChat();
+  chat = pick.msgs || []; chatGen++; cancelReply(); clearChatFilter(); foldOld = true; await persistChat();
   await histLock(async () => { const a = await loadHist(id); const k = find(a); if (k >= 0) { a.splice(k, 1); await DB.set(histKey(id), a); } });
   renderChat(); updateHistN(); setTab('chat');
   return true;
@@ -6161,7 +6163,7 @@ async function openNb(id) {
   const token = ++nbOpenToken; closeMenu();
   const rows = await Promise.all([DB.all('sources').then((a) => a.filter((x) => x.nbId === id).sort((a, b) => a.addedAt - b.addedAt)), DB.all('notes').then((a) => a.filter((x) => x.nbId === id)), DB.all('outputs').then((a) => a.filter((x) => x.nbId === id)), DB.get('chat:' + id).then((c) => c || [])]);
   if (token !== nbOpenToken || busy) return;
-  releaseBlobUrls(); closeVitrin(); nb = n; [sources, notes, outputs, chat] = rows;
+  releaseBlobUrls(); closeVitrin(); nb = n; [sources, notes, outputs, chat] = rows; chatGen++;
   setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — CLASS`;
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
   resetBox(); clearChatFilter(); foldOld = true;
@@ -6183,7 +6185,7 @@ function goHome(force = false) {
   if (busy && force !== true) { whenIdle(() => goHome(true)); return; }
   clearChatFilter();
   nbOpenToken++; releaseBlobUrls(); closeVitrin();
-  nb = null; sources = []; notes = []; outputs = []; chat = []; closeMenu();
+  nb = null; sources = []; notes = []; outputs = []; chat = []; chatGen++; closeMenu();
   setView('home'); document.title = 'CLASS';
   if (location.hash) history.pushState(null, '', location.pathname + location.search);
   resetBox(); paintBoxHint(); renderHome();
@@ -6319,10 +6321,13 @@ async function whereCard(t, need, wipe, list) {
   };
   const opts = list.slice(0, WHERE_MAX).map(({ n, sub }) => ({ label: n.title, sub, run: go(n) }));
   if (need === 'new') opts.push({ label: 'Yeni defter', sub: 'boş açılır', say: ['yeni', 'yeni defterde'], run: async () => go(await freshNb())() });
-  S.ask({ title, short: 'Defter', opts, ...(wipe ? { guard: 'Silinecek defteri adıyla yaz ya da düğmesine dokun.' } : {}),
+  const which = 'Hangi defter olduğunu adıyla ya da numarasıyla yaz.';
+  S.ask({ title, short: 'Defter', opts, ...(wipe ? { guard: which } : {}),
     who: `“${qt(t, 80)}” için defteri seç${wipe ? '; seçmezsen hiçbir şey silinmez' : ''}.${list.length > WHERE_MAX ? ` Listede yoksa adını yaz (${list.length} defter var).` : ''}`,
     cancel: { label: 'Vazgeç', run: () => { S.chose(''); S.end(wipe ? 'Vazgeçildi; hiçbir şey silinmedi.' : 'Vazgeçildi.'); } },
-    free: (a) => { const r = pickByName(list, a.replace(/\s+(?:not\s+)?defter\p{L}*$/iu, ''), (x) => x.n.title); return r.hit ? go(r.hit.n)().then(() => true) : false; } });
+    free: (a) => {
+      if (YES_RX.test(a.trim()) || /^(?:he|sil|göster|aç)$/i.test(a.trim())) { S.note(which); return true; } /* yalın "evet" hangi defter olduğunu söylemez */
+      const r = pickByName(list, a.replace(/\s+(?:not\s+)?defter\p{L}*$/iu, ''), (x) => x.n.title); return r.hit ? go(r.hit.n)().then(() => true) : false; } });
   return S;
 }
 /** Sesli sohbet ana sayfadayken: söz, yazılmış gibi yerini bulur. Dönen metin söylenir; boş dönerse söz açılan defterde (ya da burada, komutsa) sürer. */

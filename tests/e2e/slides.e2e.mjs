@@ -58,15 +58,15 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     await page.evaluate(() => window.defterApp.endTask(window.__tk));
   });
 
-  await t.test('“komutlar” yazmak: sohbete komut şeridi düşer (modele gitmez, onay yok)', async () => {
+  await t.test('“komutlar” yazmak: sohbete yardım kartı düşer (modele gitmez, onay yok)', async () => {
     await send('komutlar');
-    await page.waitForFunction(() => document.querySelectorAll('#msgs .msg .slideMsg').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('#msgs .msg .hpCard').length === 1);
     await send('komutları göster');
-    await page.waitForFunction(() => document.querySelectorAll('#msgs .msg .slideMsg').length === 2);
+    await page.waitForFunction(() => document.querySelectorAll('#msgs .msg .hpCard').length === 2);
     assert.equal(await page.locator('.ccAsk').count(), 0, 'onay kartı yok');
-    const r = await page.evaluate(() => ({ user: [...document.querySelectorAll('#msgs .msg.me')].map((m) => m.querySelector('.mTx')?.textContent), n: [...document.querySelectorAll('#msgs .slideMsg')].map((x) => x.querySelectorAll('button').length), head: document.querySelector('#msgs .slideMsg').textContent }));
+    const r = await page.evaluate(() => ({ user: [...document.querySelectorAll('#msgs .msg.me')].map((m) => m.querySelector('.mTx')?.textContent), n: [...document.querySelectorAll('#msgs .hpCard')].map((x) => x.querySelectorAll('.hpTab').length), ex: document.querySelector('#msgs .hpCard').querySelectorAll('.hpBtn').length }));
     assert.deepEqual(r.user, ['komutlar', 'komutları göster'], 'istekler sohbette görünür');
-    assert.deepEqual(r.n, [NCMD, NCMD]); assert.match(r.head, /Komutlar · dokununca komut sohbete gönderilir/);
+    assert.deepEqual(r.n, [8, 8], '8 konu'); assert.ok(r.ex >= 3, 'örnekler var');
     assert.equal(await page.inputValue('#q'), '');
   });
 
@@ -113,10 +113,15 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'q', 'yazı kutusuna odaklanır');
   });
 
-  await t.test('sohbetteki şeritten komuta dokununca yazılmış gibi gönderilir (onay kartı), kutu boş kalır', async () => {
-    await send('komutlar');
-    await page.waitForFunction((n) => [...document.querySelectorAll('#msgs .slideMsg')].some((x) => x.querySelectorAll('button').length === n), NCMD);
-    const s = page.locator('#msgs .slideMsg').last();
+  await t.test('eski sürümden kalan komut şeridi mesajı yardım kartı olarak görünür', async () => {
+    await page.evaluate(async () => { const id = window.defterApp.current().id; window.defterApp.goHome(); await window.defterApp.db.set('chat:' + id, [{ id: 'eski-komut', role: 'user', text: 'komutlar', at: Date.now() }, { id: 'eski-serit', role: 'assistant', kind: 'cmds', via: 'Komutlar', text: 'Komutlar: zihin haritası çıkar, quiz hazırla', at: Date.now() }]); await window.defterApp.openNb(id); });
+    await page.waitForFunction(() => document.querySelectorAll('#msgs .msg').length === 2); if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
+    assert.equal(await page.locator('#msgs [data-mid="eski-serit"] .hpCard').count(), 1);
+    await page.evaluate(() => window.defterApp.newChat()); await page.waitForSelector('#msgs .welcome .mSlide');
+  });
+
+  await t.test('boş sohbetteki şeritten komuta dokununca yazılmış gibi gönderilir (onay kartı), kutu boş kalır', async () => {
+    const s = page.locator('#msgs .welcome .mSlide');
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/slides-${phone ? 'phone' : 'pc'}.png` }).catch(() => {});
     await s.locator('button:has-text("zihin haritası çıkar")').click();
     await page.waitForSelector('.ccAsk .ccTitle');

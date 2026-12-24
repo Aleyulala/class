@@ -63,11 +63,12 @@ test('Jarvis: plan kartı, geri al, hafıza ve modelin uygulamayı yönetmesi', 
 
   /* 3) ⋮ → Son işlemler: işlem geçmişi, geri alınan iş işaretli */
   const items = await menuLabels(page);
-  const k = items.indexOf('Son işlemler');
-  assert.deepEqual(items.slice(k, k + 3), ['Son işlemler', 'Hafıza', 'Yapılacaklar']); assert.ok(items.includes('Neler yapabilirim?'), items.join(' / '));
+  const k = items.indexOf('Yapılacaklar');
+  assert.deepEqual(items.slice(k, k + 3), ['Yapılacaklar', 'Hafıza', 'Son işlemler']); assert.ok(items.includes('Neler yapabilirim?'), items.join(' / '));
+  const first = await menuLabels(page, { first: true }); assert.ok(first.length <= 10, `ilk menü kısa (${first.join(' / ')})`); assert.ok(!first.includes('Hafıza'), 'az kullanılanlar “Diğer…” altında');
   await page.click('#moreBtn');
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/jarvis-more-${phone ? 'phone' : 'pc'}.png` });
-  await page.click('.menu [role=menuitem]:has-text("Son işlemler")');
+  await pickMenu(page, 'Son işlemler');
   await page.waitForFunction(() => /Son yaptıklarım/.test(document.querySelector('#msgs').innerText));
   assert.match(await lastJarvis(), /✓ Koyu temaya geç, ✓ 3 saniye sonra hatırlat \(cayi\), ✓ Yapılacaklara ekle: süt al \(geri alındı\)/);
 

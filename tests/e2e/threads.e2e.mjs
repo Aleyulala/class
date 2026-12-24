@@ -8,7 +8,7 @@
    - Kalıcı (yeniden yüklemede konu yanıtları yerinde); kök silinince yanıtları da silinir */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve, appContext, pickMenu, menuLabels } from './helpers.mjs';
+import { pw, serve, appContext, pickMenu, menuLabels, msgDo } from './helpers.mjs';
 
 test('Konu görünümü: mesaja dokununca mesaj ve yanıtları', { skip: !pw && 'playwright yok', timeout: 180000 }, async (t) => {
   const srv = await serve(); t.after(() => srv.close());
@@ -89,7 +89,7 @@ test('Konu görünümü: mesaja dokununca mesaj ve yanıtları', { skip: !pw && 
   });
 
   await t.test('Yanıtla düğmesi konuyu açar; önceki / sonraki konu', async () => {
-    await page.click('#msgs > .msg.me .acts button[title="Yanıtla"]');
+    if (phone) await msgDo(page, page.locator('#msgs > .msg.me').first(), 'Yanıtla'); else await page.click('#msgs > .msg.me .acts button[title="Yanıtla"]'); /* telefonda ⋮ menüsünden */
     let v = await view();
     assert.equal(v.status, 'Konu 1 / 2'); assert.equal(v.prev, true); assert.equal(v.next, false);
     assert.match(v.head, /@Sen konusuna yanıt yazıyorsun/);

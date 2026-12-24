@@ -156,6 +156,8 @@ test('Sohbet: sil + geri al, arama süzgeci, taslak, yeniden dene, "Sohbeti temi
     await page.waitForFunction(() => !document.querySelector('#msgs > .msg')); await page.waitForTimeout(300);
     const h = await A.hist();
     assert.equal(h.length, 1); assert.equal(h[0].msgs, total, 'bütün mesajlar Konular’da');
+    /* az önce “yeniden dene” ile cevaplanan soru, gecikmeli denetimle bu boş sohbete geri konmamalı (2.1.32’ye kadar konuyordu) */
+    await page.waitForTimeout(1600); assert.equal(await A.count(), 0, 'yeni sohbet boş kalır'); assert.equal((await A.stored()).length, 0);
   });
 
   await t.test('Durdurulan komutta "Yeniden dene": komut kendi yolundan yeniden çalışır (modele soru diye gitmez); kutudaki taslak yerinde kalır', async () => {
