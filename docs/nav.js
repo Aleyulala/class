@@ -63,12 +63,20 @@ function scrollable(from) { let n = from; while (n && n !== document.body) { con
 
 /* ---- geri / kısayollar ---- */
 function click(sel) { const e = $(sel); if (e && !e.hidden && !e.disabled) { e.click(); return true; } return false; }
-function goBack() {
+/** En üstteki açık katmanı kapatır (vitrin, oynatıcı, menü, pencere, sohbet listesi, alttan sayfa). Dönen: kapattıysa true. */
+function closeLayer() {
   if (window.classVitrin?.back()) return true; /* ana sayfa fotoğraf vitrini (tam ekran) kapanır */
   if (window.classPlayer?.back()) return true; /* tam ekran oynatıcı: ses/video kayan pencereye küçülür */
   if ($('.menu')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; }
   const dlg = [...document.querySelectorAll('dialog[open]')].pop(); if (dlg) { dlg.close(); return true; }
+  if (window.defterGen?.back()) return true; /* telefonda açık sohbet listesi */
+  if (window.defterShell?.closeMenu?.()) return true; /* sol çekmece */
   if (window.defterSlide?.back()) return true; /* telefonda açık kayan panel / stüdyo sayfası */
+  return false;
+}
+window.defterNav = { closeLayer };
+function goBack() {
+  if (closeLayer()) return true;
   if (click('#backBtn')) return true;
   if (!$('#searchBar')?.hidden && click('#searchClose')) return true;
   return false;

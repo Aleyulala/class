@@ -1,4 +1,5 @@
 /* Class: Blogger/Plus UI bileşenleri — hızlı menü (qeF), bildirim şeridi (ntf), karşılama çipleri, tema düğmesi */
+import { greet } from './chatlist.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null) continue; if (n.includes('-')) e.setAttribute(n, v); else e[n] = v; } e.append(...k); return e; };
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -158,7 +159,6 @@ function buildNtf() {
 }
 
 /* ---------- Selam satırı ("İyi akşamlar · 6 defter") ve Genel sohbet düğmesi (index.html #chips) ---------- */
-function greet() { const h = new Date().getHours(); return h < 5 ? 'İyi geceler' : h < 12 ? 'Günaydın' : h < 18 ? 'İyi günler' : 'İyi akşamlar'; }
 function buildChips() {
   const c = $('#chipChat'); if (!c || c.onclick) return;
   /* sohbete tek dokunuş: bir deftere bağlı olmayan sorular (app.js generalNb). Ana sayfada yazı kutusu yoktur. */

@@ -150,7 +150,8 @@ window.defterSlide = {
   enabled, active, take,
   set: (on) => { lsSet(KEY, on ? 'on' : 'off'); sync(); },
   /* hub.js sorar: hem mobil hem PC'de (dock kapalıyken) mobil tarzı temiz Stüdyo sayfası açılır */
-  openHub: (id) => { if (!window.defterHub) return false; if (phone() && !enabled()) return false; hubSheet().show(id || 'tools'); return true; },
+  /* force: Genel sohbette dosyalar her ayarda sayfada açılır (orada başka yeri yok) */
+  openHub: (id, force = false) => { if (!window.defterHub) return false; if (phone() && !enabled() && !force) return false; hubSheet().show(id || 'tools'); return true; },
   hideHub: () => H?.hide(),
   back: () => { if (!H?.sheet.classList.contains('on')) return false; const was = H.cur; H.back1(); if (!H.cur) focusMob(was); return true; },
 };

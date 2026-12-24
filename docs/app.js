@@ -54,6 +54,8 @@ import { model3dIntent, model3dInstallIntent, model3dMessages, extractProgram, f
 import { compactIntent, budgets as sumBudgets, summarizable, isChatter, transcriptChunks, summaryPrompt, cleanSummary, digest as sumDigest, summaryNote, lastSumIndex, contextWindow, promptLimit, fitMessages, compactStat, promptProfile, isSmallTalk, isAck, readingLabel, speedNote, autoDue, AUTO_MIN, leanIntent, trimUrl } from './compact.js';
 import { restoreRemoved, sameChat, undoOnce, retryIntent, storable, cutRow, splitOverflow, windowStart, capHist, saveGap, heavyBytes, CHAT_MAX, HIST_MAX } from './chatsafe.js';
 import { attachIntent, attachHelp } from './attachcmd.js';
+import { nameOf, stampName, cleanName, chatTitle, findChats } from './chatlist.js';
+import { genEmpty } from './genchat.js';
 import { APP_ACTS, APP_MODEL_OK, APP_MOVES, almostApp, pickByName, flatName, countHits, snippetOf, pickColor } from './appcmd.js';
 import { rulesFor } from './sysrules.js';
 import { homePlace } from './homecmd.js';
@@ -886,7 +888,7 @@ function foldPoint() {
 function showFold(focus) { const r = $('#msgs .foldRow'); if (!r) return; r.scrollIntoView({ block: foldOld ? 'start' : 'center' }); if (focus) r.focus({ preventScroll: true }); }
 /* Değişmeyen düz mesajın balonu yeniden kurulmaz, yerinde kalır: her mesajda bütün sohbeti baştan çizmek uzun sohbette telefonu yarım saniye donduruyordu.
    Yalnız bu alanlardan oluşan mesajlar; kart, dosya, görsel, çalışma ve süren cevap her seferinde yeniden çizilir. */
-const PLAIN = new Set(['id', 'at', 'role', 'text', 'cmd', 'th', 'reply', 'via', 'rx', 'pin', 'route', 'cites', 'title', 'steps', 'stopped', 'incomplete', 'why', 'err', 'errDetail', 'model', 'shownAt']);
+const PLAIN = new Set(['id', 'at', 'role', 'text', 'cmd', 'th', 'reply', 'via', 'rx', 'pin', 'route', 'cites', 'title', 'steps', 'stopped', 'incomplete', 'why', 'err', 'errDetail', 'model', 'shownAt', 'chatName']);
 const drawn = new WeakMap(); /* mesaj → { n: balonu, k: görünüşünü belirleyen her şey } */
 function plainKey(m, i, day) {
   if (m.live || !m.id) return ''; for (const f in m) if (!PLAIN.has(f) && m[f] !== undefined) return '';
@@ -912,9 +914,9 @@ function renderChat() {
   paintSearch();
   if (thr) { box.replaceChildren(); renderThread(box); markVitrin(); toLast(box); updateChatRail(); return; }
   if (!chat.length) {
-    /* boş sohbet: kısa karşılama + tek sıra komut (dokununca sohbete gider). Bütün örnekler yardım kartında (help.js) */
-    const w = el('div', { className: 'welcome', innerHTML: '<h3>' + (nb?.general ? 'Ne istersen sor' : 'Kaynaklarınla sohbet et') + '</h3><p>Sorunu yaz ya da ataş düğmesiyle dosya ekle (PDF, Word, metin, görsel).</p><p class="small">Yapabildiklerimi görmek için <span class="nw">“yardım” yaz.</span></p>' });
-    w.append(cmdSlide()); want.push(w);
+    /* boş sohbet: kısa karşılama + tek sıra komut (dokununca sohbete gider). Bütün örnekler yardım kartında (help.js). Genel sohbetin boş ekranı genchat.js'te */
+    const w = nb?.general ? genEmpty() : el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>Sorunu yaz ya da ataş düğmesiyle dosya ekle (PDF, Word, metin, görsel).</p><p class="small">Yapabildiklerimi görmek için <span class="nw">“yardım” yaz.</span></p>' });
+    if (!nb?.general) w.append(cmdSlide()); want.push(w);
   }
   /* sıkıştırılmış sohbet: özetlenen eski mesajlar tek satıra katlanır (silinmez; arama sırasında hepsi görünür).
      Sınır özetin kendisi değil, ondan önceki son soru-cevabın başıdır: az önce okunan cevap bir anda kaybolmaz (model de o iki mesajı görmeye devam eder). */
@@ -930,7 +932,7 @@ function renderChat() {
   place(box, want);
   paintNoHit(); paintLast(box);
   markVitrin(); /* oynayan ses / videonun kartında yeniden "Oynatılıyor" */
-  toLast(box); updateChatRail();
+  toLast(box); updateChatRail(); genTell();
 }
 /** İşlem düğmeleri hep açık duran mesaj: en alttaki görünür cevap. */
 function paintLast(box = $('#msgs')) {
@@ -938,9 +940,11 @@ function paintLast(box = $('#msgs')) {
   for (const n of box.querySelectorAll(':scope > .msg.lastA')) if (n !== last) n.classList.remove('lastA');
   last?.classList.add('lastA');
 }
-/** Az mesajlı sohbette "Mesajlarda ara" gizlidir (yazıyla: "sohbette … ara"); arama açıkken hep görünür. */
+/** Az mesajlı sohbette "Mesajlarda ara" gizlidir (yazıyla: "sohbette … ara"); arama açıkken hep görünür. Genel sohbette sayıya bakılmaz: yalnız istenince gelir. */
 const FEW = 8;
-function paintSearch() { $('#panelChat')?.classList.toggle('chFew', !chatF.q && !$('#chSearch')?.value && document.activeElement?.id !== 'chSearch' && chat.length <= FEW); }
+function paintSearch() { $('#panelChat')?.classList.toggle('chFew', !chatF.q && !$('#chSearch')?.value && document.activeElement?.id !== 'chSearch' && (nb?.general || chat.length <= FEW)); }
+/** Sohbetin arama kutusunu açar ve yazmaya hazırlar (Genel sohbet: başlık menüsü). */
+function openChatSearch() { if (thr) closeThread(); setPane('chat'); $('#panelChat').classList.remove('chFew', 'chEmpty'); $('#chSearch')?.focus(); }
 /* ---------- Konu görünümü (Blogger şablonu: #cmHolder.btt-in-topic-view, #bttTopicPageNav, .btt-topic-replies-divider) ----------
    Sohbette bir mesaja dokununca o mesaj ve yanıtları listelenir; yazma kutusu o konuya yanıt yazar (cevap da konuya gelir).
    Konudaki mesajlar m.th = kök mesajın kimliği taşır; ana akışta görünmez, kökün altında "N Yanıt · Son yanıt @…" çubuğu durur.
@@ -1179,18 +1183,40 @@ function moreMenuItems() {
   return [
     { icon: 'back', label: 'Geri', run: () => openMore() },
     '-',
-    { label: 'Yapılacaklar', sub: 'Bu defterin listesi', icon: 'todo', run: () => railCmd('yapılacaklar') },
-    { label: 'Hafıza', sub: '“hatırla: …” dediklerin', icon: 'brain', run: () => railCmd('neleri hatırlıyorsun') },
+    ...(nb?.general ? [] : [{ label: 'Yapılacaklar', sub: 'Bu defterin listesi', icon: 'todo', run: () => railCmd('yapılacaklar') },
+      { label: 'Hafıza', sub: '“hatırla: …” dediklerin', icon: 'brain', run: () => railCmd('neleri hatırlıyorsun') }]),
     { label: 'Son işlemler', sub: 'Bu oturumda yaptıklarım', icon: 'hist', run: () => railCmd('ne yaptın') },
     '-',
-    { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
+    nb?.general ? { icon: 'edit', label: 'Defterin adını değiştir', sub: nb.title, run: () => renameNb(nb) }
+      : { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
     { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
     { label: 'En üste çık', icon: 'up', run: () => { setPane('chat'); chatScr().scrollTo({ top: 0, behavior: 'smooth' }); } },
     { label: 'En alta in', icon: 'down', run: () => { setPane('chat'); const s = chatScr(); s.scrollTo({ top: s.scrollHeight, behavior: 'smooth' }); } },
     ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
+    ...(nb?.general ? ['-', { icon: 'trash', label: 'Genel sohbeti tümüyle sil', sub: 'Bütün sohbetler, dosyalar ve notlar', danger: true, run: () => nb && deleteNb(nb) }] : []),
   ];
 }
-const openMore = () => showMenu($('#moreBtn'), chatMenuItems(), { title: 'Daha fazla' });
+/** Genel sohbetin ⋮ menüsü: üst çubukta düğmesi kalmayan her şey. Sohbetin kendi işleri (adı, silme, indirme) adına dokununca açılan menüdedir (genchat.js). */
+function genMenuItems() {
+  const tm = window.defterJarvis?.timers?.() || 0, u = undoInfo(), dark = getTheme() !== 'light';
+  return [
+    { icon: 'undo', label: 'Geri al', sub: u || 'Geri alınacak iş yok', disabled: !u, run: () => railCmd('geri al') },
+    ...(tm ? [{ label: 'Zamanlayıcıları iptal et', sub: `${tm} zamanlayıcı kurulu`, icon: 'timerOff', run: () => railCmd('zamanlayıcıyı iptal et') }] : []),
+    { icon: 'help', label: 'Neler yapabilirsin?', sub: 'Örnek cümleler', run: () => railCmd('neler yapabilirsin') },
+    '-',
+    { icon: 'todo', label: 'Yapılacaklar', run: () => railCmd('yapılacaklar') },
+    { icon: 'brain', label: 'Hafıza', sub: '“hatırla: …” dediklerin', run: () => railCmd('neleri hatırlıyorsun') },
+    { icon: 'act', label: 'Son Aktiviteler', sub: 'Bütün sohbetlerdeki mesajlar', check: pane === 'act', run: () => setPane(pane === 'act' ? 'chat' : 'act') },
+    '-',
+    { icon: 'win', label: 'Görünüm', sub: dark ? 'Koyu tema' : 'Açık tema', run: () => $('#themeBtn')?.click() },
+    ...($('#transBtn') ? [{ icon: 'link', label: 'Dili çevir', run: () => $('#transBtn').click() }] : []),
+    ...($('#authorsBtn') ? [{ icon: 'smile', label: 'Yazarlar', run: () => $('#authorsBtn').click() }] : []),
+    { icon: 'more', label: 'Diğer…', sub: 'Son işlemler, notları indir', run: () => showMenu(moreAt(), moreMenuItems(), { title: 'Diğer' }) },
+  ];
+}
+/** ⋮ menüsünün bağlı olduğu düğme: Genel sohbette kendi üst çubuğundaki. */
+const moreAt = () => (nb?.general && $('#genMore')) || $('#moreBtn');
+const openMore = () => showMenu(moreAt(), nb?.general ? genMenuItems() : chatMenuItems(), { title: 'Daha fazla' });
 
 /* ---------- Son Aktiviteler / Tartışma Konuları (XML: #bttPanelActivity, #bttPanelTopics, .btt-panel-card) ----------
    Şablondaki gibi bütün "sayfalar" (bu defterin açık sohbeti + önceki sohbetleri) tek panelde:
@@ -1456,16 +1482,20 @@ function msgHead(m, me, i) {
   const more = el('button', { type: 'button', className: 'mMore', title: 'Mesaj işlemleri', ariaLabel: 'Mesaj işlemleri', ariaHaspopup: 'menu', innerHTML: IC.more });
   more.onclick = (e) => { e.stopPropagation(); msgMenu(more, m, i); };
   /* rozet yalnız bir şey söylüyorsa: aracın adı, slayt, komut. Düz soru ve cevapta yazmaz (balonun yeri zaten kimin yazdığını gösterir) */
-  const what = m.via && m.via !== 'Class' ? m.via : m.kind === 'slides' ? 'Slayt' : me && m.cmd ? 'Komut' : '', badge = what ? el('span', { className: 'mBadge', textContent: what }) : '';
+  const G = genView(), what = m.via && m.via !== 'Class' ? m.via : m.kind === 'slides' ? 'Slayt' : me && m.cmd && !G ? 'Komut' : '', badge = what ? el('span', { className: 'mBadge', textContent: what }) : '';
   const pin = m.pin ? el('span', { className: 'mPin', title: 'Sabitlendi', innerHTML: IC.star }) : '';
   /* Class mesajında saniye sayacı adın yanında, "Yanıt" etiketi sağda (yer değiştirdiler); Sen mesajı aynı kalır */
   const nm = me ? el('div', { className: 'mNm' }, el('b', { textContent: 'Sen' }), badge, pin)
     : el('div', { className: 'mNm' }, el('b', { textContent: 'Class' }), ...(m.live ? [liveBadge()] : halfOf(m) ? [el('span', { className: 'mStop', title: m.stopped ? 'Bu cevap tamamlanmadan durdu (durduruldu ya da sayfa kapandı).' : 'Bu cevap tamamlanmadı.', textContent: 'Yarım kaldı' })] : []), pin);
-  return el('div', { className: 'mHd' }, el('span', { className: 'mAv ' + (me ? 'u' : 'a'), textContent: me ? 'S' : 'C', 'aria-hidden': 'true' }),
+  /* Genel sohbet: ad ve saat görünmez (saat ⋮ menüsünde); söyleyecek bir şeyi olmayan satır yer kaplamaz (bare). ⋮ mesajın altındaki düğmelerdedir */
+  const bare = G && !m.live && !m.pin && !badge && !halfOf(m) && !m.route?.text;
+  return el('div', { className: 'mHd' + (bare ? ' bare' : '') }, el('span', { className: 'mAv ' + (me ? 'u' : 'a'), textContent: me ? 'S' : 'C', 'aria-hidden': 'true' }),
     el('div', { className: 'mWho' }, nm, el('time', { className: 'mTi', textContent: msgClock(m.at), title: msgWhen(m.at), dateTime: m.at ? new Date(m.at).toISOString() : '' }),
       ...(m.route?.text ? [el('span', { className: 'mRoute' + (m.route.fell ? ' fell' : ''), title: m.route.title || '', textContent: (m.route.fell ? '↪ ' : '') + m.route.text })] : [])),
-    me ? '' : badge, more); /* ad zaten "Class": rozet ikinci kez yazılmaz */
+    me ? '' : badge, G ? '' : more); /* ad zaten "Class": rozet ikinci kez yazılmaz */
 }
+/** Genel sohbetin sade görünümü (içinde açılan eski konu ekranı defterlerdeki gibidir). */
+const genView = () => !!nb?.general && !thr;
 /* Mesaj işlemleri: hepsi ⋮ menüsünde. Son cevabın altında ayrıca düğme olarak durur (msgNode). */
 /** Yanıtla, tepki, kopyala, nota kaydet: süren, hatalı ve boş mesajda yoktur. */
 const canAct = (m) => !m.live && !m.err && !m.card && !!(m.text || m.atts?.length);
@@ -1479,6 +1509,10 @@ function speak(m) {
   speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(m.text).replace(/[*_`#>]/g, '')); u.lang = 'tr-TR'; u.onend = u.onerror = () => { if (speakingId === m.id) speakingId = null; };
   speakingId = m.id; speechSynthesis.speak(u);
 }
+/** "Yeniden üret" bu cevapta var mı? Özet mesajında yok: özeti silip yeniden yazdırmak, sınırın dışında kalan eski mesajların tek kaydını kaybettirebilir
+    ("sıkıştırmayı geri al" açıkça sorar). Uygulama komutunun cevabında da yok ("Not alındı"…): komutu modele soru diye gönderirdi. */
+const canRegen = (m, i) => m.role !== 'user' && !m.err && !m.live && !m.card && !m.sum && m.via !== 'Sıkıştırma' && !(m.via === 'Jarvis' && chat[i - 1]?.cmd) && m.kind !== 'slides' && chat[i - 1]?.role === 'user';
+const editMsg = (m) => { $('#q').value = m.text; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); setTab('chat'); };
 function msgMenu(anchor, m, i) {
   const me = m.role === 'user', last = i === chat.length - 1 || (i === chat.length - 2 && chat[chat.length - 1].role !== 'user');
   const items = [];
@@ -1490,15 +1524,13 @@ function msgMenu(anchor, m, i) {
   items.push({ icon: 'star', label: m.pin ? 'Sabitlemeyi kaldır' : 'Sabitle', run: () => { m.pin = !m.pin; if (!m.pin) delete m.pin; keepScroll(renderChat); persistChat(); } });
   if (canAct(m)) items.push({ icon: 'smile', label: m.rx ? 'Tepkiyi değiştir' : 'Tepki ekle', run: () => openRx(anchor, m) }, { icon: 'link', label: 'Bağlantıyı kopyala', run: () => copyText(msgUrl(m), 'Mesaj bağlantısı kopyalandı.') });
   if (m.text && !m.live) items.push({ icon: 'speak', label: speakingId === m.id ? 'Okumayı durdur' : 'Sesli oku', run: () => speak(m) });
-  if (me && m.text) items.push({ icon: 'edit', label: 'Düzenle', sub: 'Metni yazma alanına al', run: () => { $('#q').value = m.text; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); setTab('chat'); } });
-  /* özet mesajında yok: özeti silip yeniden yazdırmak, sınırın dışında kalan eski mesajların tek kaydını kaybettirebilir ("sıkıştırmayı geri al" açıkça sorar).
-     Uygulama komutunun cevabında da yok ("Son cevap notlara kaydedildi", "Not alındı"…): yeniden üretmek komutu modele soru diye gönderirdi. */
-  if (!me && !m.err && !m.live && !m.sum && m.via !== 'Sıkıştırma' && !(m.via === 'Jarvis' && chat[i - 1]?.cmd) && m.kind !== 'slides' && chat[i - 1]?.role === 'user' && !busy) items.push({ icon: 'refresh', label: 'Yeniden üret', run: () => regenMsg(m) });
+  if (me && m.text) items.push({ icon: 'edit', label: 'Düzenle', sub: 'Metni yazma alanına al', run: () => editMsg(m) });
+  if (canRegen(m, i) && !busy) items.push({ icon: 'refresh', label: 'Yeniden üret', run: () => regenMsg(m) });
   if (m.blob instanceof Blob) items.push({ icon: 'search', label: 'Önizle ve ayrıntılar', sub: 'Codec, çözünürlük, meta veri', run: () => showInVitrin(m, m.kind === 'model3d' ? '3d' : 'media', { info: true }) });
   if (m.atts?.length === 1 && m.atts[0].bid) items.push({ icon: 'search', label: 'Eki önizle', sub: m.atts[0].name, run: () => openAtt(m.atts[0], m) });
   if (m.kind === 'slides') items.push({ icon: 'expand', label: 'Tam ekranda aç', run: () => { const o = outputs.find((x) => x.id === m.outId); if (o) openOutput(o); else toast('Bu çıktı silinmiş.'); } });
   items.push('-', { icon: 'trash', label: 'Mesajı sil', sub: thReplies(m.id).length ? `${thReplies(m.id).length} yanıtıyla birlikte` : '', danger: true, run: () => deleteMsg(m) });
-  showMenu(anchor, items);
+  showMenu(anchor, items, genView() && m.at ? { title: msgWhen(m.at) } : {});
 }
 /* yeniden çizimde görünüm en alta fırlamasın (sabitle, sil, geri al) */
 const keepScroll = (fn) => { const b = chatScr(), y = b.scrollTop; fn(); b.scrollTop = y; noteEnd(); };
@@ -1711,9 +1743,10 @@ function msgNode(m, i) {
   if (m.pick) bd.append(el('button', { type: 'button', className: 'btn sm primary pickBtn', textContent: 'Dosya seç', onclick: (e) => { e.stopPropagation(); $('#chatFile').click(); } })); /* "dosya ekle" komutunun kartı */
   if (m.offer && !m.live) bd.append(offerNode(m));
   if (m.live) d.append(el('div', { className: 'mWait', role: 'status', hidden: !m.note }));
+  if (!thr && thOk(m)) { const bar = threadBar(m); if (bar) d.append(bar); }
+  if (genView()) { genActs(d, m, i); return d; }
   if (!thr && thOk(m)) {
     /* XML: ana akışta mesaj kartına dokununca konu sayfası açılır (bağlantı, düğme, medya, kod hariç) */
-    const bar = threadBar(m); if (bar) d.append(bar);
     d.classList.add('tpCard');
     d.addEventListener('click', (e) => {
       if (e.target.closest('a,button,[role="button"],.cite-chip,input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mdTbl,.mSlide,.atts,.sldTrack,.rxBub,.gmMsgCard,.m3uCard,.pvInline,[contenteditable]')) return;
@@ -1742,6 +1775,25 @@ function msgNode(m, i) {
   }
   d.append(acts);
   return d;
+}
+/** Genel sohbette mesajın altındaki düğmeler: cevapta Kopyala, Sesli oku, Yeniden üret; soruda Kopyala, Düzenle. Geri kalan her şey ⋮ menüsünde.
+    Son cevapta hep açık; ötekilerde bilgisayarda üzerine gelince, telefonda mesaja dokununca görünür (style.css body.gen). */
+function genActs(d, m, i) {
+  if (m.live) return;
+  const me = m.role === 'user', acts = el('div', { className: 'acts' });
+  const b = (ic, label, run, cls = '') => { const x = el('button', { type: 'button', className: 'rxBtn ghost' + cls, title: label, ariaLabel: label, innerHTML: IC[ic] }); x.onclick = (e) => { e.stopPropagation(); run(x); }; acts.append(x); return x; };
+  if (m.rx) { d.classList.add('hasRx'); acts.append(el('button', { type: 'button', className: 'rxPill', title: 'Tepkiyi kaldır', ariaLabel: 'Tepkiyi kaldır', onclick: () => setRx(m, m.rx) }, el('span', { className: 'rxEmo', textContent: m.rx }))); }
+  if (canAct(m) && m.text) b('copy', 'Kopyala', (x) => navigator.clipboard?.writeText(m.text).then(() => { x.innerHTML = IC.check; setTimeout(() => (x.innerHTML = IC.copy), 1200); }).catch(() => toast('Pano izni yok; metni seçip kopyalayabilirsin.')));
+  if (me && m.text) b('edit', 'Düzenle', () => editMsg(m));
+  if (!me && canAct(m) && m.text && 'speechSynthesis' in window) b('speak', 'Sesli oku', () => speak(m));
+  if (canRegen(m, i)) b('refresh', 'Yeniden üret', () => regenMsg(m));
+  b('more', 'Mesaj işlemleri', (x) => msgMenu(x, m, i), ' mMore').setAttribute('aria-haspopup', 'menu');
+  d.append(acts);
+  d.addEventListener('click', (e) => {
+    if (!matchMedia('(hover:none)').matches || e.target.closest('a,button,[role="button"],input,textarea,select,label,details,summary,video,audio,img,canvas,iframe,pre,table,.mSlide,.atts,[contenteditable]')) return;
+    if (String(window.getSelection?.() || '').trim()) return;
+    const on = d.classList.contains('sel'); for (const n of $('#msgs').querySelectorAll('.msg.sel')) n.classList.remove('sel'); d.classList.toggle('sel', !on);
+  });
 }
 /* Tepki balonu (Discord gibi): 😊 düğmesinin hemen üstünde (yer yoksa altında) küçük bir emoji şeridi açılır.
    Sayfanın üstünde durur (body'ye eklenir), böylece sohbetin kaydırma alanı onu kesmez; ekran kenarına taşmaz. */
@@ -1823,7 +1875,7 @@ function setRx(m, e) { m.rx = m.rx === e ? '' : e; if (!m.rx) delete m.rx; keepS
 let replyTo = null;
 function startReply(m) {
   const root = thRoot(m) || m.id;
-  if (thr !== root) openThread(root);
+  if (!genView() && thr !== root) openThread(root); /* Genel sohbette konu açılmaz: alıntı kutunun üstünde durur, cevap aynı akışa gelir */
   replyTo = quoteOf(m); paintReplyBar(); setTab('chat'); $('#q').focus();
 }
 /* gönderince / ✕ ile: konudaysa yeniden konuya yanıta döner, değilse alıntı kalkar */
@@ -1889,7 +1941,9 @@ function toast(t) { t = String(t ?? '').trim(); if (t) notify(t, { kind: ERR_RX.
 const ctxSay = (t) => { if (t) notify(t, { kind: 'info' }); };
 /* Motor değişince: gizli etiket, Model çipinin ipucu (Ajan / Yapay zekâ) ve bekleyen onay kartı güncellenir */
 const engineWatch = new Set();
+let modelNow = { state: '', label: '' };
 function setModelUi(state, label) {
+  modelNow = { state, label: label || '' };
   const dot = $('#modelDot'); if (dot) dot.className = `dot ${state}`; const ml = $('#modelLabel'); if (ml) ml.textContent = label;
   const side = state === 'ok' ? engineSide(engine.kind, CFG.api.base) : '';
   const chip = $('#tuneBtn'); /* + balonundaki "Model seç": alt satırında şu an çalışan model (Ajan / Yapay zekâ) */
@@ -1899,7 +1953,7 @@ function setModelUi(state, label) {
     chip.title = t; chip.dataset.side = side;
     const sub = $('#tuneSub'); if (sub) sub.textContent = side ? `${SIDE_NAME[side]} · ${name}` : label || 'Model yüklenmedi';
   }
-  engineWatch.forEach((f) => { try { f(); } catch {} });
+  engineWatch.forEach((f) => { try { f(); } catch {} }); genTell();
 }
 
 /* ---------------- Üretim akışı ---------------- */
@@ -1913,7 +1967,8 @@ function needModel() {
    arşivden seçilen sohbet yeniden açık sohbet olur. */
 const histKey = (id) => 'chats:' + id;
 const loadHist = async (id) => (await DB.get(histKey(id))) || [];
-const chatTitle = (msgs) => { const u = msgs.find((m) => m.role === 'user' && m.text) || msgs.find((m) => m.text); return ((u && u.text) || 'Sohbet').replace(/\s+/g, ' ').trim().slice(0, 80); };
+/* Açık sohbete kullanıcının verdiği ad ('': verilmedi, ilk sorudan yazılır). Kaydedilirken ilk mesaja geçer (chatlist.js stampName). */
+let chatNm = '';
 /* Konular tek kayıtta durur: oku-değiştir-yaz işleri sıraya girer (eski bölüm taşınırken "Yeni sohbet" ya da Konular’da silme araya girip
    öbürünün yazdığını ezmesin). */
 let histQ = Promise.resolve();
@@ -1941,17 +1996,29 @@ async function saveHist(id, h) {
   await DB.set(histKey(id), keep);
   return dropped.length ? `Konular en çok ${HIST_MAX} eski sohbet tutar: en eski ${dropped.length} sohbet listeden çıktı (“${topicLabel(dropped[0].title)}”).` : '';
 }
-async function updateHistN() { if (pane !== 'chat') renderPane(); const b = $('#histN'); if (!b || !nb) return; const n = (await loadHist(nb.id)).length; b.textContent = n; b.hidden = !n; }
+/* Eski sohbetlerin yalnız adı, tarihi ve sayısı (Genel sohbetin listesi bunları gösterir); mesajları bellekte tutulmaz */
+let histLite = { nb: '', rows: [] };
+async function updateHistN() {
+  if (pane !== 'chat') renderPane(); if (!nb) return; const id = nb.id, h = await loadHist(id); if (nb?.id !== id) return;
+  histLite = { nb: id, rows: h.map(({ id: k, title, at, n }) => ({ id: k, title, at, n })) }; genTell();
+  const b = $('#histN'); if (b) { b.textContent = h.length; b.hidden = !h.length; }
+}
+/** Açık sohbeti boşaltır; keep: önce Konular’a yazılır. Önce kayıt: yazılamazsa açık sohbet olduğu gibi durur. Öbür sekmede yazılmış mesajlar da birlikte gider;
+    tam bu sırada yazdığı kayıtta kalır. Dönen: { note, rows: boşaltılan mesajlar } ya da null (bu arada defter değişti ya da iş başladı). */
+async function emptyChat({ keep = true, fail = 'Yeni sohbet başlatılamadı' } = {}) {
+  const id = nb.id, R = chatRec; let note = '', old, rows;
+  try { const c = await DB.get('chat:' + id); if (nb?.id !== id || busy) return null; if (c) takeChat(c); old = new Set(chat); stampName(chat, chatNm); rows = storable(chat.filter((m) => !m.live)); if (keep) note = await archiveCurrent();
+    const gone = new Set([...old].map(msgKey)); await DB.edit([['kv', 'chat:' + id]], ([k]) => ({ puts: [{ s: 'kv', row: { key: 'chat:' + id, value: (k?.value || []).filter((m) => !m.cut && !gone.has(msgKey(m))) } }] })); sawRec(R, []); R.rows = null; }
+  catch (e) { throw Object.assign(new Error(`${fail}; bu sohbet duruyor. ${dbErr(e)}`), { db: true }); }
+  unsaved.delete(id); if (nb?.id !== id) return { note, rows };
+  releaseBlobUrls(); closeVitrin(); chat = chat.filter((m) => !old.has(m)); chatNm = nameOf(chat); chatGen++; cancelReply(); clearChatFilter(); foldOld = true; renderChat(); updateHistN(); setTab('chat');
+  return { note, rows };
+}
 async function newChat() {
   if (!nb) return; if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; } if (!chat.some((m) => !m.live)) { setTab('chat'); $('#q').focus(); return; }
-  /* önce kayıt: yazılamazsa açık sohbet olduğu gibi durur. Öbür sekmede yazılmış mesajlar da Konular’a gider; tam bu sırada yazdığı kayıtta kalır */
-  const id = nb.id, R = chatRec; let note, old;
-  try { const c = await DB.get('chat:' + id); if (nb?.id !== id || busy) return; if (c) takeChat(c); old = new Set(chat); note = await archiveCurrent();
-    const gone = new Set([...old].map(msgKey)); await DB.edit([['kv', 'chat:' + id]], ([k]) => ({ puts: [{ s: 'kv', row: { key: 'chat:' + id, value: (k?.value || []).filter((m) => !m.cut && !gone.has(msgKey(m))) } }] })); sawRec(R, []); R.rows = null; }
-  catch (e) { throw Object.assign(new Error(`Yeni sohbet başlatılamadı; bu sohbet duruyor. ${dbErr(e)}`), { db: true }); }
-  unsaved.delete(id); if (nb?.id !== id) return;
-  releaseBlobUrls(); closeVitrin(); chat = chat.filter((m) => !old.has(m)); chatGen++; cancelReply(); clearChatFilter(); foldOld = true; renderChat(); updateHistN(); setTab('chat');
-  if (note) notify(`Yeni sohbet başladı. Öncekine Konular’dan dönebilirsin. ${note}`, { timeout: 12000 }); else toast('Yeni sohbet başladı. Öncekine Konular’dan dönebilirsin.');
+  const r = await emptyChat(); if (!r) return;
+  if (r.note) notify(`Yeni sohbet başladı. Öncekine ${nb?.general ? 'sohbet listesinden' : 'Konular’dan'} dönebilirsin. ${r.note}`, { timeout: 12000 });
+  else if (!nb?.general) toast('Yeni sohbet başladı. Öncekine Konular’dan dönebilirsin.'); /* Genel sohbette boş ekran ve liste bunu zaten gösterir */
 }
 let HD = null, histGone = [];
 function histDlg() {
@@ -1966,7 +2033,7 @@ function histDlg() {
   HD = { d, list, sub: d.querySelector('.histSub') }; return HD;
 }
 /* Konuyu aç: önce kimliğiyle, yoksa başlık + tarihle (konu açılıp yeniden arşivlenince kimliği değişir) */
-async function openTopic(it) {
+async function openTopic(it, { drop = false } = {}) {
   if (!nb) return false;
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return false; }
   const id = nb.id;
@@ -1976,13 +2043,66 @@ async function openTopic(it) {
   const pick = a0[k0];
   /* Sıra, yarıda kesilirse hiçbir sohbet kaybolmayacak biçimdedir: açık sohbet önce Konular’a yazılır, seçilen konu açık sohbet olarak
      kaydedilir, en son Konular’dan çıkarılır (en kötü hâlde konu iki yerde birden durur; önceden bir an için hiçbir yerde durmuyordu). */
-  await archiveCurrent({ cap: false });
-  chat = pick.msgs || []; chatGen++; cancelReply(); clearChatFilter(); foldOld = true; await persistChat();
+  if (!drop) await archiveCurrent({ cap: false });
+  chat = pick.msgs || []; chatNm = nameOf(chat); chatGen++; cancelReply(); clearChatFilter(); foldOld = true; await persistChat();
   await histLock(async () => { const a = await loadHist(id); const k = find(a); if (k >= 0) { a.splice(k, 1); await DB.set(histKey(id), a); } });
   renderChat(); updateHistN(); setTab('chat');
   return true;
 }
+/* ---------- Sohbetler: adını değiştir, sil, ara, indir ----------
+   Ekranı genchat.js çizer; burada yalnız kayıt vardır. id '' açık sohbettir, ötekiler Konular kaydındadır. Yalnız açık defterin sohbetlerine dokunur. */
+const topicGone = 'bu sohbet artık listede yok (açılmış ya da silinmiş olabilir)';
+/** Sohbete ad verir; boş sohbette ad ilk mesajla kaydedilir. Dönen: eski adına çeviren işlev (sohbeti kimliğinden değil ilk mesajından bulur: açılıp kapanan sohbetin kimliği değişir). */
+async function renameChat(id, name) {
+  const to = cleanName(name), nbId = nb?.id; if (!nbId) return null; if (!to) throw new Error('sohbete boş ad verilemez');
+  const put = async (want, nm, title = '') => {
+    if (nb?.id === nbId && want(chat, '')) { const was = chatNm, fid = chat.find((m) => !m.card && !m.live)?.id || ''; chatNm = nm; await persistChat(); genTell(); return { was, fid, title: '' }; }
+    const r = await histLock(async () => {
+      const a = await loadHist(nbId), x = a.find((h) => want(h.msgs || [], h.id)); if (!x) return null;
+      const old = { was: nameOf(x.msgs), fid: x.msgs?.[0]?.id || '', title: x.title }; stampName(x.msgs, nm); x.title = title || chatTitle(x.msgs || []); await DB.set(histKey(nbId), a); return old;
+    });
+    if (r) updateHistN(); return r;
+  };
+  const r = await put((m, k) => k === (id || ''), to); if (!r) throw new Error(topicGone);
+  return undoOnce(async () => { if (!(await put((m) => (r.fid ? m.some((x) => x.id === r.fid) : m === chat && !m.length), r.was, r.title))) throw new Error('adı değişen sohbet artık yok'); });
+}
+/** Sohbeti siler; açık sohbet silinirse yerine boş sohbet gelir. Başka hiçbir şeye (dosya, not, defter) dokunmaz. Dönen: geri getiren işlev ya da null (silinecek bir şey yok). */
+async function removeChat(id = '') {
+  const nbId = nb?.id; if (!nbId) return null; let it = null, k = 0;
+  if (id) {
+    it = await histLock(async () => { const a = await loadHist(nbId); k = a.findIndex((x) => x.id === id); if (k < 0) return null; const [x] = a.splice(k, 1); await DB.set(histKey(nbId), a); return x; });
+    if (!it) throw new Error(topicGone); updateHistN();
+  } else {
+    if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return null; }
+    if (!storable(chat).length) return null;
+    const r = await emptyChat({ keep: false, fail: 'Sohbet silinemedi' }); if (!r?.rows.length) return null;
+    it = { id: uid(), title: chatTitle(r.rows), at: r.rows[r.rows.length - 1].at || Date.now(), n: r.rows.length, msgs: r.rows };
+  }
+  return undoOnce(async () => {
+    /* önce listeye konur (hiçbir şey kaybolmaz); silindiğinde açıktıysa ve yerinde hâlâ yeni bir konuşma yoksa yeniden açılır */
+    await histLock(async () => { const a = await loadHist(nbId); if (a.some((x) => x.id === it.id)) return; a.splice(Math.min(k, a.length), 0, it); await DB.set(histKey(nbId), a); });
+    if (nb?.id !== nbId) return;
+    if (!id && !busy && chat.every((m) => m.card || m.cmd || m.via === 'Jarvis')) await openTopic(it, { drop: true }); else updateHistN();
+  });
+}
+/** Sohbeti siler, "Geri al" düğmeli bildirim gösterir. cmd: yazılı komutla geldi (işlem geçmişine onu çalıştıran yazar). */
+async function dropChat(id = '', { cmd = false } = {}) {
+  const put = await removeChat(id); if (!put) return null;
+  if (!cmd) window.defterJarvis?.record?.({ said: 'sohbeti sil', label: 'Sohbeti sil', undo: put });
+  notify('Sohbet silindi.', { action: { label: 'Geri al', run: () => put().catch((e) => toast('Geri konamadı: ' + (e?.message || e))) } });
+  return put;
+}
+const openChat = () => { const rows = storable(chat); return { id: '', title: chatNm || (rows.length ? chatTitle(rows) : ''), at: rows[rows.length - 1]?.at || 0, n: rows.length, msgs: rows }; };
+async function searchChats(q) { const id = nb?.id; if (!id) return []; const cur = openChat(), h = await loadHist(id); return nb?.id === id ? findChats([...(cur.n ? [cur] : []), ...h], q) : []; }
+const chatMd = (msgs, title) => `# ${title}\n\n` + msgs.map((m) => (m.role === 'user' ? `${m.reply ? `> @${m.reply.who}: ${m.reply.text}\n\n` : ''}**Sen:** ${m.text}${m.atts?.length ? `\n\n📎 ${m.atts.map((a) => a.name).join(', ')}` : ''}` : `**Class:**\n\n${m.text}`) + (m.rx ? `\n\n${m.rx}` : '')).join('\n\n---\n\n') + '\n';
+async function saveChatMd(id = '') {
+  const x = id ? (await loadHist(nb.id)).find((h) => h.id === id) : openChat(); if (!x?.msgs?.length) { toast('Bu sohbet boş; indirilecek bir şey yok.'); return; }
+  download(`${fileSlug(x.title).slice(0, 60) || 'sohbet'}.md`, chatMd(x.msgs, x.title));
+}
+/** Genel sohbetin ekranına haber: sohbet, liste, model ya da görünüm değişti. Aynı karedeki değişiklikler tek haber olur. */
+function genTell() { if (genTell.t || !nb?.general) return; genTell.t = requestAnimationFrame(() => { genTell.t = 0; document.dispatchEvent(new Event('class-gen')); }); }
 async function openHist() {
+  if (nb?.general) { window.defterGen?.show(); return; } /* Genel sohbette liste soldadır */
   if (!nb) return; const H = histDlg(); const h = await loadHist(nb.id);
   H.sub.textContent = `${nb.title || 'Bu defter'} · ${h.length ? h.length + ' eski sohbet' : 'henüz eski sohbet yok'}`;
   const cur = chat.filter((m) => !m.live);
@@ -2008,7 +2128,7 @@ async function openHist() {
 }
 /* Sohbet kaydı (chatsafe.js). Açık sohbet artık son 60 mesajla kesilmez: CHAT_MAX mesaja dek hepsi saklanır; aşılınca en eski bölüm silinmez,
    Konular'a "Eski bölüm" olarak taşınır. Yazılmakta olan cevabın o ana dek gelen kısmı da saklanır: sayfa kapanırsa soru ve yarım cevap kalır. */
-const chatRows = () => { const rows = storable(chat), cut = busy ? cutRow(rows) : null; return cut ? [...rows, cut] : rows; };
+const chatRows = () => { stampName(chat, chatNm); const rows = storable(chat), cut = busy ? cutRow(rows) : null; return cut ? [...rows, cut] : rows; };
 /* Açık sohbetin kaydı. has: bu sekmenin kayıtta en son gördüğü mesajlar; heard: öbür sekme sonradan yazdı; rows: cihaza yazılamayan son hâli. */
 let chatRec = { id: '', has: new Set(), done: new Set(), heard: false, rows: null };
 const sawRec = (R, keys, idle = !busy) => { R.has = new Set(keys); if (idle) R.done = R.has; }; /* done: has'in, süren iş yokken yazılmış ya da okunmuş hâli */
@@ -6389,12 +6509,17 @@ $('#stop').addEventListener('click', stopActive);
 $('#stop').addEventListener('pointerdown', stopActive);
 $('#clearChat').onclick = () => newChat(); /* eski "Temizle" onaysız ve geri alınamaz biçimde siliyordu; artık yazılan "sohbeti temizle" gibi sohbeti Konular'a taşır */
 function download(name, text) { const a = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/markdown' })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
-$('#expChat').onclick = () => download('defter-sohbet.md', '# Class sohbeti\n\n' + chat.map((m) => (m.role === 'user' ? `${m.reply ? `> @${m.reply.who}: ${m.reply.text}\n\n` : ''}**Sen:** ${m.text}${m.atts?.length ? `\n\n📎 ${m.atts.map((a) => a.name).join(', ')}` : ''}` : `**Class:**\n\n${m.text}`) + (m.rx ? `\n\n${m.rx}` : '')).join('\n\n---\n\n') + '\n');
+$('#expChat').onclick = () => download('defter-sohbet.md', chatMd(chat, 'Class sohbeti'));
 $('#expNotes').onclick = () => download('defter-notlar.md', '# Class notları\n\n' + notes.slice().sort((a, b) => a.addedAt - b.addedAt).map((n) => `## ${n.title}\n\n${n.text}`).join('\n\n---\n\n') + '\n');
 /* Defter açık mı, sohbet sekmesi mi? Stil dosyası gövdedeki bu iki sınıfa bakar. `body:has(#cols…)` ile sorulduğunda tarayıcı akan cevabın her sözcüğünde
    bütün sayfanın stilini yeniden hesaplıyordu (bilgisayarda sözcük başına 10 ms). */
 { const c = $('#cols'), mark = () => { document.body.classList.toggle('inNb', !c.hidden); document.body.classList.toggle('inChat', c.dataset.tab === 'chat'); }; new MutationObserver(mark).observe(c, { attributes: true, attributeFilter: ['hidden', 'data-tab'] }); mark(); }
-function setTab(t) { if (window.defterSlide?.take(t)) { requestAnimationFrame(refreshNotes); return; } $('#cols').dataset.tab = t; document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); requestAnimationFrame(refreshNotes); }
+function setTab(t) {
+  /* Genel sohbette kaynak sütunu yoktur: dosyalar her ekranda alttan sayfada açılır (pencere düzeni açıksa kendi penceresinde durur) */
+  if (t === 'sources' && nb?.general && !window.defterDock?.on()) { window.defterSlide?.openHub('sources', true); requestAnimationFrame(refreshNotes); return; }
+  if (window.defterSlide?.take(t)) { requestAnimationFrame(refreshNotes); return; }
+  $('#cols').dataset.tab = t; document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); requestAnimationFrame(refreshNotes);
+}
 document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => setTab(b.dataset.tab)));
 /* Stüdyo paneli kaldırıldı: araçlar ve stüdyolar sohbete yazarak/söyleyerek çalışır (toolCmd, studioCmd); notlar ve çıktılar Kaynaklar'ın altında */
 
@@ -6575,7 +6700,10 @@ async function deleteNb(n) {
   await dropNb(n); /* sohbetten "defteri sil" de aynı işi yapar; orada onay sohbetteki kartla sorulur (appOp) */
 }
 function setView(v) {
-  const inNb = v === 'nb'; document.body.classList.toggle('in-nb', inNb);
+  const inNb = v === 'nb', gen = inNb && !!nb?.general; document.body.classList.toggle('in-nb', inNb);
+  /* Genel sohbet: sade ekran (genchat.js); liste, üst çubuk ve menü bu sınıfa bakar */
+  if (document.body.classList.toggle('gen', gen) && histLite.nb !== nb.id) histLite = { nb: nb.id, rows: [] };
+  window.defterShell?.sync?.(); document.dispatchEvent(new Event('class-gen'));
   $('#home').hidden = inNb; $('#cols').hidden = !inNb; $('#tabs').hidden = !inNb;
   $('#backBtn').hidden = !inNb; $('#nbTitle').hidden = !inNb; $('#newNbBtn').hidden = !inNb; $('#shareBtn').hidden = !inNb; $('#moreBtn').hidden = !inNb;
   $('#filterBtn').hidden = inNb; $('#searchBtn').hidden = inNb; if (inNb) $('#searchBar').hidden = true;
@@ -6594,7 +6722,7 @@ async function openNb(id) {
   const token = ++nbOpenToken; closeMenu();
   const rows = await Promise.all([LITE.rows('sources', id).then((a) => a.sort((a, b) => a.addedAt - b.addedAt)), LITE.rows('notes', id), LITE.rows('outputs', id), DB.get('chat:' + id).then((c) => c || [])]);
   if (token !== nbOpenToken || busy) return;
-  releaseBlobUrls(); closeVitrin(); nb = n; [sources, notes, outputs, chat] = rows; chat = openRec(id, chat); chatGen++;
+  releaseBlobUrls(); closeVitrin(); nb = n; [sources, notes, outputs, chat] = rows; chat = openRec(id, chat); chatNm = nameOf(chat); chatGen++;
   setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — CLASS`;
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
   resetBox(); clearChatFilter(); foldOld = true;
@@ -6617,7 +6745,7 @@ function goHome(force = false) {
   if (busy && force !== true) { whenIdle(() => goHome(true)); return; }
   clearChatFilter();
   nbOpenToken++; releaseBlobUrls(); closeVitrin();
-  nb = null; sources = []; notes = []; outputs = []; chat = []; chatGen++; closeMenu();
+  nb = null; sources = []; notes = []; outputs = []; chat = []; chatNm = ''; chatGen++; closeMenu();
   setView('home'); document.title = 'CLASS';
   if (location.hash) history.pushState(null, '', location.pathname + location.search);
   renderHome();
@@ -6628,7 +6756,8 @@ $('#newPill').onclick = createNb; $('#newNbBtn').onclick = createNb;
 $('#nbTitle').onchange = async (e) => { if (!nb) return; nb.title = e.target.value.trim() || 'Adsız not defteri'; e.target.value = nb.title; document.title = `${nb.title} — Class`; nb.updatedAt = Date.now(); await DB.put('notebooks', nb); };
 $('#nbTitle').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
 function applyRoute() { const m = location.hash.match(/^#nb-(.+)$/); return m ? openNb(m[1]) : goHome(); }
-window.addEventListener('popstate', () => whenIdle(applyRoute));
+/* Telefonun geri tuşu: açık bir katman varsa (sohbet listesi, menü, alttan sayfa, pencere) yalnız o kapanır; defterde kalınır, süren cevap kesilmez */
+window.addEventListener('popstate', () => { if (nb && window.defterNav?.closeLayer()) { history.pushState(null, '', '#nb-' + nb.id); return; } whenIdle(applyRoute); });
 /* sayfa kapanırken / arka plana giderken: o ana dek gelen cevap kaydedilir (telefonda sekme arka planda sessizce kapatılabilir) */
 window.addEventListener('pagehide', () => { if (busy) { persistChat(); abortTasks('Sayfa kapatıldı'); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && busy) persistChat(); });
@@ -6980,7 +7109,7 @@ function takeChat(db, drop = chatRec.heard) {
     const r = D.get(msgKey(m)); if (r && !m.live && !m.card && !chatRec.rows && !same(m, r)) { ch = true; refit(m, r); }
     return m;
   });
-  sawRec(chatRec, D.keys()); chatRec.heard = false; return ch;
+  sawRec(chatRec, D.keys()); chatRec.heard = false; chatNm = nameOf(chat) || (chat.length ? '' : chatNm); return ch;
 }
 /** only: öbür sekmenin değiştirdiği depolar (boş: hepsi) */
 async function reloadOpen(only = null) {
@@ -7163,6 +7292,10 @@ window.defterApp = { cloudOk, chatBox: () => chatScr(), mediaApi: () => (CFG.api
     setTab('chat'); return true;
   },
   /* room: kart ya da cevap sohbette görünecek (defter açık değilse Genel sohbet açılır). general: ana sayfadaki "Genel sohbet" düğmesi */
+  /* gen: Genel sohbetin ekranı (genchat.js) — sohbet listesi, adı, araması, silmesi */
+  gen: { on: () => !!nb?.general, busy: () => busy, cur: () => { const { msgs, ...x } = openChat(); void msgs; return x; }, list: () => (histLite.nb === nb?.id ? histLite.rows : []), files: () => sources.length, model: () => modelNow,
+    open: async (it) => { if (it.id && !(await openTopic(it))) return false; if (thr) closeThread(); setPane('chat'); setTab('chat'); if (it.mid) flashMsg(it.mid); return true; },
+    rename: renameChat, remove: dropChat, search: searchChats, save: saveChatMd, find: openChatSearch, more: openMore, fill: fillBox },
   room: cardRoom, general: async () => { const n = await generalNb(); await openNb(n.id); if (nb?.id === n.id && !matchMedia('(pointer: coarse)').matches) q.focus({ preventScroll: true }); },
   chatTask, chatFiles, newChat, compact: { run: (o) => compactChat(o), intent: compactIntent, summary: () => ctxSummary(), folded: () => foldOld && lastSumIndex(chat) > 0, lastFit: () => lastFit, lastRun: () => lastRun }, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, appOp, openNote: (id) => { const n = notes.find((x) => x.id === id); if (n) openNote(n); return !!n; }, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, settingsChat, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));

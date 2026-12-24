@@ -203,6 +203,7 @@ const MI = {
   /* Saved'deki "Yukarı" simgesi (Iconly Arrow - Up 4: yuvarlatılmış üçgen) */
   top: SVG('<g transform="translate(2.5 3)"><path d="M9.5,18 C3.00557739,18 0.456662548,17.5386801 0.0435259337,15.2033146 C-0.36961068,12.8679491 2.27382642,8.47741935 3.08841712,7.02846996 C5.81256986,2.18407813 7.66371927,0 9.5,0 C11.3362807,0 13.1874301,2.18407813 15.9115829,7.02846996 C16.7261736,8.47741935 19.3696107,12.8679491 18.9564741,15.2033146 C18.5443995,17.5386801 15.9944226,18 9.5,18 Z"/></g>'),
   src: SVG('<path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h5"/>'),
+  chats: SVG('<path d="M15.5 11.6a6.6 6.6 0 1 0-12.2 3.5L2.5 18l3-.7c1 .6 2.2.9 3.4.9"/><path d="M20.4 19.7a4.7 4.7 0 1 0-1.9 1.4l2.9.4z"/>'),
   chat: SVG('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'),
   /* #İletişim: Saved'deki mobil menünün ve şerit slaytının simgesi (SmsEditIcon) */
   smsEdit: SVG('<path d="M12 20.5H7C4 20.5 2 19 2 15.5V8.5C2 5 4 3.5 7 3.5H17C20 3.5 22 5 22 8.5V11.5"/><path d="M17 9L13.87 11.5C12.84 12.32 11.15 12.32 10.12 11.5L7 9"/><path d="M19.21 14.77L15.67 18.31C15.53 18.45 15.4 18.71 15.37 18.9L15.18 20.25C15.11 20.74 15.45 21.08 15.94 21.01L17.29 20.82C17.48 20.79 17.75 20.66 17.88 20.52L21.42 16.98C22.03 16.37 22.32 15.66 21.42 14.76 20.53 13.87 19.82 14.16 19.21 14.77Z"/><path d="M18.7 15.28C19 16.36 19.84 17.2 20.92 17.5"/>'),
@@ -212,7 +213,7 @@ const MI = {
   tools: SVG('<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M17.5 14v7M14 17.5h7"/>'),
 };
 function buildMobileMenu() {
-  if ($('#mobM')) return;
+  if ($('#mobM')) return null;
   const bar = el('nav', { className: 'mobM pu pu-nav', id: 'mobM', 'aria-label': 'Mobil menü' }, el('ul', { className: 'mobC' }));
   document.body.append(bar);
   const view = () => (cols().hidden ? 'home' : 'nb');
@@ -229,7 +230,13 @@ function buildMobileMenu() {
   };
   /* at: 'new' en üstte, 'end' en altta, 'land' arada (üçü yalnız yan çevrilince); 'port' yalnız dik ekranda */
   const settings = { k: 'set', i: 'gear', t: 'Ayarlar', at: 'end', run: () => window.defterSettings?.open() };
-  const defs = () => view() === 'nb'
+  /* Genel sohbet: bu menü yalnız yan çevrilince görünür; dikte yerini üst çubuk ve sohbet listesi tutar (style.css body.gen) */
+  const gen = () => [{ k: 'new', i: 'plus', t: 'Yeni sohbet', at: 'new', run: () => A().newChat() },
+    { k: 'chats', i: 'chats', t: 'Sohbetler', on: !!window.defterGen?.isOpen(), run: () => window.defterGen?.toggle() },
+    { k: 'home', i: 'home', t: 'Ana sayfa', run: () => A().goHome() },
+    { k: 'sources', i: 'src', t: 'Dosyalar', on: hs() === 'sources', run: () => (hs() === 'sources' ? window.defterSlide?.hideHub() : A().setTab('sources')) },
+    { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer }, settings];
+  const defs = () => document.body.classList.contains('gen') ? gen() : view() === 'nb'
     ? [{ k: 'new', i: 'plus', t: 'Yeni sohbet', at: 'new', run: () => A().newChat() },
        { k: 'home', i: 'home', t: 'Ana sayfa', run: () => A().goHome() },
        /* Kaynaklar aç / kapa: kayan modda alttan sayfa, sekme modunda Kaynaklar ↔ Sohbet */
@@ -261,6 +268,7 @@ function buildMobileMenu() {
   new MutationObserver(render).observe(document.body, { attributes: true, attributeFilter: ['data-hs'] });
   $('#contactDlg')?.addEventListener('close', render);
   addEventListener('resize', render);
+  return render;
 }
 
 
@@ -315,12 +323,14 @@ document.addEventListener('pointerdown', (e) => { if (railFly && !railFly.contai
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && railFly) { const b = railFly.querySelector('.rlFolder'); e.stopPropagation(); closeFly(); b?.focus(); } }, true);
 
 function boot() {
-  buildMobileMenu();
+  const nav = buildMobileMenu();
   $('#menuBtn').onclick = () => (wide() ? toggleRail() : openDrawer());
   syncRail(); addEventListener('resize', () => { if (wide() && drawer) closeDrawer(); syncRail(); });
   new MutationObserver(() => renderRail()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   new MutationObserver(() => renderRail()).observe(cols(), { attributes: true, attributeFilter: ['hidden'] });
   window.defterShell = {
+    /* görünüm değişti (Genel sohbet ↔ defter): üst çubuğun boyu ve menü yeniden hesaplanır */
+    nav, sync: () => { syncRail(); nav?.(); }, menu: openDrawer, closeMenu: () => { if (!drawer) return false; closeDrawer(); return true; },
     toggleWm: () => setWm(!dockOn()), install: () => installSheet(true), canInstall, promptInstall, standalone, wide,
     menuItems: () => [
       '-',
