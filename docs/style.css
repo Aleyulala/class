@@ -33,7 +33,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .msg.me{align-self:flex-end;background:var(--ac);border-color:var(--ac);color:var(--acfg)}.msg.err{border-color:var(--er)}
 .msg .acts{display:flex;gap:6px;margin-top:8px}.msg h4,.msg h5{margin:.6em 0 .3em}.msg ul,.msg ol{margin:.3em 0;padding-left:1.2em}.msg p{margin:.4em 0}.msg code{background:var(--bg);padding:1px 5px;border-radius:5px}
 .cite-chip{display:inline-block;min-width:22px;text-align:center;background:var(--bg);border:1px solid var(--ac);color:var(--ac);border-radius:12px;font-size:12px;padding:0 5px;cursor:pointer;vertical-align:baseline}
-.composer{display:flex;gap:8px;margin-top:10px;align-items:flex-end}.composer textarea{flex:1;resize:none;max-height:140px;background:var(--p2);border:1px solid var(--line);border-radius:12px;padding:9px 12px}
+
 .welcome{margin:auto;text-align:center;color:var(--mu);max-width:420px}.welcome h3{color:var(--tx)}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--p);color:var(--tx);padding:0;max-width:min(560px,94vw);width:100%}dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(4px)}
 .dlg{padding:18px;display:flex;flex-direction:column;gap:10px}.dlg h3{margin:0}.dlg label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mu)}
@@ -110,10 +110,7 @@ input.chk:checked{background:var(--ac);border-color:var(--ac)}input.chk:checked:
 .msg .acts{display:flex;gap:2px;margin-top:6px}.msg .acts .ib{color:var(--mu)}
 .stamp{text-align:center;color:var(--mu);font-size:13px;margin-top:14px;font-weight:600}
 .cite-chip{background:var(--p3);border:0;color:var(--tx);border-radius:99px;min-width:26px;padding:1px 8px;font-size:12px;font-weight:600}.cite-chip:hover{background:var(--ac);color:var(--acfg)}
-.composer{background:var(--p3);border-radius:12px;padding:8px 8px 8px 10px;align-items:center;gap:6px;margin-top:10px;border:0}
-.composer textarea{background:none;border:0;border-radius:0;padding:8px 6px;font-size:16px;outline:0;max-height:140px}
-.srcBadge{display:inline-flex;align-items:center;gap:4px;color:var(--mu);font-size:14px;flex:none;padding:0 4px}.srcBadge.empty{opacity:.5}
-.sendBtn{width:44px;height:44px;border-radius:50%;border:0;background:var(--ac);color:var(--acfg);display:inline-grid;place-items:center;cursor:pointer;flex:none;transition:filter .15s,transform .15s}.sendBtn:hover{filter:brightness(1.08)}.sendBtn.stop{background:var(--p2);color:var(--tx)}.sendBtn:disabled{opacity:.4}
+
 .disc{text-align:center;color:var(--mu);font-size:12.5px;margin:8px 8px 2px}
 .welcome h3{font-weight:600}
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
@@ -121,10 +118,10 @@ input.chk:checked{background:var(--ac);border-color:var(--ac)}input.chk:checked:
  .ph h2{display:none}.ph{margin:0}#panelChat .ph{justify-content:flex-end}.ph .btn.sm{display:none}
  .nbTitle{font-size:17px}
 }
-.cols>*{min-width:0}.composer textarea{min-width:0;width:0;flex:1 1 0}.welcome{max-width:100%;padding:0 12px}
+.cols>*{min-width:0}.welcome{max-width:100%;padding:0 12px}
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.panel{display:none}.cols[data-tab=sources] #panelSources,.cols[data-tab=chat] #panelChat{display:flex}
- .composer textarea{font-size:16px;line-height:1.35}.composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+}
 .pillAct{white-space:nowrap;font-size:14px;padding:12px 8px}
 
 /* ================= Plus UI köşe / düğme / fayans dili =================
@@ -138,15 +135,15 @@ input.chk:checked{background:var(--ac);border-color:var(--ac)}input.chk:checked:
 .ib:hover{background:var(--btnh);transform:translateY(-2px);box-shadow:0 4px 14px rgba(0,0,0,.28)}
 .ib.sm{background:transparent}.ib.sm:hover{background:var(--btn);box-shadow:none;transform:none}
 .top .ib{background:var(--btn)}
-.pillBtn,.newPill,.pillAct,.btn,.menu button,.chk,.sendBtn,.srcBadge{border-radius:var(--rb)}
+.pillBtn,.newPill,.pillAct,.btn,.menu button,.chk{border-radius:var(--rb)}
 .pillBtn{background:var(--btn);padding:10px 14px}.pillBtn:hover{background:var(--btnh);transform:translateY(-2px);box-shadow:0 4px 14px rgba(0,0,0,.28)}
 .newPill{border-radius:12px;padding:13px 22px}
 .pillAct{background:var(--btn);border:0;border-radius:var(--rb);padding:13px 10px}.pillAct:hover{background:var(--btnh);transform:translateY(-2px);box-shadow:0 4px 14px rgba(0,0,0,.28)}
 .btn{background:var(--btn)}.btn:hover{background:var(--btnh);box-shadow:0 4px 14px rgba(0,0,0,.25)}.btn.primary{background:var(--ac)}.btn.primary:hover{background:var(--ac)}
-.sendBtn{width:42px;height:42px;border-radius:var(--rb)}
+
 .tabs{border-radius:12px}.tabs button{border-radius:var(--rb)}
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.tabs:not([hidden]){border-radius:12px;background:var(--p)}.tabs button.on{background:var(--btn);box-shadow:0 2px 8px rgba(0,0,0,.2)}}
-.composer{border-radius:var(--rp);background:var(--btn)}
+
 .searchBar{border-radius:12px;background:var(--btn)}
 .menu{border-radius:var(--rp)}.menu button:hover,.menu button:focus-visible{background:var(--btnh)}
 .panel{border-radius:var(--rp)}
@@ -355,10 +352,6 @@ dialog.fs::backdrop{background:var(--bg)}
 
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
 
-
-
-
-
  #tabs:not([hidden]){display:none!important}
  .panel{padding-bottom:6px}
 }
@@ -401,7 +394,7 @@ dialog.fs::backdrop{background:var(--bg)}
 .attRm{width:28px;height:28px;flex:none;border-radius:12px;border:0;background:transparent;color:var(--mu);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .attRm:hover,.attRm:focus-visible{background:rgba(239,68,68,.16);color:#f87171}
 .panel.chat.dropOn{outline:2px dashed var(--ac);outline-offset:-6px}
-.composer{position:relative}
+
 @media (prefers-reduced-motion:reduce){.rxBtn,.rxOpt,.msg{transition:none}}
 
 /* ---- Masaüstü ray: Saved BloggerSidebar 1:1 (kapalı 75px yalnız ikon + hover flyout, açık 230px) ---- */
@@ -591,10 +584,6 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .msgs .rxPop{left:0;bottom:calc(100% + 8px)}
 .msg.flash{border-radius:0!important}
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){body.inNb.inChat:not(#_) .qeF{display:none}.chRail{width:40px}.chRail button{width:36px;height:36px}}
-/* yazma alanı: Blogger composer kartı */
-.composer{border-radius:var(--rp)!important;padding:8px 8px 8px 8px!important;gap:6px!important}
-.composer .sendBtn{width:44px;height:44px;border-radius:var(--rb)}
-.composer textarea::placeholder{color:var(--mu)}
 
 /* ---- Sohbet özellikleri: ⋯ menü, sabit yıldızı, sohbet içi slaytlar ---- */
 .mMore{flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:var(--rb);background:transparent;color:var(--mu);cursor:pointer;padding:0;margin-inline-start:auto;align-self:flex-start}
@@ -641,23 +630,13 @@ dialog.ct .chSearch{flex-direction:row;align-items:center}
 :root .pillAct{background:var(--btn);border:0}
 :root .btn:not(.primary):not(.sm){background:var(--btn)}
 :root .ctSend,:root .ctStep{border:0;background:var(--btn)}:root .ctStep.on{background:color-mix(in srgb,var(--ac) 18%,var(--btn));color:var(--ac)}
-:root .sendBtn,:root .composer .sendBtn{width:var(--ctlH);height:var(--ctlH);border-radius:var(--rb)}
-:root .pillBtn:hover,:root .pillAct:hover,:root .btn:not(.sm):hover,:root .ctSend:hover,:root .ctStep:hover,:root .sendBtn:hover,:root .newPill:hover{transform:translateY(-2px);box-shadow:0 4px 14px rgba(0,0,0,.28)}
+
+:root .pillBtn:hover,:root .pillAct:hover,:root .btn:not(.sm):hover,:root .ctSend:hover,:root .ctStep:hover,:root .newPill:hover{transform:translateY(-2px);box-shadow:0 4px 14px rgba(0,0,0,.28)}
 :root .pillBtn:hover,:root .pillAct:hover,:root .btn:not(.primary):not(.sm):hover,:root .ctSend:hover{background:var(--btnh)}
 :root .pillAct svg,:root .newPill svg,:root .btn svg,:root .pillBtn svg{width:18px;height:18px}
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){:root .pillAct{padding:0 12px;font-size:14px}}
 
 /* ---- Yazma alanı: İletişim "Mesaj Yaz" kartı gibi (üstte giriş satırı, altta düğme satırı), komutlar kartın altında ---- */
-#composer.composer{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:6px 12px 12px!important;border-radius:var(--rp)!important;background:color-mix(in srgb,var(--p) 80%,transparent)!important;border:1px solid var(--line);margin-top:10px}
-.cmpRow{display:flex;align-items:center;gap:14px;padding:10px 4px;border-bottom:1px solid var(--line);min-width:0}
-.cmpIc{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);color:var(--tx)}
-#composer textarea{flex:1;min-width:0;width:auto;background:none;border:0;outline:0;color:var(--tx);font-size:16px;line-height:1.35;padding:8px 0;resize:none;overflow-y:hidden;scrollbar-width:none}
-.cmpFoot{display:flex;align-items:center;gap:8px;padding-top:12px;flex-wrap:wrap}
-.cmpChip{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--ctlH,42px);padding:0 14px;border-radius:var(--rb);border:1px solid var(--line);background:transparent;color:var(--mu);font:inherit;font-size:14px;cursor:pointer;transition:color .15s,border-color .15s}
-.cmpChip:hover,.cmpChip:focus-visible{color:var(--ac);border-color:var(--ac)}.cmpChip svg{width:18px;height:18px}
-:root #composer .sendBtn{margin-inline-start:auto;width:auto;min-width:0;height:var(--ctlH,42px);padding:0 18px;display:inline-flex;align-items:center;gap:10px;border-radius:var(--rb);border:1px solid var(--line);background:var(--p);color:var(--tx);font-size:15px;font-weight:500}
-:root #composer .sendBtn:hover{border-color:var(--ac);color:var(--ac);background:var(--p);filter:none}
-:root #composer .sendBtn svg{width:18px;height:18px}
 
 /* ---- İletişim: ekran görüntüsüyle birebir (Blogger İletişim sohbeti) ---- */
 dialog.ct{--ctC:rgba(127,127,127,.28)}
@@ -700,14 +679,6 @@ dialog.ct .fsBar b{font-weight:800;font-size:17px}
 :root dialog.ct .ctSend{padding:0 10px;font-size:12.5px;gap:6px}
 .ctSteps{gap:5px}
 /* sohbet yazma alanı: İletişim kartıyla aynı ölçüler */
-#composer.composer{border-radius:12px!important;background:rgba(0,0,0,.28)!important;border:0;padding:4px 12px 12px!important}
-:root[data-theme="light"] #composer.composer{background:rgba(0,0,0,.05)!important}
-.cmpRow{gap:12px;padding:10px 2px}.cmpIc{width:34px;height:34px}.cmpIc svg{width:18px;height:18px}
-#composer textarea{font-size:14.5px;padding:6px 0}
-.cmpFoot{gap:6px;padding-top:12px;flex-wrap:nowrap}
-.cmpChip{min-height:28px;height:28px;padding:0 10px;font-size:12px;border-radius:12px;gap:6px}.cmpChip svg{width:16px;height:16px}
-:root #composer .sendBtn{height:30px;padding:0 10px;font-size:12.5px;gap:8px;border-radius:12px;background:rgba(0,0,0,.18)}
-:root #composer .sendBtn svg{width:16px;height:16px}
 
 /* ---- İletişim ölçüleri: Blogger ekran görüntüsünden (dp) — boşluklar, hizalar, oranlar ---- */
 dialog.ct>.ctBody{padding:13px 15px 24px;gap:0}
@@ -781,7 +752,7 @@ html,body{height:100%}@supports (height:100dvh){body{height:var(--vvh,100dvh)}}
 }
 @media (min-width:901px) and (max-height:600px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.cols{overflow-y:auto}.cols>.panel{min-height:calc(var(--vvh,100dvh) - 76px)}}
 /* --- tablet dikey: içerik çok yayılmasın --- */
-@media (min-width:600px) and (max-width:900px){.chBody .msgs,.composer{max-width:760px}#panelChat{align-items:center}#panelChat>*{width:100%;max-width:760px;margin-inline:auto}}
+@media (min-width:600px) and (max-width:900px){.chBody .msgs{max-width:760px}#panelChat{align-items:center}#panelChat>*{width:100%;max-width:760px;margin-inline:auto}}
 
 /* --- Yukarı / aşağı düğmesi (Blogger .tTb ile birebir) --- */
 .tTb{--progress:0;position:fixed;bottom:24px;inset-inline-end:20px;z-index:34;display:flex;padding:0;border:0;background:none;border-radius:50%;color:var(--tx);cursor:pointer;-webkit-tap-highlight-color:transparent;animation:fsIn .3s both;transition:opacity .25s ease,transform .25s ease,visibility .25s}
@@ -1352,9 +1323,9 @@ body .VIpgJd-ZVi9od-aZ2wEe>*,body .VIpgJd-ZVi9od-aZ2wEe .VIpgJd-ZVi9od-aZ2wEe-Jt
 dialog.dlgFallback{position:fixed;inset:0;margin:auto;z-index:300;box-shadow:0 0 0 100vmax rgba(0,0,0,.55)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media (max-width:900px),(pointer:coarse){
- #composer textarea,dialog.ct .chSearch input,.ctInRow input,.ctInRow textarea,input,textarea,select{font-size:16px}
-  :root .ib,.top .ib,.chRail button,.ctGh,.fsBar button,.histItem .x,.cmpChip,:root dialog.ct .ctStep,:root dialog.ct .ctSend,.dkWs,.dkB,.dkI,.rxBtn,.rxPill,.rxOpt{min-width:44px;min-height:44px}
- button,input,select,textarea,.cmpChip{touch-action:manipulation}
+ dialog.ct .chSearch input,.ctInRow input,.ctInRow textarea,input,textarea,select{font-size:16px}
+  :root .ib,.top .ib,.chRail button,.ctGh,.fsBar button,.histItem .x,:root dialog.ct .ctStep,:root dialog.ct .ctSend,.dkWs,.dkB,.dkI,.rxBtn,.rxPill,.rxOpt{min-width:44px;min-height:44px}
+ button,input,select,textarea{touch-action:manipulation}
  .msgs,.hubSheet,.cSheet,.ctMsgs{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 }
 @supports (padding-bottom:env(safe-area-inset-bottom)){
@@ -1726,8 +1697,7 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 @media (max-width:600px){.msL,.msRow{padding-left:0}}
 
 /* ---------- Sesli sohbet çubuğu + sohbet kutusunda mikrofon / ekran / kamera ---------- */
-.cmpChip.cmpIc{padding:0;width:38px;justify-content:center}.cmpChip.cmpIc span{display:none}
-#micBtn.on{color:#fff;background:#d93025;border-color:#d93025}
+
 .vcBar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 8px;padding:8px 12px;border-radius:12px;background:var(--btn);font-size:13px}
 .vcBar[hidden]{display:none}
 .vcDot{width:10px;height:10px;border-radius:50%;background:var(--mu)}
@@ -1820,16 +1790,7 @@ a.stItem{text-decoration:none;box-sizing:border-box}
 
 /* Sohbet kutusu alt satırı: Model, ataç, mikrofon, ekran, kamera ve Gönder aynı ailede —
    aynı yükseklik, köşe, çerçeve, zemin ve yazı rengi; simge düğmeleri kare */
-#composer .cmpFoot{--cH:32px;--cBg:rgba(0,0,0,.18);align-items:center;gap:6px}
-:root[data-theme="light"] #composer .cmpFoot{--cBg:rgba(0,0,0,.06)}
-@media (prefers-color-scheme:light){:root:not([data-theme]) #composer .cmpFoot{--cBg:rgba(0,0,0,.06)}}
-@media (pointer:coarse),(max-width:900px){#composer .cmpFoot{--cH:38px}}
-:root #composer .cmpFoot .cmpChip,:root #composer .cmpFoot .sendBtn{box-sizing:border-box;height:var(--cH);min-height:var(--cH);min-width:var(--cH);padding:0 12px;gap:8px;border-radius:12px;border:1px solid var(--line);background:var(--cBg);color:var(--tx);font-size:12.5px;font-weight:500;line-height:1;transform:none;box-shadow:none}
-:root #composer .cmpFoot .cmpChip.cmpIc{width:var(--cH);padding:0;justify-content:center}
-:root #composer .cmpFoot .cmpChip svg,:root #composer .cmpFoot .sendBtn svg{width:17px;height:17px}
-:root #composer .cmpFoot .cmpChip i{display:inline-flex}
-:root #composer .cmpFoot .cmpChip:hover,:root #composer .cmpFoot .cmpChip:focus-visible,:root #composer .cmpFoot .sendBtn:hover,:root #composer .cmpFoot .sendBtn:focus-visible{color:var(--ac);border-color:var(--ac);background:var(--cBg);transform:none;box-shadow:none}
-:root #composer .cmpFoot #micBtn.on{color:#fff;background:#d93025;border-color:#d93025}
+
 /* Model seçimi başlığı: "X için model seç" + bu cihaz satırı */
 .msTask{display:flex;flex-direction:column;gap:4px}
 .msTask b{font-size:20px;font-weight:600}
@@ -1861,12 +1822,7 @@ a.stItem{text-decoration:none;box-sizing:border-box}
 .msSideB.on{background:var(--p);color:var(--tx);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .msSideB:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 /* Çok dar ekranda (≤380px) Gönder yalnız simge olur ki sohbet kutusunun alt satırı taşmasın */
-@media (max-width:380px){
-  :root #composer .cmpFoot .sendBtn{width:var(--cH);padding:0;justify-content:center}
-  :root #composer .cmpFoot .sendBtn span{display:none}
-  :root #composer .cmpFoot .sendBtn.stop span{display:inline}
-  :root #composer .cmpFoot .sendBtn.stop{width:auto;padding:0 10px}
-}
+
 /* açık temada turuncu durum yazısı okunur kalsın */
 :root[data-theme="light"] .ccSide:not(.ok) .ccSt,:root[data-theme="light"] .ccWarn.ccNeed{color:#a15c00}
 @media (prefers-color-scheme:light){:root:not([data-theme]) .ccSide:not(.ok) .ccSt,:root:not([data-theme]) .ccWarn.ccNeed{color:#a15c00}}
@@ -2237,13 +2193,13 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 @keyframes snIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.snack{animation:none}.snack.out{transition:none}.adOpt{transition:none}}
 /* v2.1.22 · bildirim sohbet kutusunun içinde (notify.js): yazı kutusu boşken yer tutucu yazının yerinde, yazı varken alt satırda */
-#composer .cmpRow{position:relative}
+
 :root #composer.noting #q::placeholder{color:transparent}
 .cmpNote{display:flex;align-items:center;gap:8px;min-width:0;color:var(--tx);line-height:1.35}
 .cmpNote[hidden]{display:none}
-.cmpNote.inRow{position:absolute;z-index:1;flex-wrap:wrap;align-content:center;box-sizing:border-box;padding:2px 0;font-size:inherit;pointer-events:none}
+.cmpNote.inRow{position:absolute;z-index:1;flex-wrap:wrap;align-content:center;box-sizing:border-box;padding:2px 8px;font-size:15px;pointer-events:none}
 .cmpNote.inRow .cnT{flex:1 1 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.cmpNote.inFoot{position:relative;flex:1 1 auto;order:0;height:var(--cH,32px);padding:0 4px 0 10px;border-radius:12px;background:var(--cBg,transparent);font-size:12.5px;overflow:hidden}
+.cmpNote.inFoot{grid-area:n;position:relative;min-height:34px;margin:0 2px 2px;padding:3px 4px 3px 12px;border-radius:17px;background:var(--pu-s2);font-size:12.5px;overflow:hidden}
 .cmpNote.inFoot .cnT{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmpNote .cnDot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--ac)}
 .cmpNote.ok .cnDot{background:var(--ok)}.cmpNote.err .cnDot{background:var(--er)}
@@ -2430,7 +2386,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 
 /* 3. Keyboard :focus-visible ring and tactile :active press feedback */
 :is(.headSearchPill,.npItem,.lbPill,.stItem,.aprO,.pcCard):focus-visible{outline:none;box-shadow:0 0 0 2px var(--ac)}
-:is(.ib,.pillBtn,.newPill,.pillAct,.mobB,.sendBtn):active:not(:disabled){transform:scale(.96)}
+:is(.ib,.pillBtn,.newPill,.pillAct):active:not(:disabled){transform:scale(.96)}
 
 /* 4. System accessibility states: Reduced Transparency & Increased Contrast */
 @media (prefers-reduced-transparency:reduce){
@@ -2453,7 +2409,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
   @media (prefers-color-scheme:light){
     :root:not([data-theme]){--line:rgba(0,0,0,.28);--mu:#33373c}
   }
-  .btn,.pillBtn,.ib,.composer{border:1px solid var(--line)}
+  .btn,.pillBtn,.ib{border:1px solid var(--line)}
 }
 
 /* ==========================================================================
@@ -2590,9 +2546,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .chBody .welcome p.small{font-size:13px}
 #panelChat .welcome .mSlide{margin:18px 0 0} /* tek sıra, yana kayan şerit korunur (önceki karar) */
 /* yazma kutusu: süs kişi simgesi kalktı (yazıya yer); yazı varken Gönder öne çıkar (asıl işlem) */
-#composer .cmpRow>span.cmpIc{display:none}
-:root #composer:has(#q:not(:placeholder-shown)) .cmpFoot #send{background:var(--ac);border-color:var(--ac);color:var(--acfg)}
-:root #composer:has(#q:not(:placeholder-shown)) .cmpFoot #send:hover{filter:brightness(1.08)}
+
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
   .chBody .msgs .mBd{font-size:16px}
   .chBody .msgs .msg.c{padding:4px 6px}
@@ -2603,9 +2557,9 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 /* v134 · Defter ekranı — OpenHuman uygulama kabuğundan fikir (kod kopyalanmadı; ölçüler Apple HIG):
    üst çubuk ile kenar tek parça zemin; Kaynaklar kutusuz kenar menüsü (küçük bölüm başlıkları, kenarlıksız satırlar);
    sohbet tek belirgin yüzey, yazma kutusu mesaj sütunuyla hizalı yüzen kart; boş defterde (PC) karşılama + yazma kutusu ortada. */
-:root{--nbChrome:color-mix(in srgb,var(--p2) 55%,var(--bg));--cmpBg:var(--p);--chRailW:54px}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--nbChrome:var(--bg);--cmpBg:var(--p2)}}
-:root[data-theme="dark"]{--nbChrome:var(--bg);--cmpBg:var(--p2)}
+:root{--nbChrome:color-mix(in srgb,var(--p2) 55%,var(--bg));--chRailW:54px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--nbChrome:var(--bg);}}
+:root[data-theme="dark"]{--nbChrome:var(--bg);}
 @media (pointer:coarse){:root{--chRailW:64px}}
 :root body.in-nb{background:var(--nbChrome)}
 :root body.in-nb .top{background:transparent!important;border-bottom:0!important;box-shadow:none!important;-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -2641,7 +2595,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 :root body.in-nb #chPkr button:not(.on):not(:disabled):hover{background:color-mix(in srgb,var(--tx) 6%,transparent)}
 :root body.in-nb #chPkr b{box-shadow:0 0 0 2px var(--p)}
 /* yazma kutusu: yüzen kart */
-:root body.in-nb #composer.composer{background:var(--cmpBg)!important;border:1px solid var(--line);border-radius:16px!important;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px -8px rgba(0,0,0,.14)}
+
 @media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
   :root body.in-nb #cols:not([data-wm=on]){gap:16px;padding:2px 16px 16px 6px}
   :root body.in-nb #cols:not([data-wm=on])>#panelSources{padding:8px 4px 8px 6px;border:0;border-radius:0;background:transparent;box-shadow:none}
@@ -2740,10 +2694,25 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 
 /* v138 — sohbet kutusu: + balonu (Discord'daki gibi). Dosya ekle / Kamera / Ekran / Model / Bilim tek düğmede;
    alt çubukta +, ataş (v2.1.30: dosya ekle tek dokunuş), mikrofon, (açıksa) Bilim durum çipi ve Gönder kalır. */
-.plusWrap{position:relative;display:inline-flex;flex:none}
-:root #composer .cmpFoot .plusBtn svg{transition:transform .16s}
-:root #composer .cmpFoot .plusBtn.on{color:var(--ac);border-color:var(--ac)}
-:root #composer .cmpFoot .plusBtn.on svg{transform:rotate(45deg)}
+
+/* Yazı kutusu: görünümü plusui.css .pu-box. Satırlar yalnız sarmalayıcıdır (display:contents), düğmeler doğrudan kutunun ızgarasına oturur. */
+#composer{position:relative;flex:none;margin-block:8px 0}
+.cmpRow,.cmpFoot{display:contents}
+.plusWrap{position:relative;display:flex}
+#composer svg{width:21px;height:21px}
+#composer .plusBtn svg{transition:transform .16s}#composer .plusBtn.on{color:var(--ac)}#composer .plusBtn.on svg{transform:rotate(45deg)}
+#composer #micBtn.on{background:#d93025;color:#fff}
+#composer #stop.wait{opacity:.55}
+#attList[hidden]~#composer:has(#q:placeholder-shown) #send{background:var(--pu-s2);color:var(--pu-mu)}
+#composer #q::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#composer .sciChip{justify-self:start;min-height:30px;margin:2px 0 2px 4px;padding:0 12px;border:1px solid color-mix(in srgb,var(--ok) 55%,transparent);background:color-mix(in srgb,var(--ok) 12%,transparent);font-size:13px}
+#composer .sciChip svg{width:16px;height:16px}
+/* telefonda (dik) yer dar: kutu boşken mikrofon, yazı ya da dosya varken Gönder durur */
+@media (max-width:559px){
+ #attList[hidden]~#composer:has(#micBtn):has(#q:placeholder-shown) #send{display:none}
+ #attList:not([hidden])~#composer #micBtn:not(.on),#composer:has(#q:not(:placeholder-shown)) #micBtn:not(.on),#composer:has(#stop:not([hidden])) #micBtn:not(.on){display:none}
+}
+@media (prefers-reduced-motion:reduce){#composer .plusBtn svg{transition:none}}
 .plusPop{position:absolute;left:var(--px,0px);bottom:calc(100% + 10px);z-index:40;display:flex;flex-direction:column;gap:2px;width:max-content;min-width:248px;max-width:min(320px,calc(100vw - 32px));padding:6px;border-radius:14px;background:var(--p);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.28),0 1px 3px rgba(0,0,0,.18);transform-origin:18px 100%;animation:rxIn .14s ease-out}
 .plusPop[hidden]{display:none}
 .plusPop::after{content:"";position:absolute;bottom:-6px;left:calc(14px - var(--px,0px));width:10px;height:10px;background:var(--p);border:1px solid var(--line);border-top:0;border-left:0;transform:rotate(45deg)}
@@ -2759,12 +2728,8 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .plusItem.on .plusTx small{color:var(--ok)}
 .plusSep{height:1px;margin:4px 8px;background:var(--line)}
 @media (pointer:coarse){.plusItem{min-height:52px}}
-@media (prefers-reduced-motion:reduce){.plusPop{animation:none}:root #composer .cmpFoot .plusBtn svg{transition:none}.plusItem{transition:none}}
+@media (prefers-reduced-motion:reduce){.plusPop{animation:none}.plusItem{transition:none}}
 /* Bilim açıkken alt çubukta durum çipi: "⚗ Hızlı" / "⚗ Derin +" — dokununca kip kartı sohbette açılır */
-:root #composer .cmpFoot .sciChip{flex:none;color:var(--tx);border-color:color-mix(in srgb,var(--ok) 60%,transparent);background:color-mix(in srgb,var(--ok) 12%,var(--cBg))}
-:root #composer .cmpFoot .sciChip:hover,:root #composer .cmpFoot .sciChip:focus-visible{color:var(--tx);border-color:var(--ok);background:color-mix(in srgb,var(--ok) 18%,var(--cBg))}
-:root #composer .cmpFoot .sciChip[hidden]{display:none}
-:root #composer .cmpFoot .sciChip svg{width:16px;height:16px;flex:none;color:var(--ok)}
 
 /* v139 — kaynak balonu (Discord gibi): [n] ve yazar-yıl çipleri, alttan sayfa yerine çipin hemen yanında küçük kart açar.
    Ok işareti çipi gösterir; içerik uzunsa balonun içinde kayar; ekran kenarına taşmaz (yeri bubble.js hesaplar). */
@@ -2925,25 +2890,13 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 #srcDlg.cSheet .addDlg{padding:2px 18px calc(18px + env(safe-area-inset-bottom,0px))}
 #srcDlg.cSheet .adHead{cursor:grab}
 /* — Yazma kutusu — */
-:root body.in-nb #composer.composer{border-radius:var(--hgRL)!important;transition:border-color .15s,box-shadow .15s}
-:root body.in-nb #composer.composer:focus-within{border-color:color-mix(in srgb,var(--hgSel) 45%,var(--line))}
-:root #composer .cmpRow{border-bottom:0;padding-bottom:4px}
-:root #composer .cmpFoot{padding-top:6px}
-:root #composer .cmpFoot .cmpChip.cmpIc{border-color:transparent;border-radius:50%;background:var(--hgFill)}
-:root #composer .cmpFoot .cmpChip.cmpIc:hover{border-color:transparent;background:var(--hgFill2);color:var(--tx)}
-:root #composer .cmpFoot .sendBtn{border-color:transparent;border-radius:999px;background:var(--hgFill);color:var(--mu)}
-:root #composer .cmpFoot .sendBtn:hover{border-color:transparent;background:var(--hgFill2);color:var(--tx)}
-:root #composer .cmpFoot .cmpChip:focus-visible,:root #composer .cmpFoot .sendBtn:focus-visible{outline:2px solid var(--hgSel);outline-offset:2px;border-color:transparent}
-:root #composer.ready .cmpFoot #send,:root #composer:has(#q:not(:placeholder-shown)) .cmpFoot #send{background:var(--hgSel);border-color:transparent;color:var(--hgSelFg)}
-:root #composer.ready .cmpFoot #send:hover,:root #composer:has(#q:not(:placeholder-shown)) .cmpFoot #send:hover{background:var(--hgSel);color:var(--hgSelFg);filter:brightness(1.1)}
-:root #composer .cmpFoot .sendBtn.stop{background:var(--hgSel);color:var(--hgSelFg)}
-:root #composer #q::placeholder{color:var(--mu);opacity:1}
+
 /* sohbet yazısında eğik (markdown _…_ / *…*) */
 .mBd i,.msg p i{font-style:italic}
 /* üzerine gelince zıplama yok: imleç düğmenin kenarındayken düğme kaçıp geri geliyor, titriyordu. Yalnız renk değişir. */
-#srcDlg .btn:hover,#srcDlg .adChip:hover,#srcDlg .adX:hover,:root body.in-nb #composer .sendBtn:hover,:root body.in-nb #composer .cmpChip:hover,:root body.in-nb #panelSources #addFile:hover,:root body.in-nb #panelNotes #addNote2:hover{transform:none;box-shadow:none}
-#srcDlg .adOmni .adGo:hover,:root body.in-nb #composer .sendBtn:hover{filter:brightness(1.08)}
-@media (prefers-reduced-motion:reduce){:root body.in-nb #panelSources #srcList>li::after,:root body.in-nb #srcList input.chk,#srcDlg .adOmni .adGo,:root body.in-nb #composer.composer{transition:none}}
+#srcDlg .btn:hover,#srcDlg .adChip:hover,#srcDlg .adX:hover,:root body.in-nb #panelSources #addFile:hover,:root body.in-nb #panelNotes #addNote2:hover{transform:none;box-shadow:none}
+#srcDlg .adOmni .adGo:hover{filter:brightness(1.08)}
+@media (prefers-reduced-motion:reduce){:root body.in-nb #panelSources #srcList>li::after,:root body.in-nb #srcList input.chk,#srcDlg .adOmni .adGo{transition:none}}
 
 /* v2.1.13 · 3D model kartı (sand3d) ve tam ekran 3D görüntüleyici */
 .m3dMsg{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -3077,7 +3030,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
    tam yuvarlak (999px / %50) yapmıştı; bu blok dosyanın sonunda durup onları geçersiz kılar. Dokunulmayanlar: kaydırma
    ilerleme halkalı yukarı/aşağı düğmesi (.tTb, halka yuvarlak), slayt noktaları, etiket çipleri, menü satırları. */
 :root{--rbs:10px}
-:root #composer .cmpFoot .cmpChip,:root #composer .cmpFoot .cmpChip.cmpIc,:root #composer .cmpFoot .sendBtn{border-radius:min(var(--rb),calc(var(--cH,38px) * .32))}
+
 :root .ib,:root .top .ib,:root .ib.auBtn.is-active,:root .ib.trBtn.is-active{border-radius:var(--rbs)}
 :root .adChip,:root .adOmni .adGo,:root #srcDlg .adOmni .adGo{border-radius:var(--rb)}
 :root #panelSources .srcAct,:root body.in-nb #panelSources .srcAct,:root body.in-nb #panelSources .srcBib{border-radius:var(--rb)}
@@ -3291,7 +3244,7 @@ a.abUrl:hover{color:var(--ac);text-decoration:underline}
 /* az mesajlı sohbette "Mesajlarda ara" gizli (yazıyla: "sohbette … ara") */
 #panelChat.chFew .chHead{display:none}
 /* telefonda kutunun alt satırındaki bildirim iki satıra kadar okunur */
-@media (max-width:640px){#composer .cmpNote.inFoot{padding:0 0 0 8px;gap:5px;font-size:11.5px}#composer .cmpNote.inFoot .cnT{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25}}
+@media (max-width:640px){.cmpNote.inFoot .cnT{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25}}
 
 /* ---- v2.1.32 inceleme düzeltmeleri ---- */
 /* cevaptaki bağlantı ve alıntı */
@@ -3325,7 +3278,7 @@ a.abUrl:hover{color:var(--ac);text-decoration:underline}
  body{display:grid;grid-template:auto auto minmax(0,1fr)/auto minmax(0,1fr)}
  #mobM{grid-area:1/1/-1/2}#top,#tabs,#home,#cols{grid-column:2;min-width:0}#top{grid-row:1}#tabs{grid-row:2}#home,#cols{grid-row:3;min-height:0}
  .top{min-height:50px;padding:4px max(14px,env(safe-area-inset-right,0px)) 4px 6px;border-bottom:0!important}
- .top #menuBtn{display:none}
+ .top :is(#menuBtn,#newNbBtn){display:none}
  .qeF{display:none}.tTb{bottom:calc(14px + env(safe-area-inset-bottom,0px))!important}
  html.kbOpen .top{display:none}
 }

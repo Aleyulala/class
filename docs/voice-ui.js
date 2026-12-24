@@ -284,7 +284,7 @@ async function screenToggle() {
 }
 function wire() {
   const att = $('#attBtn'); if (!att || $('#micBtn')) return;
-  const mk = (id, ic, label, run) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'cmpChip cmpIc'; b.innerHTML = ic; b.title = label; b.setAttribute('aria-label', label); b.onclick = run; return b; };
+  const mk = (id, ic, label, run) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'pu-ib' + (id === 'micBtn' ? ' pu-mic' : ''); b.innerHTML = ic; b.title = label; b.setAttribute('aria-label', label); b.onclick = run; return b; };
   /* + balonunda satır: simge + ad + kısa açıklama (Kamera, Ekranı paylaş) */
   const row = (id, ic, name, sub, run) => {
     const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'plusItem'; b.setAttribute('role', 'menuitem'); b.title = `${name} (${sub})`; b.onclick = run;

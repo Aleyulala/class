@@ -31,7 +31,7 @@ test('ana sayfada sohbet kutusu yok; Genel sohbet tek dokunuşla açılır', opt
   });
 
   await t.test('düğme sohbeti açar; soru sohbetin kutusuna yazılır, ikinci soru aynı sohbette sürer', async () => {
-    await general(page); assert.deepEqual(await box(page), NB); assert.match(await page.getAttribute('#q', 'placeholder'), /Bir şey sor ya da iş yaptır/);
+    await general(page); assert.deepEqual(await box(page), NB); assert.match(await page.getAttribute('#q', 'placeholder'), /^Sor ya da iş yaptır$/);
     assert.equal(await page.evaluate(() => document.activeElement?.id === 'q'), !phone, 'bilgisayarda yazmaya hazır; telefonda klavye kendiliğinden açılmaz');
     await A.send('fotosentez nedir?'); await idle(page); assert.equal(await A.count(), 2); assert.equal((await A.lastMsg()).text, 'Kısa cevap.');
     await general(page); await A.send('klorofil nedir?'); await idle(page); assert.equal(await A.count(), 4, 'yeni sohbet açılmadı'); assert.deepEqual(await A.nbs(), ['Genel sohbet']);

@@ -645,10 +645,12 @@ const activeTasks = new Set();
 let stoppedAt = 0; /* cevabın yarıda kesildiği son an (Durdur ya da zaman aşımı): kesilen cevabın ardından otomatik iş başlatılmaz */
 const memUse = { chat: 0, mt: 0 }; let mtBusy = 0, chatParked = '', unread = 0; /* unread: arka planda biten işler (rozet) */ /* cihaz yöneticisi: modellerin son kullanımı (ayrıntı: "Cihaz yöneticisi" bölümü) */
 let bumpActivity = () => {};
+/* Durdur düğmesi yalnız simgedir; yazısı ekran okuyucuda ve üzerine gelince okunur */
+function stopTx(p, t) { p.title = t; p.setAttribute('aria-label', t); p.lastElementChild.textContent = t; p.classList.toggle('wait', t !== 'Durdur'); }
 function busyUi(on) {
   const s = $('#send'), p = $('#stop'), g = $('#genStop');
   if (s) s.hidden = on;
-  if (p) { p.hidden = !on; if (on) p.textContent = 'Durdur'; }
+  if (p) { p.hidden = !on; if (on) stopTx(p, 'Durdur'); }
   if (g && !on) g.textContent = 'Durdur';
 }
 function beginTask(label = '') {
@@ -674,7 +676,7 @@ function abortTasks(reason = 'Kullanıcı durdurdu') {
   stoppedAt = Date.now();
   for (const ctl of pending) ctl.abort(reason);
   const p = $('#stop'), g = $('#genStop');
-  if (p && !p.hidden) p.textContent = 'Durduruluyor…';
+  if (p && !p.hidden) stopTx(p, 'Durduruluyor…');
   if (g && !g.hidden) g.textContent = 'Durduruluyor…';
   return true;
 }
@@ -1941,7 +1943,7 @@ async function saveHist(id, h) {
 }
 async function updateHistN() { if (pane !== 'chat') renderPane(); const b = $('#histN'); if (!b || !nb) return; const n = (await loadHist(nb.id)).length; b.textContent = n; b.hidden = !n; }
 async function newChat() {
-  if (busy || !nb) return; if (!chat.some((m) => !m.live)) { setTab('chat'); $('#q').focus(); return; }
+  if (!nb) return; if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; } if (!chat.some((m) => !m.live)) { setTab('chat'); $('#q').focus(); return; }
   /* önce kayıt: yazılamazsa açık sohbet olduğu gibi durur. Öbür sekmede yazılmış mesajlar da Konular’a gider; tam bu sırada yazdığı kayıtta kalır */
   const id = nb.id, R = chatRec; let note, old;
   try { const c = await DB.get('chat:' + id); if (nb?.id !== id || busy) return; if (c) takeChat(c); old = new Set(chat); note = await archiveCurrent();
@@ -3108,7 +3110,14 @@ DLQ.on((j) => {
 
 /* ---------------- Sohbet formu / sekmeler / dışa aktarım ---------------- */
 const q = $('#q');
-q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 140) + 'px'; });
+/* Kutu tek satırlık haptır (plusui.css .pu-box); yazı ikinci satıra geçince büyür (tall): yazı üste, düğmeler alta iner.
+   Ölçü hep tek satırlık düzende alınır ki tam sınırda gidip gelmesin. En büyük boyu stil dosyasındaki max-height verir. */
+function fitBox() {
+  const c = $('#composer'); c.classList.remove('tall'); q.style.height = 'auto'; if (!q.value || !q.scrollHeight) return;
+  const cs = getComputedStyle(q), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  c.classList.toggle('tall', q.scrollHeight - pad > parseFloat(cs.lineHeight) * 1.5); q.style.height = q.scrollHeight + 'px';
+}
+q.addEventListener('input', fitBox); addEventListener('resize', () => { if (q.value) fitBox(); });
 /* Taslak: yazı kutusundaki yarım mesaj defter başına bu cihazda saklanır; sayfa yenilenince ya da başka deftere gidip dönünce geri gelir. */
 const draftKey = (id) => 'class-draft:' + id;
 function saveDraft() { const id = nb?.id; if (!id) return; try { const v = q.value; if (v.trim() && !keyIn(v)) /* yazılıp gönderilmeyen API anahtarı taslakta kalmaz */ localStorage.setItem(draftKey(id), v.slice(0, 20000)); else localStorage.removeItem(draftKey(id)); } catch { /* depolama kapalı */ } }
@@ -4552,13 +4561,12 @@ function sciPlaceholder() {
   }
   if (!on) return;
   const last = [...chat].reverse().find((m) => m.role !== 'user' && !m.card);
-  $('#q').placeholder = last?.kind === 'research' ? 'Devam sorusu sor…' : sciMode === 'deep' ? 'Derin araştırma: bilimsel bir soru sor…' : 'Bilimsel bir soru sor…';
+  $('#q').placeholder = last?.kind === 'research' ? 'Devam sorusu sor…' : sciMode === 'deep' ? 'Derin araştırma sorusu…' : 'Bilimsel soru sor…';
 }
-/** Kutu boşken görünen yazı (telefonda tek satıra sığar) ve seçili kaynak sayısı. */
+/** Kutu boşken görünen yazı: telefonda tek satıra sığar; defterde kullanılan kaynak sayısını da söyler. */
 function paintBoxHint() {
   const on = enabledSources().length;
-  $('#srcBadgeN').textContent = on; $('#srcBadge').classList.toggle('empty', !on);
-  $('#q').placeholder = on ? 'Kaynaklara sor ya da iş yaptır' : 'Bir şey sor ya da iş yaptır';
+  $('#q').placeholder = on ? `${on} kaynağa sor` : 'Sor ya da iş yaptır';
   sciPlaceholder();
 }
 function setSciMode(v) { sciMode = v; try { localStorage.setItem('class-sci', v); } catch {} sciPlaceholder(); if (v === 'off') renderSources(); }
@@ -4901,7 +4909,7 @@ function toolChat(t) {
 function studioText(t) {
   if (toolChat(t)) return true;
   const so = studioOpen(t);
-  if (so && window.defterHub) { q.value = ''; q.style.height = 'auto'; window.defterHub.open(so); return true; }
+  if (so && window.defterHub) { q.value = ''; fitBox(); window.defterHub.open(so); return true; }
   if (!pending.length && STT_BARE.test(t)) return want('Yazıya dökme ajanı', () => { clearQ(); studioCmd('stt', '', t); });
   const u = t.match(URL_ADD);
   if (u && URL_VERB.test(t) && !/youtu\.?be/i.test(u[1])) {
@@ -4988,7 +4996,7 @@ function routeCmd(t) {
   t = trRestore(t); /* "gorsel ciz", "ozet cikar" gibi Türkçe karaktersiz komut sözcükleri onarılır (agents/trfix.js) */
   if (!pending.length && openLast(t)) return true; /* hazır çıktı: “quizi göster” */
   const gm = t.match(/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*([\s\S]+)$/i);
-  if (gm && window.defterTasks) { q.value = ''; q.style.height = 'auto'; window.defterTasks.open({ description: gm[1].trim() }); return true; }
+  if (gm && window.defterTasks) { q.value = ''; fitBox(); window.defterTasks.open({ description: gm[1].trim() }); return true; }
   /* bilimsel araştırma: sohbet kutusunda Bilim/Derin kipi açıksa ya da cümle makale/literatür istiyorsa */
   const sci = pending.length ? null : sciMode !== 'off' ? sciMode : sciIntent(t);
   if (sci) return want('Bilimsel araştırma ajanı', () => { clearQ(); sciAsk(t, sci).catch((e) => { if (!nb || /Başka bir işlem/.test(e?.message)) toast(e?.message || 'Araştırma başlatılamadı.'); }); });
@@ -5016,7 +5024,7 @@ function routeCmd(t) {
 }
 let planOnly = null;
 let qKeep = null; /* komut yeniden denenirken (redoCmd) kutuda duran yarım yazı: komut kutudan alınınca yerine geri konur */
-const clearQ = () => { const kept = qKeep; qKeep = null; q.value = kept || ''; q.style.height = 'auto'; if (kept) q.dispatchEvent(new Event('input')); else saveDraft(); };
+const clearQ = () => { const kept = qKeep; qKeep = null; q.value = kept || ''; fitBox(); if (kept) q.dispatchEvent(new Event('input')); else saveDraft(); };
 /** Bir yol işini bildirir: plan aşamasındaysa yalnız kaydeder, değilse hemen çalıştırır. */
 function want(name, fn, kind) {
   if (planOnly) { planOnly.name = name; planOnly.fn = fn; if (kind) planOnly.kind = kind; return true; }
