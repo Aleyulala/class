@@ -7,7 +7,7 @@
    Çalıştırma:  node --test tests/e2e/chatcards.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/chatcards.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, msgDo } from './helpers.mjs';
 
 test('Sohbet içi kartlar ve tepki balonu', { skip: !pw && 'playwright yok', timeout: 120000 }, async (t) => {
   const srv = await serve(); t.after(() => srv.close());
@@ -38,7 +38,7 @@ test('Sohbet içi kartlar ve tepki balonu', { skip: !pw && 'playwright yok', tim
       return { items: [...document.querySelectorAll('#plusPop .plusItem')].map((x) => x.querySelector('b').textContent), p: { l: p.left, r: p.right, t: p.top, btm: p.bottom, w: p.width }, b: { l: b.left, r: b.right, t: b.top },
         vw: innerWidth, vh: innerHeight, sx: document.documentElement.scrollWidth, exp: document.getElementById('plusBtn').getAttribute('aria-expanded'), menu: document.querySelectorAll('.menu,.menuScrim').length, dlg: document.querySelectorAll('dialog[open]').length };
     });
-    assert.deepEqual(r.items, ['Dosya ekle', 'Kamera', 'Ekranı paylaş', 'Model seç', 'Bilimsel araştırma']);
+    assert.deepEqual(r.items, ['Dosya ekle', 'Kamera', 'Ekranı paylaş', 'Model seç', 'Bilimsel araştırma', 'Neler yapabilirim?']);
     assert.equal(r.exp, 'true'); assert.equal(r.menu, 0, 'ayrı menü / alt sayfa yok'); assert.equal(r.dlg, 0);
     assert.ok(r.p.l >= 0 && r.p.r <= r.vw && r.p.t >= 0, `balon ekranda (${JSON.stringify(r.p)})`);
     assert.ok(r.p.btm <= r.b.t && r.b.t - r.p.btm <= 16, 'balon + düğmesinin hemen üstünde');
@@ -50,7 +50,7 @@ test('Sohbet içi kartlar ve tepki balonu', { skip: !pw && 'playwright yok', tim
       await page.keyboard.press('ArrowDown');
       assert.equal(await page.evaluate(() => document.activeElement?.id), 'camBtn', '↓ sonraki seçenek');
       await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
-      assert.equal(await page.evaluate(() => document.activeElement?.id), 'sciBtn', '↑ başa dönünce sona gider');
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'helpBtn', '↑ başa dönünce sona gider');
     }
     await page.keyboard.press('Escape');
     assert.ok(await page.locator('#plusPop').isHidden(), 'Esc kapatır');
@@ -62,14 +62,14 @@ test('Sohbet içi kartlar ve tepki balonu', { skip: !pw && 'playwright yok', tim
     assert.ok(await page.locator('#plusPop').isHidden(), '+ ikinci dokunuşta kapanır');
   });
 
-  await t.test('😊 düğmesi düğmenin yanında emoji balonu açar (menü / alt sayfa değil)', async () => {
+  await t.test('😊 düğmenin yanında emoji balonu açar (bilgisayarda mesajın üzerine gelince, telefonda ⋮ → Tepki ekle)', async () => {
     await send('konular');
-    await page.waitForSelector('#msgs > .msg.me .rxBtn');
-    const trig = page.locator('#msgs > .msg.me .rxBtn').first();
-    await trig.click();
-    await page.waitForSelector('.rxBub');
+    await page.waitForSelector('#msgs > .msg.me .rxBtn', { state: 'attached' });
+    const msg = page.locator('#msgs > .msg.me').first();
+    const open = async () => { if (phone) await msgDo(page, msg, 'Tepki ekle'); else { await msg.hover(); await msg.locator('button[title="Tepki Ekle"]').click(); } await page.waitForSelector('.rxBub'); };
+    await open();
     const r = await page.evaluate(() => {
-      const b = document.querySelector('.rxBub').getBoundingClientRect(); const t = document.querySelector('.rxBtn[aria-expanded="true"]').getBoundingClientRect();
+      const b = document.querySelector('.rxBub').getBoundingClientRect(); const t = document.querySelector('#msgs > .msg.me [aria-expanded="true"]').getBoundingClientRect();
       return { b: { l: b.left, t: b.top, r: b.right, btm: b.bottom, w: b.width }, t: { l: t.left, t: t.top, r: t.right, btm: t.bottom }, vw: innerWidth, vh: innerHeight,
         n: document.querySelectorAll('.rxBub .rxOpt').length, menu: document.querySelectorAll('.menu,.menuScrim').length };
     });
@@ -88,12 +88,13 @@ test('Sohbet içi kartlar ve tepki balonu', { skip: !pw && 'playwright yok', tim
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.rxBub').count(), 0, 'Esc kapatır');
     assert.ok(await page.evaluate(() => document.body.classList.contains('in-nb')), 'Esc not defterinden çıkarmaz (yalnız balonu kapatır)');
-    await trig.click(); await page.waitForSelector('.rxBub');
+    await open();
     await page.mouse.click(5, Math.round(r.vh / 2));
     assert.equal(await page.locator('.rxBub').count(), 0, 'dışarı dokununca kapanır');
-    await trig.click(); await page.locator('.rxBub .rxOpt', { hasText: '🔥' }).click();
+    await open(); await page.locator('.rxBub .rxOpt', { hasText: '🔥' }).click();
     assert.equal(await page.locator('.rxBub').count(), 0, 'seçince kapanır');
     assert.equal((await page.locator('#msgs > .msg.me .rxPill .rxEmo').first().textContent()).trim(), '🔥');
+    assert.ok(await page.locator('#msgs > .msg.me .rxPill').first().isVisible(), 'verilen tepki hep görünür');
   });
 
   await t.test('+ → Model seç, model seçimini sohbette kart olarak açar', async () => {

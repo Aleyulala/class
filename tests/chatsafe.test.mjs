@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAT_MAX, CHAT_SPILL, CHAT_WIN, HIST_MAX, storable, splitOverflow, windowStart, restoreRemoved, sameChat, undoOnce, retryIntent, capHist, saveGap, heavyBytes } from '../docs/chatsafe.js';
+import { CHAT_MAX, CHAT_SPILL, CHAT_WIN, HIST_MAX, storable, splitOverflow, windowStart, restoreRemoved, sameChat, undoOnce, retryIntent, capHist, saveGap, heavyBytes, cutRow } from '../docs/chatsafe.js';
 
 const mk = (n, extra = () => ({})) => Array.from({ length: n }, (_, i) => ({ id: 'm' + i, role: i % 2 ? 'assistant' : 'user', text: 'mesaj ' + i, ...extra(i) }));
 
@@ -133,4 +133,14 @@ test('undoOnce: iş iki yoldan (düğme, "geri al") yalnız bir kez geri alını
   assert.equal(undoOnce(f), f, 'yeniden sarılmaz'); assert.equal(undoOnce(null), null); assert.equal(undoOnce(undefined), null);
   let bad = true; const g = undoOnce(async () => { if (bad) throw new Error('olmadı'); n++; });
   await assert.rejects(g(), /olmadı/); assert.equal(g.done, false, 'hata veren geri alma harcanmaz'); bad = false; await g(); assert.equal(n, 2); assert.equal(g.done, true);
+});
+
+test('cutRow: cevap beklenirken kapanan sayfada karşılıksız soruya "yeniden dene" satırı', () => {
+  const q = { id: 'a1', role: 'user', text: 'mitoz nedir?', at: 5 };
+  assert.deepEqual(cutRow([q]), { id: 'a1-cut', role: 'assistant', err: true, cut: true, at: 5, text: 'Cevap gelmeden sayfa kapandı.' });
+  assert.equal(cutRow([{ ...q, th: 'k9' }]).th, 'k9', 'konudaki soru konusunda kalır');
+  assert.equal(cutRow([{ ...q, cmd: true }]).text, 'İş bitmeden sayfa kapandı.');
+  assert.equal(cutRow([q, { id: 'b', role: 'assistant', text: 'Mitoz…' }]), null);
+  assert.equal(cutRow([]), null); assert.equal(cutRow(null), null); assert.equal(cutRow([{ id: 'x', role: 'user', text: '' }]), null);
+  assert.ok(cutRow([{ id: 'x', role: 'user', text: '', atts: [{ name: 'a.png' }] }]));
 });

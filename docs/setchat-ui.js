@@ -2,7 +2,7 @@
    Yazarak da olur: numara, seçeneğin adı ya da kısa cümle ("tema koyu", "yazı boyutu büyük", "sıcaklık 0,5").
    Eski paneldeki her ayar burada: Görünüm, Yapay zekâ motoru, Sohbet, Veri ve yedek, Hakkında ve cihaz. */
 import { SECTIONS, CLASS_VER, ONOFF, strictSetting, numIn, normSet, quickItem, quickSetting } from './setchat.js';
-import { classStorage } from './storage.js';
+import { classStorage, hasFiles } from './storage.js';
 
 let X = null;
 const VIA = 'Ayarlar';
@@ -49,9 +49,9 @@ function items(id) {
     { id: 'max', label: 'En uzun cevap', say: ['en uzun cevap', 'cevap uzunlugu', 'yanit uzunlugu', 'cevap uzunlugunu', 'yanit uzunlugunu', 'token', 'max token'], cur: () => C.maxTokens, num: [128, 4096], fmt: (v) => `${v} token`, hint: '128 ile 4096 arası bir sayı da yazabilirsin.',
       choices: [[512, 'Kısa (512 token)', ['kisa']], [1024, 'Orta (1024 token)', ['orta']], [2048, 'Uzun (2048 token)', ['uzun']], [4096, 'Çok uzun (4096 token)', ['cok uzun']]],
       set: (v) => { C.maxTokens = Math.round(v); X.saveCfg(); } },
-    { id: 'ctx', label: 'Bağlam (sunucu / API)', say: ['baglam', 'context', 'baglam boyutu'], cur: () => C.ctx, hint: 'Daha çok kaynak parçası sığar; model desteklemeli.',
-      choices: [[4096, '4K', ['4k', '4096']], [8192, '8K', ['8k', '8192']], [16384, '16K', ['16k', '16384']], [32768, '32K', ['32k', '32768']]],
-      set: (v) => { C.ctx = v; X.saveCfg(); const e = X.engine(); if (['server', 'openai'].includes(e.kind)) e.nctx = v; } },
+    { id: 'ctx', label: 'Bağlam (sunucu / API)', say: ['baglam', 'context', 'baglam boyutu'], cur: () => { const e = X.engine(); return X.ctxAuto() ? 'auto' : ['server', 'openai'].includes(e.kind) ? e.nctx : C.ctx; }, hint: 'Otomatik: cihazda çalışan modelde cihazına, çevrimiçinde sağlayıcıya göre. Büyük bağlama daha çok kaynak sığar; model desteklemeli.',
+      choices: [['auto', 'Otomatik', ['otomatik', 'oto', 'varsayilan']], [4096, '4K', ['4k', '4096']], [8192, '8K', ['8k', '8192']], [16384, '16K', ['16k', '16384']], [32768, '32K', ['32k', '32768']]],
+      set: (v) => X.setCtxSize(v) },
     { id: 'sys', label: 'Ek talimat', say: ['ek talimat', 'talimat', 'sistem talimati', 'sistem'], sub: () => (C.sys ? `şu an: “${C.sys.length > 40 ? C.sys.slice(0, 38) + '…' : C.sys}”` : 'şu an yok'), flow: sysFlow },
     { id: 'enter', label: 'Enter ile gönder', say: ['enter', 'enter ile gonder', 'enter tusu'], cur: () => (C.enterSend ? 'on' : 'off'), hint: 'Kapalıyken Ctrl+Enter gönderir, Enter yeni satır açar.',
       choices: ONOFF, set: (v) => { C.enterSend = v === 'on'; X.saveCfg(); } },
@@ -60,9 +60,9 @@ function items(id) {
     const L = [
       { id: 'usage', info: true, label: 'Depolama durumu', say: ['depolama durumu', 'ne kadar yer', 'depolama alani', 'kullanilan alan'], sub: () => 'bu cihazda ne kadar yer kullanılıyor', act: storageInfo },
       { id: 'down', label: 'Yedeği indir', say: ['yedegi indir', 'yedek indir', 'yedek al'], sub: () => 'defterler, kaynaklar, notlar, sohbetler · .json', act: downloadBackup },
-      { id: 'up', label: 'Yedeği yükle', say: ['yedegi yukle', 'yedek yukle', 'geri yukle', 'yedekten don'], sub: () => 'indirdiğin .json yedeğini geri yükle', act: uploadBackup },
+      { id: 'up', label: 'Yedeği yükle', say: ['yedegi yukle', 'yedek yukle', 'geri yukle', 'yedekten don'], sub: () => 'indirdiğin .json dosyası; eldekiler silinmez', act: uploadBackup },
       { id: 'folderOut', label: 'Klasöre yedekle', say: ['klasore yedekle'], sub: () => 'seçili depolama yerine yedek yaz', act: async () => { const r = await classStorage.write(classStorage.BACKUP_NAME, JSON.stringify(await X.exportAll())); return `Yedek yazıldı: ${r.name} (${r.mode === 'folder' ? 'klasör' : r.mode === 'opfs' ? 'tarayıcı dosya alanı' : 'tarayıcı'}).`; } },
-      { id: 'folderIn', label: 'Klasörden yedeği yükle', say: ['klasorden yukle', 'klasorden yedegi yukle'], sub: () => 'depolama yerindeki son yedeği geri yükle', act: async () => { const n = await X.importAll(JSON.parse(await classStorage.read(classStorage.BACKUP_NAME))); return `${n} kayıt geri yüklendi.`; } },
+      { id: 'folderIn', label: 'Klasörden yedeği yükle', say: ['klasorden yukle', 'klasorden yedegi yukle'], sub: () => 'depolama yerindeki son yedek; eldekiler silinmez', act: async () => X.importAll(await classStorage.read(classStorage.BACKUP_NAME)) },
     ];
     if (typeof globalThis.showDirectoryPicker === 'function') L.push(
       { id: 'folder', label: 'Klasör seç', say: ['klasor sec', 'klasor bagla'], sub: () => 'veriler bilgisayarındaki bir klasöre de yazılsın', act: async () => { if (!gesture()) return 'Klasör penceresi yalnız dokununca açılır: “Klasör seç”e dokun.'; const s = await classStorage.pickFolder(); await classStorage.write(classStorage.BACKUP_NAME, JSON.stringify(await X.exportAll())); return `${s.name} kalıcı alan oldu; yedek klasöre yazıldı.`; } },
@@ -276,13 +276,13 @@ async function downloadBackup() {
   const o = await X.exportAll(); const text = JSON.stringify(o); const name = `class-yedek-${new Date().toISOString().slice(0, 10)}.json`;
   const u = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
-  return `Yedek indirildi: ${name} (${mb(text.length)}). API anahtarları yedeğe girmez.`;
+  return `Yedek indirildi: ${name} (${mb(text.length)}). API anahtarları yedeğe girmez.${hasFiles([o.outputs, o.kv]) ? ' Fotoğraf, ses ve üretilen görseller de yedekte yok; onlar yalnız bu cihazda.' : ''}`;
 }
 function uploadBackup() {
   if (!gesture()) return 'Dosya penceresi yalnız dokununca açılır: “Yedeği yükle”ye dokun.';
   return new Promise((res) => {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.hidden = true;
-    inp.onchange = async () => { const f = inp.files?.[0]; inp.remove(); if (!f) return res('Dosya seçilmedi.'); try { const n = await X.importAll(JSON.parse(await f.text())); res(`${n} kayıt geri yüklendi (${f.name}).`); } catch (e) { res('Yüklenemedi: ' + (e?.message || e)); } };
+    inp.onchange = async () => { const f = inp.files?.[0]; inp.remove(); if (!f) return res('Dosya seçilmedi.'); try { res(await X.importAll(await f.text())); } catch (e) { res('Yüklenemedi: ' + (e?.message || e)); } };
     inp.addEventListener('cancel', () => { inp.remove(); res('Dosya seçilmedi.'); });
     document.body.append(inp); inp.click();
   });

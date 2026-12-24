@@ -47,7 +47,7 @@ async function openLocal(t, { nctx = '2048', sources = 8 } = {}) {
     const n = await count(); await page.fill('#q', q); await page.press('#q', 'Enter');
     await page.waitForFunction((k) => document.querySelectorAll('#msgs > .msg').length >= k + 2, n, { timeout: 60000 });
     await page.waitForFunction(() => document.querySelector('#stop')?.hidden !== false && document.querySelector('#genBar')?.hidden !== false, null, { timeout: 60000 }); await page.waitForTimeout(150);
-    return page.evaluate(() => ({ cap: window.__cap.splice(0), think: window.__think.splice(0), err: [...document.querySelectorAll('#msgs > .msg.err')].at(-1)?.innerText || '' }));
+    return page.evaluate(() => ({ cap: window.__cap.splice(0), think: window.__think.splice(0), err: [...document.querySelectorAll('#msgs > .msg.err')].map((x) => x.innerText).filter((x) => !/Model boş cevap döndürdü/.test(x)).at(-1) || '' })); /* rastgele ağırlıklı deneme modeli bazen hiç sözcük yazmaz; burada giden istek denetlenir */
   };
   const all = (c) => c.msgs.map((m) => m.text).join('\n');
   /* notlar kimlikle karşılaştırılır: veritabanı onları ekleme sırasıyla değil (rastgele) kimlik sırasıyla döndürür */

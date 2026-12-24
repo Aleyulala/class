@@ -138,7 +138,9 @@ function viewPodcast(d, out) {
   }
   playBtn.onclick = () => { if (!synth) return start(0); if (playing && synth.speaking && !synth.paused) { synth.pause(); playBtn.textContent = '▶ Sürdür'; } else if (synth.paused) { synth.resume(); playBtn.textContent = '⏸ Duraklat'; } else start(0); };
   stopBtn.onclick = () => { token++; synth?.cancel(); playing = false; mark(-1); playBtn.textContent = '▶ Dinle'; };
-  return { node: el('div', { className: 'vwPod' }, realAudio(d, out), el('div', { className: 'row' }, playBtn, stopBtn, speed), status, el('div', { className: 'pcList' }, lines), el('p', { className: 'hint small', textContent: 'Sesler cihazının konuşma sentezinden gelir (ses dosyası olarak indirilemez). Bir satıra dokunarak oradan başlayabilirsin.' })), cleanup: () => { token++; synth?.cancel(); } };
+  const real = realAudio(d, out);
+  return { play: () => { const f = real.querySelector('.cpCard, audio'); if (!f) start(0); else if (f.play) f.play().catch(() => {}); else f.click(); }, /* ses dosyası varsa o, yoksa cihazın sesi */
+    node: el('div', { className: 'vwPod' }, real, el('div', { className: 'row' }, playBtn, stopBtn, speed), status, el('div', { className: 'pcList' }, lines), el('p', { className: 'hint small', textContent: 'Sesler cihazının konuşma sentezinden gelir (ses dosyası olarak indirilemez). Bir satıra dokunarak oradan başlayabilirsin.' })), cleanup: () => { token++; synth?.cancel(); } };
 }
 
 /* Gerçek sesli özet: yerel sunucunun TTS motoruyla iki sesli podcast dosyası (WAV). Dosya çıktıyla birlikte saklanır. */

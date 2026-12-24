@@ -208,3 +208,30 @@ test('soru işareti son parçada kalır: soran cümle silmez; silmenin ardından
   { const p = planFor('1. kaynağı sil ve 2. kaynağı sil'); assert.deepEqual(p.steps.map((x) => [x.act, x.n]), [['srcDel', 1], ['srcDel', 2]]); assert.equal(p.rest, ''); }
   assert.ok(!WIPES.has('srcToggle') && !WIPES.has('theme') && WIPES.has('nbDelete'));
 });
+
+/* ---------- 2.1.32: yanlış şeyi silmeme ---------- */
+import { memMatch, textMatch, GATES } from '../docs/jarvis.js';
+test('sıra numarası yalnız listedeki madde için: başka bir addan söz eden cümle modele gider', () => {
+  const del = (t) => { const p = parseJarvis(t); return p?.act === 'todoDel' ? p.ref : null; }, done = (t) => { const p = parseJarvis(t); return p?.act === 'todoDone' ? p.ref : null; };
+  for (const [t, n] of [['2. maddeyi sil', 2], ['3. işi sil', 3], ['2 numaralı görevi çıkar', 2], ['1. maddeyi çıkar', 1], ['4 numarayı sil', 4]]) assert.equal(del(t), n, t);
+  for (const [t, n] of [['2. madde bitti', 2], ['1 tamamlandı', 1], ['2 tamam', 2], ['3. görev yapıldı', 3], ['2. işi tamamla', 2]]) assert.equal(done(t), n, t);
+  for (const t of ['2. paragrafı sil', '3. cümleyi çıkar', '1. soruyu çıkar', '3. şıkkı sil', '2. slaytı sil', '1. satırı sil', '2. bölümü çıkar']) assert.equal(del(t), null, t);
+  for (const t of ['1. ünite bitti', '2. bölüm tamamlandı', '3. sınıf bitti', '2. dönem bitti']) assert.equal(done(t), null, t);
+});
+test('"kamera" geçen soru kamerayı açmaz', () => {
+  for (const t of ['kamerayı aç', 'kamera başlat', 'kameraya bak', 'kamerayı açar mısın', 'kamerayı açabilir misin', 'kamerayı açsana']) assert.equal(parseJarvis(t)?.act, 'camOn', t);
+  for (const t of ['kamera açısı nedir', 'kamera açık mı', 'kamera izleme sistemi nasıl kurulur']) assert.notEqual(parseJarvis(t)?.act, 'camOn', t);
+});
+test('hafıza: "unut" yazıldığı gibi arar; kısaltılmış ek başka bilgiyi silmez, belirsizse birden çok sonuç döner', () => {
+  const L = ['adım Alper', 'adım Ali', 'en sevdiğim renk mavi', 'arabam mavi', 'kedimin adı Pamuk'].map((text, i) => ({ id: 'm' + i, text }));
+  const hit = (cmd) => { const p = parseJarvis(cmd); assert.equal(p?.act, 'memDel', cmd); return memMatch(L, p.ref, p.alt).map((x) => x.text); };
+  assert.deepEqual(hit('unut: adım Ali'), ['adım Ali'], '"Ali" ek sanılıp "adım Alper" silinmez');
+  assert.deepEqual(hit('unut: renk'), ['en sevdiğim renk mavi']);
+  assert.deepEqual(hit('unut: en sevdiğim rengi'), [], 'uymayan söz hiçbir şeyi silmez');
+  assert.deepEqual(hit('unut: kedimin adını'), ['kedimin adı Pamuk'], 'ek alan söz de bulunur');
+  assert.deepEqual(hit('unut: mavi'), ['en sevdiğim renk mavi', 'arabam mavi'], 'iki bilgi uyuyor: çağıran sorar');
+  assert.deepEqual(hit('unut: 2'), ['adım Ali']); assert.deepEqual(hit('bunu unut'), ['kedimin adı Pamuk']);
+  assert.deepEqual(textMatch(L, 9), []); assert.deepEqual(textMatch(L, ''), []); assert.deepEqual(textMatch([], 'x'), []);
+  assert.deepEqual(textMatch([{ text: 'süt al' }], 'üt'), [], 'sözcüğün ortasından eşleşmez');
+});
+test('defter ya da sohbet değiştiren adımlar tek listede', () => assert.deepEqual([...GATES].sort(), ['home', 'nbCreate', 'nbOpen', 'newChat', 'newNb']));

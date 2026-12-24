@@ -163,8 +163,10 @@ function buildChips() {
   const h = $('.hRow'); if (!h || $('#chips')) return;
   const n = el('span', { innerHTML: P.eye && svg(P.eye) }, el('b', { id: 'chipN', textContent: '0 defter' }));
   const g = el('span', { innerHTML: svg(P.smile) }, el('b', { textContent: greet() }));
-  h.before(el('div', { className: 'chipsRow', id: 'chips' }, n, g));
-  const upd = () => { const c = A().notebooks().length; $('#chipN').textContent = `${c} defter`; };
+  /* sohbete tek dokunuş: bir deftere bağlı olmayan sorular (app.js generalNb). Ana sayfada yazı kutusu yoktur. */
+  const c = el('button', { type: 'button', id: 'chipChat', title: 'Bir deftere bağlı olmayan sohbeti aç', innerHTML: svg(P.bchat), onclick: () => A().general() }, el('b', { textContent: 'Genel sohbet' }));
+  h.before(el('div', { className: 'chipsRow', id: 'chips' }, n, c, g));
+  const upd = () => { const all = A().notebooks(); $('#chipN').textContent = `${all.length} defter`; c.lastChild.textContent = all.find((x) => x.general)?.title || 'Genel sohbet'; };
   upd(); new MutationObserver(upd).observe($('#nbGrid'), { childList: true });
 }
 

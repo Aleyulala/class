@@ -7,10 +7,56 @@
    - Çevrimdışı (yerel sunucu, tarayıcıdaki model): metin protokolü — model "ARAÇ {…}" satırıyla araç ister. */
 
 import { cloudErrorMessage, geminiFallback } from './providers.js';
+import { sendFit } from './fitreq.js';
 import { reasoningOf, thinkSplitter, stripThink, dropThinkHead } from './thinkstream.js';
-import { promptProfile } from './compact.js';
+import { promptProfile, foldTr } from './compact.js';
 
 const MAX_STEPS = 6;
+
+/* ---------- cevap nasıl bitti (saf; app.js run / askAgent / readSSE de kullanır; Node testleri tests/half.test.mjs) ---------- */
+/** Akışın (ya da 200 ile dönen gövdenin) içindeki hata iletisi → Error, yoksa null. JSON'u saran boş catch yutmasın diye çağıran dışarıda fırlatır. */
+export function streamFault(j) {
+  const x = Array.isArray(j) ? j[0] : j, e = x?.error; if (!e) return null;
+  const o = typeof e === 'object' ? e : {}, n = Number(o.code ?? o.status_code);
+  const code = [o.status, o.type, o.code].find((c) => typeof c === 'string' && c && !/^\d+$/.test(c)) || '';
+  const msg = typeof e === 'string' ? e : o.message || x.message || code || 'Sağlayıcı hata bildirdi';
+  return Object.assign(new Error(String(msg).slice(0, 400)), { ...(n >= 400 && n < 600 ? { status: n } : {}), ...(code ? { code } : {}) });
+}
+/** Akış, bitiş işareti (finish_reason, [DONE]) ve metin gelmeden kapandı */
+export const dropped = () => Object.assign(new Error('Bağlantı cevap bitmeden kapandı'), { code: 'NETWORK_ERROR' });
+/** Bir akış parçası cevabın bittiğini söylüyor mu? (done / stop: OpenAI biçimi dışındaki yerel sunucular) */
+export const streamEnd = (j) => !!j?.choices?.[0]?.finish_reason || j?.done === true || j?.stop === true;
+/** Cevabın sonu → mesajın işaretleri ({}: tamam). Metin geldiyse hiçbir hata onu silmez, cevap yarım sayılır.
+    incomplete: 'net' bağlantı koptu ya da sağlayıcı yarıda bıraktı · 'length' uzunluk sınırı · 'stopped' durduruldu · 'empty' metin hiç gelmedi */
+export function settle({ text = '', error = null, aborted = false, timedOut = false, finish = '' } = {}) {
+  const has = !!String(text || '').trim();
+  if (aborted && !timedOut) return { incomplete: 'stopped', ...(has ? { stopped: true } : {}) };
+  if (!has) return { err: true, ...(error ? {} : { incomplete: 'empty' }) };
+  if (timedOut) return { incomplete: 'net', stopped: true };
+  if (error || /^(?:net|error)$/i.test(finish)) return { incomplete: 'net' };
+  return /^(?:length|max_tokens)$/i.test(finish) ? { incomplete: 'length' } : {};
+}
+/* Ayara dokunulmadıysa (telefon 420, bilgisayar 700) çevrimiçi sağlayıcıda sınır geniş: 900'de uzun cevap yarım kalıyor, düşünen modelde cevaba sıra
+   gelmiyordu. Dakikalık hakkı dar ücretsiz sağlayıcılar (Groq, Cerebras…) büyük max_tokens'ı baştan reddeder; bu yüzden listede yoklar. */
+const ROOMY = { gemini: 8192, openai: 4096, openrouter: 2048 };
+export const outLimit = (set, provider = '', floor = 900) => Math.max(Number(set) || 0, floor, [0, 420, 700].includes(Number(set) || 0) ? ROOMY[provider] || 0 : 0);
+
+const CONT = /^(?:(?:tamam|peki|evet|olur|hadi|lutfen|ok) )*(?:(?:cevab(?:i|ina)|yazmaya|anlatmaya|(?:kaldigin|kaldigi) yerden|buradan|yarim kaldi) )?(?:devam(?: (?:et|edin|etsene|eder misin|edebilir misin))?|devam(?:i|ini)(?: (?:yaz|getir|anlat|ver|goster|nerede|gelsin)(?:ir misin|ar misin|sana|sene)?)?|geris(?:i|ini)(?: (?:yaz|getir|anlat|ver|nerede)(?:ir misin|ar misin|sana|sene)?)?|surdur|(?:(?:cumleyi|cevabi|yaziyi) )?(?:tamamla|bitir)|yarim kaldi)(?: lutfen)?$/;
+/** "devam et", "devamını yaz", "kaldığın yerden sürdür"… */
+export function isContinue(text) {
+  const raw = String(text || '').trim(); if (!raw || raw.length > 60 || /\n/.test(raw)) return false;
+  return CONT.test(foldTr(raw.replace(/[^\p{L}\p{N}\s]+/gu, ' ')).replace(/\s+/g, ' ').trim());
+}
+/** "Devam et" isteğinde yarım cevap: hist geçmişteki yazı, tail son sözler. Yalnız başı gidince model nerede kaldığını göremiyordu. tail soruya eklenir:
+    bağlama sığmayınca geçmiş kırpılır, soru kırpılmaz. Dar bağlamda (tight: tarayıcıdaki model) ikisinin toplamı eski sınırı (clip) aşmaz. */
+export function resumeParts(text, clip, tight = false) {
+  const s = String(text || '').trim(), n = tight ? Math.round(clip / 3) : 400;
+  if (s.length <= n) return { hist: s, tail: s };
+  const tail = s.slice(-n).replace(/^\S+\s+/, '');
+  if (tight) return { hist: s.slice(0, Math.min(s.length, clip) - tail.length).trim() || '…', tail };
+  return { hist: s.length <= clip * 2 ? s : `${s.slice(0, clip)}\n[…]\n${s.slice(-clip)}`, tail };
+}
+export const resumeNote = (tail, half = true) => `\n\n(${half ? 'Önceki cevabın yarıda kesildi. Son sözleri' : 'Önceki cevabının son sözleri'}: «…${tail}». Tam bu noktadan sürdür: baştan alma, yazdığını yineleme, giriş cümlesi kurma.)`;
 const H = () => window.defterHub;
 
 /* Araçlar (Sesli özet, Quiz…) adları */
@@ -36,7 +82,7 @@ export function createAgent(d) {
       run: async ({ kind }, x) => {
         const k = KINDS[kind]; if (!k) return `Bilinmeyen tür: ${kind}. Geçerli türler: ${Object.keys(KINDS).join(', ')}`;
         const m = await d.chatTask({ via: 'Araçlar', label: `${k[1]} hazırlanıyor`, run: (set) => d.studyMaterial(k[0], x.signal, set) });
-        return m.kind === 'slides' ? `${k[1]} hazır: “${m.title || m.text}”. Sohbette slayt kartı olarak gösterildi.` : `${k[1]} hazır ve sohbette gösterildi; nota da kaydedildi. Başı: ${str(m.text, 1200)}`;
+        return m.kind === 'slides' ? `${k[1]} hazır: “${m.title || m.text}”. Sohbette slayt kartı olarak gösterildi.` : `${k[1]} ${m.incomplete ? 'yarım kaldı; yazılan kısım sohbette duruyor, nota yazılmadı' : 'hazır ve sohbette gösterildi; nota da kaydedildi'}. Başı: ${str(m.text, 1200)}`;
       } },
     { name: 'generate_image', label: 'Görsel', desc: 'Görsel stüdyosuyla resim çizer ve sohbette gösterir. İstemi ayrıntılı ve tercihen İngilizce yaz.',
       params: { prompt: ['string', 'Çizilecek şeyin ayrıntılı tarifi'] }, need: ['prompt'], avail: (c) => c.image,
@@ -87,8 +133,8 @@ export function createAgent(d) {
       params: { url: ['string', 'http(s) ile başlayan adres'], add_as_source: ['boolean', 'Kaynak olarak eklensin mi'] }, need: ['url'], avail: () => true,
       run: async ({ url, add_as_source }, x) => {
         const u = str(url, 600).trim(); if (!/^https?:\/\//i.test(u)) return 'Geçerli bir http(s) adresi ver.';
-        const p = await H().gen.page(u);
-        if (add_as_source) { await d.addSource(p.title, `Kaynak: ${u}\n\n${p.text}`, 'Web', '', { silent: true }); x.steps.push(`Kaynak eklendi: ${str(p.title, 60)}`); } else x.steps.push(`Sayfa okundu: ${str(p.title, 60)}`);
+        const nbId = d.nbId?.(), p = await H().gen.page(u, { signal: x.signal });
+        if (add_as_source) { const ok = await d.addSource(p.title, `Kaynak: ${u}\n\n${p.text}`, 'Web', '', { silent: true, nbId, signal: x.signal }); x.steps.push(`${ok ? 'Kaynak eklendi' : 'Kaynak eklenemedi'}: ${str(p.title, 60)}`); } else x.steps.push(`Sayfa okundu: ${str(p.title, 60)}`);
         return `${p.title}\n\n${str(p.text, 6000)}`;
       } },
     { name: 'app_control', label: 'Jarvis', desc: 'Uygulamada iş yapar: tema, yazı boyutu, ayar/model ekranı, zamanlayıcı, not, yapılacaklara ekleme, hafızaya ekleme; defter/kaynak/not listeleme ve arama, kaynak seçimi. command: kısa Türkçe komut; birkaç iş virgülle. Ör: "koyu temaya geç, 10 dakika sonra su içmeyi hatırlat" · "süt al yapılacaklara ekle" · "hatırla: adı Ali" · "kaynakları listele". Silme, temizleme, ad değiştirme, indirme, adres açma ve defter açma sende yok; “geri al” yalnız kendi yaptığın son işi geri alır: kullanıcıya yazacağı cümleyi söyle (ör. “Hücre kaynağını sil”). Yapılamayan adımı dürüstçe söyle.',
@@ -132,14 +178,14 @@ export function createAgent(d) {
   /* ---------- model çağrısı: OpenAI uyumlu, araç çağrılarıyla (akışlı) ---------- */
   async function callNative(messages, tools, { signal, onToken, onThink, onFinish, onAct }) {
     const C = d.CFG; const base = C.api.base.replace(/\/+$/, '');
-    const body = { model: C.api.model || undefined, messages, stream: true, temperature: C.temperature, max_tokens: Math.max(C.maxTokens, 900), ...(tools.length ? { tools: tools.map(schema), tool_choice: 'auto' } : {}) };
-    const send = (model) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify({ ...body, model }), signal });
+    const body = { model: C.api.model || undefined, messages, stream: true, temperature: C.temperature, max_tokens: outLimit(C.maxTokens, C.api.provider), ...(tools.length ? { tools: tools.map(schema), tool_choice: 'auto' } : {}) };
+    const send = (model) => sendFit(`${base}/chat/completions|${model || ''}`, { ...body, model }, (b) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify(b), signal }));
     /* Class yönlendirici açıksa istek bağlı sağlayıcılar arasında yönlendirilir (yedeğe geçiş, soğuma…; app.js routedResponse) */
     const routed = d.routed?.() ? await d.routedFetch(body, { signal, tools: tools.length > 0 }) : null;
     const { res, model: used, fellBack } = routed ? { res: routed.res, model: body.model, fellBack: false } : await geminiFallback(base, body.model, send);
     if (fellBack) d.toast?.(`${body.model} bu anahtarla kullanılamıyor (HTTP 404); ${used} ile devam edildi. Kalıcı yapmak için sohbete “modeli ${used} yap” yaz.`);
     if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status }); }
-    let raw = '', usage = null; const calls = [];
+    let raw = '', usage = null, fault = null, fin = false; const calls = [];
     /* akıl yürüten modeller: düşünce ayrı alanda (reasoning_content / reasoning) ya da <think> içinde gelir; cevaba karışmaz */
     const sp = thinkSplitter();
     const put = (o) => { if (o.think) onThink?.(o.think); if (o.text) onToken(o.text); };
@@ -155,7 +201,7 @@ export function createAgent(d) {
         const a = tc.function?.arguments; if (a != null) cur.args += typeof a === 'string' ? a : JSON.stringify(a);
       }
     };
-    if (typeof res.body?.getReader !== 'function' || !/event-stream/.test(res.headers.get('content-type') || '')) { const j = await res.json(); if (j?.usage) usage = j.usage; eat(j.choices?.[0]); }
+    if (typeof res.body?.getReader !== 'function' || !/event-stream/.test(res.headers.get('content-type') || '')) { const j = await res.json(); if ((fault = streamFault(j))) throw fault; if (j?.usage) usage = j.usage; eat(j.choices?.[0]); }
     else {
       const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '', end = false;
       while (!end) {
@@ -164,14 +210,16 @@ export function createAgent(d) {
         if (value?.length) onAct?.(); /* sağlayıcının "hâlâ çalışıyorum" satırları (": ping") da canlılık sayılır */
         for (const ev of evs) {
           const data = ev.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n').trim();
-          if (!data) continue; if (data === '[DONE]') { end = true; break; }
-          try { const j = JSON.parse(data); if (j.usage) usage = j.usage; eat(j.choices?.[0]); } catch {}
+          if (!data) continue; if (data === '[DONE]') { fin = end = true; break; }
+          try { const j = JSON.parse(data); if ((fault = streamFault(j))) { end = true; break; } if (j.usage) usage = j.usage; eat(j.choices?.[0]); if (streamEnd(j)) fin = true; } catch {}
         }
         if (done) break;
       }
       try { rd.cancel(); } catch {}
+      if (!fin && !fault) { if (calls.length || !raw) fault = dropped(); else onFinish?.('net'); } /* argümanı yarım kalan araç çalıştırılmaz */
     }
     put(sp.done());
+    if (fault) throw fault;
     const text = stripThink(raw);
     if (routed) d.routeDone?.(routed, text, usage);
     return { text, calls: calls.filter((c) => c.name).map((c, k) => ({ id: c.id || `call_${Date.now()}_${k}`, name: c.name, args: parseArgs(c.args) })) };
@@ -235,7 +283,7 @@ export function createAgent(d) {
       const text = stripThink(all); return { text, calls: [], raw: text };
     }
     const f = textFilter(onToken);
-    await d.chatStream(messages, { signal, maxTokens: Math.max(d.CFG.maxTokens, 900), onToken: (t) => f.push(t), onThink, onFinish, onAct, onProgress, speed: true, turnAt });
+    await d.chatStream(messages, { signal, maxTokens: outLimit(d.CFG.maxTokens, d.engine?.kind === 'openai' ? d.CFG.api?.provider : ''), onToken: (t) => f.push(t), onThink, onFinish, onAct, onProgress, speed: true, turnAt });
     f.done();
     const full = stripThink(f.text()); const c = findCall(full);
     return { text: c ? c.before : full, calls: c ? [{ id: `txt_${Date.now()}`, name: c.name, args: c.args }] : [], raw: full };
@@ -264,7 +312,7 @@ export function createAgent(d) {
         if (native) r = await callNative(msgs, last ? [] : tools, { signal, onToken, ...hooks });
         else r = await callText(last ? [...msgs, { role: 'user', content: 'Araç sınırına ulaşıldı; artık araç kullanmadan kısaca cevap ver.' }] : msgs, { signal, onToken, ...hooks });
       } catch (e) {
-        if (native && !signal?.aborted && [400, 404, 422].includes(e.status) && !(e.routed && e.status === 404) && turn === 0 && tools.length) { /* yönlendiricide 404 = model kilidi, araç desteği değil */ nativeOff.add(key); native = false; msgs[0] = { ...base, content: sysText(tools, false) + '\n\n' + sysBase }; live.text = ''; onLive.update(live); continue; }
+        if (native && !signal?.aborted && !live.text && [400, 404, 422].includes(e.status) && !(e.routed && e.status === 404) && turn === 0 && tools.length) { /* yönlendiricide 404 = model kilidi, araç desteği değil */ nativeOff.add(key); native = false; msgs[0] = { ...base, content: sysText(tools, false) + '\n\n' + sysBase }; live.text = ''; onLive.update(live); continue; }
         throw e;
       }
       if (signal?.aborted) break;

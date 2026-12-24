@@ -20,16 +20,66 @@ export const TYPES = {
     schema: S({ type: 'object', properties: { title: { type: 'string' }, questions: { type: 'array', items: { type: 'object', properties: { q: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, answer: { type: 'integer' }, explanation: { type: 'string' } }, required: ['q', 'options', 'answer'] } } }, required: ['title', 'questions'] }) },
 };
 
-const str = (v, n = 300) => (typeof v === 'string' ? v : v == null ? '' : String(v)).replace(/\s+/g, ' ').trim().slice(0, n);
-const arr = (v) => (Array.isArray(v) ? v : []);
+/* sonda yarım kalan emoji (tek başına ilk yarısı) atılır */
+const str = (v, n = 300) => (typeof v === 'string' ? v : v == null ? '' : String(v)).replace(/\s+/g, ' ').trim().slice(0, n).replace(/[\uD800-\uDBFF]$/, '');
+const arr = (v) => (Array.isArray(v) ? v.filter((x) => x != null) : []);
+/** İlk simge, bütün parçalarıyla (aile, bayrak, tuş emojileri birkaç karakterdir). Harf ya da noktalama emoji sayılmaz. */
+const glyph = (v) => {
+  const s = str(v, 60); let g = [...s][0] || '';
+  try { g = new Intl.Segmenter('tr', { granularity: 'grapheme' }).segment(s)[Symbol.iterator]().next().value?.segment || ''; } catch { /* eski tarayıcı: ilk karakter */ }
+  return /^[\p{L}\p{N}\p{P}]*$/u.test(g) ? '•' : g;
+};
 
-/** Model çıktısından JSON ayıkla (kod çiti, öncesi/sonrası metin, sondaki virgüller) */
-export function parseJson(text) {
-  let t = String(text || '').replace(/```(?:json)?/gi, '').trim();
-  const a = t.indexOf('{'), b = t.lastIndexOf('}');
-  if (a < 0 || b <= a) throw new Error('Çıktıda JSON bulunamadı');
-  t = t.slice(a, b + 1);
-  try { return JSON.parse(t); } catch { return JSON.parse(t.replace(/,\s*([}\]])/g, '$1')); }
+/** Her türün asıl listesi ve yarıda kesilen cevabı yeterli saymak için gereken en az öğe */
+const LIST = { podcast: ['turns', 6], map: ['branches', 3], infographic: ['points', 3], cards: ['cards', 5], quiz: ['questions', 3] };
+export const enough = (type, d) => normalize(type, d)[LIST[type][0]].length >= LIST[type][1];
+
+const load = (t) => { try { return JSON.parse(t); } catch { try { return JSON.parse(t.replace(/[\u0000-\u001f]+/g, ' ').replace(/,\s*([}\]])/g, '$1')); } catch { return undefined; } } };
+/** i'deki ayracın kapandığı yer (yazıların içindeki ayraçlar sayılmaz); metin önce biterse -1 */
+const endOf = (t, i) => {
+  for (let k = i, d = 0, q = false; k < t.length; k++) {
+    const c = t[k];
+    if (q) { if (c === '\\') k++; else if (c === '"') q = false; }
+    else if (c === '"') q = true;
+    else if (c === '{' || c === '[') d++;
+    else if ((c === '}' || c === ']') && --d === 0) return k + 1;
+  }
+  return -1;
+};
+const find = (v, ok, d = 0) => { if (ok(v)) return v; if (v && typeof v === 'object' && !Array.isArray(v) && d < 3) for (const x of Object.values(v)) { const r = find(x, ok, d + 1); if (r) return r; } return null; };
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** Listenin yalnız TAMAMLANAN öğeleri tek tek okunur: yarım kalan ya da bozuk olan atılır, öbürleri kullanılır (şıkları kesilmiş soru alınmaz) */
+function rescue(t, start, key) {
+  const m = t.match(start); if (!m) return null; const list = [], from = m.index + m[0].length;
+  for (let k = from; k < t.length && t[k] !== ']'; ) { if (t[k] !== '{') { k++; continue; } const e = endOf(t, k); if (e < 0) break; const v = load(t.slice(k, e)); if (v) list.push(v); k = e; }
+  const title = t.slice(0, from).match(/"title"\s*:\s*("(?:[^"\\]|\\.)*")/);
+  return list.length ? { title: title ? load(title[1]) : '', [key]: list } : null;
+}
+/** Model çıktısını okur: kod çiti, öncesi / sonrası düz yazı, sarılmış ({"quiz":{…}}) ya da yalın ([…]) liste ve yarıda kesilmiş cevap olabilir.
+    Dönen nesne normalize'dan geçer; kullanılabilir bir şey yoksa sade bir hata fırlatır. */
+export function parseJson(text, type) {
+  const t = String(text || '').replace(/```(?:json)?/gi, '').trim(), key = LIST[type][0], tops = [];
+  for (let i = t.search(/[{[]/), e; i >= 0 && tops.length < 80 && (e = endOf(t, i)) > 0; ) { const v = load(t.slice(i, e)); if (v) tops.push(v); const n = t.slice(e).search(/[{[]/); i = n < 0 ? -1 : e + n; }
+  const named = (v) => { const x = find(v, (y) => Array.isArray(y?.[key])); return x && { ...x, title: x.title || v.title }; };
+  const other = (v) => { const x = find(v, (y) => Array.isArray(y) && y.some(isObj)); return x && { ...(isObj(v) ? v : {}), [key]: x }; };
+  let why = new Error('Model istenen biçimde cevap vermedi');
+  for (const d of [...tops.map(named), rescue(t, new RegExp(`"${key}"\\s*:\\s*\\[`), key), ...tops.map(other), rescue(t, /\[\s*(?=\{)/, key), { [key]: tops.filter(isObj) }]) {
+    if (!d?.[key].length) continue;
+    try { normalize(type, d); return d; } catch (e) { why = e; }
+  }
+  throw why;
+}
+
+/** Doğru şıkkın sırası. Şema 0-3 ister; küçük modeller şıkkın kendisini ("Mitokondri"), harfini ("B", "B)") ya da 1'den sayılmış sırasını yazabiliyor.
+    → { i, num }: num, 1'den sayılmış olabilecek yalın sayı demektir; anlaşılamazsa i = -1. */
+export function answerIndex(raw, options) {
+  if (Number.isInteger(raw)) return { i: raw, num: true };
+  const key = (v) => str(v, 200).toLocaleLowerCase('tr').replace(/^\(?([a-d]|[1-4])[).:]\s+/, '').replace(/[.\s]+$/, '');
+  const s = str(raw, 200); if (!s) return { i: -1 };
+  const same = options.findIndex((o) => o.toLocaleLowerCase('tr') === s.toLocaleLowerCase('tr')); if (same >= 0) return { i: same };
+  const hit = options.map(key).reduce((a, o, k) => (o === key(s) ? [...a, k] : a), []); if (hit.length === 1) return { i: hit[0] };
+  if (/^\d+$/.test(s)) return { i: Number(s), num: true };
+  const L = s.match(/^\(?([A-Da-d])(?=$|[).:\s-])/); return { i: L ? L[1].toUpperCase().charCodeAt(0) - 65 : -1 };
 }
 
 export function normalize(type, d) {
@@ -45,7 +95,7 @@ export function normalize(type, d) {
     return { title, branches };
   }
   if (type === 'infographic') {
-    const points = arr(d.points).map((p) => ({ emoji: str(p.emoji, 4) || '•', title: str(p.title, 40), text: str(p.text, 160) })).filter((p) => p.title || p.text).slice(0, 6);
+    const points = arr(d.points).map((p) => ({ emoji: glyph(p.emoji), title: str(p.title, 40), text: str(p.text, 160) })).filter((p) => p.title || p.text).slice(0, 6);
     if (points.length < 2) throw new Error('Görsel için yeterli nokta yok');
     return { title, subtitle: str(d.subtitle, 140), points, takeaway: str(d.takeaway, 200) };
   }
@@ -54,14 +104,28 @@ export function normalize(type, d) {
     if (cards.length < 2) throw new Error('Yeterli kart üretilemedi');
     return { title, cards };
   }
-  const questions = arr(d.questions).map((q) => {
+  const rows = arr(d.questions).map((q) => {
     const options = arr(q.options).map((o) => str(o, 160)).filter(Boolean).slice(0, 4);
-    let answer = Number.isInteger(q.answer) ? q.answer : parseInt(q.answer, 10);
-    if (!(answer >= 0 && answer < options.length)) answer = 0;
-    return { q: str(q.q, 260), options, answer, explanation: str(q.explanation, 260) };
-  }).filter((q) => q.q && q.options.length >= 2).slice(0, 10);
+    return { q: str(q.q, 260), options, raw: answerIndex(q.answer, options), explanation: str(q.explanation, 260) };
+  }).filter((q) => q.q && q.options.length >= 2);
+  /* sayılar 1'den başlıyorsa (hiç 0 yok ve biri şık sayısına eşit) hepsi bir eksiltilir */
+  const nums = rows.filter((q) => q.raw.num).map((q) => [q.raw.i, q.options.length]), one = nums.length && nums.every(([i]) => i !== 0) && nums.some(([i, n]) => i === n);
+  const questions = rows.map(({ raw, ...q }) => ({ ...q, answer: raw.num && one ? raw.i - 1 : raw.i })).filter((q) => q.answer >= 0 && q.answer < q.options.length) /* cevabı anlaşılamayan soru atılır: A doğru sayılmaz */
+    .map((q) => ({ q: q.q, options: q.options, answer: q.answer, explanation: q.explanation })).slice(0, 10);
   if (questions.length < 1) throw new Error('Yeterli soru üretilemedi');
   return { title, questions };
+}
+
+/** Çıktının düz yazısı: kopya, not, sohbet dosyası ve modele giden geçmiş bunu okur (sohbette kart çizilir, bu yazı ekranda görünmez).
+    Quizde sorular ve cevaplar önce, açıklamalar sonda: geçmişte mesajın başı kalır, son sorunun cevabı kesilmesin. */
+export function outline(type, d) {
+  const L = arr(d?.[LIST[type]?.[0]]).filter(isObj); if (!L.length) return '';
+  if (type === 'podcast') return L.map((t) => `${t.speaker}: ${t.text}`).join('\n');
+  if (type === 'map') return L.map((b) => [b.title, ...arr(b.children).map((c) => `- ${c}`)].join('\n')).join('\n\n');
+  if (type === 'infographic') return [d.subtitle, ...L.map((p) => `${p.emoji || '•'} ${[p.title, p.text].filter(Boolean).join(': ')}`), d.takeaway ? `Çıkarım: ${d.takeaway}` : ''].filter(Boolean).join('\n');
+  if (type === 'cards') return L.map((c, i) => `Kart ${i + 1}: ${c.front}\n${c.back}`).join('\n\n');
+  const opt = (q, k) => (arr(q.options)[k] == null ? '' : `${'ABCD'[k] || k + 1}) ${q.options[k]}`), ex = L.map((q, i) => (q.explanation ? `${i + 1}. soru: ${q.explanation}` : '')).filter(Boolean);
+  return [...L.map((q, i) => `Soru ${i + 1}: ${q.q}\n${arr(q.options).map((_, k) => opt(q, k)).join(' · ')}\nDoğru cevap: ${opt(q, q.answer)}`), ex.length ? `Açıklamalar\n${ex.join('\n')}` : ''].filter(Boolean).join('\n\n');
 }
 
 /* ---- Demo kipi: model olmadan, kaynak metinlerinden örnek çıktı ---- */

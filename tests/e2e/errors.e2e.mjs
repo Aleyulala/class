@@ -58,3 +58,29 @@ test('Sohbet hatası: anlaşılır Türkçe açıklama, kod yalnız katlı ayrı
   if (process.env.SHOT_DIR) { await page.evaluate(() => { const x = [...document.querySelectorAll('#msgs .mErrDet')].at(-1); if (x) x.open = true; x?.scrollIntoView({ block: 'end' }); }); await page.waitForTimeout(200); await page.screenshot({ path: `${process.env.SHOT_DIR}/errors-${phone ? 'phone' : 'pc'}.png` }); }
   assert.deepEqual(errs, []);
 });
+
+/* Yeni OpenAI modelleri "max_tokens" ve sıcaklığı 400 ile reddeder: istek kendiliğinden düzeltilir (docs/fitreq.js), kullanıcı hata görmez */
+test('Model bir ayarı kabul etmezse istek düzeltilip yeniden gönderilir; cevap gelir', { skip: !pw && 'playwright yok', timeout: 120000 }, async (t) => {
+  const srv = await serve(); t.after(() => srv.close()); const browser = await pw.chromium.launch(); t.after(() => browser.close());
+  const phone = process.env.E2E_DEVICE === 'phone', bodies = [], J = (status, body) => ({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const no = (message) => J(400, { error: { message, type: 'invalid_request_error' } });
+  for (const agent of [true, false]) await t.test(agent ? 'asistan açık' : 'asistan kapalı', async () => {
+    const ctx = await appContext(browser, { phone }); bodies.length = 0;
+    await ctx.addInitScript((a) => localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', agent: a, api: { base: 'https://api.openai.com/v1', key: 'sk-test-not-a-real-key-0000', model: 'gpt-yeni', provider: 'openai' } })), agent);
+    await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '404' }));
+    await ctx.route('https://api.openai.com/**', (r) => {
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS }); if (!/chat\/completions/.test(r.request().url())) return r.fulfill(J(200, { data: [] }));
+      const b = r.request().postDataJSON(); bodies.push(b);
+      if (b.max_tokens != null) return r.fulfill(no("Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."));
+      if (b.temperature != null) return r.fulfill(no("Unsupported value: 'temperature' does not support 0.3 with this model. Only the default (1) value is supported."));
+      return r.fulfill(J(200, { choices: [{ index: 0, message: { role: 'assistant', content: 'Mitoz iki hücre verir.' }, finish_reason: 'stop' }] }));
+    });
+    const page = await ctx.newPage(), errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    await page.goto(`http://127.0.0.1:${srv.address().port}/index.html?nocoi`); await page.waitForFunction(() => window.defterApp?.createNb);
+    await page.evaluate(() => window.defterApp.createNb({ title: 'Uyum', quiet: true })); await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); }); if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
+    const ask = async (q) => { const n = await page.evaluate(() => document.querySelectorAll('#msgs > .msg:not(.me)').length); await page.fill('#q', q); await page.press('#q', 'Enter'); await page.waitForFunction((k) => !document.querySelector('#msgs .mLive') && document.querySelectorAll('#msgs > .msg:not(.me)').length > k, n); return page.evaluate(() => { const m = [...document.querySelectorAll('#msgs > .msg')].at(-1); return { err: m.classList.contains('err'), text: m.querySelector('.mBd').innerText }; }); };
+    const a = await ask('Mitoz kaç hücre verir?'); assert.equal(a.err, false); assert.match(a.text, /Mitoz iki hücre verir/);
+    assert.equal(bodies.length, 3, 'iki düzeltme, sonra cevap'); assert.ok(bodies[2].max_completion_tokens >= 900); assert.equal(!!bodies[2].tools, agent, 'araçlar düzeltmede kaybolmaz');
+    const b = await ask('Mayoz kaç hücre verir?'); assert.equal(b.err, false); assert.equal(bodies.length, 4, 'sonraki soru tek istekle gider'); assert.deepEqual(errs, []); await ctx.close();
+  });
+});

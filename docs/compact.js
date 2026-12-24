@@ -85,7 +85,7 @@ const skipMsg = (m) => !m || m.sum || m.err || m.live || m.card || oneLine(m.tex
 /** Mesaj arayüz gevezeliği mi? next: ana akışta hemen sonraki mesaj (komut balonunun cevabına bakılır). */
 export function isChatter(m, next) {
   if (!m) return false;
-  if (m.role !== 'user') return CHATTER.has(m.via) || m.kind === 'cmds' || m.kind === 'topics' || m.kind === 'jplan';
+  if (m.role !== 'user') return CHATTER.has(m.via) || ['cmds', 'help', 'topics', 'jplan'].includes(m.kind);
   return !!m.cmd && (!next || next.role === 'user' || !!next.sum || isChatter(next));
 }
 

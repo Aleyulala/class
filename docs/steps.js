@@ -46,14 +46,18 @@ const fold = (t) => String(t || '').toLocaleLowerCase('tr').replace(/[çğıöş
 /** Yazılan numara geri alınamayan (danger) bir seçeneği mi gösteriyor? (Kart, sözle yazılmasını ister.) */
 export const stepDanger = (text, opts = []) => { const n = numberOf(text); return !!(n && opts[n - 1]?.danger && !opts[n - 1].disabled); };
 
+/** Yazılan ad birden çok seçeneğe mi uyuyor (ör. aynı adlı iki defter)? Hangisi olduğu yazıdan anlaşılmaz: seçilmez, numarası sorulur. */
+export const stepTwin = (text, opts = []) => { const t = fold(text); return !!t && opts.filter((o) => !o.disabled && fold(o.label) === t).length > 1; };
+
 /**
  * Yazılan (söylenen) cevap bekleyen sorunun hangi seçeneği? Numara ("2", "ikinci") ya da seçeneğin sözleri (opt.say: dizi).
- * Devre dışı seçenek seçilmez. Bulunamazsa -1.
+ * Devre dışı seçenek seçilmez. Bulunamazsa ya da ad birden çok seçeneğe uyuyorsa -1.
  * danger seçeneği (geri alınamayan silme) numarayla seçilmez: sözle yazılmalı ya da dokunulmalıdır.
  * full: yalnız düğmenin tam adı geçer (kartın ardından başka mesajlar gelmişse numara ve kısa sözler başka bir şeyin cevabı olabilir).
  */
 export function stepMatch(text, opts = [], { full = false } = {}) {
   const t = fold(text); if (!t && !numberOf(text)) return -1;
+  if (stepTwin(text, opts)) return -1;
   if (full) return opts.findIndex((o) => !o.disabled && fold(o.label) === t);
   const n = numberOf(text);
   if (n) return n <= opts.length && !opts[n - 1]?.disabled && !opts[n - 1]?.danger ? n - 1 : -1;

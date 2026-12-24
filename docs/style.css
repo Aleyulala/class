@@ -215,8 +215,8 @@ dialog.vw{width:min(920px,96vw);max-width:none;height:min(86vh,820px);padding:0;
 .vwBody{flex:1;overflow:auto;padding:16px}
 @media (max-width:900px){dialog.vw{width:100vw;height:var(--vvh,100dvh);max-height:none;border-radius:0;border:0}}
 .vwCards{display:flex;flex-direction:column;gap:14px;max-width:560px;margin:0 auto}
-.fc{min-height:260px;border-radius:12px;border:1px solid var(--line);background:radial-gradient(circle at 50% 0,var(--ca),var(--cb));color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:24px;cursor:pointer;text-align:center;transition:transform .15s}
-.fc:hover{transform:translateY(-2px)}.fc.back{background:radial-gradient(circle at 50% 0,#1f4d3a,#10241c)}.fc small{opacity:.7;text-transform:uppercase;letter-spacing:.08em;font-size:11px}.fcT{font-size:20px;font-weight:600;line-height:1.4}.fcH{opacity:.5;font-size:12px}
+.fc{min-height:260px;border-radius:12px;border:1px solid var(--line);background:radial-gradient(circle at 50% 0,var(--ca),var(--cb));color:var(--tx);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;padding:24px;cursor:pointer;text-align:center;transition:transform .15s}
+.fc:hover{transform:translateY(-2px)}.fc.back{background:radial-gradient(circle at 50% 0,#1f4d3a,#10241c);color:#fff}.fc small{opacity:.7;text-transform:uppercase;letter-spacing:.08em;font-size:11px}.fcT{font-size:20px;font-weight:600;line-height:1.4}.fcH{opacity:.5;font-size:12px}
 .fcN{text-align:center;color:var(--mu);font-size:13px}.vwCards .row{justify-content:center}
 .vwQuiz{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:10px}.qQ{font-size:18px;font-weight:600;line-height:1.4;margin:4px 0 6px}
 .qOpt{display:flex;align-items:center;gap:12px;text-align:left;background:var(--btn);border:2px solid transparent;border-radius:var(--rt);padding:13px 14px;font-size:15px;color:var(--tx);cursor:pointer;transition:border-color .15s,background .15s}.qOpt:hover:not(:disabled){border-color:var(--ac)}.qOpt:disabled{cursor:default}
@@ -559,7 +559,7 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .qeI:checked~.qeL>:nth-child(7){bottom:42px;inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(8){bottom:80px;inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(9){bottom:118px}
 .qeI:checked~.qeL>:nth-child(10){inset-inline-end:118px}.qeI:checked~.qeL>:nth-child(11){bottom:118px;inset-inline-end:42px}.qeI:checked~.qeL>:nth-child(12){bottom:42px;inset-inline-end:118px}
 .qeI:checked~.qeL>:nth-child(13){bottom:118px;inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(14){bottom:80px;inset-inline-end:118px}.qeI:checked~.qeL>:nth-child(15){bottom:118px;inset-inline-end:118px}
-@media (max-width:900px){.qeF{bottom:calc(86px + env(safe-area-inset-bottom,0px));inset-inline-end:70px}body:has(#cols[data-tab=chat]:not([hidden])) .qeF{bottom:calc(176px + env(safe-area-inset-bottom,0px))}.mobM.isHome .mobB span{display:none}.mobM.isHome .mobB{min-width:52px}}
+@media (max-width:900px){.qeF{bottom:calc(86px + env(safe-area-inset-bottom,0px));inset-inline-end:70px}body.inNb.inChat:not(#_) .qeF{bottom:calc(176px + env(safe-area-inset-bottom,0px))}.mobM.isHome .mobB span{display:none}.mobM.isHome .mobB{min-width:52px}}
 .ntfBar{position:relative;display:flex;align-items:center;gap:10px;padding:8px;margin:0 0 14px;border-radius:12px;background:rgba(30,30,30,.92);border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 24px rgba(0,0,0,.25)}
 :root[data-theme="light"] .ntfBar{background:#fff;border-color:rgba(0,0,0,.08);box-shadow:0 8px 24px rgba(0,0,0,.06)}
 @media (prefers-color-scheme:light){:root:not([data-theme]) .ntfBar{background:#fff;border-color:rgba(0,0,0,.08);box-shadow:0 8px 24px rgba(0,0,0,.06)}}
@@ -573,7 +573,7 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .chipsRow{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
 .chipsRow span{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:var(--rt,12px);background:var(--p);border:0!important;font-size:13.5px}.chipsRow svg{width:18px;height:18px;opacity:.85}.chipsRow b{font-weight:500}
 /* telefonda alt menüdeki Koyu/Açık yerine #Sohbet geldi (Saved gibi): tema düğmesi ana sayfanın üst çubuğunda kalır */
-@media (max-width:900px){body:has(#cols:not([hidden])) #themeBtn{display:none}}
+@media (max-width:900px){body.inNb:not(#_) #themeBtn{display:none}}
 @media (prefers-reduced-motion:reduce){.qeL>*,.ntfSl,.fCls{transition:none}}
 
 /* ---- Çekmece: Blogger ile aynı görünüm (rozetler soluk, kayan şeritler çerçevesiz) ---- */
@@ -636,7 +636,7 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .msgs .rxPill .rxCount{color:var(--ac)}
 .msgs .rxPop{left:0;bottom:calc(100% + 8px)}
 .msg.flash{border-radius:0!important}
-@media (max-width:900px){body:has(#cols[data-tab=chat]:not([hidden])) .qeF{display:none}.chRail{width:40px}.chRail button{width:36px;height:36px}}
+@media (max-width:900px){body.inNb.inChat:not(#_) .qeF{display:none}.chRail{width:40px}.chRail button{width:36px;height:36px}}
 /* yazma alanı: Blogger composer kartı */
 .composer{border-radius:var(--rp)!important;padding:8px 8px 8px 8px!important;gap:6px!important}
 .composer .sendBtn{width:44px;height:44px;border-radius:var(--rb)}
@@ -652,8 +652,8 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .sldTrack{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 0;overscroll-behavior-x:contain;outline:0}.sldTrack::-webkit-scrollbar{display:none}
 .sldCard{flex:0 0 88%;scroll-snap-align:start;min-height:170px;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:var(--rp);background:var(--btn);border:1px solid var(--line);border-inline-start:3px solid var(--ac);box-sizing:border-box}
 .sldK{font-size:12px;font-weight:700;color:var(--ac);letter-spacing:.06em;text-transform:uppercase}
-.sldT{font-size:16px;line-height:1.45;font-weight:600}.sldS{margin:0;font-size:14px;line-height:1.6;color:var(--mu)}
-.sldL{margin:0;padding-inline-start:18px;font-size:14px;line-height:1.7}
+.sldQ{font-size:16px;line-height:1.45;font-weight:600;overflow-wrap:anywhere}.sldS{margin:0;font-size:14px;line-height:1.6;color:var(--mu)}
+.sldUl{margin:0;padding-inline-start:18px;font-size:14px;line-height:1.7}
 .sldBtn{align-self:flex-start;margin-top:auto;padding:7px 14px;border:0;border-radius:var(--rb);background:var(--p3);color:var(--tx);font-weight:600;font-size:13px;cursor:pointer}.sldBtn:hover{color:var(--ac)}
 .sldO{display:flex;flex-direction:column;gap:8px;margin-top:auto}.sldO button{text-align:left;padding:9px 12px;border-radius:var(--rb);border:1px solid var(--line);background:var(--p);color:var(--tx);font:inherit;font-size:14px;cursor:pointer}
 .sldO button:hover:not(:disabled){border-color:var(--ac)}.sldO button.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,transparent)}.sldO button.bad{border-color:var(--er);background:color-mix(in srgb,var(--er) 16%,transparent)}
@@ -803,6 +803,7 @@ dialog.ct .ctSend svg{width:14px;height:14px}
    ===================================================================== */
 /* --- arayüz boyutu ve hareket tercihleri --- */
 .uiZoom :is(.top,#home,#cols,.tabs,.mobM){zoom:var(--uiZoom,1)}
+:root.uiZoom .menu button{font-size:calc(15px * var(--uiZoom,1))}:root.uiZoom .menu .ml small{font-size:calc(12px * var(--uiZoom,1))} /* menüde kutuya zoom verilmez: yeri ekrana göre hesaplanır */
 .noMotion *,.noMotion *::before,.noMotion *::after{animation:none!important;transition:none!important}
 .noMotion .rv{opacity:1!important;transform:none!important}
 /* --- güvenli alanlar (iPhone çentik, kurulu uygulama) ve dinamik yükseklik --- */
@@ -842,7 +843,7 @@ html,body{height:100%}@supports (height:100dvh){body{height:var(--vvh,100dvh)}}
 /* sayfanın ortasında yalnızca dişli gizlenir; yukarı/aşağı düğmesi görünür kalır (Blogger'daki gibi) */
 .tTb.off,body.flMid .qeF{animation:none;opacity:0;visibility:hidden;transform:translateY(12px);pointer-events:none}
 @media (prefers-reduced-motion:reduce){.qeF,.tTb{transition:none}}
-@media (max-width:900px){.tTb{bottom:calc(86px + env(safe-area-inset-bottom,0px))}body:has(#cols[data-tab=chat]:not([hidden])) .tTb{display:none}}
+@media (max-width:900px){.tTb{bottom:calc(86px + env(safe-area-inset-bottom,0px))}body.inNb.inChat:not(#_) .tTb{display:none}}
 @media (max-width:900px) and (max-height:560px){.tTb{bottom:calc(56px + env(safe-area-inset-bottom,0px))}}
 
 /* --- Ayarlar ve Kurulum --- */
@@ -895,7 +896,7 @@ dialog.set>.stBody{max-width:720px;padding:22px 16px 28px;gap:16px}
 .panel .row.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 :root .panel .pillAct{min-width:0;padding:0 10px;overflow:hidden;text-overflow:ellipsis}
 /* masaüstünde defter açıkken hızlı menü sol raya taşınır (Stüdyo yazılarının üstüne binmesin) */
-@media (min-width:901px){body:has(#cols:not([hidden])) .qeF{inset-inline-end:auto;inset-inline-start:19px;bottom:72px;direction:rtl}body:has(#cols:not([hidden])) .qeF .qeL>*::before{direction:ltr}}
+@media (min-width:901px){body.inNb:not(#_) .qeF{inset-inline-end:auto;inset-inline-start:19px;bottom:72px;direction:rtl}body.inNb:not(#_) .qeF .qeL>*::before{direction:ltr}}
 dialog.set>.stBody>*,.stCard>*,.stOpt>*{flex-shrink:0}
 .stRow.stCol .stL{flex:none}
 .dlg label.stRow{flex-direction:row;align-items:center;gap:12px;font-size:inherit;color:inherit}
@@ -1009,6 +1010,8 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 /* --- Stüdyo: emoji yerine Görsel/Ses şeridiyle aynı çizgi simgeler --- */
 #panelNotes .outItem .tIc,.sldHd .tIc{flex:none;width:34px;height:34px;border-radius:12px;display:grid;place-items:center;margin:0;color:var(--ac);background:color-mix(in srgb,var(--ac) 14%,transparent)}
 .sldHd .tIc{width:30px;height:30px}
+/* çalışma kartının başlığı: ad üstte, türü altında, sağda “Aç” / “Dinle” (telefonda ad kısalmasın) */
+.sldHd{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:10px;row-gap:0}.sldHd .tIc{grid-row:1/3}.sldHd b{grid-area:1/2}.sldHd small{grid-area:2/2;margin:0}.sldHd .sldGo{grid-area:1/3/3/4;min-height:36px;padding:0 16px}
 /* --- Stüdyo panelleri: sunucu yokken ince durum şeridi, menüler görünür --- */
 .hbOff{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:12px;border-radius:12px;border:1px solid var(--line);background:var(--btn)}
 .hbOff>i{flex:none;width:8px;height:8px;border-radius:50%;background:#e8a33d;box-shadow:0 0 0 3px color-mix(in srgb,#e8a33d 25%,transparent)}
@@ -1990,8 +1993,8 @@ dialog.fs.pvDlg>.dlg.pvBody{max-width:none;padding:10px 16px 20px!important;disp
 .pvCode{margin:0;min-width:0;flex:1;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 .pvTextV:not(.pvNoWrap) .pvGut{display:none}
 .pvNoWrap .pvPre,.pvNoWrap .pvCode{white-space:pre;overflow-wrap:normal}
-:root[data-theme="light"] .pvCode .tkStr{color:#0a6b2c}:root[data-theme="light"] .pvCode .tkKey{color:#6d28d9}:root[data-theme="light"] .pvCode .tkNum{color:#b45309}:root[data-theme="light"] .pvCode .tkFn{color:#0369a1}
-@media (prefers-color-scheme:light){:root:not([data-theme]) .pvCode .tkStr{color:#0a6b2c}:root:not([data-theme]) .pvCode .tkKey{color:#6d28d9}:root:not([data-theme]) .pvCode .tkNum{color:#b45309}:root:not([data-theme]) .pvCode .tkFn{color:#0369a1}}
+:root[data-theme="light"] :is(.pvCode,.codeBlock) .tkStr{color:#0a6b2c}:root[data-theme="light"] :is(.pvCode,.codeBlock) .tkKey{color:#6d28d9}:root[data-theme="light"] :is(.pvCode,.codeBlock) .tkNum{color:#b45309}:root[data-theme="light"] :is(.pvCode,.codeBlock) .tkFn{color:#0369a1}
+@media (prefers-color-scheme:light){:root:not([data-theme]) :is(.pvCode,.codeBlock) .tkStr{color:#0a6b2c}:root:not([data-theme]) :is(.pvCode,.codeBlock) .tkKey{color:#6d28d9}:root:not([data-theme]) :is(.pvCode,.codeBlock) .tkNum{color:#b45309}:root:not([data-theme]) :is(.pvCode,.codeBlock) .tkFn{color:#0369a1}}
 .pvTableW{overflow:auto;max-height:60dvh;border-radius:10px}
 .pvTable{border-collapse:collapse;font-size:12.5px;min-width:100%}
 .pvTable th,.pvTable td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:pre-wrap;max-width:420px}
@@ -2281,7 +2284,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .snack{display:flex;align-items:center;gap:8px;padding:8px 6px 8px 14px;border:1px solid var(--line);border-left:3px solid var(--ac);border-radius:12px;background:var(--p3);box-shadow:0 10px 30px rgba(0,0,0,.28);color:var(--tx);font-size:13.5px;line-height:1.4;pointer-events:auto;animation:snIn .2s ease-out}
 .snack.ok{border-left-color:var(--ok)}.snack.err{border-left-color:var(--er)}.snack.out{opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s}
 .snackT{flex:1;min-width:0;overflow-wrap:anywhere}
-.snackA{flex:none;min-height:32px;margin:0;padding:0 12px;border:0;border-radius:999px;background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--ac);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.snackA{flex:none;min-height:32px;margin:0;padding:0 12px;border:0;border-radius:999px;background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--tx);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .snackA:hover{background:color-mix(in srgb,var(--ac) 26%,transparent)}
 .snackX{display:grid;place-items:center;flex:none;width:32px;height:32px;margin:0;padding:0;border:0;border-radius:8px;background:none;color:var(--mu);font-size:20px;line-height:1;cursor:pointer}.snackX:hover{background:var(--btn);color:var(--tx)}
 .snackA:focus-visible,.snackX:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
@@ -3305,8 +3308,79 @@ a.abUrl:hover{color:var(--ac);text-decoration:underline}
 #msgs>.chNone{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin:18px auto;padding:10px 14px;color:var(--mu);font-size:14px;text-align:center}
 .msg .errRetry{display:inline-flex;margin-top:10px}
 .msg .pickBtn{display:inline-flex;margin-top:10px}
+.msg .mWhy{margin-top:10px;color:var(--mu);font-size:13.5px}.msg .mWhy p{margin:0 0 6px}.msg .mGo{display:inline-flex;gap:8px;margin-top:10px}
 .mStop{display:inline-flex;align-items:center;padding:1px 8px;border:1px solid color-mix(in srgb,var(--mu) 45%,transparent);border-radius:999px;color:var(--mu);font-size:11.5px;font-weight:600;white-space:nowrap}
 .histItem.gone{opacity:.75;cursor:default}
 .histItem.gone .t b{text-decoration:line-through}
 /* v2.1.31 seçenek satırında renk noktası (tema rengi listesi) */
 #panelChat .mSlide button.pkHex::before{content:"";flex:none;width:12px;height:12px;box-sizing:border-box;border-radius:50%;background:var(--pk);border:1px solid color-mix(in srgb,var(--tx) 28%,transparent)}
+
+/* ---- v2.1.32 Ana sayfa: sohbetten yalnız küçük "Genel sohbet" düğmesi; öteki etiketlerle ("3 defter") aynı görünür ---- */
+.chipsRow button{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:100%;min-height:40px;box-sizing:border-box;margin:0;padding:0 14px;border:1px solid var(--line);border-radius:var(--rt,12px);background:var(--p);color:var(--tx);font:inherit;font-size:13.5px;cursor:pointer;transition:background .15s}
+.chipsRow button b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chipsRow button:hover{background:var(--btnh)}
+.chipsRow button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+@media (max-width:640px){.chipsRow{gap:8px}.chipsRow :is(span,button){padding:0 10px;gap:6px;font-size:13px}}
+/* sesli sohbet açıkken ana sayfaya dönüldüyse mikrofon satırı */
+.homeMain>.vcBar{margin:0 0 10px}
+
+/* Yardım kartı (help.js): konu seçilir, örneğe dokununca yazı kutusuna gelir */
+.hpCard{display:flex;flex-direction:column;gap:12px;min-width:0}
+.hpHead p{margin:0}
+.hpHead p+p{margin-top:4px;color:var(--mu)}
+.hpTabs,.hpEx{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.hpTabs{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.hpTab,.hpBtn{min-height:34px;max-width:100%;box-sizing:border-box;margin:0;padding:5px 12px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--mu);font:inherit;font-size:13.5px;line-height:1.35;text-align:left;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+.hpTab:hover{color:var(--tx);background:var(--hgFill)}
+.hpTab[aria-pressed="true"]{background:var(--hgSel);color:var(--hgSelFg)}
+.hpBtn{border-color:var(--line);border-radius:12px;color:var(--tx);font-weight:500;overflow-wrap:anywhere}
+.hpBtn:hover{border-color:var(--hgSel);background:var(--hgFill)}
+.hpTab:focus-visible,.hpBtn:focus-visible{outline:2px solid var(--hgSel);outline-offset:2px}
+.hpNote{flex:1 0 100%;color:var(--mu);font-size:12.5px;line-height:1.45}
+@media (pointer:coarse){.hpTab,.hpBtn{min-height:40px}}
+@media (prefers-reduced-motion:reduce){.hpTab,.hpBtn{transition:none}}
+
+/* Sade sohbet: mesajın altındaki işlem düğmeleri yalnız son cevapta (.lastA) hep açık. Öteki mesajlarda yer kaplamaz: bilgisayarda üzerine
+   gelince ya da odaklanınca ⋮ düğmesinin solunda belirir, dokunmatikte ⋮ menüsündedir. Verilmiş tepki hep görünür. Konu görünümü aynı kalır. */
+#msgs:not(.inTopic)>.msg.c:not(.lastA)>.acts{display:none}
+#msgs:not(.inTopic)>.msg.c.hasRx:not(.lastA)>.acts{display:flex}
+#msgs:not(.inTopic)>.msg.c.hasRx:not(.lastA)>.acts :is(.rxBtn,.ghost){display:none}
+@media (hover:hover) and (pointer:fine){
+  #msgs:not(.inTopic)>.msg.c:not(.lastA,.hasRx){position:relative}
+  #msgs:not(.inTopic)>.msg.c:not(.lastA,.hasRx)>.acts{display:flex;opacity:0;pointer-events:none;transition:opacity .12s}
+  #msgs:not(.inTopic)>.msg.c:not(.lastA,.hasRx):is(:hover,:focus-within)>.acts,#msgs:not(.inTopic)>.msg.c:not(.lastA,.hasRx)>.acts:has([aria-expanded="true"]){opacity:1;pointer-events:auto}
+  #msgs:not(.inTopic)>.msg.c:not(.lastA,.hasRx,.me)>.acts{position:absolute;top:4px;inset-inline-end:44px;margin:0;flex-wrap:nowrap;border-radius:10px;background:var(--p)}
+  /* senin mesajın: alt satırda rozetin solunda durur, satırı kaydırmaz */
+  #msgs:not(.inTopic)>.msg.c.me:not(.lastA,.hasRx)>.mHd{order:3}
+}
+@media (prefers-reduced-motion:reduce){#msgs>.msg.c>.acts{transition:none!important}}
+/* az mesajlı sohbette "Mesajlarda ara" gizli (yazıyla: "sohbette … ara") */
+#panelChat.chFew .chHead{display:none}
+/* telefonda kutunun alt satırındaki bildirim iki satıra kadar okunur */
+@media (max-width:640px){#composer .cmpNote.inFoot{padding:0 0 0 8px;gap:5px;font-size:11.5px}#composer .cmpNote.inFoot .cnT{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25}}
+
+/* ---- v2.1.32 inceleme düzeltmeleri ---- */
+/* cevaptaki bağlantı ve alıntı */
+.mdA{color:var(--ac);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.mdA:hover{text-decoration-thickness:2px}.mdA:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:3px}
+.mBd blockquote{margin:8px 0;padding:2px 0 2px 12px;border-inline-start:3px solid var(--line);color:var(--mu)}
+.mBd blockquote p{margin:4px 0}
+.codeCopy{min-height:28px;margin:0;padding:3px 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--tx);font:inherit;font-size:12px;cursor:pointer}
+.codeCopy:hover{background:var(--btnh)}.codeCopy:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+@media (pointer:coarse){.codeCopy{min-height:36px;padding:4px 12px}}
+/* menüde üzerine gelinen öğe soluklaşmaz */
+@media (hover:hover){:root .menu button:not(:disabled):hover{background:var(--p3);color:var(--tx)}:root .menu button.danger:not(:disabled):hover{color:var(--er)}}
+/* açık temada kod kutusunun dil adı */
+:root[data-theme="light"] .codeHead b{color:var(--tx)}
+@media (prefers-color-scheme:light){:root:not([data-theme]) .codeHead b{color:var(--tx)}}
+/* büyük yazıda Tartışma Konuları başlığı: sayı düğmenin altında kalmaz */
+.pnTb{flex-wrap:wrap}
+.pnTitle{flex:0 1 auto;flex-wrap:wrap;row-gap:2px}
+.msSideB{white-space:nowrap}
+/* uzun başlıklı cevapta "Yarım kaldı" saatin üstüne binmez */
+.chBody .msgs .msg.c:not(.me) .mNm{flex:none}
+.chBody .msgs .msg.c:not(.me) .mTi{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* tepki balonu dar ekranda tek satır */
+@media (max-width:400px) and (pointer:coarse){.rxBub{flex-wrap:nowrap}.rxBub .rxOpt{width:calc((100vw - 44px) / 8);max-width:44px}}
+/* bilgisayarda tepki verilmiş eski mesajda da üzerine gelince Kopyala / Yanıtla çıkar */
+@media (hover:hover) and (pointer:fine){#msgs:not(.inTopic)>.msg.c.hasRx:not(.lastA):is(:hover,:focus-within)>.acts :is(.rxBtn,.ghost){display:inline-flex}}

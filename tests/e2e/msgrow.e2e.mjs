@@ -2,7 +2,7 @@
    Kullanıcının telefon ekran görüntüsündeki hata: eski tarihli "Komut" mesajı + 👍 tepkisi → "Komut" ile tarih çakışıyordu. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, pw, appContext } from './helpers.mjs';
+import { serve, pw, appContext, msgDo } from './helpers.mjs';
 
 test('mesaj alt satırı taşmaz, çakışmaz', { skip: !pw && 'playwright yok', timeout: 90000 }, async (t) => {
   const srv = await serve(); t.after(() => srv.close());
@@ -22,7 +22,7 @@ test('mesaj alt satırı taşmaz, çakışmaz', { skip: !pw && 'playwright yok',
   await page.waitForSelector('#msgs .slideMsg');
   await page.clock.setSystemTime(new Date('2026-12-09T16:51:00'));
   await page.evaluate(() => window.defterApp.thread.close?.());
-  await page.locator('#msgs > .msg.me .rxBtn').first().click();
+  { const m = page.locator('#msgs > .msg.me').first(); if (phone) await msgDo(page, m, 'Tepki ekle'); else { await m.hover(); await m.locator('button[title="Tepki Ekle"]').click(); } }
   await page.locator('.rxOpt:visible').first().click();
   await page.waitForSelector('#msgs > .msg.me .rxPill');
   const r = await page.evaluate(() => {

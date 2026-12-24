@@ -4,6 +4,7 @@
 import { pi } from './icons.js';
 import { isGeminiBase, isOpenRouterBase, isLocalBase, geminiFallback, cloudErrorMessage, GEMINI_IMAGE_MODEL } from './providers.js';
 import { pConvert, ICON as CONVERT_ICON } from './convert.js';
+import { pageText, decodePage } from './extract.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-') || n === 'list' || n === 'for') e.setAttribute(n, v === true ? '' : v); else e[n] = v; } e.append(...k.filter((x) => x != null && x !== false)); return e; };
@@ -156,20 +157,48 @@ export async function apiTranscribe(blob, { language = 'auto', name = 'ses.wav',
 const REACH_THIRD = 'class-reach-third';
 export const reachThird = (on) => { try { if (on !== undefined) localStorage.setItem(REACH_THIRD, on ? '1' : '0'); return localStorage.getItem(REACH_THIRD) !== '0'; } catch { return on !== undefined ? !!on : true; } };
 const noReach = (e) => e?.status === 404 || /bu uç yok/.test(e?.message || '');
-/* bir web sayfasının metni: yerel sunucu her siteyi okur (sıralı yollarla); yoksa tarayıcı dener (CORS izin verirse) */
-export async function fetchPage(u, { signal } = {}) {
-  if (await srvOk()) {
-    try {
-      const j = await J('/api/reach/read', { method: 'POST', body: { url: u, thirdParty: reachThird() }, signal });
-      if (!j.text) throw new Error('Sayfada okunabilir metin bulunamadı.');
-      return { title: j.title || u, text: j.text, url: j.url || u, channel: j.channel, label: j.label, via: j.via, viaLabel: j.viaLabel, third: !!j.third, weak: !!j.weak, note: j.note || '' };
-    } catch (e) { if (!noReach(e)) throw e; }
-    const j = await J('/api/fetch-url', { method: 'POST', body: { url: u }, signal }); if (!j.text) throw new Error('Sayfada okunabilir metin bulunamadı.'); return { title: j.title || u, text: j.text };
+/* bir web sayfasının metni: yerel sunucu her siteyi okur (sıralı yollarla); yoksa tarayıcı dener (site izin verirse).
+   Hata sayfası metin sayılmaz, PDF gibi belgeler dosya gibi okunur. Süre dolunca ya da signal gelince iş biter (kod 'ABORT'). */
+const COPY = 'Sayfadaki yazıyı kopyalayıp “Kaynak ekle” kutusuna yapıştırabilirsin.';
+const NO_TEXT = 'Sayfada okunabilir yazı bulunamadı. ' + COPY;
+const statusWhy = (n) => (n === 404 || n === 410 ? 'Sayfa bulunamadı. Adresi denetle.' : n === 429 ? 'Site çok istek aldığı için bekletiyor. Biraz sonra yeniden dene.' : n >= 500 ? 'Site şu an çalışmıyor. Biraz sonra yeniden dene.' : [401, 402, 403, 451].includes(n) ? 'Site bu sayfayı dışarıya açmıyor. ' + COPY : 'Sayfa açılamadı. Adresi denetle.');
+export async function fetchPage(u, { signal, timeout = 20000 } = {}) {
+  /* AbortSignal.any / timeout her tarayıcıda yok: iki iptal tek denetleyicide toplanır */
+  const c = new AbortController(), stop = () => c.abort(); let late = false, timer;
+  const limit = (ms) => { clearTimeout(timer); if (ms) timer = setTimeout(() => { late = true; stop(); }, ms); };
+  const gone = new Promise((_, no) => c.signal.addEventListener('abort', () => no(new Error('iptal')), { once: true })); /* iptal edilemeyen adım (belge okuma) sürse de bekleyen bırakılır */
+  if (signal?.aborted) stop(); else signal?.addEventListener?.('abort', stop, { once: true });
+  const work = async () => {
+    limit(Math.max(timeout, 150000)); /* sunucu birkaç yolu sırayla dener (yol başına 15 sn, YouTube 60 sn) */
+    if (await srvOk()) return serverPage(u, c.signal);
+    limit(timeout); return directPage(u, c.signal, limit);
+  };
+  try { return await Promise.race([gone, work()]); } catch (e) {
+    if (signal?.aborted) throw Object.assign(new Error('Durduruldu.'), { code: 'ABORT' });
+    throw late ? new Error('Site cevap vermedi. Biraz sonra yeniden dene. ' + COPY) : e;
+  } finally { clearTimeout(timer); signal?.removeEventListener?.('abort', stop); }
+}
+async function serverPage(u, signal) {
+  try {
+    const j = await J('/api/reach/read', { method: 'POST', body: { url: u, thirdParty: reachThird() }, signal });
+    if (!j.text) throw new Error(NO_TEXT);
+    return { title: j.title || u, text: j.text, url: j.url || u, channel: j.channel, label: j.label, via: j.via, viaLabel: j.viaLabel, third: !!j.third, weak: !!j.weak, note: j.note || '' };
+  } catch (e) { if (!noReach(e)) throw e; }
+  const j = await J('/api/fetch-url', { method: 'POST', body: { url: u }, signal }); if (!j.text) throw new Error(NO_TEXT); return { title: j.title || u, text: j.text };
+}
+async function directPage(u, signal, limit) {
+  const url = location.protocol === 'https:' ? u.replace(/^http:/i, 'https:') : u; /* güvenli sayfadan http adresi hiç açılmaz */
+  let r; try { r = await fetch(url, { signal }); } catch (e) { if (signal.aborted) throw e; throw new Error(navigator.onLine === false ? 'İnternet bağlantısı yok.' : 'Bu adres okunamadı: adres yanlış ya da site okunmasına izin vermiyor. ' + COPY); }
+  if (!r.ok) throw new Error(statusWhy(r.status));
+  limit(60000); /* cevap gelmeye başladı: büyük belgeye daha çok süre */
+  const type = (r.headers.get('content-type') || '').toLowerCase(), u8 = new Uint8Array(await r.arrayBuffer()); limit(0);
+  const head = new TextDecoder('latin1').decode(u8.subarray(0, 512));
+  if (!/^\s*%PDF-/.test(head) && (/html/.test(type) || /<(?:!doctype html|html|head|body)\b/i.test(head))) {
+    const p = pageText(decodePage(u8, type)); if (!p.text) throw new Error(NO_TEXT); return { title: p.title || u, text: p.text };
   }
-  let html; try { html = await (await fetch(u)).text(); } catch { throw new Error('Tarayıcı bu siteyi doğrudan okuyamadı (CORS). Yerel sunucuyla açınca her site okunur.'); }
-  const h = new DOMParser().parseFromString(html, 'text/html'); h.querySelectorAll('script,style,nav,footer,header,aside,noscript').forEach((n) => n.remove());
-  const text = (h.body?.innerText || h.body?.textContent || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); if (!text) throw new Error('Sayfada okunabilir metin bulunamadı.');
-  return { title: (h.title || u).trim(), text };
+  let name = ''; try { name = decodeURIComponent(new URL(url).pathname.split('/').pop()); } catch {}
+  try { return { title: name || u, text: await A().readFile(new File([u8], name || 'sayfa', { type: type.split(';')[0].trim() })) }; }
+  catch (e) { throw new Error('Bu adres okunamadı: ' + (e?.message || e)); }
 }
 async function firstModel(url, what, ok = (m) => m.installed !== false, signal) { const ms = (await J(url, { signal })).models || []; const m = ms.find(ok); if (!m) throw new Error(`${what} modeli yok — Stüdyo › Modeller’den indir.`); return m; }
 
@@ -225,7 +254,7 @@ export async function genImage({ prompt, neg = '', model, w = 512, h = 512, step
     return { img, text: prompt };
   } catch (e) {
     /* sunucuda yerel model ve bulut anahtarı yok: Ayarlar'daki API anahtarıyla tarayıcıdan üret */
-    if (e?.code === 'NO_IMAGE_PROVIDER' && apiCaps().image && !signal?.aborted) { over = true; set(`${apiWho()} görsel üretiyor… (sunucuda görsel modeli yok)`); return { img: await apiImage(prompt, signal), text: prompt }; }
+    if (e?.code === 'NO_IMAGE_PROVIDER' && apiCaps().image && !signal?.aborted && A()?.cloudOk?.('image') !== false) { over = true; set(`${apiWho()} görsel üretiyor… (sunucuda görsel modeli yok)`); return { img: await apiImage(prompt, signal), text: prompt }; }
     throw e;
   } finally { over = true; clearInterval(poll); }
 }
@@ -454,14 +483,11 @@ function pWeb() {
     if (/youtu\.?be/i.test(u) && !(await server()).ok) { st.set('YouTube için Class’ın yerel sunucusu gerekir (videonun altyazısını o okur); ya da videonun sesini “Yazıya dök” sekmesine ekleyin.', 'err'); return; }
     addUrl.disabled = true; st.set('Sayfa okunuyor…');
     try {
-      let title = u, text = '';
-      const s = await server();
-      if (s.ok) { const pg = await fetchPage(u); title = pg.title; text = pg.text; }
-      else { const r = await fetch(u); const h = new DOMParser().parseFromString(await r.text(), 'text/html'); h.querySelectorAll('script,style,nav,footer,header,aside').forEach((n) => n.remove()); title = h.title || u; text = (h.body?.innerText || h.body?.textContent || '').replace(/\n{3,}/g, '\n\n').trim(); }
-      if (!text) throw new Error('Sayfada okunabilir metin bulunamadı.');
-      await A().addSource(title, `Kaynak: ${u}\n\n${text}`, 'Web', '', { silent: true }); st.set(`“${title}” kaynak olarak eklendi.`, 'ok'); url.value = '';
-      if (A()?.current?.()) A().chatTask({ via: 'Web', label: 'Kaynak eklendi', run: async () => ({ text: `**Kaynak eklendi:** [${title.replace(/[[\]]/g, '')}](${u}) · ${text.length} karakter` }) }).catch(() => {});
-    } catch (e) { st.set(srvState?.ok ? 'Eklenemedi: ' + e.message : 'Tarayıcı bu siteyi doğrudan okuyamadı (CORS). Yerel sunucuyla açınca her site eklenebilir.', 'err'); }
+      const nbId = A()?.current?.()?.id, { title, text } = await fetchPage(u);
+      if (!await A().addSource(title, `Kaynak: ${u}\n\n${text}`, 'Web', '', { silent: true, nbId })) throw new Error('kaynak kaydedilemedi.');
+      st.set(`“${title}” kaynak olarak eklendi.`, 'ok'); url.value = '';
+      if (nbId && A()?.current?.()?.id === nbId) A().chatTask({ via: 'Web', label: 'Kaynak eklendi', run: async () => ({ text: `**Kaynak eklendi:** [${title.replace(/[[\]]/g, '')}](${u}) · ${text.length} karakter` }) }).catch(() => {});
+    } catch (e) { st.set('Eklenemedi: ' + e.message, 'err'); }
     finally { addUrl.disabled = false; }
   }, 'primary');
   /* Wayback ayrı form değil: sohbete yazılır ("example.com'u wayback'ten indir", "wayback" → yardım) */

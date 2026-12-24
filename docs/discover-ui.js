@@ -91,23 +91,23 @@ function mount() {
     const w = wikiPage(r.url);
     if (w) { const t = await wikiFullText(w, { signal }).catch(() => ''); if (t.trim()) return { text: t }; }
     if (!w && (r.content || '').length >= 600) return { text: r.content };
-    if (!w) { try { const pg = await H().gen.page(r.url); if (pg?.text) return { text: pg.text }; } catch {} }
+    if (!w) { try { const pg = await H().gen.page(r.url, { signal }); if (pg?.text) return { text: pg.text }; } catch {} }
     if (r.content) return { text: r.content, note: w ? 'Yalnız makalenin giriş bölümü eklendi; tam metin alınamadı.' : 'Sayfanın tamamı okunamadı; yalnız bulunan bölüm eklendi.' };
     return { text: r.snippet || '', note: 'Sayfa okunamadı; yalnız arama özeti eklendi.' };
   }
   add.onclick = async () => {
     const pick = picked(); if (!pick.length) return;
     if (!A()?.current?.()) { say('Kaynak eklemek için önce bir not defteri aç.', 'err'); return; }
-    ctl?.abort(); ctl = new AbortController(); const signal = ctl.signal;
+    ctl?.abort(); ctl = new AbortController(); const signal = ctl.signal, nbId = A().current().id; /* okuma sürerken başka deftere geçilirse kaynaklar yine buraya düşer */
     busy = true; go.disabled = true; render(); let n = 0, part = 0;
     const batch = A().srcBatch || ((f) => f());
     try {
       await batch(async () => { for (const r of pick) {
         if (signal.aborted) break;
         say(`Ekleniyor ${n + 1}/${pick.length}: ${r.title}`);
-        const { text, note } = await fullText(r, signal);
+        const { text, note } = await fullText(r, signal); if (signal.aborted) break;
         if (!String(text).trim()) continue;
-        await A().addSource(r.title, sourceBody(r, text, note), 'Web');
+        if (!await A().addSource(r.title, sourceBody(r, text, note), 'Web', '', { nbId, signal })) continue;
         r.added = true; r.checked = false; n++; if (note) part++;
         render();
       } });

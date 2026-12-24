@@ -3,8 +3,9 @@
      sorulduğunda o anki kare modele gider (ve cevapta küçük resim olarak görünür). Kapatınca akış hemen durur.
    - Kare değişmediyse yeniden kodlanmaz (değişim algılama 48×27 gri kare üzerinden), böylece soru anında gider.
    - Telefon tarayıcılarının çoğunda ekran paylaşımı yoktur; kamera çalışır. Bu açıkça söylenir. */
-import { HELP, timeText, dateText, fmtNum, fmtDuration, frameDiff, toGray, memAdd, memFind, memoryPrompt, describe } from './jarvis.js';
+import { timeText, dateText, fmtNum, fmtDuration, frameDiff, toGray, memAdd, memMatch, memoryPrompt, describe, GATES } from './jarvis.js';
 import { APP_ACTS } from './appcmd.js';
+import { helpText, HELP_SAY } from './help.js';
 import { undoOnce } from './chatsafe.js';
 
 const A = () => window.defterApp;
@@ -35,7 +36,7 @@ function paintBox() {
 /* kutu sohbet kutusunun hemen üstünde durur (yazı alanını örtmez); klavye açılınca da yer değiştirir */
 function place() {
   if (!box) return;
-  const comp = document.getElementById('composer'); const r = comp?.getBoundingClientRect();
+  const comp = document.getElementById('composer'); const r = comp?.getBoundingClientRect(); /* ana sayfada yazı kutusu yoktur: kutu altta durur */
   const vh = window.visualViewport?.height || innerHeight;
   const top = r && r.height && r.top > 0 && r.top < vh ? r.top : vh - 12;
   box.style.bottom = `${Math.max(12, Math.round(vh - top + 8))}px`;
@@ -45,7 +46,7 @@ async function watch(k) {
   const md = navigator.mediaDevices;
   if (k === 'screen' && !md?.getDisplayMedia) return { text: 'Bu tarayıcı ekran paylaşımını desteklemiyor (telefon tarayıcılarının çoğu desteklemez). PC’de Chrome, Edge ya da Firefox’ta dene; telefonda “kamerayı aç” diyebilirsin.' };
   if (k === 'cam' && !md?.getUserMedia) return { text: 'Bu tarayıcı kameraya erişemiyor.' };
-  if (!A()?.current?.()) return { text: 'Önce bir not defteri aç; cevaplar sohbete düşer.' };
+  if (!A()?.current?.() && !(await A()?.room?.())) return { text: 'Sohbet açılamadı; yeniden dene.' }; /* cevaplar sohbete düşer */
   if (stream) unwatch(true);
   let s;
   try { s = k === 'screen' ? await md.getDisplayMedia({ video: { frameRate: 5 }, audio: false }) : await md.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 } }, audio: false }); }
@@ -101,9 +102,9 @@ function beep() {
 }
 
 /* ---------- hafıza: kullanıcının "hatırla" dediği bilgiler (kv deposunda "jarvis:memory"; yedeğe dahil, yalnız bu cihazda) ---------- */
-let mem = null;
-async function memLoad() { if (mem) return mem; const db = A()?.db; if (!db) return []; mem = (await db.get('jarvis:memory').catch(() => null)) || []; return mem; }
-async function memSave(list) { mem = list; await A()?.db?.set('jarvis:memory', list); }
+let mem = null; /* yalnız modele giden metin için (memoryText); işler her seferinde kayıttan okur: yedek ya da öbür sekme değiştirmiş olabilir */
+async function memLoad() { const db = A()?.db; if (!db) return mem || []; mem = (await db.get('jarvis:memory')) || []; return mem; }
+async function memSave(list) { await A()?.db?.set('jarvis:memory', list); mem = list; }
 (function warm(k = 0) { if (A()?.db) memLoad().catch(() => {}); else if (k < 150) setTimeout(() => warm(k + 1), 100); })();
 
 /* ---------- işlem geçmişi ve geri alma (bu oturumda) ---------- */
@@ -142,7 +143,7 @@ async function run(c, { voice = false, by = '' } = {}) {
       for (const t of timers.values()) clearTimeout(t); const n = timers.size; timers.clear();
       return { text: `Durdum.${n ? ` ${n} zamanlayıcı da iptal edildi.` : ''}`, quiet: !voice };
     }
-    case 'help': return { text: HELP };
+    case 'help': return { text: helpText(), say: HELP_SAY, extra: { kind: 'help', via: 'Komutlar' } }; /* sohbette yardım kartı olarak görünür */
     case 'theme': {
       const prev = app?.getTheme?.(); app?.setTheme?.(c.theme);
       const ok = document.documentElement.getAttribute('data-theme') === c.theme;
@@ -159,14 +160,14 @@ async function run(c, { voice = false, by = '' } = {}) {
     case 'calc': return { text: `${fmtNum(c.value)}` };
     case 'timer': { const { id, text } = startTimer(c.seconds, c.label); return { text, ok: timers.has(id), undo: () => { clearTimeout(timers.get(id)); timers.delete(id); } }; }
     case 'timerOff': { const n = timers.size; for (const t of timers.values()) clearTimeout(t); timers.clear(); return { text: n ? `${n} zamanlayıcı iptal edildi.` : 'Kurulu zamanlayıcı yoktu.' }; }
-    case 'home': app?.goHome?.(); return { text: 'Ana sayfa.', quiet: true };
-    case 'newNb': await app?.createNb?.(); return { text: 'Yeni defter açıldı.', quiet: true };
-    case 'newChat': await app?.newChat?.(); return { text: 'Yeni sohbet açıldı.', quiet: true };
+    case 'home': { const here = !app?.current?.(); app?.goHome?.(); const ok = !app?.current?.(); return { text: here ? 'Zaten ana sayfadasın.' : ok ? 'Ana sayfa.' : 'Ana sayfaya dönülemedi: bir iş sürüyor.', quiet: ok, ok }; }
+    case 'newNb': { const was = app?.current?.()?.id || ''; await app?.createNb?.(); const ok = !!app?.current?.() && app.current().id !== was; return { text: ok ? 'Yeni defter açıldı.' : 'Yeni defter açılamadı.', quiet: ok, ok }; }
+    case 'newChat': { await app?.newChat?.(); const ok = !!app?.current?.(); return { text: ok ? 'Yeni sohbet açıldı.' : 'Yeni sohbet için önce bir defter aç.', quiet: ok, ok }; }
     case 'settings': { const card = await app?.settingsChat?.(); const ok = !!card; return { text: ok ? 'Ayarlar sohbette açıldı.' : 'Ayarlar açılamadı.', quiet: ok, ok, undo: ok ? () => card.drop?.() : null }; }
     case 'models': { window.defterModels?.open?.('chat'); const ok = !!window.defterModels?.isOpen?.(); return { text: ok ? 'Modeller açıldı.' : 'Modeller açılamadı.', quiet: ok, ok, undo: ok ? () => window.defterModels?.close?.() : null }; }
     case 'sources': app?.setTab?.('sources'); return { text: 'Kaynaklar.', quiet: true };
     case 'chat': app?.setTab?.('chat'); return { text: 'Sohbet.', quiet: true };
-    case 'top': case 'bottom': { const m = $('#msgs'); const sc = m?.closest('.scroll, .chatScroll') || m; (sc || document.scrollingElement)?.scrollTo?.({ top: c.act === 'top' ? 0 : 1e9, behavior: 'smooth' }); return { text: '', quiet: true }; }
+    case 'top': case 'bottom': { const m = app?.current?.() ? app.chatBox?.() || $('#msgs') : $('#home'); const sc = m?.closest('.scroll, .chatScroll') || m; (sc || document.scrollingElement)?.scrollTo?.({ top: c.act === 'top' ? 0 : 1e9, behavior: 'smooth' }); return { text: '', quiet: true }; }
     case 'fullscreen': try { await document.documentElement.requestFullscreen(); } catch { return { text: 'Tarayıcı tam ekrana izin vermedi.', ok: false }; } return { text: '', quiet: true, undo: () => document.fullscreenElement && document.exitFullscreen() };
     case 'exitFullscreen': try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* yok say */ } return { text: '', quiet: true };
     case 'note': case 'todoAdd': case 'todoList': case 'todoDone': case 'todoDel': case 'todoClear': case 'todoPlan': return (await app?.todoOp?.(c)) || { text: 'Not defteri hazır değil.' };
@@ -178,7 +179,8 @@ async function run(c, { voice = false, by = '' } = {}) {
     }
     case 'memList': { const l = await memLoad(); return { text: l.length ? `**Hatırladıklarım** (${l.length} bilgi; yalnız bu cihazda):\n${l.map((x, i) => `${i + 1}. ${x.text}`).join('\n')}\n\nSilmek için “unut: …”, hepsini silmek için “hafızanı temizle” yaz.` : 'Hafızam boş. “hatırla: …” diye yazarsan aklımda tutarım.' }; }
     case 'memDel': {
-      const l = await memLoad(); const it = memFind(l, c.ref);
+      const l = await memLoad(), hits = memMatch(l, c.ref, c.alt), it = hits[0];
+      if (hits.length > 1) return { text: `Buna uyan ${hits.length} bilgi var; hangisini unutayım? Numarasını yaz (ör. “unut: ${l.indexOf(it) + 1}”):\n${hits.map((x) => `- ${l.indexOf(x) + 1} · ${x.text}`).join('\n')}`, ok: false };
       if (!it) return { text: `“${c.ref === -1 ? 'son bilgi' : c.ref}” hafızamda yok. Hatırladıklarımı görmek için “neleri hatırlıyorsun” yaz.`, ok: false };
       const at = l.indexOf(it); await memSave(l.filter((x) => x.id !== it.id));
       return { text: `Unuttum: “${it.text}”.`, undo: async () => { const n = (await memLoad()).slice(); n.splice(Math.min(at, n.length), 0, it); await memSave(n); } };
@@ -220,7 +222,8 @@ async function run(c, { voice = false, by = '' } = {}) {
 
 /* ---------- plan: adımları sırayla yap, her adımı kontrol et, geçmişe yaz ----------
    onStep(rows): her durum değişiminde çağrılır (sohbetteki canlı plan kartı için).
-   Satır durumu: wait (bekliyor) · run (yapılıyor) · ok (yapıldı, kontrol edildi) · err (yapılamadı) · skip ("dur" dendi). */
+   Satır durumu: wait (bekliyor) · run (yapılıyor) · ok (yapıldı, kontrol edildi) · err (yapılamadı) · skip ("dur" dendi ya da gidilecek yer açılamadı: why 'yer').
+   Defter / sohbet değiştiren adım (GATES) olmazsa kalanlar yapılmaz: "Biyoloji 2 defterini aç ve son notu sil" yazılıp o defter yoksa, açık olan defterin notu silinmez. */
 async function runPlan(steps, { voice = false, said = '', by = '', onStep } = {}) {
   let my = epoch;
   const rows = steps.map((c) => ({ act: c.act, label: describe(c), st: 'wait', note: '', heard: c.heard || '' }));
@@ -233,8 +236,9 @@ async function runPlan(steps, { voice = false, said = '', by = '', onStep } = {}
     if (!out) out = { text: 'Bu komutu yapamadım.', ok: false };
     if (steps[i].act === 'stop') my = epoch; /* "dur" planın kendi adımıysa kalanlar sürer */
     const ok = out.ok !== false;
-    Object.assign(rows[i], { st: ok ? 'ok' : 'err', note: out.text || '', quiet: !!out.quiet, extra: out.extra || null });
+    Object.assign(rows[i], { st: ok ? 'ok' : 'err', note: out.text || '', say: out.say || '', quiet: !!out.quiet, extra: out.extra || null });
     recs.push({ act: steps[i].act, label: rows[i].label, ok, undo: undoOnce(out.undo) });
+    if (!ok && GATES.has(steps[i].act)) { for (const r of rows.slice(i + 1)) Object.assign(r, { st: 'skip', why: 'yer' }); onStep?.(rows); break; }
     onStep?.(rows);
   }
   if (!steps.every((c) => c.act === 'log' || c.act === 'undo')) keep({ said, by, steps: recs });
@@ -259,5 +263,5 @@ css.textContent = `#jvBox{position:fixed;right:12px;bottom:150px;z-index:60;disp
 @media (max-width:520px){#jvBox{left:12px;right:12px}#jvBox video{width:88px;height:50px}#jvBox .jvBtns{flex-direction:row;flex-wrap:wrap}}`;
 document.head.append(css);
 
-window.defterJarvis = { run, runPlan, record, watch, unwatch: () => unwatch(true), watching: () => !!stream, kind: () => kind, frame, timers: () => timers.size,
+window.defterJarvis = { run, runPlan, record, place, watch, unwatch: () => unwatch(true), watching: () => !!stream, kind: () => kind, frame, timers: () => timers.size,
   memory: () => memLoad(), memoryText: () => memoryPrompt(mem || []), history: () => history.map((h) => ({ ...h, undone: wasUndone(h), steps: h.steps.map(({ undo, ...x }) => ({ ...x, undoable: !h.skip && !!undo && !undo.done })) })) };
