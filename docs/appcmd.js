@@ -91,6 +91,7 @@ const LISTS = [
   ['nbList', /^(?:(?:tum|butun)\s+)?(?:not\s+)?defterler(?:im)?(?:i(?:\s+(?:goster|listele|say))?|\s+(?:neler|listesi))?$|^(?:not\s+)?defter\s+listesi(?:ni\s+(?:goster|ac))?$|^hangi\s+defterler(?:im)?\s+var$|^kac\s+defter(?:im)?\s+var$/],
   ['srcList', /^(?:(?:tum\s+)?kaynaklar|kaynaklarim|kaynak\s+listesi(?:ni\s+(?:goster|ac))?|kaynaklar(?:im)?\s+neler|kaynaklari(?:mi)?\s+(?:listele|say)|kaynaklarimi\s+goster|hangi\s+kaynaklar(?:im)?\s+var|kac\s+kaynak(?:im)?\s+var)$/],
   ['noteList', /^(?:(?:tum\s+)?notlar(?:im)?|not\s+listesi(?:ni\s+(?:goster|ac))?|notlar(?:im)?\s+neler|notlar(?:im)?i\s+(?:goster|listele|say|ac)|hangi\s+notlar(?:im)?\s+var|kac\s+not(?:um)?\s+var)$/],
+  ['modelInfo', /^(?:(?:su\s*an(?:da)?|simdi)\s+)?(?:sen\s+)?hangi\s+(?:yapay\s+zeka(?:yi)?(?:\s+model(?:i|ini|iyle))?|model(?:i|de|le|iyle)?)(?:\s+(?:su\s*an(?:da)?\s+)?(?:kullaniyorsun|kullaniyorum|kullaniyoruz|kullaniliyor|calisiyor|calisiyorsun|konusuyorsun|konusuyorum|konusuyoruz|acik|secili|yuklu))?$|^(?:sen\s+)?hangi\s+model(?:sin|desin)$|^(?:su\s*anki\s+|secili\s+|aktif\s+|acik\s+|kullanilan\s+|simdiki\s+)model(?:\s+(?:ne|hangisi|adi))?$|^model(?:in|inin\s+adi)\s+(?:ne|hangisi)$/],
   ['pins', /^(?:sabitlenenler|sabitlenen\s+mesajlar(?:i\s+(?:goster|listele|ac))?|sabitlediklerim(?:i\s+goster)?|sabitli\s+mesajlar(?:i\s+goster)?)$/],
 ];
 const RX = {
@@ -121,12 +122,14 @@ const RX = {
   srcBib: /^(?:kaynakca(?:yi)?(?:\s+(?:olustur|cikar|goster|hazirla|ac|yap|ver))?|atiflari\s+(?:goster|cikar)|kaynakca\s+listesi)$/,
   srcAllOn: /^(?:tum|butun)\s+kaynaklari\s+(?:sec|kullan|isaretle|etkinlestir)$|^kaynaklarin\s+(?:hepsini|tumunu|tamamini)\s+(?:sec|kullan)$|^her\s+kaynagi\s+kullan$/,
   srcAllOff: /^(?:tum|butun)\s+kaynaklarin\s+secimini\s+kaldir$|^(?:tum\s+)?kaynak\s+secimini\s+(?:kaldir|temizle|sifirla)$|^(?:tum|butun)\s+kaynaklari\s+(?:kapat|devre\s+disi\s+birak)$|^hicbir\s+kaynagi\s+kullanma$|^kaynaklari\s+kullanma$/,
-  srcDelAll: /^(?:tum|butun)\s+kaynaklari\s+(?:sil|kaldir)$|^kaynaklarin\s+(?:hepsini|tumunu)\s+(?:sil|kaldir)$/,
+  srcDelAll: /^(?:(?:tum|butun)\s+)?kaynaklari(?:mi)?\s+sil$|^(?:tum|butun)\s+kaynaklari(?:mi)?\s+kaldir$|^kaynaklar(?:im)?in\s+(?:hepsini|tumunu|tamamini)\s+(?:sil|kaldir)$/,
+  srcLast: /^(?:en\s+)?son\s+(?:(?:eklenen|ekledigim|yuklenen|yukledigim|gonderdigim)\s+)?kaynagi\s+(?:(sil|kaldir|cikar)|ac|goster|oku)$/,
+  srcRenameCur: P3('(?:bu\\s+)?kaynagin\\s+(?:ad|ism|baslig)(?:i|ini)\\s+', '\\s+(?:yap|olsun|olarak\\s+degistir)'),
   srcOnly: P3('(?:yalniz(?:ca)?|sadece|bir\\s+tek)\\s+', `${NAMED}\\s+kaynagini?\\s+(?:kullan|sec|isaretle|kalsin)`),
   srcOnly2: P3('', `${NAMED}\\s+kaynagini\\s+tek\\s+basina\\s+kullan`),
   srcRename: P5('', '\\s+kaynaginin\\s+(?:ad|ism|baslig)(?:i|ini)\\s+', '\\s+(?:yap|olsun|olarak\\s+degistir)'),
   srcRename2: P5('', '\\s+kaynagini\\s+', '\\s+olarak\\s+(?:yeniden\\s+)?adlandir'),
-  srcSearch: P3('kaynak(?:lar(?:im)?da|\\s+adlarinda|\\s+listesinde|larin\\s+icinde)\\s+', '\\s+ara'), /* "… bul" düz arama değil, sorudur: "kaynaklarda fotosentezin evrelerini bul" modele gider */
+  srcSearch: P3('kaynak(?:lar(?:im)?da|\\s+adlarinda|\\s+listesinde|larin\\s+icinde)\\s+', '\\s+(?:ara|gecen\\s+(?:yer|cumle|satir)(?:i|leri|lari)\\s+(?:bul|goster|ara))'), /* yalın "… bul" düz arama değil, sorudur: "kaynaklarda fotosentezin evrelerini bul" modele gider */
   srcSearchC: P3('kaynaklarda\\s+ara\\s*:\\s*', ''),
   srcDel: P3('', `${NAMED}\\s+kaynagini\\s+(?:sil|kaldir|cikar)`),
   srcDelAsk: /^(?:bu\s+)?kaynagi\s+(?:sil|kaldir)$/,
@@ -219,6 +222,55 @@ function addText(src) {
   return { act: 'srcAddText', text: body };
 }
 
+/** Kaynak işleri. undefined: kalıplardan hiçbiri değil; null: kalıba benziyor ama komut değil. */
+function srcCmd(raw, f) {
+  let n, m;
+  if (RX.srcAdd.test(f)) return { act: 'srcAdd' };
+  if (RX.srcPaste.test(f)) return { act: 'srcAdd', text: true };
+  if (RX.srcBib.test(f)) return { act: 'srcBib' };
+  if (RX.srcAllOn.test(f)) return { act: 'srcAll', on: true };
+  if (RX.srcAllOff.test(f)) return { act: 'srcAll', on: false };
+  if (RX.srcDelAll.test(f)) return { act: 'cant', what: 'srcDelAll' };
+  if (RX.srcDelAsk.test(f)) return { act: 'srcDel' };
+  if ((m = RX.srcOnlyN.exec(f))) return { act: 'srcOnly', n: Number(m[1]) };
+  if ((m = RX.srcN.exec(f))) { const no = Number(m[1]); return m[2] ? { act: 'srcDel', n: no } : m[3] ? { act: 'srcOpen', n: no } : { act: 'srcToggle', on: !m[4], n: no }; }
+  for (const k of ['srcSearchC', 'srcSearch']) if ((n = take(RX[k], f, raw)) !== null) return n ? { act: 'srcSearch', q: n } : null;
+  for (const k of ['srcRename', 'srcRename2']) if ((n = take2(RX[k], f, raw))) return n[0] && newName(n[1], raw) ? { act: 'srcRename', name: n[0], to: n[1] } : null;
+  if ((m = RX.srcLast.exec(f))) return { act: m[1] ? 'srcDel' : 'srcOpen', last: true };
+  if ((n = take(RX.srcRenameCur, f, raw)) !== null) return newName(n, raw) ? { act: 'srcRename', to: n } : null;
+  for (const k of ['srcOnly', 'srcOnly2']) if ((n = take(RX[k], f, raw)) !== null) return n ? { act: 'srcOnly', name: n } : null;
+  if ((n = take(RX.srcDel, f, raw)) !== null) return n ? { act: 'srcDel', name: n } : null;
+  if ((n = take(RX.srcOff, f, raw)) !== null) return n ? { act: 'srcToggle', on: false, name: n } : null;
+  if ((n = take(RX.srcOn, f, raw)) !== null) return n ? { act: 'srcToggle', on: true, name: n } : null;
+  if ((n = take(RX.srcOpen, f, raw)) !== null) return n ? { act: 'srcOpen', name: n } : null;
+  return undefined;
+}
+/* "dosya" ve "belge" kaynağın günlük adıdır (Genel sohbette bölümün adı da Dosyalar'dır): cümledeki dosya sözü kaynak sözüne çevrilip aynı kalıplar
+   denenir, sonuç file: true taşır (cevap da "dosya" der). Önce sondaki söz denenir: "eski dosya listesi dosyasını sil"deki ad bozulmasın. */
+const FILE_AS = Object.fromEntries([['dosya', 'a'], ['belge', 'e']].flatMap(([w, v]) => [['', 'kaynak'], ['m', 'kaynak'], ['yi', 'kaynagi'], ['mi', 'kaynagi'], ['nin', 'kaynagin'], ['sini', 'kaynagini'], ['sinin', 'kaynaginin'],
+  ...['', 'i', 'im', 'imi', 'in', 'imin', 'd' + v, 'imd' + v].map((x) => [`l${v}r${x}`, 'kaynaklar' + x.replace(/e$/, 'a')])].map(([x, k]) => [w + x, k])));
+const FILE_RX = /(?:dosya|belge)[a-z]*/g;
+const FILE_ALL = /^(?:(?:tum|butun)\s+)?(?:dosya|belge)l[ae]r(?:i|im|imi)?(?:\s+(?:goster|ac|listele|say|neler))?$/, FILE_ONE = /^(?:bu\s+)?(?:dosya|belge)(?:yi|mi)\s+(?:ac|goster|oku)$/;
+/* adı uzantısıyla yazılan dosya: "toplantı.txt sil", "ders.pdf'i aç" */
+const EXT = 'txt|md|pdf|docx?|odt|rtf|epub|csv|json|xml|pptx?|xlsx?|srt|vtt|mp3|m4a|wav|ogg|png|jpe?g|webp';
+const FILE_EXT = new RegExp(`^([^/:]+\\.(?:${EXT}))(?:['’\\s]?(?:n|y)?[iu])?\\s+(?:(sil|kaldir)|(ac|goster|oku)|(kapat|kullanma)|(sec|kullan))$`);
+/* uygulamanın ya da işletim sisteminin kendi dosyaları: listedeki bir dosyayla karıştırılmaz */
+const NOT_FILE = /^(?:(?:bu|son|eski|yeni)\s+)?(?:yedek|yedekleme|model|gguf|ayar|ayarlar|kurulum|guncelleme|surum|apk|exe|hosts|env|sistem|kayit|log|gunluk)$/;
+/** Adında belge uzantısı var mı? ("toplantı.txt": kayıtlı bir dosya aranıyor demektir) */
+export const hasExt = (n) => new RegExp(`\\.(?:${EXT})$`).test(foldKeep(n));
+function fileCmd(raw, f) {
+  if (FILE_ALL.test(f)) return { act: 'srcList', file: true };
+  if (FILE_ONE.test(f)) return { act: 'srcOpen', file: true };
+  { const m = FILE_EXT.exec(f); if (m) { const name = nameOf(raw.slice(0, m[1].length)); return name ? { ...(m[2] ? { act: 'srcDel' } : m[3] ? { act: 'srcOpen' } : { act: 'srcToggle', on: !!m[5] }), name, file: true } : null; } }
+  for (const w of [...f.matchAll(FILE_RX)].reverse()) {
+    const k = FILE_AS[w[0]]; if (!k || (w.index && /[\p{L}\p{N}]/u.test(f[w.index - 1]))) continue;
+    const put = (t) => t.slice(0, w.index) + k + t.slice(w.index + w[0].length), F = put(f);
+    if (LISTS.find(([act]) => act === 'srcList')[1].test(F)) return { act: 'srcList', file: true };
+    const c = srcCmd(put(raw), F); if (c && c.act !== 'srcAdd' && c.act !== 'srcBib') return c.name && NOT_FILE.test(foldKeep(c.name)) ? null : { ...c, file: true };
+  }
+  return null;
+}
+
 /** Cümle bir uygulama komutuysa { act, … }; değilse null. */
 export function parseApp(text) {
   const src = String(text ?? '');
@@ -234,6 +286,7 @@ export function parseApp(text) {
   if (!raw) return null;
   /* liste soruları soru işaretiyle de komuttur */
   for (const [act, rx] of LISTS) if (rx.test(f)) return { act };
+  if (/^(?:hangi|kac)\s+(?:dosya|belge)/.test(f)) { const c = fileCmd(raw, f); if (c?.act === 'srcList') return c; }
   if (RX.nbPinned.test(f)) return { act: 'nbList', pinned: true };
   { const q = take(RX.chatFindAsk, f, raw); if (q) return { act: 'chatFind', q }; }
   const imp = imperative(raw, f); raw = imp.raw; f = imp.f;
@@ -260,22 +313,7 @@ export function parseApp(text) {
   if ((n = take(RX.nbCreate2, f, raw)) !== null) return n && !BOOK.test(foldKeep(n)) ? { act: 'nbCreate', name: n } : null;
 
   /* ----- kaynak ----- */
-  if (RX.srcAdd.test(f)) return { act: 'srcAdd' };
-  if (RX.srcPaste.test(f)) return { act: 'srcAdd', text: true };
-  if (RX.srcBib.test(f)) return { act: 'srcBib' };
-  if (RX.srcAllOn.test(f)) return { act: 'srcAll', on: true };
-  if (RX.srcAllOff.test(f)) return { act: 'srcAll', on: false };
-  if (RX.srcDelAll.test(f)) return { act: 'cant', what: 'srcDelAll' };
-  if (RX.srcDelAsk.test(f)) return { act: 'srcDel' };
-  if ((m = RX.srcOnlyN.exec(f))) return { act: 'srcOnly', n: Number(m[1]) };
-  if ((m = RX.srcN.exec(f))) { const no = Number(m[1]); return m[2] ? { act: 'srcDel', n: no } : m[3] ? { act: 'srcOpen', n: no } : { act: 'srcToggle', on: !m[4], n: no }; }
-  for (const k of ['srcSearchC', 'srcSearch']) if ((n = take(RX[k], f, raw)) !== null) return n ? { act: 'srcSearch', q: n } : null;
-  for (const k of ['srcRename', 'srcRename2']) if ((n = take2(RX[k], f, raw))) return n[0] && newName(n[1], raw) ? { act: 'srcRename', name: n[0], to: n[1] } : null;
-  for (const k of ['srcOnly', 'srcOnly2']) if ((n = take(RX[k], f, raw)) !== null) return n ? { act: 'srcOnly', name: n } : null;
-  if ((n = take(RX.srcDel, f, raw)) !== null) return n ? { act: 'srcDel', name: n } : null;
-  if ((n = take(RX.srcOff, f, raw)) !== null) return n ? { act: 'srcToggle', on: false, name: n } : null;
-  if ((n = take(RX.srcOn, f, raw)) !== null) return n ? { act: 'srcToggle', on: true, name: n } : null;
-  if ((n = take(RX.srcOpen, f, raw)) !== null) return n ? { act: 'srcOpen', name: n } : null;
+  { const r = srcCmd(raw, f); if (r !== undefined) return r; }
 
   /* ----- not ----- */
   if (RX.noteNew.test(f)) return { act: 'noteNew' };
@@ -340,7 +378,7 @@ export function parseApp(text) {
   if (RX.modelHub.test(f)) return { act: 'open', what: 'models' };
   if (RX.tasks.test(f)) return { act: 'open', what: 'tasks' };
   if (RX.usage.test(f)) return { act: 'usage' };
-  return null;
+  return fileCmd(raw, f);
 }
 
 /** "yeni sohbet: …" sonrası bir ad mı ("Fizik ödevi"), yoksa sorulacak bir istek mi ("bana şiir yaz", "fotosentez nedir")? */
@@ -375,7 +413,7 @@ export function almostApp(text) {
 }
 
 /** appOp'un yaptığı işler (Jarvis yürütücüsü bunlara bakıp işi uygulamaya devreder). */
-export const APP_ACTS = new Set(['nbOpen', 'nbList', 'nbRename', 'nbCreate', 'nbPin', 'nbDelete', 'nbSort', 'srcAdd', 'srcAddText', 'srcBib', 'srcAll', 'srcOnly', 'srcRename', 'srcSearch', 'srcDel', 'srcToggle', 'srcOpen', 'srcList',
+export const APP_ACTS = new Set(['nbOpen', 'nbList', 'nbRename', 'nbCreate', 'nbPin', 'nbDelete', 'nbSort', 'srcAdd', 'srcAddText', 'srcBib', 'srcAll', 'srcOnly', 'srcRename', 'srcSearch', 'srcDel', 'srcToggle', 'srcOpen', 'srcList', 'modelInfo',
   'noteList', 'noteNew', 'noteExport', 'noteDel', 'noteOpen', 'chatList', 'chatOpen', 'chatNew', 'chatRename', 'chatDel', 'chatFind', 'chatExport', 'chatSearch', 'pane', 'pins', 'pinLast', 'regen', 'delLast', 'editLast', 'dataSearch', 'zoom', 'themeSys', 'themeFlip', 'accent', 'open', 'usage', 'cant']);
 /** Modelin (app_control aracı) çalıştırabildikleri: yalnız listeleme, arama, görünüm ve kaynak seçimi. Defter değiştiren, silen,
     indiren, pencere açan ve sohbete dokunan işler kullanıcıya bırakılır. */
@@ -387,6 +425,7 @@ export const APP_MOVES = new Set(['nbOpen', 'nbCreate', 'nbDelete']);
 const cut = (t, n = 48) => { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 /** Plan kartı ve işlem geçmişi için kısa ad. */
 export function describeApp(c) {
+  const acc = c?.file ? 'dosyayı' : 'kaynağı', Acc = c?.file ? 'Dosyayı' : 'Kaynağı';
   switch (c?.act) {
     case 'nbOpen': return c.general ? 'Genel sohbeti aç' : c.recent ? 'Son defteri aç' : `Defteri aç: ${cut(c.name)}`;
     case 'nbList': return c.pinned ? 'Sabitlenen defterleri göster' : 'Defterleri listele';
@@ -398,14 +437,15 @@ export function describeApp(c) {
     case 'srcAdd': return c.text ? 'Metin yapıştırma penceresini aç' : 'Kaynak ekleme penceresini aç';
     case 'srcAddText': return `Metni kaynak olarak ekle (${c.text.length} karakter)`;
     case 'srcBib': return 'Kaynakçayı aç';
-    case 'srcAll': return c.on ? 'Tüm kaynakları seç' : 'Tüm kaynakların seçimini kaldır';
-    case 'srcOnly': return c.n ? `Yalnız ${c.n}. kaynağı kullan` : `Yalnız bu kaynağı kullan: ${cut(c.name)}`;
-    case 'srcRename': return `Kaynağı adlandır: ${cut(c.name, 24)} → ${cut(c.to, 24)}`;
-    case 'srcSearch': return `Kaynaklarda ara: ${cut(c.q)}`;
-    case 'srcDel': return c.n ? `${c.n}. kaynağı kaldır` : c.name ? `Kaynağı kaldır: ${cut(c.name)}` : 'Kaynak kaldır';
-    case 'srcToggle': return c.n ? `${c.n}. kaynağı ${c.on ? 'seç' : 'kapat'}` : `Kaynağı ${c.on ? 'seç' : 'kapat'}: ${cut(c.name)}`;
-    case 'srcOpen': return c.n ? `${c.n}. kaynağı aç` : `Kaynağı aç: ${cut(c.name)}`;
-    case 'srcList': return 'Kaynakları listele';
+    case 'srcAll': return c.file ? `Tüm dosyaları ${c.on ? 'seç' : 'kapat'}` : c.on ? 'Tüm kaynakları seç' : 'Tüm kaynakların seçimini kaldır';
+    case 'srcOnly': return c.n ? `Yalnız ${c.n}. ${acc} kullan` : `Yalnız bu ${acc} kullan: ${cut(c.name)}`;
+    case 'srcRename': return c.name ? `${Acc} adlandır: ${cut(c.name, 24)} → ${cut(c.to, 24)}` : `${c.file ? 'Dosyanın' : 'Kaynağın'} adını “${cut(c.to, 32)}” yap`;
+    case 'srcSearch': return `${c.file ? 'Dosyalarda' : 'Kaynaklarda'} ara: ${cut(c.q)}`;
+    case 'srcDel': return c.last ? `Son ${acc} kaldır` : c.n ? `${c.n}. ${acc} kaldır` : c.name ? `${Acc} kaldır: ${cut(c.name)}` : `${c.file ? 'Dosya' : 'Kaynak'} kaldır`;
+    case 'srcToggle': return c.n ? `${c.n}. ${acc} ${c.on ? 'seç' : 'kapat'}` : `${Acc} ${c.on ? 'seç' : 'kapat'}: ${cut(c.name)}`;
+    case 'srcOpen': return c.last ? `Son ${acc} aç` : c.n ? `${c.n}. ${acc} aç` : c.name ? `${Acc} aç: ${cut(c.name)}` : `${Acc} aç`;
+    case 'srcList': return c.file ? 'Dosyaları listele' : 'Kaynakları listele';
+    case 'modelInfo': return 'Kullanılan modeli söyle';
     case 'noteList': return 'Notları listele';
     case 'noteNew': return 'Yeni not penceresini aç';
     case 'noteExport': return 'Notları indir';

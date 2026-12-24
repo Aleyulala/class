@@ -185,7 +185,7 @@ test('Genel sohbet: sohbet işleri yazıyla', opt, async (t) => {
     const h = await adlar(); await yaz('bu sohbeti sil ve açık temaya geç'); assert.match(await A.text(), /2 işin hepsi yapıldı/); assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light'); assert.deepEqual(await adlar(), h); await yaz('geri al'); assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark'); assert.equal(await A.title(), 'fotosentez nedir?');
   });
   await t.test('sıradan defterde: liste kartı ve dokunulabilir arama sonuçları', async () => {
-    const k = A.bodies.length; await A.mk('Biyoloji'); await A.closeDlgs(); await wait(page); if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat')); await A.ask('hücre nedir?'); await yaz('yeni sohbet'); await A.ask('ribozom nedir?');
+    const k = A.bodies.length; await yaz('biyoloji defterini aç'); assert.match((await A.lastMsg()).text, /“biyoloji” adında bir not defteri bulamadım/); await A.pick('Yeni defter: Biyoloji'); await wait(page, 500); assert.equal((await A.cur()).title, 'Biyoloji'); await A.closeDlgs(); if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat')); await A.ask('hücre nedir?'); await yaz('yeni sohbet'); await A.ask('ribozom nedir?');
     await yaz('sohbetlerim'); assert.match((await A.lastMsg()).text, /Konular · 1 eski sohbet/); await yaz('sohbetlerde hücre ara'); const m = await A.lastMsg(); assert.match(m.text, /1 sohbette geçiyor/); assert.deepEqual(m.picks, ['hücre nedir?']); await A.pick('hücre nedir?'); await wait(page, 300); assert.match(await A.text(), /hücre nedir\?/); assert.ok(!/ribozom nedir/.test(await A.text())); assert.equal(A.bodies.length, k + 2);
     await yaz('genel sohbeti aç'); await wait(page, 300); assert.equal(await vis(page, '#genTop'), true); assert.equal(await A.title(), 'fotosentez nedir?');
   });
@@ -201,6 +201,20 @@ test('Genel sohbet: dosyalar, menüler, geri tuşu', opt, async (t) => {
     assert.deepEqual((await A.srcs()).map((s) => s.title), ['toplanti.txt']); assert.equal(await A.title(), 'toplantı ne zaman?');
     await A.list(); assert.equal(await page.textContent('.gsF[data-k="files"]'), 'Dosyalar (1)'); await page.click('.gsF[data-k="files"]'); await page.waitForFunction(() => { const e = document.querySelector('#panelSources'); return e && e.getBoundingClientRect().height > 100 && /toplanti\.txt/.test(e.innerText); }, null, { timeout: 8000 }); await wait(page, 350); assert.equal(await vis(page, '#genSide'), !phone);
     await page.evaluate(() => window.defterNav.closeLayer()); await wait(page, 450); assert.equal(await vis(page, '#panelSources'), false); assert.ok(await A.cur(), 'sohbette kalındı');
+  });
+
+  await t.test('dosya işleri yazıyla: listele, ara, aç, adlandır, sil; cevaplar “dosya” der, komutlar modele gitmez', async () => {
+    const k = A.bodies.length, yaz = async (x, o) => { await A.say(x, o); await wait(page, 200); return A.lastMsg(); };
+    let m = await yaz('dosyalarım', { wait: 'msg' }); assert.match(m.text, /Dosyalar \(1; hepsi seçili\)/); assert.match(m.text, /“1\. dosyayı sil”/); assert.deepEqual(m.picks, ['toplanti.txt']); assert.ok(!/kayna/i.test(m.text), m.text);
+    m = await yaz('dosyalarda perşembe ara', { wait: 'msg' }); assert.match(m.text, /1 dosyada geçiyor/); m = await yaz('dosyalarda zebra ara', { wait: 'msg' }); assert.match(m.text, /dosyanın hiçbirinde geçmiyor/);
+    await yaz('toplantı dosyasını aç', { note: /“toplanti\.txt” açıldı/ }); await A.closeDlgs(); await page.evaluate(() => window.defterNav.closeLayer?.()); await wait(page, 300); await yaz('dosyayı aç', { note: /“toplanti\.txt” açıldı/ }); await A.closeDlgs(); await page.evaluate(() => window.defterNav.closeLayer?.()); await wait(page, 300);
+    m = await yaz('dosyanın adını Gündem yap', { wait: 'msg' }); assert.match(m.text, /Dosyanın adı Gündem oldu/); assert.deepEqual((await A.srcs()).map((s) => s.title), ['Gündem']); await yaz('geri al', { wait: 'msg' }); assert.deepEqual((await A.srcs()).map((s) => s.title), ['toplanti.txt']);
+    m = await yaz('zebra.pdf dosyasını aç', { wait: 'msg' }); assert.match(m.text, /“zebra\.pdf” adında bir dosya bulamadım/); m = await yaz('dosyayı sil', { wait: 'msg' }); assert.match(m.text, /Hangi dosyayı sileyim\?/); assert.equal((await A.srcs()).length, 1);
+    m = await yaz('tüm dosyaları sil', { wait: 'msg' }); assert.match(m.text, /tek komutla silmiyorum/); assert.equal((await A.srcs()).length, 1); m = await yaz('toplanti.txt sil', { wait: 'msg' }); assert.match(m.text, /toplanti\.txt dosyası silindi/); assert.equal((await A.srcs()).length, 0);
+    m = await yaz('dosyalarım', { wait: 'msg' }); assert.match(m.text, /Burada henüz dosya yok/); await yaz('dosyalarda perşembe ara', { wait: 'msg' }); await yaz('geri al', { wait: 'msg' }); assert.deepEqual((await A.srcs()).map((s) => s.title), ['toplanti.txt']);
+    m = await yaz('hangi modeli kullanıyorsun?', { wait: 'msg' }); assert.match(m.text, /Şu an .+ ile konuşuyorsun/); assert.deepEqual(m.picks, ['Modeli değiştir']); assert.equal(A.bodies.length, k, 'hiçbiri modele gitmedi');
+    /* sonraki denemeler yalnız soru ve cevabı bekler */
+    await page.evaluate(async () => { const id = window.defterApp.current().id, c = (await window.defterApp.db.get('chat:' + id)).slice(0, 2); await window.defterApp.db.set('chat:' + id, c); window.defterApp.goHome(); }); await wait(page, 300); await page.evaluate(() => window.defterApp.general()); await wait(page, 400); assert.equal(await A.count(), 2);
   });
 
   await t.test('menüler: eski üst çubuktaki işlerin hepsine yol var', async () => {

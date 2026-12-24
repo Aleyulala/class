@@ -38,7 +38,7 @@ test('Defter, kaynak, not, sohbet ve görünüm işleri sohbetten yapılır', { 
     assert.match(m.text, /“Fizik” adına uyan 2 not defteri var/); assert.deepEqual(m.picks.slice().sort(), ['Fizik 101', 'Fizik 102']);
     assert.equal((await cur()).title, 'Biyoloji', 'belirsiz adda defter değişmez');
     await say('Kimya defterini aç', { wait: 'msg' });
-    m = await lastMsg(); assert.match(m.text, /“Kimya” adında bir not defteri bulamadım/); assert.equal(m.picks.length, 4); assert.equal(m.picks.at(-1), 'Bunu modele sor');
+    m = await lastMsg(); assert.match(m.text, /“Kimya” adında bir not defteri bulamadım/); assert.equal(m.picks.length, 5); assert.equal(m.picks[0], 'Yeni defter: Kimya', 'o adda defter açmayı da önerir'); assert.equal(m.picks.at(-1), 'Bunu modele sor');
     await say('Fizik 102 defterini aç'); assert.equal((await cur()).title, 'Fizik 102');
     await say('son defteri aç'); assert.equal((await cur()).title, 'Biyoloji', '“son defter”: en son kullanılan başka defter');
   });

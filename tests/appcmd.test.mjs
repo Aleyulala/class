@@ -57,6 +57,17 @@ const YES = [
   [['son mesajı sil'], { act: 'delLast' }], [['son mesajımı sil'], { act: 'delLast', mine: true }], [['son mesajımı düzenle'], { act: 'editLast' }],
   [['son aktiviteler'], { act: 'pane', pane: 'act' }], [['tartışma konuları'], { act: 'pane', pane: 'top' }], [['sohbete dön'], { act: 'chat' }],
   [['konuşmayı temizle', 'konuşmayı sıfırla', 'sohbet başlat', 'bir sohbet aç'], { act: 'newChat' }],
+  /* "dosya" ve "belge" kaynağın günlük adıdır; cevap da "dosya" der (file) */
+  [['dosyalarım', 'Dosyalar', 'dosyalarımı göster', 'dosyaları aç', 'hangi dosyalar var?', 'kaç dosyam var?', 'dosya listesi', 'belgelerim', 'belgelerimi göster'], { act: 'srcList', file: true }],
+  [['toplantı.txt dosyasını sil', 'toplantı.txt sil', 'toplantı.txt’yi sil', 'toplantı.txt belgesini kaldır'], { act: 'srcDel', name: 'toplantı.txt', file: true }], [['Ders notu dosyasını sil', 'Ders notu belgesini siler misin?'], { act: 'srcDel', name: 'Ders notu', file: true }],
+  [['toplantı dosyasını aç', 'toplantı belgesini göster', 'toplantı dosyasını açar mısın?'], { act: 'srcOpen', name: 'toplantı', file: true }], [['ders.pdf aç', "ders.pdf'i aç", 'ders.pdf dosyasını aç'], { act: 'srcOpen', name: 'ders.pdf', file: true }],
+  [['2. dosyayı sil'], { act: 'srcDel', n: 2, file: true }], [['son dosyayı sil', 'son yüklediğim dosyayı sil'], { act: 'srcDel', last: true, file: true }], [['son dosyayı aç'], { act: 'srcOpen', last: true, file: true }], [['son kaynağı aç'], { act: 'srcOpen', last: true }],
+  [['dosyayı sil', 'bu dosyayı sil'], { act: 'srcDel', file: true }], [['dosyayı aç', 'bu dosyayı aç'], { act: 'srcOpen', file: true }], [['eski dosya listesi dosyasını sil'], { act: 'srcDel', name: 'eski dosya listesi', file: true }],
+  [['yalnız toplantı dosyasını kullan'], { act: 'srcOnly', name: 'toplantı', file: true }], [['toplantı dosyasını kullanma', 'toplantı dosyasını kapat'], { act: 'srcToggle', on: false, name: 'toplantı', file: true }],
+  [['dosyaları kullanma', 'tüm dosyaları kapat'], { act: 'srcAll', on: false, file: true }], [['tüm dosyaları seç'], { act: 'srcAll', on: true, file: true }],
+  [['toplantı dosyasının adını Gündem yap'], { act: 'srcRename', name: 'toplantı', to: 'Gündem', file: true }], [['dosyanın adını Gündem yap'], { act: 'srcRename', to: 'Gündem', file: true }], [['kaynağın adını Gündem yap'], { act: 'srcRename', to: 'Gündem' }],
+  [['dosyalarda perşembe ara', 'dosyalarımda perşembe ara', 'dosyalarda perşembe geçen yeri bul'], { act: 'srcSearch', q: 'perşembe', file: true }], [['tüm dosyaları sil', 'dosyalarımı sil', 'dosyaları sil'], { act: 'cant', what: 'srcDelAll', file: true }],
+  [['hangi modeli kullanıyorsun?', 'hangi model', 'sen hangi modelsin', 'şu an hangi model açık', 'hangi yapay zekayı kullanıyorsun', 'hangi modelle konuşuyorum', 'seçili model', 'modelin ne?'], { act: 'modelInfo' }],
   /* sohbetlerin kendisi: liste, geçiş, ad, silme, hepsinde arama, adıyla yeni sohbet */
   [['sohbetlerim', 'Sohbetler', 'sohbetleri göster', 'sohbetlerimi aç', 'eski sohbetler', 'eski sohbetlerimi göster', 'önceki sohbetler', 'geçmiş sohbetler', 'sohbet geçmişi', 'sohbet geçmişini göster', 'geçmişi göster', 'sohbet listesi',
     'hangi sohbetlerim var?', 'kaç sohbetim var?', 'kaç eski sohbetim var', 'sohbetlerim neler', 'dünkü sohbeti aç', 'geçen haftaki sohbeti aç', 'eski sohbeti aç'], { act: 'chatList' }],
@@ -85,7 +96,7 @@ const YES = [
   [['ara', 'arama aç', 'aramayı aç'], { act: 'open', what: 'search' }], [['stüdyoları aç'], { act: 'open', what: 'hub' }], [['model merkezi'], { act: 'open', what: 'models' }], [['kodlama görevlerini aç'], { act: 'open', what: 'tasks' }],
   [['kaç token harcadım', 'token kullanımım'], { act: 'usage' }],
   /* toplu silme yapılmaz, açıklanır */
-  [['tüm kaynakları sil'], { act: 'cant', what: 'srcDelAll' }], [['tüm notları sil'], { act: 'cant', what: 'noteDelAll' }], [['tüm sohbetleri sil', 'geçmişi temizle', 'eski sohbetleri sil', 'sohbetlerimi sil', 'bütün konuşmaları sil'], { act: 'cant', what: 'chatDelAll' }],
+  [['tüm kaynakları sil', 'kaynakları sil', 'kaynaklarımı sil'], { act: 'cant', what: 'srcDelAll' }], [['tüm notları sil'], { act: 'cant', what: 'noteDelAll' }], [['tüm sohbetleri sil', 'geçmişi temizle', 'eski sohbetleri sil', 'sohbetlerimi sil', 'bütün konuşmaları sil'], { act: 'cant', what: 'chatDelAll' }],
   [['genel sohbeti sil'], { act: 'cant', what: 'genDel' }],
 ];
 
@@ -104,6 +115,9 @@ const NO = ['defter nasıl silinir', 'bu defteri sileyim mi', 'defteri silmek do
   'iletişim nedir', 'son mesajı çevir', 'yeniden yaz', 'tekrar yaz bunu daha kısa', 'bunu not al', 'son cevabı not al', 'kaynak ekle: https://example.com/makale', 'kaynak ekle: 10.1000/xyz123', 'kaynak ekle: kısa',
   /* ad değil, fikir istenir: "ne", "sen koy", "daha kısa" ad olmaz */
   'defterin adı ne olsun', 'defterin adı ne olsun?', 'defterin adını ne yapayım', 'Hücre kaynağının adı ne olsun', 'sohbetin adı ne olsun', 'sohbetin adını sen koy', 'sohbetin adını daha kısa yap', 'bu sohbete bir ad öner', 'bu sohbetin adını ne koysam?',
+  /* dosya sözü geçen ama listedeki dosyalarla ilgili olmayan cümleler */
+  'bu dosyayı özetle', 'dosyada ne yazıyor', 'word dosyasına çevir', 'bunu pdf dosyası yap', 'yedek dosyasını sil', 'model dosyasını sil', 'yedek dosyasını yükle', 'hosts dosyasını aç', 'dosyaları nasıl silerim', "linux'ta dosyaları listele", 'python ile dosya aç', 'dosyayı satır satır oku',
+  'dosya nedir', 'bu iki dosyayı karşılaştır', 'dosyaları birleştir', 'dosyayı Türkçeye çevir', 'kimlik belgesini kaybettim', 'https://ornek.com/ders.pdf aç', 'hangi model araba almalıyım', 'model nedir', 'hangi modeli önerirsin', 'hangi dosya biçimi daha iyi',
   /* sohbet sözcüğü geçen ama uygulamaya iş vermeyen cümleler */
   'sesli sohbeti aç', 'sesli sohbeti ac', 'görüntülü sohbet başlat', 'güzel bir sohbet başlat', 'sohbet etmek istiyorum', 'biraz sohbet edelim', 'bana bir sohbet konusu öner', 'bu sohbeti özetle', 'önceki sohbeti özetle', 'eski sohbetlerin önemi nedir',
   'son sohbetimizde ne konuşmuştuk', 'bu sohbeti silersem ne olur', 'tüm sohbetleri silmek doğru mu', 'bu sohbeti sileyim mi', 'sohbeti silebilir miyim?', 'bu sohbette geçen tarihleri bul', 'sohbetin konusu ne olsun', 'nutuk konuşmasını göster', 'tarayıcı geçmişini sil',

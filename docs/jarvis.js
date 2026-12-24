@@ -298,7 +298,7 @@ const SEP = /(\s*[,;]\s*(?:ve\s+|sonra\s+|ardından\s+|bir\s+de\s+)?|\s+(?:ve\s+
 const NO_REST = new Set(['help', 'todoList', 'calc', 'memList', 'log', 'undo', 'home']); /* home: ana sayfada sohbet yok, kalan söz gidecek yer bulamaz */
 /** Veri silen işler (hepsi "geri al" ile döner ya da kartla sorulur). */
 export const WIPES = new Set(['srcDel', 'noteDel', 'delLast', 'chatDel', 'nbDelete', 'todoDel', 'todoClear', 'memDel', 'memClear']);
-const NOUNS = new Set(['nbList', 'nbOpen', 'srcList', 'noteList', 'chatList', 'pins', 'srcBib', 'noteNew', 'pane', 'themeSys', 'accent', 'open', 'usage', 'settings', 'models']);
+const NOUNS = new Set(['nbList', 'nbOpen', 'modelInfo', 'srcList', 'noteList', 'chatList', 'pins', 'srcBib', 'noteNew', 'pane', 'themeSys', 'accent', 'open', 'usage', 'settings', 'models']);
 const ORDER = /(?:^|\s)(?:ac|kapat|goster|listele|say|getir|git|gec|gir|cik|don|olustur|cikar|hazirla|yap|ver|yaz|ekle|al|kullan|uydur|birak|bagla|degistir|sec|olsun|gonder|bildir)$/;
 /* emir içermeyen, yalnız ad olan komut mu? */
 const bareNoun = (c) => NOUNS.has(c.act) && !ORDER.test(plainOrder(c.said || '', 120));

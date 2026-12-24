@@ -66,7 +66,7 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     assert.equal(await page.locator('.ccAsk').count(), 0, 'onay kartı yok');
     const r = await page.evaluate(() => ({ user: [...document.querySelectorAll('#msgs .msg.me')].map((m) => m.querySelector('.mTx')?.textContent), n: [...document.querySelectorAll('#msgs .hpCard')].map((x) => x.querySelectorAll('.hpTab').length), ex: document.querySelector('#msgs .hpCard').querySelectorAll('.hpBtn').length }));
     assert.deepEqual(r.user, ['komutlar', 'komutları göster'], 'istekler sohbette görünür');
-    assert.deepEqual(r.n, [8, 8], '8 konu'); assert.ok(r.ex >= 3, 'örnekler var');
+    assert.deepEqual(r.n, [9, 9], '9 konu (“Cevap ve ses” eklendi)'); assert.ok(r.ex >= 3, 'örnekler var');
     assert.equal(await page.inputValue('#q'), '');
   });
 

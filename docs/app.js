@@ -56,7 +56,7 @@ import { restoreRemoved, sameChat, undoOnce, retryIntent, storable, cutRow, spli
 import { attachIntent, attachHelp } from './attachcmd.js';
 import { nameOf, stampName, cleanName, chatTitle, findChats } from './chatlist.js';
 import { genEmpty } from './genchat.js';
-import { APP_ACTS, APP_MODEL_OK, APP_MOVES, almostApp, pickByName, flatName, countHits, snippetOf, pickColor } from './appcmd.js';
+import { APP_ACTS, APP_MODEL_OK, APP_MOVES, almostApp, pickByName, hasExt, flatName, countHits, snippetOf, pickColor } from './appcmd.js';
 import { rulesFor } from './sysrules.js';
 import { homePlace } from './homecmd.js';
 import { pullLinks, LINK_MARK } from './links.js';
@@ -4120,7 +4120,12 @@ const nbDo = doPick(nbHint), srcDo = doPick(srcHint), noteDo = doPick(noteHint);
 const nbPick = (n) => ({ label: qt(n.title, 34), nb: n.id, title: n.title, hint: nbHint(n) });
 const nbNamed = (go) => ({ one: 'not defteri', have: go ? 'Hangisi olduğuna dokun:' : 'Defterlerin burada; dokununca açılır:', empty: 'Henüz not defteri yok. Açmak için “yeni defter” yaz.', recent: (a, b) => b.updatedAt - a.updatedAt, pick: go || nbPick, first: !go });
 const srcPick = (s) => ({ label: qt(s.title, 34), src: s.id, title: s.title, hint: srcHint(s) });
-const srcNamed = (go) => ({ one: 'kaynak', have: go ? 'Bu defterdeki kaynaklar; hangisi olduğuna dokun:' : 'Bu defterdeki kaynaklar; dokununca açılır:', empty: 'Bu defterde henüz kaynak yok. Eklemek için “kaynak ekle” yaz ya da ataş düğmesine dokun.', recent: (a, b) => b.addedAt - a.addedAt, pick: go || srcPick, first: !go });
+/* Genel sohbette kaynağa "dosya" denir (bölümün adı da Dosyalar'dır); başka defterde kullanıcı "dosya" yazdıysa cevap da öyle der. */
+const SRC_SAY = { n: 'kaynak', s: 'kaynaklar', S: 'Kaynaklar', acc: 'kaynağı', of: 'kaynağını', nom: 'kaynağı', gen: 'kaynağının', Gen: 'Kaynağın', pl: 'kaynakları', loc: 'kaynakta', to: 'kaynağa', dat: 'kaynaklara', mine: 'kaynaklarım', drop: 'kaldır', dropped: 'kaldırıldı' };
+const FILE_SAY = { n: 'dosya', s: 'dosyalar', S: 'Dosyalar', acc: 'dosyayı', of: 'dosyasını', nom: 'dosyası', gen: 'dosyasının', Gen: 'Dosyanın', pl: 'dosyaları', loc: 'dosyada', to: 'dosyaya', dat: 'dosyalara', mine: 'dosyalarım', drop: 'sil', dropped: 'silindi' };
+const srcSay = (c) => ({ ...(nb?.general || c?.file ? FILE_SAY : SRC_SAY), here: nb?.general ? 'Burada' : 'Bu defterde' });
+const srcNone = (W) => `${W.here} henüz ${W.n} yok. Eklemek için “${W.n} ekle” yaz ya da ataş düğmesine dokun.`;
+const srcNamed = (go, W = srcSay()) => ({ one: W.n, have: `${nb?.general ? 'Dosyaların' : `Bu defterdeki ${W.s}`}; ${go ? 'hangisi olduğuna dokun:' : 'dokununca açılır:'}`, empty: srcNone(W), recent: (a, b) => b.addedAt - a.addedAt, pick: go || srcPick, first: !go });
 /** Numarası söylenen kayıt: { hit, seen, gone }. Az önce sohbette numaralı liste gösterildiyse kullanıcı ona bakıyordur: araya silme girip sıra kaysa da
     görünen numara geçerlidir ("1. notu sil", ardından "2. notu sil"). Liste gösterilmediyse şimdiki sıra. */
 function byNo(of, n, now) {
@@ -4129,11 +4134,12 @@ function byNo(of, n, now) {
   if (n > ids.length) return { hit: ids.every((id, i) => now[i]?.id === id) ? now[n - 1] || null : null, seen: true };
   const hit = now.find((x) => x.id === ids[n - 1]) || null; return { hit, seen: true, gone: !hit };
 }
+const srcLast = () => sources.reduce((a, b) => (b.addedAt >= a.addedAt ? b : a)); /* en son eklenen */
 /** Numarası ("2. kaynak": sohbetteki listenin, yoksa soldaki listenin sırası) ya da adı verilen kaynak: { hit } ya da { miss }. */
 const srcRef = (c, opt) => {
   if (c.id || !c.n) return named(sources, c, opt);
-  const r = byNo('src', c.n, sources); if (r.hit) return r;
-  return { miss: { text: r.gone ? `Listedeki ${c.n}. kaynak artık yok. Güncel numaralar için “kaynaklarım” yaz.` : sources.length ? `${c.n}. kaynak yok; bu defterde ${sources.length} kaynak var.` : opt.empty, ok: false } };
+  const r = byNo('src', c.n, sources), W = srcSay(c); if (r.hit) return r;
+  return { miss: { text: r.gone ? `Listedeki ${c.n}. ${W.n} artık yok. Güncel numaralar için “${W.mine}” yaz.` : sources.length ? `${c.n}. ${W.n} yok; ${W.here.toLocaleLowerCase('tr')} ${sources.length} ${W.n} var.` : opt.empty, ok: false } };
 };
 /* Sohbetler: açık sohbet de adaylar arasındadır; kimliği '' olduğundan düğmesi "cur" taşır. Adıyla silinmek istenen sohbet açık olansa o silinir,
    adı ona benzeyen eski bir sohbet değil. */
@@ -4161,6 +4167,7 @@ function noteListMsg(head, tail, pick = notePick) {
 function appPass(c) {
   if (!c || !nb || !c.name || c.id) return false;
   const list = c.act === 'srcOpen' ? sources : c.act === 'noteOpen' ? notes : null; if (!list) return false;
+  if (c.file && list.length && hasExt(c.name)) return false; /* "ders.pdf dosyasını aç": belli bir dosya aranıyor, listede yoksa söylenir */
   const r = pickByName(list, c.name, (x) => x.title); return !r.hit && !r.many.length;
 }
 async function dropNb(n) {
@@ -4178,6 +4185,7 @@ async function appOp(c, { voice = false } = {}) {
   const tell = (text, o = {}) => ({ text, ...o });
   const hush = (text, o = {}) => ({ text, quiet: true, ...o }); /* yalnız bildirim; sesli sohbette söylenir */
   const picks = (list) => ({ extra: { kind: 'picks', picks: list.slice(0, 24) } });
+  const W = srcSay(c), as = c.file ? { file: true } : {};
   const needNb = (what) => tell(`${what} için önce bir not defteri aç.`, { ok: false });
   switch (c.act) {
     /* ----- defter ----- */
@@ -4199,7 +4207,7 @@ async function appOp(c, { voice = false } = {}) {
         const r = named(notebooks, c, nbNamed());
         if (r.miss) { /* o adda defter yoksa açmayı da önerir */
           const t = qt(c.name || '', 60), T = t.charAt(0).toLocaleUpperCase('tr') + t.slice(1);
-          if (t && !notebooks.some((x) => flatName(x.title) === flatName(t))) (r.miss.extra ??= { kind: 'picks', picks: [] }).picks.unshift({ label: `Yeni defter: ${qt(T, 24)}`, title: `“${T}” adında yeni defter aç`, do: { act: 'nbCreate', name: T }, said: `“${T}” adında defter oluştur` });
+          if (t && !pickByName(notebooks, c.name, (x) => x.title).many.length) (r.miss.extra ??= { kind: 'picks', picks: [] }).picks.unshift({ label: `Yeni defter: ${qt(T, 24)}`, title: `“${T}” adında yeni defter aç`, do: { act: 'nbCreate', name: T }, said: `“${T}” adında defter oluştur` });
           return r.miss;
         }
         n = r.hit;
@@ -4286,62 +4294,66 @@ async function appOp(c, { voice = false } = {}) {
     case 'srcBib': { if (!nb) return needNb('Kaynakça'); if (!sources.length) return tell('Bu defterde henüz kaynak yok; kaynakça boş olur.', { ok: false }); srcEd.openBib(); return hush('Kaynakça açıldı.'); }
     case 'srcList': {
       if (!nb) return needNb('Kaynakları görmek');
-      if (!sources.length) return tell('Bu defterde henüz kaynak yok. Eklemek için “kaynak ekle” yaz ya da ataş düğmesine dokun.');
+      if (!sources.length) return tell(srcNone(W));
       const on = sources.filter(srcOn).length;
       const rows = sources.slice(0, 40).map((s, i) => `${i + 1}. ${qt(s.title, 70)}${srcOn(s) ? '' : ' _(kapalı)_'}`);
-      return tell(`**Kaynaklar** (${sources.length}; ${on === sources.length ? 'hepsi seçili' : `${on} tanesi seçili`}):\n${rows.join('\n')}${sources.length > 40 ? `\n\n… ve ${sources.length - 40} kaynak daha (tamamı soldaki listede).` : ''}\n\nDokununca açılır. “2. kaynağı kaldır”, “yalnız 1. kaynağı kullan” yazabilirsin.`, { extra: { kind: 'picks', picks: picksOf(sources, srcPick), nums: { src: sources.map((s) => s.id) } } });
+      return tell(`**${W.S}** (${sources.length}; ${on === sources.length ? 'hepsi seçili' : `${on} tanesi seçili`}):\n${rows.join('\n')}${sources.length > 40 ? `\n\n… ve ${sources.length - 40} ${W.n} daha${nb.general ? '' : ' (tamamı soldaki listede)'}.` : ''}\n\nDokununca açılır. “${sources.length > 1 ? 2 : 1}. ${W.acc} ${W.drop}”, “yalnız 1. ${W.acc} kullan” yazabilirsin.`, { extra: { kind: 'picks', picks: picksOf(sources, srcPick), nums: { src: sources.map((s) => s.id) } } });
     }
     case 'srcAll': case 'srcOnly': case 'srcToggle': {
       if (!nb) return needNb('Kaynak seçmek');
-      if (!sources.length && !c.name) return tell('Bu defterde henüz kaynak yok.', { ok: false });
+      if (!sources.length && !c.name) return tell(`${W.here} henüz ${W.n} yok.`, { ok: false });
       const kept = nb.id, prev = new Map(sources.map((s) => [s.id, srcOn(s)])); /* kimlikle: defter kapatılıp açılınca kaynak nesneleri yenilenir */
       const undo = async () => { stay(kept); for (const s of sources) if (prev.has(s.id) && srcOn(s) !== prev.get(s.id)) { s.enabled = prev.get(s.id); await saveSrc(s); } renderSources(); };
       if (c.act === 'srcAll') {
         await setEnabled(sources, !!c.on);
-        return tell(c.on ? `Tüm kaynaklar seçildi (${sources.length}).` : 'Kaynak seçimi kaldırıldı: sohbet şimdilik kaynaklara bakmaz. Geri açmak için “tüm kaynakları seç” yaz.', { ok: sources.every((s) => srcOn(s) === !!c.on), undo });
+        return tell(c.on ? `Tüm ${W.s} seçildi (${sources.length}).` : `${W.S} kapatıldı: sohbet şimdilik ${W.dat} bakmaz (silinmedi). Geri açmak için “tüm ${W.pl} seç” yaz.`, { ok: sources.every((s) => srcOn(s) === !!c.on), undo });
       }
-      const r = srcRef(c, srcNamed(c.act === 'srcOnly' ? srcDo('srcOnly', {}, (x) => `yalnız ${x} kaynağını kullan`) : srcDo('srcToggle', { on: !!c.on }, (x) => `${x} kaynağını ${c.on ? 'seç' : 'kapat'}`))); if (r.miss) return r.miss;
+      const r = srcRef(c, srcNamed(c.act === 'srcOnly' ? srcDo('srcOnly', as, (x) => `yalnız ${x} ${W.of} kullan`) : srcDo('srcToggle', { on: !!c.on, ...as }, (x) => `${x} ${W.of} ${c.on ? 'seç' : 'kapat'}`), W)); if (r.miss) return r.miss;
       const s = r.hit;
       if (c.act === 'srcOnly') {
         await onlySource(s);
-        return tell(`Artık yalnız **${s.title}** kullanılıyor${sources.length > 1 ? ` (diğer ${sources.length - 1} kaynak kapalı)` : ''}. Hepsini açmak için “tüm kaynakları seç” yaz.`, { ok: srcOn(s) && sources.every((x) => x === s || !srcOn(x)), undo });
+        return tell(`Artık yalnız **${s.title}** kullanılıyor${sources.length > 1 ? ` (diğer ${sources.length - 1} ${W.n} kapalı)` : ''}. Hepsini açmak için “tüm ${W.pl} seç” yaz.`, { ok: srcOn(s) && sources.every((x) => x === s || !srcOn(x)), undo });
       }
       if (srcOn(s) === !!c.on) return hush(c.on ? `“${s.title}” zaten seçili.` : `“${s.title}” zaten kapalı.`);
       await setEnabled([s], !!c.on);
-      return tell(c.on ? `**${s.title}** seçildi; sohbet bu kaynağa da bakar.` : `**${s.title}** kapatıldı; sohbet bu kaynağa bakmaz (silinmedi).`, { ok: srcOn(s) === !!c.on, undo });
+      return tell(c.on ? `**${s.title}** seçildi; sohbet bu ${W.to} da bakar.` : `**${s.title}** kapatıldı; sohbet bu ${W.to} bakmaz (silinmedi).`, { ok: srcOn(s) === !!c.on, undo });
     }
     case 'srcRename': {
       if (!nb) return needNb('Kaynak adlandırmak');
-      const r = named(sources, c, srcNamed(srcDo('srcRename', { to: c.to }, (x) => `${x} kaynağının adını “${qt(c.to, 40)}” yap`))); if (r.miss) return r.miss;
+      const go = srcDo('srcRename', { to: c.to, ...as }, (x) => `${x} ${W.gen} adını “${qt(c.to, 40)}” yap`);
+      if (!c.name && !c.id && sources.length !== 1) return sources.length ? tell(`Hangi ${W.Gen.toLocaleLowerCase('tr')} adını “${qt(c.to, 40)}” yapayım? Dokun.`, { ok: false, extra: { kind: 'picks', picks: picksOf(sources, go) } }) : tell(srcNone(W), { ok: false });
+      const r = !c.name && !c.id ? { hit: sources[0] } : named(sources, c, srcNamed(go, W)); if (r.miss) return r.miss;
       const s = r.hit, prev = s.title, to = c.to.replace(/\s+/g, ' ').trim().slice(0, 500), kept = nb.id;
-      if (to === prev) return hush('Kaynağın adı zaten bu.');
-      const put = async (t) => { stay(kept); const cur = sources.find((x) => x.id === s.id); if (!cur) throw new Error('kaynak kaldırılmış'); await updateSource({ ...cur, title: t }); };
+      if (to === prev) return hush(`${W.Gen} adı zaten bu.`);
+      const put = async (t) => { stay(kept); const cur = sources.find((x) => x.id === s.id); if (!cur) throw new Error(`${W.n} kaldırılmış`); await updateSource({ ...cur, title: t }); };
       try { await put(to); } catch (e) { return tell(`Ad değiştirilemedi: ${e?.message || e}`, { ok: false }); }
-      return tell(`Kaynağın adı **${to}** oldu (eskisi: “${qt(prev, 50)}”).`, { undo: () => put(prev) });
+      return tell(`${W.Gen} adı **${to}** oldu (eskisi: “${qt(prev, 50)}”).`, { undo: () => put(prev) });
     }
     case 'srcSearch': {
       if (!nb) return needNb('Kaynaklarda aramak');
-      if (!sources.length) return tell('Bu defterde henüz kaynak yok.', { ok: false });
+      if (!sources.length) return tell(`${W.here} henüz ${W.n} yok.`, { ok: false });
       const hits = sources.map((s) => ({ s, n: countHits(`${s.title}\n${s.text || ''}`, c.q) })).filter((x) => x.n).sort((a, b) => b.n - a.n);
-      if (!hits.length) return tell(`**“${qt(c.q, 40)}”** bu defterin ${sources.length} kaynağında geçmiyor. Konuyu sormak için düz yaz: “${qt(c.q, 30)} nedir?”`);
+      if (!hits.length) return tell(`**“${qt(c.q, 40)}”** ${nb.general || c.file ? `${sources.length} dosyanın hiçbirinde` : `bu defterin ${sources.length} kaynağında`} geçmiyor. Konuyu sormak için düz yaz: “${qt(c.q, 30)} nedir?”`);
       const rows = hits.slice(0, 8).map((x, i) => `${i + 1}. **${qt(x.s.title, 50)}** · ${x.n} kez${snippetOf(x.s.text || '', c.q) ? ` — _${snippetOf(x.s.text || '', c.q).replace(/[*_`]/g, '')}_` : ''}`);
-      return tell(`**“${qt(c.q, 40)}”** ${hits.length} kaynakta geçiyor:\n${rows.join('\n')}${hits.length > 8 ? `\n… ve ${hits.length - 8} kaynak daha.` : ''}\n\nDokununca kaynak açılır. Konuyu sormak için düz yaz: “${qt(c.q, 30)} nedir?”`, { extra: { kind: 'picks', picks: picksOf(hits.map((x) => x.s), srcPick) } });
+      return tell(`**“${qt(c.q, 40)}”** ${hits.length} ${W.loc} geçiyor:\n${rows.join('\n')}${hits.length > 8 ? `\n… ve ${hits.length - 8} ${W.n} daha.` : ''}\n\nDokununca ${W.n} açılır. Konuyu sormak için düz yaz: “${qt(c.q, 30)} nedir?”`, { extra: { kind: 'picks', picks: picksOf(hits.map((x) => x.s), srcPick) } });
     }
     case 'srcDel': {
       if (!nb) return needNb('Kaynak kaldırmak');
-      if (!sources.length && !c.name) return tell('Bu defterde kaldırılacak kaynak yok.', { ok: false });
-      const go = srcDo('srcDel', {}, (x) => `${x} kaynağını kaldır`);
-      if (!c.name && !c.n && !c.id) return tell('Hangi kaynağı kaldırayım? Dokun ya da “… kaynağını kaldır” yaz.', { ok: false, extra: { kind: 'picks', picks: picksOf(sources, go) } });
-      const r = srcRef(c, srcNamed(go)); if (r.miss) return r.miss;
+      if (!sources.length && (nb.general || !c.name)) return tell(nb.general ? 'Burada silinecek dosya yok.' : `Bu defterde kaldırılacak ${W.n} yok.`, { ok: false });
+      const go = srcDo('srcDel', as, (x) => `${x} ${W.of} ${W.drop}`);
+      if (!c.name && !c.n && !c.id && !c.last) return tell(`Hangi ${W.acc} ${W.drop === 'sil' ? 'sileyim' : 'kaldırayım'}? Dokun ya da “… ${W.of} ${W.drop}” yaz.`, { ok: false, extra: { kind: 'picks', picks: picksOf(sources, go) } });
+      const r = c.last ? { hit: srcLast() } : srcRef(c, srcNamed(go, W)); if (r.miss) return r.miss;
       const s = r.hit, at = sources.indexOf(s), kept = nb.id;
-      try { await DB.del('sources', s.id); } catch (e) { return tell(`“${s.title}” kaldırılamadı: ${dbErr(e)}`, { ok: false }); }
+      try { await DB.del('sources', s.id); } catch (e) { return tell(`“${s.title}” ${W.drop === 'sil' ? 'silinemedi' : 'kaldırılamadı'}: ${dbErr(e)}`, { ok: false }); }
       sources = sources.filter((x) => x !== s); renderSources(); touchNb();
-      return tell(`**${s.title}** kaynağı kaldırıldı. Geri getirmek için “geri al” yaz.`, { ok: !sources.includes(s),
+      return tell(`**${s.title}** ${W.nom} ${W.dropped}. Geri getirmek için “geri al” yaz.`, { ok: !sources.includes(s),
         undo: async () => { stay(kept); if (sources.some((x) => x.id === s.id)) return; await saveSrc(s); sources.splice(Math.min(at, sources.length), 0, s); renderSources(); touchNb(); } });
     }
     case 'srcOpen': {
       if (!nb) return needNb('Kaynak açmak');
-      const r = srcRef(c, srcNamed()); if (r.miss) return r.miss;
+      if (!c.name && !c.n && !c.id && !c.last && sources.length !== 1) return tell(sources.length ? `Hangi ${W.acc} açayım? Dokun.` : srcNone(W), { ok: false, ...(sources.length ? { extra: { kind: 'picks', picks: picksOf(sources, srcPick) } } : {}) });
+      if (!sources.length && !c.name) return tell(srcNone(W), { ok: false });
+      const r = c.last || (!c.name && !c.n && !c.id) ? { hit: srcLast() } : srcRef(c, srcNamed(null, W)); if (r.miss) return r.miss;
       openSource(r.hit); return hush(`“${r.hit.title}” açıldı.`);
     }
     /* ----- not ----- */
@@ -4379,6 +4391,13 @@ async function appOp(c, { voice = false } = {}) {
       await delNote(n);
       return tell(`Not silindi: **${qt(n.title, 70)}**. Geri getirmek için “geri al” yaz.`, { ok: !notes.includes(n),
         undo: async () => { stay(kept); if (notes.some((x) => x.id === n.id)) return; await DB.put('notes', n); notes.splice(Math.min(at, notes.length), 0, n); renderNotes(); } });
+    }
+    case 'modelInfo': {
+      const { state, label } = modelNow, name = label.replace(/^(?:API|Yerel sunucu|Tarayıcı) · /, ''), change = { label: 'Modeli değiştir', say: 'modeli değiştir', title: 'Modelleri göster' };
+      if (state === 'busy') return tell(`Model hazırlanıyor: ${label}`);
+      if (!name || name === 'Model yüklenmedi') return tell('Henüz bir model seçilmedi. Seçince sorularını o cevaplar.', { extra: { kind: 'picks', picks: [{ ...change, label: 'Model seç' }] } });
+      if (engine.kind === 'none') return tell(`${name}.`, { extra: { kind: 'picks', picks: [change] } }); /* bellekten boşaltıldı, yazınca yeniden açılır */
+      return tell(engine.kind === 'demo' ? 'Şu an **Demo** kipi açık: gerçek bir model değil, yalnız deneme cevabı yazar.' : `Şu an **${qt(name, 80)}** ile konuşuyorsun.`, { extra: { kind: 'picks', picks: [change] } });
     }
     /* ----- sohbetler -----
        Başarılı iş yalnız bildirimle söylenir (hush): sohbete yazılsaydı yeni açılan ya da silinen sohbetin yerine "bu sohbeti sil" adlı yeni bir sohbet doğardı. */
@@ -4572,7 +4591,7 @@ async function appOp(c, { voice = false } = {}) {
       return tell(`**Token kullanımı** (bu cihazda; yaklaşık): toplam ${f(u.total)} · gönderilen ${f(u.prompt)} · üretilen ${f(u.completion)} · ${f(u.calls)} istek.${u.lastAt ? ` Son istek: ${fmtDate(u.lastAt)}.` : ''}`);
     }
     case 'cant': {
-      const T = { srcDelAll: 'Kaynakların hepsini tek komutla silmiyorum; yanlışlıkla veri kaybolmasın. Tek tek kaldırabilirsin: “… kaynağını kaldır”. Silmeden sohbet dışı bırakmak için: “tüm kaynakların seçimini kaldır”.',
+      const T = { srcDelAll: nb?.general || c.file ? 'Dosyaların hepsini tek komutla silmiyorum; yanlışlıkla veri kaybolmasın. Tek tek: “… dosyasını sil”. Silmeden sohbet dışı bırakmak için: “dosyaları kullanma”.' : 'Kaynakların hepsini tek komutla silmiyorum; yanlışlıkla veri kaybolmasın. Tek tek kaldırabilirsin: “… kaynağını kaldır”. Silmeden sohbet dışı bırakmak için: “tüm kaynakların seçimini kaldır”.',
         noteDelAll: 'Notların hepsini tek komutla silmiyorum; yanlışlıkla veri kaybolmasın. Tek tek: “son notu sil”, “2. notu sil”. Önce saklamak için: “notları indir”.',
         genDel: 'Genel sohbetin kendisi silinmez. Açık olan sohbeti silmek için “bu sohbeti sil”, başka biri için “… sohbetini sil” yaz.',
         chatDelAll: nb?.general ? 'Sohbetleri topluca silmiyorum; yanlışlıkla veri kaybolmasın. Tek tek: “bu sohbeti sil”, “… sohbetini sil” ya da sohbet listesinde ⋮ → Sil. Cihazdaki her şeyi silmek istersen: “ayarlar” → Veri → “Tüm verileri sil”.' : 'Eski sohbetleri topluca silmiyorum. Açık sohbeti arşive taşımak için “yeni sohbet”, eski sohbetleri tek tek silmek için “konular” yazıp “Düzenle”ye dokun. Cihazdaki her şeyi silmek istersen: “ayarlar” → Veri → “Tüm verileri sil”.' }[c.what];

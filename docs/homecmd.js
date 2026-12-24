@@ -7,7 +7,7 @@ import { WIPES } from './jarvis.js';
 
 /** Defter açan adımlar: ardındaki adımlar o defterde yapılır ("Biyoloji defterini aç ve notlarımı göster"). */
 const INTO = new Set(['nbOpen', 'nbCreate', 'newNb']);
-export const HOME_HERE = new Set(['stop', 'help', 'theme', 'time', 'date', 'calc', 'timer', 'timerOff', 'home', 'newNb', 'fullscreen', 'exitFullscreen', 'openUrl',
+export const HOME_HERE = new Set(['stop', 'help', 'modelInfo', 'theme', 'time', 'date', 'calc', 'timer', 'timerOff', 'home', 'newNb', 'fullscreen', 'exitFullscreen', 'openUrl',
   'memAdd', 'memList', 'memDel', 'memClear', 'undo', 'log', 'top', 'bottom', 'voiceOff', 'screenOff', 'camOff',
   'nbOpen', 'nbList', 'nbCreate', 'nbSort', 'dataSearch', 'zoom', 'themeSys', 'themeFlip', 'accent', 'open', 'usage', 'cant']);
 export const HOME_ASK = new Set(['sources', 'readLast', 'copyLast', 'todoList', 'todoDone', 'todoDel', 'todoClear',
