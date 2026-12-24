@@ -54,7 +54,7 @@ test('ana sayfada sohbet kutusu yok; Genel sohbet tek dokunuşla açılır', opt
   await t.test('Genel sohbet “Son Açılan” sayılmaz; adı değişirse düğmede yeni adı yazar', async () => {
     const r = await page.evaluate(() => ({ son: document.querySelector('#pxPinSec .pxTtl')?.textContent, yan: [...document.querySelectorAll('#homePopList .npBody b')].map((x) => x.textContent), liste: [...document.querySelectorAll('#nbGrid .pxTtl')].map((x) => x.textContent) }));
     assert.equal(r.son, 'Biyoloji'); assert.ok(!r.yan.includes('Genel sohbet'), r.yan.join()); assert.ok(r.liste.includes('Genel sohbet'), 'listede durur');
-    await general(page); await page.fill('#nbTitle', 'Günlük'); await page.press('#nbTitle', 'Enter'); await page.waitForTimeout(150); await goHome(page);
+    await general(page); await A.say('defterin adını Günlük yap'); await inNb(page, 'Günlük'); await page.waitForTimeout(150); await goHome(page); /* Genel sohbette başlık kutusu yoktur; adı yazıyla ya da ⋮ › Diğer… ile değişir */
     await page.waitForFunction(() => document.querySelector('#chipChat').textContent.trim() === 'Günlük'); await page.click('#chipChat'); await inNb(page, 'Günlük'); await goHome(page);
     assert.deepEqual(await A.nbs(), ['Biyoloji', 'Günlük'], 'ikinci bir Genel sohbet açılmadı');
   });

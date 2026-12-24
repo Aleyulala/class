@@ -82,9 +82,9 @@ function hide() {
 }
 function toggle() { if (!open) return show(); if (hide()) { $('#genList').focus({ preventScroll: true, focusVisible: false }); return; } open = false; try { localStorage.setItem(PREF, '0'); } catch { /* yok say */ } apply(); }
 function key(e) {
-  if (!over() || !open || $('.menu')) return;
-  if (e.key === 'Escape') { if (e.target.matches('.pu-in')) return; e.preventDefault(); e.stopPropagation(); if (find.value) { clearFind(); paint(true); } else toggle(); return; }
-  if (e.key !== 'Tab') return;
+  if (!open || $('.menu')) return;
+  if (e.key === 'Escape') { if (e.target.matches('.pu-in') || (!find.value && !over())) return; e.preventDefault(); e.stopPropagation(); if (find.value) { clearFind(); paint(true); } else toggle(); return; }
+  if (e.key !== 'Tab' || !over()) return;
   const f = [...side.querySelectorAll('button,input')].filter((b) => b.offsetParent && !b.disabled), i = f.indexOf(document.activeElement);
   if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
 }
@@ -150,12 +150,13 @@ function row(x, on) {
 const goneRow = (k, { x, put }) => el('div', { className: 'pu-row gsGone', role: 'status' }, el('span', { textContent: `“${x.title}” silindi` }),
   el('button', { type: 'button', className: 'pu-chip', textContent: 'Geri al', onclick: async () => { gone.delete(k); await put().catch(say); paint(true); } }));
 function draw() {
-  const c = G().cur(), out = [...gone].map(([k, g]) => goneRow(k, g));
+  for (const [k, g] of gone) if (g.put.done) gone.delete(k); /* bildirimden ya da yazarak geri alındı */
+  const c = G().cur(), out = hits ? [] : [...gone].map(([k, g]) => goneRow(k, g));
   if (hits) { out.push(...hits.map((x) => row(x, x.id === ''))); if (!hits.length) out.push(el('p', { className: 'gsNone', textContent: `“${query}” hiçbir sohbette geçmiyor.` })); }
   else {
     const all = [...(c.n ? [c] : []), ...G().list()];
     for (const g of groupChats(all)) out.push(el('h3', { textContent: g.t }), ...g.rows.map((x) => row(x, x.id === '')));
-    if (!all.length) out.push(el('p', { className: 'gsNone', textContent: 'Sohbetlerin burada listelenir.' }));
+    if (!all.length && !out.length) out.push(el('p', { className: 'gsNone', textContent: 'Sohbetlerin burada listelenir.' }));
   }
   const y = list.scrollTop; list.replaceChildren(...out); list.scrollTop = y;
 }

@@ -1910,7 +1910,7 @@ function addPending(files) {
     const ok = !swf && readableAttachment(f), img = isImageFile(f);
     const media = MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type);
     const sub = swf ? 'Flash (SWF) · gönderince sohbette oynar' : img ? (visionOk() ? 'görsel · modele gönderilecek (görüntü girişi doğrulandı)' : 'görsel · model görmez (görüntü girişi doğrulanmadı; Model → “Görüntü girişini test et”)')
-      : ok ? (media ? 'yazıya dökülüp kaynak olarak eklenecek (Whisper)' : 'kaynak olarak eklenecek · model okur') : 'okunamaz, yalnızca ad gider';
+      : ok ? (media ? 'yazıya dökülüp kaynak olarak eklenecek (Whisper)' : nb?.general ? 'model okur' : 'kaynak olarak eklenecek · model okur') : 'okunamaz, yalnızca ad gider';
     const p = { file: f, name: f.name, size: f.size, sub: fmtSize(f.size) + ' · ' + sub, ok, img, swf, url: img ? URL.createObjectURL(f) : '' };
     pending.push(p);
     if (img && CFG.privacy?.geo !== false && (/^image\/(jpeg|png|webp)$/.test(f.type || '') || /\.(jpe?g|png|webp)$/i.test(f.name || ''))) p.strip = privStrip(p, sub);
@@ -1978,7 +1978,7 @@ const histIds = async (id) => { const s = new Set(); for (const h of await loadH
 /* Açık sohbeti Konular’a yazar. Dönen: sınır yüzünden listeden çıkan sohbet varsa bunu söyleyen cümle (çağıran kendi bildirimine ekler).
    cap: false → sınır uygulanmaz (konu açılırken: hemen ardından bir sohbet listeden çıkacağı için sayı artmaz). */
 async function archiveCurrent({ cap = true } = {}) {
-  const msgs = storable(chat.filter((m) => !m.live));
+  stampName(chat, chatNm); const msgs = storable(chat.filter((m) => !m.live));
   if (!nb || !msgs.length) return '';
   const id = nb.id;
   return histLock(async () => {
@@ -2064,7 +2064,9 @@ async function renameChat(id, name) {
     if (r) updateHistN(); return r;
   };
   const r = await put((m, k) => k === (id || ''), to); if (!r) throw new Error(topicGone);
-  return undoOnce(async () => { if (!(await put((m) => (r.fid ? m.some((x) => x.id === r.fid) : m === chat && !m.length), r.was, r.title))) throw new Error('adı değişen sohbet artık yok'); });
+  /* boş sohbete ad verildiyse ilk mesajı sonradan yazılır: o sohbet adından bulunur */
+  const same = (m) => (r.fid ? m.some((x) => x.id === r.fid) : (m === chat ? chatNm : nameOf(m)) === to);
+  return undoOnce(async () => { if (!(await put(same, r.was, r.title))) throw new Error('adı değişen sohbet artık yok'); });
 }
 /** Sohbeti siler; açık sohbet silinirse yerine boş sohbet gelir. Başka hiçbir şeye (dosya, not, defter) dokunmaz. Dönen: geri getiren işlev ya da null (silinecek bir şey yok). */
 async function removeChat(id = '') {
@@ -2093,7 +2095,12 @@ async function dropChat(id = '', { cmd = false } = {}) {
   return put;
 }
 const openChat = () => { const rows = storable(chat); return { id: '', title: chatNm || (rows.length ? chatTitle(rows) : ''), at: rows[rows.length - 1]?.at || 0, n: rows.length, msgs: rows }; };
-async function searchChats(q) { const id = nb?.id; if (!id) return []; const cur = openChat(), h = await loadHist(id); return nb?.id === id ? findChats([...(cur.n ? [cur] : []), ...h], q) : []; }
+/** Açık sohbette ve eskilerde arar. Yazarken her harfte bütün kayıt yeniden okunmasın diye son okunan kısa süre durur (liste değişince atılır). */
+async function searchChats(q) {
+  const id = nb?.id, S = searchChats; if (!id) return []; const cur = openChat();
+  if (S.of !== histLite) { S.of = histLite; S.h = null; } S.h ??= await loadHist(id); clearTimeout(S.t); S.t = setTimeout(() => { S.h = null; }, 15000);
+  return nb?.id === id ? findChats([...(cur.n ? [cur] : []), ...(S.h || [])], q) : [];
+}
 const chatMd = (msgs, title) => `# ${title}\n\n` + msgs.map((m) => (m.role === 'user' ? `${m.reply ? `> @${m.reply.who}: ${m.reply.text}\n\n` : ''}**Sen:** ${m.text}${m.atts?.length ? `\n\n📎 ${m.atts.map((a) => a.name).join(', ')}` : ''}` : `**Class:**\n\n${m.text}`) + (m.rx ? `\n\n${m.rx}` : '')).join('\n\n---\n\n') + '\n';
 async function saveChatMd(id = '') {
   const x = id ? (await loadHist(nb.id)).find((h) => h.id === id) : openChat(); if (!x?.msgs?.length) { toast('Bu sohbet boş; indirilecek bir şey yok.'); return; }
@@ -2693,7 +2700,7 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   const { messages, cites } = buildChatMessages(withQuote(question, rq), { voice, fileCtx, raw: question });
   const fitted = await fitSystem(messages);
   const ctl = beginTask('asistan'); if (!ctl) return null;
-  ctxSay(cites.length ? `${cites.length} kaynak parçası kullanılıyor` : '');
+  if (!nb?.general) ctxSay(cites.length ? `${cites.length} kaynak parçası kullanılıyor` : ''); /* Genel sohbette [n] düğmeleri yeter */
   chat.push({ id: uid(), at: Date.now(), role: 'user', text: question, ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) });
   thTag(); renderChat(); /* gönderince görünüm soruya iner (yukarıda okurken ya da uzun bir cevabın konusundayken soru ekranın altında kalıyordu) */
   persistChat(); /* soru hemen kaydedilir: sayfa kapanırsa kaybolmaz. Konu açıksa etiketi kayıttan önce verilir: soru yeniden açılışta konusunun içinde durur */
@@ -2841,7 +2848,7 @@ async function ask(question, { reply: rq, atts, voice, fileCtx } = {}) {
   }
   const { messages, cites } = buildChatMessages(withQuote(question, rq), { voice, fileCtx, raw: question });
   const fitted = await fitSystem(messages);
-  ctxSay(cites.length ? `${cites.length} kaynak parçası kullanıldı · bağlam ${engine.nctx}` : '');
+  if (!nb?.general) ctxSay(cites.length ? `${cites.length} kaynak parçası kullanıldı · bağlam ${engine.nctx}` : '');
   const res = await run({ userText: question, messages: fitted, cites, maxTokens: outMax(0), demo: demoAnswer(cites), reply: rq, atts });
   const imgReq = res && !res.err ? extractImageToolRequest(res.text) : null;
   if (imgReq?.prompt) {
@@ -2933,7 +2940,7 @@ async function addSource(title, text, kind, lang, extra = {}) {
     touchNb(at);
     if (!extra?.silent) notify(`${qt(title, 60)}, “${n.title}” defterine eklendi.`, { kind: 'ok', action: { label: 'Aç', run: () => openNb(at) } });
   }
-  if (!extra?.silent && !chatSrcDepth) queueSrcSync(s);
+  if (!extra?.silent && !extra?.quiet && !chatSrcDepth) queueSrcSync(s);
   return s;
 }
 /* Kaynaklar ↔ sohbet eş zamanlı: pencereden / panelden eklenen kaynaklar sohbete tek satırla yazılır
@@ -2954,15 +2961,16 @@ $('#addFile').onclick = () => $('#srcDlg').showModal();
   d.showModal = () => { if (phone()) { sheetize(d, { close: () => d.close() }); d.classList.add('cSheet'); d.querySelector('.adHead')?.setAttribute('data-drag', '1'); } else d.classList.remove('cSheet'); d.style.transform = ''; d.style.transition = ''; d.style.animation = ''; show(); }; }
 /* Dosyalar sırayla okunur; her biri listede "okunuyor" satırı olarak görünür, bitince başarı / hata bildirilir.
    PDF'in ilk sayfalarında DOI varsa künyeyi getirme önerilir (kullanıcı onaylarsa Crossref'ten). */
-/** Dosyaları okuyup kaynak yapar. Dönüş: [{ name, text, src }] ya da okunamayanlar için { name, err }. Kaynaklar, okuma başladığında açık olan deftere yazılır. */
-async function ingestFiles(files, { signal } = {}) {
+/** Dosyaları okuyup kaynak yapar. Dönüş: [{ name, text, src }] ya da okunamayanlar için { name, err }. Kaynaklar, okuma başladığında açık olan deftere yazılır.
+    quiet: mesaja ekli dosya (Genel sohbet); dosya zaten mesajın içinde göründüğü için "Kaynak eklendi" satırı ve bildirimi yazılmaz. */
+async function ingestFiles(files, { signal, quiet = false } = {}) {
   const out = [];
   if (!files.length) return out;
   if (!nb) { notify('Kaynak eklemek için önce bir not defteri aç.', { kind: 'err' }); return out; }
   const at = nb;
-  return srcBatch(() => ingestBatch(files, out, at, signal));
+  return srcBatch(() => ingestBatch(files, out, at, signal, quiet));
 }
-async function ingestBatch(files, out, at, signal) {
+async function ingestBatch(files, out, at, signal, quiet) {
   for (const [id] of srcJobs) if (srcJobs.get(id).state !== 'busy') srcJobs.delete(id);
   const jobs = files.map((f) => { const j = { id: uid(), nbId: at.id, name: f.name, state: 'busy', msg: 'Sırada…' }; srcJobs.set(j.id, j); return j; });
   renderSources();
@@ -2975,14 +2983,14 @@ async function ingestBatch(files, out, at, signal) {
       const language = detectLanguage(f.name, text);
       const kind = /\.torrent$/i.test(f.name) ? 'Torrent' : /\.pdf$/i.test(f.name) ? 'PDF' : DOC_RX.test(f.name) ? f.name.split('.').pop().toUpperCase() : (MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type)) ? 'Ses/Video' : language?.label || 'Dosya';
       j.msg = 'Kaydediliyor…'; renderSources();
-      const s = await addSource(f.name, text, kind, language?.id, { nbId: at.id, signal });
+      const s = await addSource(f.name, text, kind, language?.id, { nbId: at.id, signal, quiet });
       if (!s) throw new Error('içinde okunabilir metin bulunamadı');
       j.state = 'ok'; j.msg = `Eklendi · ${srcMeta(s)}`; out.push({ name: f.name, text, src: s });
       if (nb?.id !== at.id) { renderSources(); continue; } /* bu arada başka yere geçildi: addSource bildirdi */
-      toast(language ? `${f.name} eklendi · ${language.label}` : `${f.name} eklendi`);
+      if (!quiet) toast(language ? `${f.name} eklendi · ${language.label}` : `${f.name} eklendi`);
       const doi = kind === 'PDF' ? extractDoi(text.slice(0, 6000)) : '';
       if (doi) notify(`${f.name} eklendi. İçinde DOI bulundu: ${doi}`, { kind: 'ok', action: { label: 'Künyeyi getir', run: () => srcEd.edit(s, { doi, fetch: true }) } });
-      else if (files.length === 1) notify(`${f.name} eklendi.`, { kind: 'ok' });
+      else if (files.length === 1 && !quiet) notify(`${f.name} eklendi.`, { kind: 'ok' });
     } catch (err) {
       if (signal?.aborted) { srcJobs.delete(j.id); continue; }
       const m = String(err?.message || err); j.state = 'err'; j.msg = `Eklenemedi: ${m}`;
@@ -4629,7 +4637,7 @@ async function readAtts(t, files, rq) {
   const docs = files.filter((f) => f.ok), read = []; if (!docs.length) return read;
   const at = nb?.id, ctl = beginTask('okuma'); if (!ctl) { giveBack(t, files, rq); toast('Önce süren işi bitir ya da Durdur’a bas.'); return null; }
   if (t && !q.value.trim()) try { localStorage.setItem(draftKey(at), t.slice(0, 20000)); } catch { /* depolama kapalı */ }
-  try { for (const f of docs) { if (ctl.signal.aborted) break; showGen(true, `${f.name} okunuyor…`); read.push(...await ingestFiles([f.file], { signal: ctl.signal })); } }
+  try { for (const f of docs) { if (ctl.signal.aborted) break; showGen(true, `${f.name} okunuyor…`); read.push(...await ingestFiles([f.file], { signal: ctl.signal, quiet: !!nb?.general })); } }
   finally { showGen(false); endTask(ctl); }
   if (!ctl.signal.aborted && nb?.id === at) { saveDraft(); return read; }
   giveBack(t, files.filter((f) => !read.some((r) => r.src && r.name === f.name)), rq); toast('Okuma durduruldu; yazın kutuda duruyor.'); return null;
@@ -4686,7 +4694,7 @@ function sciPlaceholder() {
 /** Kutu boşken görünen yazı: telefonda tek satıra sığar; defterde kullanılan kaynak sayısını da söyler. */
 function paintBoxHint() {
   const on = enabledSources().length;
-  $('#q').placeholder = on ? `${on} kaynağa sor` : 'Sor ya da iş yaptır';
+  $('#q').placeholder = on && !nb?.general ? `${on} kaynağa sor` : 'Sor ya da iş yaptır';
   sciPlaceholder();
 }
 function setSciMode(v) { sciMode = v; try { localStorage.setItem('class-sci', v); } catch {} sciPlaceholder(); if (v === 'off') renderSources(); }

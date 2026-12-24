@@ -3293,7 +3293,7 @@ body.gen #genTop{display:flex}
 .gsFind{display:flex;align-items:center;gap:10px;flex:none;height:42px;padding:0 12px;border-radius:21px;background:var(--pu-s1);color:var(--pu-mu)}
 .gsFind:focus-within{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--pu-ac) 55%,transparent)}
 .gsFind input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:var(--pu-tx);font:inherit;font-size:16px}
-.gsList{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:12px}
+.gsList{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px 0 12px}.gsList>h3:first-child{margin-top:8px}
 .gsNone{margin:18px 12px;color:var(--pu-mu);font-size:14px}
 .gsMo{color:var(--pu-mu)}
 @media (hover:hover){.pu-row>.gsMo{opacity:0}.pu-row:is(:hover,:focus-within,.on)>.gsMo,.gsMo[aria-expanded=true]{opacity:1}}
@@ -3303,22 +3303,63 @@ body.gen #genTop{display:flex}
 .gsF span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (hover:hover){.gsF:hover{background:var(--pu-s1);color:var(--pu-tx)}}
 #genSide.over{position:fixed;inset:0 auto var(--vvBottom,0px) 0;z-index:80;display:flex;width:min(340px,88vw);height:auto;visibility:hidden;transform:translateX(-102%);transition:transform .24s cubic-bezier(.16,1,.3,1),visibility 0s .24s;box-shadow:0 0 40px rgb(0 0 0/.35)}
-.genOpen #genSide.over{visibility:visible;transform:none;transition:transform .24s cubic-bezier(.16,1,.3,1)}
+body.gen.genOpen #genSide.over{visibility:visible;transform:none;transition:transform .24s cubic-bezier(.16,1,.3,1)}
 :root[dir=rtl] #genSide.over{inset:0 0 var(--vvBottom,0px) auto}:root[dir=rtl] body:not(.genOpen) #genSide.over{transform:translateX(102%)}
 #genSide.over~.gsScrim,.gsScrim:has(~#genSide.over){position:fixed;inset:0;z-index:79;display:block;background:rgb(0 0 0/.46);opacity:0;pointer-events:none;transition:opacity .2s}
-.genOpen .gsScrim{opacity:1!important;pointer-events:auto!important}
+body.gen.genOpen .gsScrim{opacity:1!important;pointer-events:auto!important}
 @media (prefers-reduced-motion:reduce){#genSide.over,.gsScrim{transition:none!important}}
 /* yerleşim */
 :root body.gen #cols:not([data-wm=on])>#panelSources{display:none}
-:root body.gen #panelChat{padding:0}
+:root body.gen #panelChat{padding:0;gap:0}
 :root body.gen #panelChat.chFew>.chHead{display:none}
+:root body.gen #panelChat>:is(.chHead,#replyBar,#attList,#ctxInfo,.vcBar){align-self:center;width:min(748px,100% - 32px);margin-inline:auto}
+:root body.gen #panelChat>#composer{align-self:center;width:min(764px,100% - 24px);margin:4px auto calc(12px + env(safe-area-inset-bottom,0px))}
+body.gen .chBody .msgs:not(.inTopic){padding:8px 16px 20px}body.gen .chMain>.chPane{padding-inline:14px}
 @media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
  :root body.gen #cols:not([data-wm=on]){grid-template-columns:minmax(0,1fr);gap:0;padding:0}
  :root body.gen.genOpen #cols:not([data-wm=on]){grid-template-columns:292px minmax(0,1fr)}
- body.genOpen #cols>#genSide{display:flex;width:auto;height:auto;min-height:0}
+ :root body.gen #cols:not([data-wm=on])>#panelChat{border:0;border-radius:0;box-shadow:none;background:transparent}
+ body.gen.genOpen #cols>#genSide{display:flex;width:auto;height:auto;min-height:0;border-inline-end:1px solid var(--pu-ln)}
  .gsFoot .gsF:is([data-k=home],[data-k=menu]){display:none} /* bilgisayarda soldaki rayda */
+ :root body.gen #panelChat .chMain>.msgs:not(.inTopic){padding-inline:max(16px,calc((100% - 740px) / 2))}
+ /* boş ekranda selam ve kutu ortada tek grup; üst çubuk yerinde kalır */
+ :root body.gen #panelChat.chEmpty>#genTop{margin-bottom:auto}
+ :root body.gen #panelChat.chEmpty>#composer{margin-bottom:auto}
 }
-@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){body.gen #cols{padding:0}}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){:root body.gen #cols{padding:0}}
 /* dik telefonda alt menü yerine üst çubuk ve liste */
 @media (max-width:900px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){body.gen #mobM{display:none}}
-/* mesajlar: soru balonu, düz cevap; ad ve saat yalnız ekran okuyucuya ve ⋮ menüsüne */
+/* yan çevrilince liste, yeni sohbet ve öteki yerler sol menüdedir: üst çubukta yinelenmez; liste menünün yanında açılır */
+@media (pointer:coarse) and (max-height:500px) and (min-width:560px){
+ #genTop #genList,#genTop #genNew,#genSide .gsFoot{display:none}
+ #genTop{--pu-l:8px}#genTop .pu-grp .pu-ib{border-radius:22px}
+ html.kbOpen body.gen #genTop{display:none}
+ :root body.gen #panelChat>#composer{width:calc(100% - 28px);margin:2px auto calc(8px + env(safe-area-inset-bottom,0px))}
+ body.gen .chBody .msgs:not(.inTopic){padding:2px 20px 12px}
+ #genSide.over{inset-inline-start:calc(78px + env(safe-area-inset-left,0px));width:min(360px,60vw);padding-inline-start:10px;transform:translateX(-14px);opacity:0;border-inline-end:1px solid var(--pu-ln);transition:opacity .16s,transform .2s cubic-bezier(.16,1,.3,1),visibility 0s .2s}
+ body.gen.genOpen #genSide.over{opacity:1;transition:opacity .16s,transform .2s cubic-bezier(.16,1,.3,1)}
+ .gsScrim{inset-inline-start:calc(78px + env(safe-area-inset-left,0px))!important}
+}
+/* mesajlar: soru balonu, düz cevap. Ad ve saat ekran okuyucuya kalır (saat ⋮ menüsünde de yazar); söyleyecek bir şeyi olan satır (süren cevap, "Yarım kaldı", iğne) görünür */
+body.gen #msgs:not(.inTopic)>.msg.c :is(.mHd.bare,.mNm>b,.mTi){position:absolute;width:1px;height:1px;min-height:0;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+body.gen #msgs:not(.inTopic)>.msg.c{position:relative;margin:0 auto 22px;padding:0;max-width:740px;border-radius:0!important}
+body.gen #msgs:not(.inTopic)>.msg.c.me>.mBd{max-width:min(86%,560px);padding:10px 16px;border-radius:22px 22px 6px 22px;background:color-mix(in srgb,var(--ac) 14%,var(--p))}
+body.gen #msgs:not(.inTopic)>.msg.c>.mBd{line-height:1.62}
+body.gen #msgs:not(.inTopic)>.msg.c :is(.mHd,.mWho,.mNm){gap:0}body.gen #msgs:not(.inTopic)>.msg.c :is(.mNm>:not(b),.mRoute){margin-inline-end:8px} /* gizlenen adın boşluğu kalmasın */
+/* düğmeler: son cevapta hep açık; ötekilerde bilgisayarda üzerine gelince, telefonda mesaja dokununca */
+body.gen #msgs:not(.inTopic)>.msg.c>.acts{position:static;display:flex;flex-wrap:wrap;gap:2px;height:auto;margin:4px 0 -22px -8px;background:none;color:var(--mu);opacity:0;pointer-events:none;transition:opacity .14s}
+body.gen #msgs:not(.inTopic)>.msg.c.me>.acts{margin:4px -8px -22px 0}
+body.gen #msgs:not(.inTopic)>.msg.c.lastA>.acts{margin-bottom:0}
+body.gen #msgs:not(.inTopic)>.msg.c>.acts :is(.rxBtn,.ghost){display:inline-grid;place-items:center;width:34px;height:34px}
+body.gen #msgs:not(.inTopic)>.msg.c:is(.lastA,.sel,.hasRx,:hover,:focus-within)>.acts,body.gen #msgs:not(.inTopic)>.msg.c>.acts:has([aria-expanded=true]){opacity:1;pointer-events:auto}
+body.gen #msgs:not(.inTopic)>.msg.c .mMore{margin:0}
+@media (hover:none){
+ body.gen #msgs:not(.inTopic)>.msg.c>.acts{margin:4px 0 -14px -11px}body.gen #msgs:not(.inTopic)>.msg.c.me>.acts{margin:4px -11px -14px 0}
+ body.gen #msgs:not(.inTopic)>.msg.c>.acts :is(.rxBtn,.ghost){width:40px;height:40px}
+ body.gen #msgs:not(.inTopic)>.msg.c:not(.lastA,.sel,.hasRx,:focus-within)>.acts{height:0;margin-block:0;overflow:hidden}
+ body.gen #msgs:not(.inTopic)>.msg.c.hasRx:not(.lastA,.sel)>.acts :is(.rxBtn,.ghost){display:none}
+}
+/* boş ekran */
+body.gen .chBody .msgs>.pu-empty{max-width:none;padding:16px;color:var(--tx)}
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){:root body.gen #panelChat.chEmpty .chBody .msgs>.pu-empty{padding:44px 16px 28px}}
+@media (pointer:coarse) and (max-height:500px) and (min-width:560px){body.gen .chBody .msgs>.pu-empty{padding:0}body.gen .pu-empty .pu-chip{padding:0 12px;gap:7px}}

@@ -109,9 +109,10 @@ document.addEventListener('keydown', (ev) => {
   const a = document.activeElement; const k = ev.key;
   if (k === 'Tab') { S.pointer = false; setTimeout(() => { const n = document.activeElement; if (n && n !== document.body) { S.cur = n; updateDot(n); } }, 0); return; }
   if (editable(a)) {
-    if (k === 'Escape') { if (a.closest && a.closest('dialog')) return; ev.preventDefault(); a.blur(); return; }
+    if (k === 'Escape') { if (a.closest?.('dialog') || a.matches('.pu-in')) return; ev.preventDefault(); a.blur(); return; } /* pu-in: yerinde ad yazma; Esc'i kendisi "vazgeç" sayar */
     if (a.tagName === 'SELECT') return;
-    const d = DIRS[k]; if (d && (a.tagName === 'INPUT' || !a.value)) { ev.preventDefault(); S.pointer = false; S.cur = a; a.blur(); move(d); }
+    const d = DIRS[k]; if (d && a.value && (d === 'left' || d === 'right') && /^(text|search|url|email|tel|password)$/.test(a.type)) return; /* yazının içinde imleç gezer */
+    if (d && (a.tagName === 'INPUT' || !a.value)) { ev.preventDefault(); S.pointer = false; S.cur = a; a.blur(); move(d); }
     return; /* yazı yazmak klavyeyle gezinme sayılmaz (dokunup yazan kişide odak noktası çıkmasın) */
   }
   S.pointer = false;
