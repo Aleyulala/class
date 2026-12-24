@@ -32,13 +32,13 @@ const P = {
   smile: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8M9 9.5h.01M15 9.5h.01"/>',
 };
 /* ---------- Tema rengi (Saved'deki THEME_COLORS ile aynı renk adları) ---------- */
-const GRAY = '#9aa0a6'; /* Saved ile aynı: varsayılan tema rengi gri */
-const COLORS = [[GRAY, 'Gri (Varsayılan)'], ['#ea4335', 'Kırmızı'], ['#1e8e3e', 'Yeşil'], ['#4285f4', 'Mavi'], ['#f9ab00', 'Sarı'], ['#9334e6', 'Mor'], ['#e52592', 'Pembe'], ['#12b5cb', 'Camgöbeği'], ['#fa7b17', 'Turuncu'], ['#00897b', 'Teal'], ['#3949ab', 'İndigo'], ['#1a73e8', 'Google Mavi'], ['#188038', 'Koyu Yeşil'], ['#1967d2', 'Derin Mavi'], ['#a142f4', 'Açık Mor'], ['#d93025', 'Koyu Kırmızı'], ['#60cdff', 'Açık Mavi']];
-const curColor = () => lsGet('class-theme-color', '') || GRAY;
+/* Renk seçilmemişse '' durur ve temanın kendi mavisi kullanılır (style.css --ac: açıkta #1a73e8, koyuda #60cdff). Gri seçilebilir. */
+const COLORS = [['', 'Varsayılan (mavi)'], ['#9aa0a6', 'Gri'], ['#ea4335', 'Kırmızı'], ['#1e8e3e', 'Yeşil'], ['#4285f4', 'Mavi'], ['#f9ab00', 'Sarı'], ['#9334e6', 'Mor'], ['#e52592', 'Pembe'], ['#12b5cb', 'Camgöbeği'], ['#fa7b17', 'Turuncu'], ['#00897b', 'Teal'], ['#3949ab', 'İndigo'], ['#1a73e8', 'Google Mavi'], ['#188038', 'Koyu Yeşil'], ['#1967d2', 'Derin Mavi'], ['#a142f4', 'Açık Mor'], ['#d93025', 'Koyu Kırmızı'], ['#60cdff', 'Açık Mavi']];
+const curColor = () => lsGet('class-theme-color', '') || '';
 const lum = (h) => { const n = parseInt(h.slice(1), 16); const f = (v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(n >> 16) + .7152 * f((n >> 8) & 255) + .0722 * f(n & 255); };
 function applyAccent() {
   const r = document.documentElement.style, c = curColor();
-  ['--ac', '--ac2', '--acfg', '--ca', '--cb'].forEach((k) => r.removeProperty(k));
+  ['--ac', '--ac2', '--acfg', '--ca', '--cb'].forEach((k) => r.removeProperty(k)); if (!c) return;
   r.setProperty('--ac', c); r.setProperty('--ac2', c); r.setProperty('--acfg', lum(c) > .28 ? '#10131a' : '#ffffff');
   r.setProperty('--ca', `color-mix(in srgb, ${c} 28%, var(--bg))`); r.setProperty('--cb', `color-mix(in srgb, ${c} 14%, var(--bg))`);
 }
@@ -52,7 +52,7 @@ function openThemeColors(anchor) {
   pop = el('div', { className: 'tcPop', role: 'dialog', 'aria-label': 'Tema rengi' }, el('h4', { textContent: 'Tema rengi' }),
     ...COLORS.map(([hex, name]) => {
       const b = el('button', { type: 'button', className: 'tcDot' + (hex === cur ? ' on' : ''), title: name, 'aria-label': name, 'aria-pressed': String(hex === cur) });
-      b.style.setProperty('--c', hex);
+      b.style.setProperty('--c', hex || 'var(--acDef)');
       b.onclick = () => { lsSet('class-theme-color', hex); applyAccent(); closePop(); }; return b;
     }));
   if (window.defterSheet?.sheetize) { window.defterSheet.sheetize(pop, { close: closePop }); pop.querySelector('h4').dataset.drag = '1'; document.body.append(el('div', { className: 'menuScrim tcScrim', onclick: closePop })); }
@@ -157,16 +157,13 @@ function buildNtf() {
   ($('.homeIn') || home).prepend(bar);
 }
 
-/* ---------- Karşılama çipleri ("N defter", "İyi akşamlar!") ---------- */
-function greet() { const h = new Date().getHours(); return h < 5 ? 'İyi geceler!' : h < 12 ? 'Günaydın!' : h < 18 ? 'İyi öğleden sonralar!' : 'İyi akşamlar!'; }
+/* ---------- Selam satırı ("İyi akşamlar · 6 defter") ve Genel sohbet düğmesi (index.html #chips) ---------- */
+function greet() { const h = new Date().getHours(); return h < 5 ? 'İyi geceler' : h < 12 ? 'Günaydın' : h < 18 ? 'İyi günler' : 'İyi akşamlar'; }
 function buildChips() {
-  const h = $('.hRow'); if (!h || $('#chips')) return;
-  const n = el('span', { innerHTML: P.eye && svg(P.eye) }, el('b', { id: 'chipN', textContent: '0 defter' }));
-  const g = el('span', { innerHTML: svg(P.smile) }, el('b', { textContent: greet() }));
+  const c = $('#chipChat'); if (!c || c.onclick) return;
   /* sohbete tek dokunuş: bir deftere bağlı olmayan sorular (app.js generalNb). Ana sayfada yazı kutusu yoktur. */
-  const c = el('button', { type: 'button', id: 'chipChat', title: 'Bir deftere bağlı olmayan sohbeti aç', innerHTML: svg(P.bchat), onclick: () => A().general() }, el('b', { textContent: 'Genel sohbet' }));
-  h.before(el('div', { className: 'chipsRow', id: 'chips' }, n, c, g));
-  const upd = () => { const all = A().notebooks(); $('#chipN').textContent = `${all.length} defter`; c.lastChild.textContent = all.find((x) => x.general)?.title || 'Genel sohbet'; };
+  c.onclick = () => A().general();
+  const upd = () => { const all = A().notebooks(), n = all.filter((x) => !x.general).length; $('#hiTx').textContent = greet(); $('#chipN').textContent = n ? `${n} defter` : ''; c.lastElementChild.textContent = all.find((x) => x.general)?.title || 'Genel sohbet'; };
   upd(); new MutationObserver(upd).observe($('#nbGrid'), { childList: true });
 }
 
@@ -236,7 +233,7 @@ function buildToTop() {
     const t = area(); const max = t.scrollHeight - t.clientHeight, y = t.scrollTop;
     const top = y <= 20, lbl = top ? 'Aşağı in' : 'Yukarı çık';
     b.style.setProperty('--progress', max > 0 ? Math.min(100, Math.max(0, (y / max) * 100)) : 0);
-    b.classList.toggle('b', top); b.classList.toggle('off', max < 40);
+    b.classList.toggle('b', top); b.classList.toggle('off', max < 40); document.body.classList.toggle('flTop', top || max < 40);
     b.title = lbl; b.setAttribute('aria-label', lbl);
     document.body.classList.toggle('flMid', max >= 40 && !top && y < max - 24 && !qe()?.checked);
   };

@@ -4305,7 +4305,7 @@ async function appOp(c, { voice = false } = {}) {
       if (!c.name) {
         if (!nb) { T.open(); return hush('Tema renkleri açıldı.'); }
         const cur = cols.find((x) => x.id === T.current());
-        return tell(`**Tema rengi** · şu an: ${cur?.name || 'Gri'}. Dokun ya da “tema rengini mavi yap” yaz.`, picks(cols.map((x) => ({ label: x.name, say: `tema rengini ${x.name.replace(/\s*\(.*\)$/, '').toLocaleLowerCase('tr')} yap`, hex: x.id }))));
+        return tell(`**Tema rengi** · şu an: ${cur?.name || 'Varsayılan'}. Dokun ya da “tema rengini mavi yap” yaz.`, picks(cols.map((x) => ({ label: x.name, say: `tema rengini ${x.name.replace(/\s*\(.*\)$/, '').toLocaleLowerCase('tr')} yap`, hex: x.id || 'var(--acDef)' }))));
       }
       const hit = pickColor(cols, c.name);
       if (!hit) return tell(`“${qt(c.name, 30)}” adında bir tema rengi yok. Renkler: ${cols.map((x) => x.name.replace(/\s*\(.*\)$/, '')).join(', ')}.`, { ok: false });
@@ -6403,17 +6403,9 @@ function visibleNotebooks() {
   const by = { recent: (a, b) => b.updatedAt - a.updatedAt, name: (a, b) => a.title.localeCompare(b.title, 'tr'), created: (a, b) => b.createdAt - a.createdAt }[home.sort];
   return list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || by(a, b));
 }
-/* ---- Plus UI / Saved "pürüzsüz" yazı kartları (Saved LinkCard + BrandLogoCard + Sabitlenmiş Gönderi, 1:1) ----
-   Kapak: deftere özgü renk tonu, nokta ızgara, cam simge kutusu ve hap; solda Sabitle, sağda mesaj sayısı.
-   Altında kutusuz akış: meta, başlık, açıklama, zaman ve "Daha" (seçenekler). */
-const PX = {
-  add: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.8 2H7.2C5.1 2 3.4 3.7 3.4 5.8v14.1c0 1.8 1.3 2.6 2.9 1.7l4.9-2.7c.5-.3 1.4-.3 1.9 0l4.9 2.7c1.6.9 2.9.1 2.9-1.7V5.8C20.6 3.7 18.9 2 16.8 2Z"/><path d="M12 7.5v6M9 10.5h6"/></svg>',
-  tick: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.8 2H7.2C5.1 2 3.4 3.7 3.4 5.8v14.1c0 1.8 1.3 2.6 2.9 1.7l4.9-2.7c.5-.3 1.4-.3 1.9 0l4.9 2.7c1.6.9 2.9.1 2.9-1.7V5.8C20.6 3.7 18.9 2 16.8 2Z"/><path d="m9.2 10.4 1.8 1.8 3.8-3.8"/></svg>',
-  msg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v3c0 4-2 6-6 6h-.5c-.3 0-.6.2-.8.4l-1.5 2c-.7.9-1.7.9-2.4 0l-1.5-2c-.2-.2-.5-.4-.8-.4H8c-4 0-6-1-6-6V8c0-4 2-6 6-6h6"/><circle cx="19.5" cy="4.5" r="2.5"/></svg>',
-  rank: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4.5M12 2v5M16 2v4.5"/><circle cx="12" cy="15" r="7"/><path d="m12 11.6 1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5 2.2-.3z"/></svg>',
-  doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v10c0 3-1.5 5-5 5H8c-3.5 0-5-2-5-5V7c0-3 1.5-5 5-5h8c3.5 0 5 2 5 5Z"/><path d="M14.5 4.5v2c0 1.1.9 2 2 2h2M8 13h4M8 17h8"/></svg>',
-  nb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v15H6.5A2.5 2.5 0 0 0 4 20.5 2.5 2.5 0 0 0 6.5 23H18"/></svg>',
-};
+/* ---- Defter kartları ----
+   Kapak: deftere özgü renk ve simge. Altında ad, kaynak sayısı ve son açılış. Sağda ⋮ (seçenekler); sabit defterde kapakta iğne durur,
+   bilgisayarda üzerine gelince sabitleme düğmesi çıkar. En üstte tek geniş kart: sabitlenen ya da kaldığın defter. */
 const pxHue = (t) => { let h = 0; for (const ch of String(t || '')) h = (h * 31 + ch.codePointAt(0)) % 360; return h; };
 function pxAgo(t) {
   const d = (Date.now() - (t || 0)) / 60000;
@@ -6427,35 +6419,28 @@ function nbMenu(anchor, n) {
     { icon: 'pin', label: n.pinned ? 'Sabitlemeyi kaldır' : 'En üste sabitle', run: async () => { n.pinned = !n.pinned; await DB.put('notebooks', n); renderHome(); } },
     '-', { icon: 'trash', label: 'Sil', danger: true, run: () => deleteNb(n) }]);
 }
-function pxCover(n, info) {
-  const h = pxHue(n.title + (n.icon || ''));
-  const cov = el('div', { className: 'pxCov' }); cov.style.setProperty('--h', h);
-  cov.append(el('span', { className: 'pxSpot', 'aria-hidden': 'true' }), el('span', { className: 'pxDots', 'aria-hidden': 'true' }),
-    el('span', { className: 'pxTile', textContent: n.icon || '📘' }),
-    el('span', { className: 'pxPill' }, el('i'), el('b', { textContent: info.src ? `${info.src} kaynak` : n.general ? 'sohbet' : 'boş defter' })));
-  const pin = el('button', { type: 'button', className: 'pxBm' + (n.pinned ? ' added' : ''), title: n.pinned ? 'Sabitlendi' : 'Sabitle', ariaLabel: n.pinned ? `${n.title}: sabitlemeyi kaldır` : `${n.title}: sabitle`, innerHTML: n.pinned ? PX.tick : PX.add },
-    el('span', { className: 'pxBmT', textContent: n.pinned ? 'Sabitlendi' : 'Sabitle' }));
-  pin.onclick = async (e) => { e.stopPropagation(); n.pinned = !n.pinned; await DB.put('notebooks', n); renderHome(); };
-  const cm = el('span', { className: 'pxCm', title: `${info.msg} mesaj`, innerHTML: PX.msg }, el('b', { textContent: String(info.msg) }));
-  cov.append(el('div', { className: 'pxTop' }, pin, cm));
-  return cov;
+function pxCover(n) {
+  const cov = el('div', { className: 'pxCov', 'aria-hidden': 'true' }, el('span', { className: 'pxEmo', textContent: n.icon || '📘' }));
+  cov.style.setProperty('--h', pxHue(n.title + (n.icon || ''))); return cov;
 }
+const PIN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l-1 6 4 4v2H6v-2l4-4z"/><path d="M12 15v6"/></svg>';
+const DOTS_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="19" r="1.75"/></svg>';
 function pxCard(n, info, { pinned = false } = {}) {
-  const more = el('button', { type: 'button', className: 'pxMore', textContent: 'Daha', ariaLabel: `${n.title}: seçenekler`, ariaHaspopup: 'menu' });
+  const more = el('button', { type: 'button', className: 'pxMore', ariaLabel: `${n.title}: seçenekler`, title: 'Seçenekler', ariaHaspopup: 'menu', innerHTML: DOTS_SVG });
   more.onclick = (e) => { e.stopPropagation(); nbMenu(more, n); };
-  const label = n.pinned ? 'sabit' : n.general ? 'sohbet' : 'defter';
-  const desc = n.general && !info.titles.length ? 'Bir deftere bağlı olmayan sorular ve cevapları burada durur.' : info.titles.length ? info.titles.slice(0, 3).join(' · ') + (info.titles.length > 3 ? ` +${info.titles.length - 3}` : '') : 'Henüz kaynak yok — PDF, metin ya da web adresi ekleyip sohbete başla.';
+  const pin = el('button', { type: 'button', className: 'pxBm' + (n.pinned ? ' added' : ''), title: n.pinned ? 'Sabitlemeyi kaldır' : 'En üste sabitle', ariaLabel: n.pinned ? `${n.title}: sabitlemeyi kaldır` : `${n.title}: sabitle`, innerHTML: PIN_SVG });
+  pin.onclick = async (e) => { e.stopPropagation(); n.pinned = !n.pinned; await DB.put('notebooks', n); renderHome(); };
+  const at = n.updatedAt || n.createdAt, T = info.titles;
+  const desc = T.length ? T.slice(0, 3).join(' · ') + (T.length > 3 ? ` +${T.length - 3}` : '') : n.general ? 'Bir deftere bağlı olmayan sorular ve cevapları' : 'Dosya, metin ya da web adresi ekleyerek başla';
+  const meta = [n.general ? '' : info.src ? `${info.src} kaynak` : 'Kaynak yok', info.msg && (n.general || pinned) ? `${info.msg} mesaj` : ''].filter(Boolean);
   const card = el('article', { className: 'pxCard' + (pinned ? ' pxPin' : ''), role: 'button', tabIndex: 0, ariaLabel: `${n.title} not defterini aç` },
-    pxCover(n, info),
+    pxCover(n), pin,
     el('div', { className: 'pxTxt' },
-      el('div', { className: 'pxHd' },
-        pinned ? el('div', { className: 'pxLbl', textContent: label }) : el('div', { className: 'pxMeta', innerHTML: PX.nb }, el('span', { textContent: n.general ? `${info.msg} mesaj` : `${info.src} kaynak` }), el('em', { textContent: '·' }), el('span', { className: 'pxLbl', textContent: label })),
-        el('h3', { className: 'pxTtl', textContent: n.title || 'Adsız not defteri' }),
-        el('p', { className: 'pxDesc', textContent: desc })),
-      el('div', { className: 'pxFt' },
-        pinned ? el('span', { className: 'pxUpd' }, el('b', { textContent: 'Güncellendi' }), el('time', { textContent: fmtDate(n.updatedAt || n.createdAt) }))
-          : el('time', { textContent: pxAgo(n.updatedAt || n.createdAt), title: fmtDate(n.updatedAt || n.createdAt) }),
-        more)));
+      pinned && el('span', { className: 'pxLbl', textContent: n.pinned ? 'Sabitlenen' : 'Kaldığın yerden devam et' }),
+      el('h3', { className: 'pxTtl', textContent: n.title || 'Adsız not defteri' }),
+      el('p', { className: 'pxDesc', textContent: desc }),
+      el('div', { className: 'pxMeta' }, ...meta.map((x) => el('span', { textContent: x })), el('time', { textContent: pxAgo(at), title: fmtDate(at) })),
+      more));
   card.onclick = () => openNb(n.id);
   card.onkeydown = (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNb(n.id); } };
   card.oncontextmenu = (e) => { e.preventDefault(); nbMenu(more, n); };
@@ -6463,26 +6448,26 @@ function pxCard(n, info, { pinned = false } = {}) {
 }
 async function renderHome() {
   const grid = $('#nbGrid'), me = ++home.draw;
-  $('#homeTitle').textContent = home.filter === 'pinned' ? 'Sabitlenen not defterleri' : home.query ? `“${home.query}” için sonuçlar` : 'Son not defterleri';
+  $('#homeTitle').textContent = home.query ? `“${home.query}” için sonuçlar` : home.filter === 'pinned' ? 'Sabitlenenler' : 'Not defterlerin';
   $('#filterLabel').textContent = FILTERS[home.filter];
-  const hr = $('.homeMain .hRow'); if (hr && !hr.querySelector('.pxSecIc')) hr.prepend(el('span', { className: 'pxSecIc', innerHTML: PX.doc }));
+  const hr = $('.homeMain .hRow');
   const num = await LITE.home(notebooks.map((n) => n.id)); if (me !== home.draw) return; /* bu arada yeniden istendi: onu sonraki çizer (kartlar iki kez dizilmesin) */
   const info = (n) => num.get(n.id) || { src: 0, titles: [], msg: 0 };
   home.off?.(); home.off = null; grid.replaceChildren();
-  /* Sabitlenmiş Gönderi: ilk sabit defter (yoksa en son açılan) büyük kartla, listenin üstünde */
+  /* En üstteki geniş kart: ilk sabit defter, yoksa en son açılan */
   let sec = $('#pxPinSec');
-  if (!sec) { sec = el('section', { className: 'pxSec', id: 'pxPinSec', 'aria-label': 'Sabitlenmiş not defteri' }); hr?.before(sec); }
+  if (!sec) { sec = el('section', { className: 'pxSec', id: 'pxPinSec', 'aria-label': 'Sabitlenen ya da son açılan defter' }); hr?.before(sec); }
   const own = notebooks.some((n) => !n.general); /* Genel sohbet ancak sabitlenirse öne çıkar */
   const feat = !home.query && home.filter === 'all' ? notebooks.filter((n) => n.pinned || !n.general).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0))[0] : null;
   sec.hidden = !feat;
-  if (feat) sec.replaceChildren(el('h2', { className: 'pxSecH', innerHTML: PX.rank }, el('span', { textContent: feat.pinned ? 'Sabitlenmiş Gönderi' : 'Son Açılan' })), pxCard(feat, info(feat), { pinned: true }));
+  if (feat) sec.replaceChildren(pxCard(feat, info(feat), { pinned: true }));
   if (!own) { const add = el('button', { className: 'nbNew', type: 'button', ariaLabel: 'Yeni not defteri oluştur' }, el('span', { className: 'nbPlus', innerHTML: IC.plus }), el('b', { textContent: 'Yeni not defteri' })); add.onclick = createNb; grid.append(add); }
   const list = visibleNotebooks().filter((n) => n !== feat); const BATCH = 8; if (!home.shown) home.shown = BATCH;
   const mkCard = (n) => pxCard(n, info(n));
   let at = 0;
   const loadMore = () => { const next = list.slice(at, Math.min(list.length, at + (at ? BATCH : home.shown))); next.forEach((n) => grid.insertBefore(mkCard(n), sent || null)); at += next.length; home.shown = Math.max(home.shown, at); if (at >= list.length && sent) { sent.remove(); sent = null; } };
   let sent = null;
-  if (list.length > home.shown) { sent = el('div', { className: 'nbSent', 'aria-hidden': 'true' }, el('span', { className: 'nbCard sk' }), el('span', { className: 'nbCard sk' })); grid.append(sent); }
+  if (list.length > home.shown) { sent = el('div', { className: 'nbSent', 'aria-hidden': 'true' }, el('span', { className: 'pxSk' }), el('span', { className: 'pxSk' })); grid.append(sent); }
   loadMore();
   if (sent) {
     const hm = $('#home'); let raf = 0;

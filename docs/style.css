@@ -1,9 +1,9 @@
 @font-face{font-family:'Google Sans Text';font-style:normal;font-weight:400;font-display:swap;src:local('Google Sans Text'),local('Google-Sans-Text'),url(https://fonts.gstatic.com/s/googlesanstext/v16/5aUu9-KzpRiLCAt4Unrc-xIKmCU5qEp2iw.woff2) format('woff2')}
 @font-face{font-family:'Google Sans Text';font-style:normal;font-weight:700;font-display:swap;src:local('Google Sans Text'),local('Google-Sans-Text'),url(https://fonts.gstatic.com/s/googlesanstext/v16/5aUp9-KzpRiLCAt4Unrc-xIKmCU5oPFTnmhjtg.woff2) format('woff2')}
 @font-face{font-family:'Google Sans Mono';font-style:normal;font-weight:400;font-display:swap;src:local('Google Sans Mono'),local('Google-Sans-Mono'),url(https://fonts.gstatic.com/s/googlesansmono/v4/P5sUzYWFYtnZ_Cg-t0Uq_rfivrdYH4RE8-pZ5gQ1abT53wVQGrk.woff2) format('woff2')}
-:root{--linkC:var(--ac);--bg:#f8f9fa;--p:#ffffff;--p2:#f0f4f9;--p3:#e6ecf5;--pill:#f0f4f9;--line:rgba(0,0,0,.07);--tx:#1f1f1f;--mu:#5f6368;--ac:#1a73e8;--acfg:#fff;--ac2:#1a73e8;--ok:#188a57;--er:#d93025;--ca:#dbe7fb;--cb:#c7d6f2;--sh:0 10px 30px rgba(0,0,0,.08)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1e1e1e;--p:#252526;--p2:#2d2d30;--p3:#363639;--pill:#303031;--line:rgba(255,255,255,.07);--tx:#fffdfc;--mu:#989b9f;--ac:#60cdff;--acfg:#0d1b24;--ac2:#60cdff;--ok:#4ade80;--er:#f87171;--ca:#22345a;--cb:#141824;--sh:0 14px 36px rgba(0,0,0,.45);color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#1e1e1e;--p:#252526;--p2:#2d2d30;--p3:#363639;--pill:#303031;--line:rgba(255,255,255,.07);--tx:#fffdfc;--mu:#989b9f;--ac:#60cdff;--acfg:#0d1b24;--ac2:#60cdff;--ok:#4ade80;--er:#f87171;--ca:#22345a;--cb:#141824;--sh:0 14px 36px rgba(0,0,0,.45);color-scheme:dark}
+:root{--acDef:#1a73e8;--soft:#f3f6fb;--softH:#e7edf6;--cvS:78%;--cvA:93%;--cvB:85%;--linkC:var(--ac);--bg:#f8f9fa;--p:#ffffff;--p2:#f0f4f9;--p3:#e6ecf5;--pill:#f0f4f9;--line:rgba(0,0,0,.07);--tx:#1f1f1f;--mu:#5f6368;--ac:#1a73e8;--acfg:#fff;--ac2:#1a73e8;--ok:#188a57;--er:#d93025;--ca:#dbe7fb;--cb:#c7d6f2;--sh:0 10px 30px rgba(0,0,0,.08)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--acDef:#60cdff;--soft:#272729;--softH:#323235;--cvS:34%;--cvA:30%;--cvB:17%;--bg:#1e1e1e;--p:#252526;--p2:#2d2d30;--p3:#363639;--pill:#303031;--line:rgba(255,255,255,.07);--tx:#fffdfc;--mu:#989b9f;--ac:#60cdff;--acfg:#0d1b24;--ac2:#60cdff;--ok:#4ade80;--er:#f87171;--ca:#22345a;--cb:#141824;--sh:0 14px 36px rgba(0,0,0,.45);color-scheme:dark}}
+:root[data-theme="dark"]{--acDef:#60cdff;--soft:#272729;--softH:#323235;--cvS:34%;--cvA:30%;--cvB:17%;--bg:#1e1e1e;--p:#252526;--p2:#2d2d30;--p3:#363639;--pill:#303031;--line:rgba(255,255,255,.07);--tx:#fffdfc;--mu:#989b9f;--ac:#60cdff;--acfg:#0d1b24;--ac2:#60cdff;--ok:#4ade80;--er:#f87171;--ca:#22345a;--cb:#141824;--sh:0 14px 36px rgba(0,0,0,.45);color-scheme:dark}
 *{box-sizing:border-box}html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.55 'Google Sans Text',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -53,20 +53,6 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--p);color
 .home{flex:1;overflow:auto;padding:28px max(16px,env(safe-area-inset-left,0px)) 40px}
 .homeIn{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
 .homeIn h1{margin:0;font-size:clamp(26px,5vw,38px);font-weight:700;letter-spacing:-.01em}
-.nbGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:18px}
-.nbNew,.nbCard{min-height:176px;border-radius:12px;position:relative;display:flex;flex-direction:column;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:transform .18s,border-color .18s,box-shadow .18s}
-.nbNew{align-items:center;justify-content:center;gap:10px;background:transparent;border:1.5px dashed var(--line);color:var(--mu)}
-.nbNew:hover{border-color:var(--ac);color:var(--ac);transform:translateY(-2px)}
-.nbPlus{width:54px;height:54px;border-radius:12px;background:var(--p3);display:grid;place-items:center;font-size:28px;line-height:1;color:var(--tx)}
-.nbCard{background:radial-gradient(circle at 50% 0,var(--ca),var(--cb));border:1px solid var(--line);padding:16px;gap:6px;justify-content:flex-end;overflow:hidden;color:#fff}
-.nbCard::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px);background-size:12px 12px;pointer-events:none}
-.nbCard:hover{transform:translateY(-3px);box-shadow:var(--sh);border-color:rgba(255,255,255,.2)}
-.nbIco{position:absolute;top:14px;left:14px;width:46px;height:46px;border-radius:12px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);display:grid;place-items:center;font-size:22px;font-weight:700;backdrop-filter:blur(8px)}
-.nbCard b{position:relative;font-size:16px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.nbCard small{position:relative;color:rgba(255,255,255,.72);font-size:12px}
-.nbDel{position:absolute;top:10px;right:10px;width:30px;height:30px;border-radius:12px;border:0;background:rgba(0,0,0,.35);color:#fff;cursor:pointer;opacity:0;transition:opacity .15s}
-.nbCard:hover .nbDel,.nbDel:focus-visible{opacity:1}.nbDel:hover{background:var(--er)}
-@media (hover:none){.nbDel{opacity:.85}}
 /* --- Kaynak ekle penceresi --- */
 .drop{border:1.5px dashed var(--line);border-radius:12px;padding:30px 16px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;text-align:center;transition:border-color .18s,background .18s}
 .drop:hover,.drop.over{border-color:var(--ac);background:var(--p2)}.dropIco{width:46px;height:46px;border-radius:12px;background:var(--p3);display:grid;place-items:center;font-size:20px}
@@ -102,24 +88,7 @@ body.in-nb .logoLink{display:none}
 .hRow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:22px}.hRow h1{font-size:clamp(24px,5vw,34px);font-weight:500;letter-spacing:-.01em;line-height:1.25}
 .newPill{display:inline-flex;align-items:center;gap:10px;margin:14px 0 8px;background:var(--ac);color:var(--acfg);border:0;border-radius:99px;padding:14px 24px;font-weight:700;font-size:15.5px;cursor:pointer;transition:transform .18s,filter .18s;align-self:flex-start;width:max-content}
 .newPill:hover{filter:brightness(1.07);transform:translateY(-1px)}.newPill svg{width:20px;height:20px}
-.nbGrid{display:flex;flex-direction:column;margin-top:6px}
-.nbNew{display:none}
-.nbCard{display:flex;flex-direction:row;align-items:center;gap:16px;padding:14px 4px;border-bottom:1px solid var(--line);cursor:pointer;background:none;color:var(--tx);min-height:64px;position:relative;border-radius:0;transition:background .15s}
-.nbCard::before{display:none}.nbCard:hover{background:var(--p);transform:none;box-shadow:none;border-color:var(--line)}
-.nbIco{position:static;width:38px;height:38px;border-radius:12px;background:none;border:0;backdrop-filter:none;font-size:26px;display:grid;place-items:center;flex:none}
-.nbT{flex:1;min-width:0;display:flex;flex-direction:column}.nbT b{font-size:17px;font-weight:400;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;position:static}.nbT small{color:var(--mu);font-size:12.5px;position:static}
-.nbMore{width:40px;height:40px;border-radius:50%;border:0;background:none;color:var(--tx);display:grid;place-items:center;cursor:pointer;opacity:1;position:static}.nbMore:hover{background:var(--p3)}
-.moreRow{align-self:flex-end;background:none;border:0;color:var(--tx);font-size:16px;padding:22px 8px 8px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}.moreRow:hover{color:var(--ac)}
 .empty{padding:24px 4px}
-@media (min-width:901px){
- .nbGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:16px}
- .nbNew{display:flex}.newPill{display:none}
- .nbCard{flex-direction:column;align-items:stretch;justify-content:flex-end;min-height:176px;padding:16px;border:1px solid var(--line);border-radius:12px;background:radial-gradient(circle at 50% 0,var(--ca),var(--cb));color:#fff;overflow:hidden;gap:6px}
- .nbCard::before{display:block}.nbCard:hover{background:radial-gradient(circle at 50% 0,var(--ca),var(--cb));transform:translateY(-3px);box-shadow:var(--sh);border-color:rgba(255,255,255,.2)}
- .nbIco{position:absolute;top:14px;left:14px;width:46px;height:46px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(8px)}
- .nbT{position:relative}.nbT b{font-size:16px;font-weight:600;color:#fff;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.nbT small{color:rgba(255,255,255,.72)}
- .nbMore{position:absolute;top:8px;right:8px;color:#fff;background:rgba(0,0,0,.28);width:34px;height:34px}.moreRow{grid-column:1/-1}
-}
 /* açılır menü */
 .menu{position:fixed;z-index:60;min-width:240px;max-width:min(92vw,340px);background:var(--p);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:var(--sh);display:flex;flex-direction:column}
 .menu button{display:flex;align-items:center;gap:14px;background:none;border:0;border-radius:12px;padding:11px 12px;color:var(--tx);font-size:15px;text-align:left;cursor:pointer}
@@ -156,7 +125,6 @@ input.chk:checked{background:var(--ac);border-color:var(--ac)}input.chk:checked:
 @media (max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:900px){.panel{display:none}.cols[data-tab=sources] #panelSources,.cols[data-tab=chat] #panelChat{display:flex}
  .composer textarea{font-size:16px;line-height:1.35;height:24px}.composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
-@media (max-width:900px){.nbCard{border:0;border-bottom:1px solid var(--line)}}
 .pillAct{white-space:nowrap;font-size:14px;padding:12px 8px}
 
 /* ================= Plus UI köşe / düğme / fayans dili =================
@@ -185,19 +153,11 @@ input.chk:checked{background:var(--ac);border-color:var(--ac)}input.chk:checked:
 /* fayans: not defteri kartı, stüdyo düğmeleri, kaynak ve not satırları */
 .grid .btn{border-radius:var(--rt);background:var(--btn);padding:12px}.grid .btn:hover{background:var(--btnh);color:var(--tx)}
 .list.notes li,.preset{border-radius:var(--rt)}
-.nbCard{border-radius:0}
-@media (max-width:900px){
-  .nbGrid{gap:0}
-  .nbCard{border:0;border-bottom:1px solid var(--line)}
-}
-@media (min-width:901px){.nbCard,.nbNew{border-radius:var(--rt)}}
-.nbIco{border-radius:12px}
 .msg.me{border-radius:var(--rt);background:var(--btn)}
 .cite-chip{border-radius:12px;background:var(--btn)}
 .drop,.dropIco{border-radius:var(--rt)}.dropIco{border-radius:12px}
 dialog{border-radius:var(--rp)}
 .logo{border-radius:12px}
-.nbPlus{border-radius:12px;background:var(--btn)}
 .ib.gear .dot{border-color:var(--btn)}
 @media (min-width:901px){.nbT{flex:0 0 auto;margin-top:auto}}
 
@@ -233,7 +193,6 @@ dialog.vw{width:min(920px,96vw);max-width:none;height:min(86vh,820px);padding:0;
 #focusDot.on{opacity:1;transform:scale(1)}
 @media (prefers-reduced-motion:reduce){#focusDot{transition:none}}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-.nbCard:focus-visible{outline-offset:-2px}
 .srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .helpT{border-collapse:collapse;width:100%;font-size:14px}.helpT th{text-align:left;font-weight:600;padding:7px 10px 7px 0;color:var(--ac);white-space:nowrap;vertical-align:top}.helpT td{padding:7px 0;color:var(--tx)}.helpT tr+tr{border-top:1px solid var(--line)}
 
@@ -560,18 +519,14 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .qeI:checked~.qeL>:nth-child(10){inset-inline-end:118px}.qeI:checked~.qeL>:nth-child(11){bottom:118px;inset-inline-end:42px}.qeI:checked~.qeL>:nth-child(12){bottom:42px;inset-inline-end:118px}
 .qeI:checked~.qeL>:nth-child(13){bottom:118px;inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(14){bottom:80px;inset-inline-end:118px}.qeI:checked~.qeL>:nth-child(15){bottom:118px;inset-inline-end:118px}
 @media (max-width:900px){.qeF{bottom:calc(86px + env(safe-area-inset-bottom,0px));inset-inline-end:70px}body.inNb.inChat:not(#_) .qeF{bottom:calc(176px + env(safe-area-inset-bottom,0px))}.mobM.isHome .mobB span{display:none}.mobM.isHome .mobB{min-width:52px}}
-.ntfBar{position:relative;display:flex;align-items:center;gap:10px;padding:8px;margin:0 0 14px;border-radius:12px;background:rgba(30,30,30,.92);border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 24px rgba(0,0,0,.25)}
-:root[data-theme="light"] .ntfBar{background:#fff;border-color:rgba(0,0,0,.08);box-shadow:0 8px 24px rgba(0,0,0,.06)}
-@media (prefers-color-scheme:light){:root:not([data-theme]) .ntfBar{background:#fff;border-color:rgba(0,0,0,.08);box-shadow:0 8px 24px rgba(0,0,0,.06)}}
-.ntfX{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:12px;background:var(--btn);color:var(--tx);cursor:pointer;padding:0}.ntfX:hover{color:var(--ac)}.ntfX svg{width:17px;height:17px}
-.ntfS{position:relative;flex:1;height:36px;min-width:0}
+.ntfBar{position:relative;display:flex;align-items:center;gap:8px;padding:4px 6px;margin:0 0 12px;border-radius:14px;background:var(--soft)}
+.ntfX{position:relative;flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--tx);cursor:pointer;padding:0}.ntfX:hover{color:var(--ac)}.ntfX svg{width:17px;height:17px}
+.ntfS{position:relative;flex:1;height:34px;min-width:0}
 .ntfSl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:14px;opacity:0;transform:translateX(-14px);pointer-events:none;transition:all .35s cubic-bezier(.16,1,.3,1)}
 .ntfSl.on{opacity:1;transform:none;pointer-events:auto}
 .ntfSl a{color:var(--tx);text-decoration:none;font-weight:600;font-size:14px;letter-spacing:.28em;text-transform:uppercase;white-space:nowrap}.ntfSl a:hover,.ntfSl a:focus-visible{color:var(--ac)}.ntfAmp{opacity:.6;letter-spacing:0}
 .ntfDots{flex:none;display:flex;align-items:center;gap:6px;padding-right:8px}
 .ntfDots button{width:14px;height:6px;border:0;border-radius:6px;background:rgba(127,127,127,.4);padding:0;cursor:pointer;transition:width .25s,background .25s}.ntfDots button.on{width:28px;background:var(--tx);opacity:.85}
-.chipsRow{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
-.chipsRow span{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:var(--rt,12px);background:var(--p);border:0!important;font-size:13.5px}.chipsRow svg{width:18px;height:18px;opacity:.85}.chipsRow b{font-weight:500}
 /* telefonda alt menüdeki Koyu/Açık yerine #Sohbet geldi (Saved gibi): tema düğmesi ana sayfanın üst çubuğunda kalır */
 @media (max-width:900px){body.inNb:not(#_) #themeBtn{display:none}}
 @media (prefers-reduced-motion:reduce){.qeL>*,.ntfSl,.fCls{transition:none}}
@@ -591,7 +546,7 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 :where(svg[fill="none"]),svg.line{stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .top .ib svg,.top .ib .ibi{width:20px;height:20px}
 .mobB svg{width:20px;height:20px}
-.dwItem .mi svg,.qeF svg,.spIco svg,.spGo svg,.spClr svg,.spItIco svg,.ntfX svg,.plIc svg,.fsBar svg,.menu .mi svg,.chipsRow svg{width:18px;height:18px}
+.dwItem .mi svg,.qeF svg,.spIco svg,.spGo svg,.spClr svg,.spItIco svg,.ntfX svg,.plIc svg,.fsBar svg,.menu .mi svg{width:18px;height:18px}
 .wmB svg,.plNext svg,.mc svg{width:16px;height:16px}
 .mobB svg,.qeF svg,.dwItem svg{opacity:.85}
 #themeBtn svg{width:20px;height:20px}
@@ -789,13 +744,12 @@ dialog.ct .ctSend svg{width:14px;height:14px}
 
 /* ---- Sonsuz kaydırma: sayfa boyu zıplamasın; altta aynı boyda iskelet kartlar, kaydırdıkça yenileri belirir ---- */
 .nbSent{display:contents}
-.nbCard.sk{pointer-events:none;border:1px solid var(--line);background:linear-gradient(100deg,var(--p) 30%,var(--p2) 50%,var(--p) 70%);background-size:300% 100%;animation:skel 1.4s ease-in-out infinite}
+.pxSk{aspect-ratio:16/12;border-radius:18px;pointer-events:none;background:linear-gradient(100deg,var(--p) 30%,var(--p2) 50%,var(--p) 70%);background-size:300% 100%;animation:skel 1.4s ease-in-out infinite}
 @keyframes skel{from{background-position:100% 0}to{background-position:0 0}}
-@media (prefers-reduced-motion:reduce){.nbCard.sk{animation:none}}
+@media (prefers-reduced-motion:reduce){.pxSk{animation:none}}
 /* ---- Aşağı kaydırdıkça belirme (Blogger yorumları gibi) ---- */
 .rv{opacity:0;transform:translateY(22px);transition:opacity .5s cubic-bezier(.16,1,.3,1) var(--rvd,0ms),transform .5s cubic-bezier(.16,1,.3,1) var(--rvd,0ms);will-change:opacity,transform}
 .rv.in{opacity:1;transform:none}
-.nbCard.rv,.nbCard.rv.in{transition-property:opacity,transform,border-color,box-shadow}
 @media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}}
 
 /* =====================================================================
@@ -824,7 +778,7 @@ html,body{height:100%}@supports (height:100dvh){body{height:var(--vvh,100dvh)}}
  #panelChat .disc,#panelChat #ctxInfo:empty{display:none}
 
  .qeF{bottom:calc(56px + env(safe-area-inset-bottom,0px))!important}
- .ntfBar{margin-bottom:8px}.chipsRow{margin-bottom:8px}
+ .ntfBar{margin-bottom:8px}.hiRow{margin-bottom:10px}
 }
 @media (min-width:901px) and (max-height:600px){.cols{overflow-y:auto}.cols>.panel{min-height:calc(var(--vvh,100dvh) - 76px)}}
 /* --- tablet dikey: içerik çok yayılmasın --- */
@@ -845,6 +799,7 @@ html,body{height:100%}@supports (height:100dvh){body{height:var(--vvh,100dvh)}}
 @media (prefers-reduced-motion:reduce){.qeF,.tTb{transition:none}}
 @media (max-width:900px){.tTb{bottom:calc(86px + env(safe-area-inset-bottom,0px))}body.inNb.inChat:not(#_) .tTb{display:none}}
 @media (max-width:900px) and (max-height:560px){.tTb{bottom:calc(56px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:900px){.tTb{inset-inline-end:16px}body.flTop .tTb{opacity:0;visibility:hidden;pointer-events:none}.qeF{inset-inline-end:62px}body.flTop .qeF{inset-inline-end:16px}}
 
 /* --- Ayarlar ve Kurulum --- */
 dialog.set>.stBody{max-width:720px;padding:22px 16px 28px;gap:16px}
@@ -1280,7 +1235,7 @@ body .VIpgJd-ZVi9od-aZ2wEe>*,body .VIpgJd-ZVi9od-aZ2wEe .VIpgJd-ZVi9od-aZ2wEe-Jt
 .sheetIcon{display:inline-grid;place-items:center;width:56px;height:56px;border-radius:12px;background:var(--p3);color:var(--tx)}
 
 /* ---------- Ana sayfa slaytı (hero.js) — Saved'deki BloggerHeroSlider ile birebir ---------- */
-.sldW{--padding:22px;position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;margin:0 0 16px;border-radius:12px;background:#000;box-shadow:0 4px 20px rgba(0,0,0,.12);cursor:pointer;touch-action:pan-y;user-select:none;-webkit-user-select:none;color:#fff}
+.sldW{--padding:22px;position:relative;width:100%;height:clamp(190px,19vw,250px);overflow:hidden;margin:0 0 20px;border-radius:20px;background:#000;cursor:pointer;touch-action:pan-y;user-select:none;-webkit-user-select:none;color:#fff}
 .sldW:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
 .sldA{position:absolute;inset:0;width:100%;height:100%;opacity:0;visibility:hidden;z-index:0;pointer-events:none;transition:opacity .45s cubic-bezier(.16,1,.3,1),visibility .45s cubic-bezier(.16,1,.3,1)}
 .sldA.is-active{opacity:1;visibility:visible;z-index:10;pointer-events:auto}
@@ -1304,7 +1259,7 @@ body .VIpgJd-ZVi9od-aZ2wEe>*,body .VIpgJd-ZVi9od-aZ2wEe .VIpgJd-ZVi9od-aZ2wEe-Jt
 .sldW .car-btn.active{width:24px;height:5px;background:var(--ac);border-color:var(--ac);box-shadow:0 0 6px color-mix(in srgb,var(--ac) 40%,transparent)}
 .sldW .car-btn:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 @media (max-width:640px){
- .sldW{--padding:12px}
+ .sldW{--padding:14px;height:clamp(124px,35vw,170px);margin-bottom:16px;border-radius:18px}
  .sldZoom{top:12px;right:12px;width:32px;height:32px}
  .sldT .t{font-size:15px}
  .sldT .c{font-size:11.5px;-webkit-line-clamp:1}
@@ -1429,20 +1384,13 @@ dialog.dlgFallback{position:fixed;inset:0;margin:auto;z-index:300;box-shadow:0 0
 
 /* Ana sayfa (#home): saved 2-sütun (max-width 1280px, main + 300px sağ şablon, gap 25px) */
 .home{padding:0}
-.homeShell{max-width:1280px;margin:0 auto;padding:16px 16px 88px;box-sizing:border-box}
-@media (min-width:640px){.homeShell{padding:24px 25px 48px}}
+.homeShell{max-width:1280px;margin:0 auto;padding:12px 16px 96px;box-sizing:border-box}
+@media (min-width:640px){.homeShell{padding:20px 25px 48px}}
 .homeLayout{display:flex;flex-direction:column;gap:25px;align-items:stretch}
 @media (min-width:800px){.homeLayout{flex-direction:row;align-items:flex-start}}
 .homeIn.homeMain{flex:1;min-width:0;max-width:none;margin:0;padding:0}
 .homeSide{width:100%;display:flex;flex-direction:column;gap:28px;min-width:0}
 @media (min-width:800px){.homeSide{width:300px;flex:none}}
-@media (min-width:901px){
-  .homeMain .nbGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
-}
-@media (min-width:1280px){
-  .homeMain .nbGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
-}
-
 /* Ana sayfa Sağ Şablon widgetları (ali.xml / saved Popüler Post + Etiketler 1:1) */
 .nsWidget{display:flex;flex-direction:column;min-width:0}
 .nsWTitle{display:flex;align-items:center;gap:10px;margin:0 0 16px;font-size:1.15rem;font-weight:700;line-height:24.5px;color:var(--tx)}
@@ -1524,35 +1472,6 @@ body.in-nb .qeF,body.in-nb .tTb{display:none!important}
 
 .codeBlock pre,.cite{font-family:'Google Sans Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 
-/* ================= Blogger Kart Stili (.nbPost) — ali.xml .onId .blogP 1:1 ================= */
-.homeMain .hRow h1{font-size:20px;font-weight:700;line-height:1.3;letter-spacing:-.01em}
-.homeMain .nbGrid{display:grid;grid-template-columns:1fr;gap:32px 18px;margin-top:16px}
-@media (min-width:600px){.homeMain .nbGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 18px}}
-@media (min-width:1280px){.homeMain .nbGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 18px}}
-.homeMain .nbNew{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:196px;border-radius:12px;border:1.5px dashed var(--line);background:transparent;color:var(--mu);padding:16px}
-.homeMain .nbGrid:has(.nbPost) .nbNew{display:none!important}
-.homeMain .nbNew:hover{border-color:var(--ac);color:var(--ac);background:var(--p)}
-.homeMain .nbCard.nbPost{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:0!important;min-height:0!important;padding:0!important;border:0!important;border-radius:12px!important;background:transparent!important;color:var(--tx)!important;box-shadow:none!important;overflow:visible!important;transition:transform .2s ease!important}
-.homeMain .nbCard.nbPost::before{display:none!important}
-.homeMain .nbCard.nbPost:hover{background:transparent!important;transform:translateY(-4px)!important;box-shadow:none!important}
-.nbThumb{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;background:var(--p);overflow:hidden;display:grid;place-items:center;transition:transform .25s ease}
-.nbThumb::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(127,127,127,.13) 1px,transparent 1px),radial-gradient(circle at 82% 18%,color-mix(in srgb,var(--ac) 20%,transparent),transparent 58%);background-size:14px 14px,100% 100%;pointer-events:none}
-.nbCard.nbPost .nbIco{position:relative!important;top:auto!important;left:auto!important;width:50px!important;height:50px!important;border-radius:14px!important;background:color-mix(in srgb,var(--bg) 78%,transparent)!important;border:0!important;display:grid;place-items:center;font-size:24px;transition:transform .25s ease}
-.nbCard.nbPost:hover .nbIco{transform:scale(1.06)}
-.nbPinTag{position:absolute;top:10px;left:10px;padding:3px 9px;border-radius:8px;background:rgba(0,0,0,.48);color:#fff;font-size:11px;font-weight:600;backdrop-filter:blur(8px)}
-.nbCard.nbPost .nbMore{position:absolute!important;top:8px!important;right:8px!important;width:32px!important;height:32px!important;border-radius:10px!important;background:rgba(0,0,0,.35)!important;color:#fff!important;opacity:.85}
-.nbCard.nbPost .nbMore:hover{opacity:1;background:rgba(0,0,0,.6)!important}
-:root[data-theme="light"] .nbCard.nbPost .nbMore{background:rgba(255,255,255,.86)!important;color:#1f1f1f!important}
-.nbCnt{display:flex;flex-direction:column;gap:6px;padding:14px 2px 4px;min-width:0}
-.nbMeta{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu)}
-.nbMeta em{font-style:normal;opacity:.55}
-.nbCat{color:var(--ac);font-weight:600;text-transform:lowercase}
-.nbTitleTxt{margin:0;font-size:15.5px;font-weight:700;line-height:1.45;color:var(--tx);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;transition:color .15s}
-.nbCard.nbPost:hover .nbTitleTxt{color:var(--ac)}
-.nbFoot{display:flex;align-items:center;justify-content:space-between;padding-top:6px;font-size:12px;color:var(--mu)}
-.nbMoreTxt{font-weight:600;opacity:0;transition:opacity .15s,color .15s}
-.nbCard.nbPost:hover .nbMoreTxt{opacity:1;color:var(--ac)}
-
 /* Story / Slides şeridi (saved BloggerOffTopicSlider ile uyumlu kenar maskesi ve göstergeler) */
 .sldTrack{padding:4px 2px 6px;-webkit-mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 24px),transparent 100%);mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 24px),transparent 100%)}
 .sldCard{border:0!important;background:var(--p)!important;border-radius:12px!important;padding:16px 18px!important}
@@ -1589,62 +1508,87 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
   :root:not([data-theme]) .headSearchKbd{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.07);color:#64748b}
 }
 /* Slayt: bağlantı düğmesi 28px cam kare (Blogger / Saved), göstergeler altta 10px, 8px arayla */
-.sldW{margin-bottom:26px}
 .sldTitleWrap .sldL{width:28px;height:28px;border-radius:12px;background:rgba(28,30,38,.78);border:1px solid rgba(255,255,255,.14);box-shadow:none;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:background-color .2s ease,border-color .2s ease}
 .sldTitleWrap .sldL:hover{background:#333333;border-color:var(--ac);opacity:1}
 .sldTitleWrap .sldL::after{width:14px;height:14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.0601 10.9399C15.3101 13.1899 15.3101 16.8299 13.0601 19.0699C10.8101 21.3099 7.17009 21.3199 4.93009 19.0699C2.69009 16.8199 2.68009 13.1799 4.93009 10.9399'/%3E%3Cpath d='M10.59 13.4099C8.24996 11.0699 8.24996 7.26988 10.59 4.91988C12.93 2.56988 16.73 2.57988 19.08 4.91988C21.43 7.25988 21.42 11.0599 19.08 13.4099'/%3E%3C/svg%3E") center/contain no-repeat}
 .sldW .car-nav{bottom:10px;gap:8px;height:14px}
-/* Bildirim şeridi: Blogger .ntfC gibi 48px yükseklik, 14px köşe, slayta 22px */
-.ntfBar{padding:6px 8px;border-radius:14px;margin-bottom:22px}
 
 /* ================= Plus UI / Saved "pürüzsüz" ana sayfa kartları (.pxCard) — Saved LinkCard + BrandLogoCard 1:1 ================= */
 :root{--navBg:#fff;--navTx:#1f1f1f;--navLine:transparent;--navHov:rgba(0,0,0,.05);--pxBase:#fff;--pxChip:#fff;--pxChipTx:#1f1f1f;--homeBg:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--navBg:#1e1e1e;--navTx:#fffdfc;--navLine:#252526;--navHov:rgba(255,255,255,.08);--pxBase:#1e1e1e;--pxChip:#282828;--pxChipTx:#fff;--homeBg:var(--bg)}}
 :root[data-theme="dark"]{--navBg:#1e1e1e;--navTx:#fffdfc;--navLine:#252526;--navHov:rgba(255,255,255,.08);--pxBase:#1e1e1e;--pxChip:#282828;--pxChipTx:#fff;--homeBg:var(--bg)}
-.pxCard{position:relative;display:flex;flex-direction:column;min-width:0;cursor:pointer;background:transparent;border:0;outline:none;user-select:none;-webkit-tap-highlight-color:transparent}
+/* Selam ve iki ana iş */
+.hiRow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px;margin:0 0 18px}
+.hiT{display:flex;align-items:baseline;gap:10px;min-width:0;margin:0}
+.hiT b{font-size:24px;font-weight:700;line-height:1.2;letter-spacing:-.02em}
+.hiT span{color:var(--mu);font-size:14px;white-space:nowrap}
+.hiAct{display:flex;gap:10px;min-width:0}
+.homeMain .newPill,.hiBtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:auto;min-width:0;height:44px;margin:0;padding:0 18px;border:0;border-radius:14px;font:inherit;font-size:14.5px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;transition:background-color .15s,filter .15s}
+.hiBtn{background:var(--soft);color:var(--tx)}
+.hiBtn:hover{background:var(--softH)}
+.hiBtn b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;line-height:1.3}
+.hiBtn svg{flex:none}
+.hiBtn:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+:root .homeMain .newPill:hover{transform:none;box-shadow:none;filter:brightness(1.07)}
+@media (max-width:640px){
+ .hiRow{margin-bottom:16px}.hiT{flex:1 0 100%;justify-content:space-between}.hiT b{font-size:22px}
+ .hiAct{flex:1 0 100%}.hiAct>button{flex:1 1 0;padding:0 10px}
+}
+/* Defter kartı: renkli kapak + ad + küçük bilgi */
+.homeMain .nbGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:18px 12px;margin-top:10px}
+@media (min-width:640px){.homeMain .nbGrid{grid-template-columns:repeat(auto-fill,minmax(186px,1fr));gap:24px 16px}}
+.nbNew{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:150px;padding:20px;border:1.5px dashed color-mix(in srgb,var(--mu) 40%,transparent);border-radius:18px;background:transparent;color:var(--mu);font:inherit;cursor:pointer;transition:border-color .15s,color .15s,background-color .15s}
+.nbNew:hover{border-color:var(--ac);color:var(--ac);background:var(--soft)}
+.nbPlus{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:var(--soft);color:var(--tx)}
+.pxCard{position:relative;display:flex;flex-direction:column;min-width:0;border-radius:18px;outline:none;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.pxCov{--h:210;position:relative;display:grid;place-items:center;width:100%;aspect-ratio:16/10;border-radius:18px;overflow:hidden;background:radial-gradient(110% 130% at 8% 0,hsl(var(--h) var(--cvS) var(--cvA)),transparent 68%),linear-gradient(135deg,hsl(var(--h) var(--cvS) var(--cvA)),hsl(calc(var(--h) + 44) var(--cvS) var(--cvB)))}
 .pxCard:focus-visible .pxCov{outline:2px solid var(--ac);outline-offset:2px}
-.pxCov{--h:210;position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;isolation:isolate;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;
- background:linear-gradient(to top right,hsl(var(--h) 70% 12% / .62),hsl(var(--h) 28% 12% / .8) 50%,#1e1e24),var(--pxBase)}
-.pxSpot{position:absolute;width:144px;height:144px;border-radius:50%;background:hsl(var(--h) 75% 45%);filter:blur(48px);opacity:.4;pointer-events:none;z-index:-1}
-.pxDots{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px);background-size:12px 12px;pointer-events:none;z-index:-1}
-.pxTile{width:56px;height:56px;border-radius:12px;display:grid;place-items:center;font-size:26px;line-height:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);box-shadow:0 10px 25px rgba(0,0,0,.35);transition:transform .3s,border-color .3s}
-.pxCard:hover .pxTile{transform:scale(1.08);border-color:rgba(255,255,255,.3)}
-.pxPill{margin-top:8px;display:inline-flex;align-items:center;gap:6px;max-width:200px;padding:2px 10px;border-radius:99px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.1);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font-size:11px;color:#e2e8f0;letter-spacing:.02em}
-.pxPill i{width:6px;height:6px;border-radius:50%;background:var(--ac);flex:none}.pxPill b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pxTop{position:absolute;inset:0 0 auto;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 8px 0;pointer-events:none;z-index:2}
-.pxBm,.pxCm{pointer-events:auto;display:inline-flex;align-items:center;padding:5px;border-radius:12px;background:var(--pxChip);color:var(--pxChipTx);border:0;line-height:1;font:inherit;font-size:13px;font-weight:600}
-.pxBm svg,.pxCm svg{width:16px;height:16px;margin:0 2.5px;opacity:.8;flex:none}
-.pxCm b{margin:0 2.5px;font-weight:600}
-.pxBm{cursor:pointer;transition:padding .25s cubic-bezier(.16,1,.3,1)}
-.pxBmT{display:inline-block;max-width:0;opacity:0;overflow:hidden;white-space:nowrap;font-size:11.5px;color:#989b9f;transition:max-width .25s cubic-bezier(.16,1,.3,1),margin .25s,opacity .25s}
-.pxBm:hover .pxBmT,.pxBm:focus-visible .pxBmT{max-width:90px;margin:0 4px;opacity:1}
-.pxBm.added svg{color:var(--ac);opacity:1}
-.pxTxt{padding-top:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;flex:1;min-width:0}
-.pxHd{display:flex;flex-direction:column;gap:4px;min-width:0}
-.pxMeta{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mu);min-width:0}.pxMeta svg{width:14px;height:14px;flex:none;opacity:.8}.pxMeta em{font-style:normal}
-.pxLbl{color:var(--ac);text-transform:lowercase;font-weight:500}
-.pxTtl{margin:0;font-size:14.5px;font-weight:700;line-height:1.35;color:var(--tx);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;transition:color .15s}
-.pxCard:hover .pxTtl{color:var(--ac)}
-.pxDesc{margin:2px 0 0;font-size:12px;line-height:1.6;color:var(--mu);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.pxFt{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#71717a}
-.pxMore{border:0;background:none;padding:2px 0;font:inherit;font-size:12px;font-weight:500;color:var(--mu);cursor:pointer;opacity:0;transition:opacity .15s,color .15s}
-.pxCard:hover .pxMore,.pxCard:focus-within .pxMore{opacity:1}.pxMore:hover,.pxMore:focus-visible{color:var(--ac);text-decoration:underline;opacity:1}
-@media (hover:none){.pxMore{opacity:1}}
-/* Sabitlenmiş Gönderi (Saved DashboardView 1:1: telefonda alt alta, geniş ekranda 300px kapak solda) */
-.pxSec{display:flex;flex-direction:column;gap:21px;padding-bottom:16px;margin-top:24px}
-.pxSec[hidden]{display:none}
-.pxSecH{margin:0;display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:var(--tx)}.pxSecH svg{width:20px;height:20px;color:var(--ac);flex:none}
-.pxPin .pxTtl{font-size:clamp(18px,2.4vw,20px)}
-.pxPin .pxDesc{font-size:14px;line-height:21px}
-.pxPin .pxLbl{font-size:13px}
-.pxUpd{display:inline-flex;align-items:center;gap:8px}.pxUpd b{font-size:10px;font-weight:600;padding:2px 8px;border-radius:4px;background:#5f6368;color:#fff}.pxUpd time{font-size:11px;color:#71717a}
-@media (min-width:768px){.pxPin{flex-direction:row;gap:17px;align-items:stretch}.pxPin .pxCov{width:300px;flex:none}.pxPin .pxTxt{padding:16px 0 13px}}
-/* "Son not defterleri": Saved "En Son Yayınlar" başlığı gibi simgeli, küçük ve kalın */
-.homeMain .hRow{justify-content:flex-start;gap:8px;margin-top:12px}
-.pxSecIc{display:inline-grid;place-items:center;color:var(--ac);flex:none}.pxSecIc svg{width:20px;height:20px}
-.homeMain .hRow h1{font-size:16px!important;font-weight:700!important;letter-spacing:.01em;line-height:1.3!important;flex:1;min-width:0;margin:0}
-.homeMain .newPill{height:36px;padding:0 14px!important;margin:12px 0 4px!important;border-radius:12px!important;font-size:13.5px!important;font-weight:600!important;gap:8px!important}
-.homeMain .newPill svg{width:16px;height:16px}
+.pxEmo{font-size:clamp(38px,11vw,48px);line-height:1;transition:transform .3s cubic-bezier(.16,1,.3,1)}
+.pxTxt{display:grid;grid-template-columns:minmax(0,1fr) 28px;column-gap:4px;row-gap:2px;min-width:0;padding:10px 0 0 4px}
+.pxTxt>*{grid-column:1;min-width:0}
+.pxLbl{color:var(--ac);font-size:12px;font-weight:600;line-height:1.35}
+.pxTtl{margin:0;font-size:15px;font-weight:600;line-height:1.3;color:var(--tx);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.pxDesc{display:none;margin:0;font-size:13px;line-height:1.45;color:var(--mu);-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.pxMeta{display:flex;flex-wrap:wrap;color:var(--mu);font-size:12.5px;line-height:1.4}
+.pxMeta>*+*::before{content:"·";margin:0 5px}
+.pxMore{position:relative;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:9px;background:transparent;color:var(--mu);cursor:pointer}
+.pxTxt>.pxMore{grid-column:2;grid-row:1/span 2;align-self:start;margin-top:-4px}
+.pxMore svg{width:18px;height:18px}
+.pxMore::after{content:"";position:absolute;inset:-8px}
+.pxMore:hover,.pxMore:focus-visible{background:var(--softH);color:var(--tx);outline:none}
+.pxMore:focus-visible{outline:2px solid var(--ac)}
+/* iğne: sabit defterde hep, ötekilerde yalnız fareyle üzerine gelince (dokunmatikte ⋮ menüsünde) */
+.pxBm{position:absolute;top:8px;left:8px;z-index:1;display:none;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:10px;background:color-mix(in srgb,var(--homeBg) 78%,transparent);color:var(--tx);cursor:pointer}
+.pxBm svg{width:16px;height:16px}
+.pxBm.added{display:grid;color:var(--ac)}.pxBm.added svg path:first-child{fill:currentColor}
+.pxPin .pxBm.added{display:none}
+.pxBm:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+@media (hover:hover) and (pointer:fine){
+ .pxBm,.pxPin .pxBm.added{display:grid;opacity:0;transition:opacity .15s}
+ .pxBm.added,.pxCard:hover .pxBm,.pxBm:focus-visible,.pxPin:hover .pxBm.added{opacity:1}
+ .pxCard:hover .pxEmo{transform:scale(1.1)}
+}
+/* En üstte tek geniş kart: sabitlenen ya da kaldığın defter */
+.pxSec{margin:0 0 22px}
+.pxPin{flex-direction:row;align-items:center;gap:14px;padding:10px;border-radius:22px;background:var(--soft);transition:background-color .15s}
+.pxPin:hover{background:var(--softH)}
+.pxPin:focus-visible{outline:2px solid var(--ac);outline-offset:2px}.pxPin:focus-visible .pxCov{outline:0}
+.pxPin .pxCov{flex:none;width:88px;aspect-ratio:1;border-radius:14px}
+.pxPin .pxTxt{flex:1;padding:0}
+.pxPin .pxTtl{font-size:17px;-webkit-line-clamp:1}
+.pxPin .pxDesc{display:-webkit-box}
+.pxPin .pxTxt>.pxMore{grid-row:1/span 4;align-self:center;margin:0}
+@media (min-width:640px){
+ .pxDesc{display:-webkit-box}
+ .pxPin{gap:18px;padding:12px}.pxPin .pxCov{width:168px;aspect-ratio:16/10}.pxPin .pxTxt{row-gap:4px;padding-right:6px}.pxPin .pxTtl{font-size:20px;letter-spacing:-.01em}.pxPin .pxDesc{font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){.pxEmo{transition:none}}
+/* "Not defterlerin" satırı */
+.homeMain .hRow{justify-content:flex-start;gap:8px;margin-top:0}
+.homeMain .hRow h1{flex:1;min-width:0;margin:0;font-size:18px;font-weight:700;line-height:1.3;letter-spacing:-.01em}
+.homeMain .hRow :is(#filterBtn,#sortBtn){min-height:36px;height:36px;border-radius:12px;background:var(--soft);font-size:13.5px}
+.homeMain .hRow #filterBtn{padding:0 12px}.homeMain .hRow #sortBtn{width:40px}
+.homeMain .hRow :is(#filterBtn,#sortBtn):hover{background:var(--softH);transform:none;box-shadow:none}
 /* ---- Tema: Saved ile aynı yüzeyler ---- */
 .mobC{background:var(--navBg)!important;color:var(--navTx)!important;border-top-color:var(--navLine)!important}
 .mobB:hover,.mobB:focus-visible{background:var(--navHov)}
@@ -3315,14 +3259,8 @@ a.abUrl:hover{color:var(--ac);text-decoration:underline}
 /* v2.1.31 seçenek satırında renk noktası (tema rengi listesi) */
 #panelChat .mSlide button.pkHex::before{content:"";flex:none;width:12px;height:12px;box-sizing:border-box;border-radius:50%;background:var(--pk);border:1px solid color-mix(in srgb,var(--tx) 28%,transparent)}
 
-/* ---- v2.1.32 Ana sayfa: sohbetten yalnız küçük "Genel sohbet" düğmesi; öteki etiketlerle ("3 defter") aynı görünür ---- */
-.chipsRow button{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:100%;min-height:40px;box-sizing:border-box;margin:0;padding:0 14px;border:1px solid var(--line);border-radius:var(--rt,12px);background:var(--p);color:var(--tx);font:inherit;font-size:13.5px;cursor:pointer;transition:background .15s}
-.chipsRow button b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chipsRow button:hover{background:var(--btnh)}
-.chipsRow button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-@media (max-width:640px){.chipsRow{gap:8px}.chipsRow :is(span,button){padding:0 10px;gap:6px;font-size:13px}}
 /* sesli sohbet açıkken ana sayfaya dönüldüyse mikrofon satırı */
-.homeMain>.vcBar{margin:0 0 10px}
+.homeMain>.vcBar{margin:0 0 12px}
 
 /* Yardım kartı (help.js): konu seçilir, örneğe dokununca yazı kutusuna gelir */
 .hpCard{display:flex;flex-direction:column;gap:12px;min-width:0}

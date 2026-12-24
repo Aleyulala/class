@@ -56,8 +56,15 @@
   <div class="homeShell">
     <div class="homeLayout">
       <div class="homeIn homeMain">
-        <div class="hRow"><h1 id="homeTitle">Son kullanılan not defterleri</h1><button class="ib" id="sortBtn" aria-haspopup="menu" aria-label="Sırala" title="Sırala" data-ic="sort"></button></div>
-        <button class="newPill" id="newPill"><i data-ic="plus"></i><span>Yeni not defteri</span></button>
+        <!-- Selam ve iki ana iş. Ana sayfada yazı kutusu yoktur; soru sormak için "Genel sohbet" -->
+        <div class="hiRow" id="chips">
+          <p class="hiT"><b id="hiTx">Merhaba</b><span id="chipN"></span></p>
+          <div class="hiAct">
+            <button class="newPill" id="newPill" type="button"><i data-ic="plus"></i><span>Yeni not defteri</span></button>
+            <button class="hiBtn" id="chipChat" type="button" title="Bir deftere bağlı olmayan sohbeti aç"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(2 2)"><path d="M17.07 17.07C14.02 20.13 9.49 20.79 5.79 19.07 5.24 18.85 1.7 19.83.93 19.07.17 18.3 1.15 14.76.93 14.21-.79 10.51-.13 5.98 2.93 2.93 6.83-.98 13.17-.98 17.07 2.93 20.98 6.84 20.97 13.17 17.07 17.07z"/></g></svg><b>Genel sohbet</b></button>
+          </div>
+        </div>
+        <div class="hRow"><h1 id="homeTitle">Not defterlerin</h1><button class="ib" id="sortBtn" aria-haspopup="menu" aria-label="Sırala" title="Sırala" data-ic="sort"></button></div>
         <div class="nbGrid" id="nbGrid"></div>
         <p class="muted empty" id="nbEmpty" hidden>Henüz not defterin yok. “Yeni not defteri” ile başla.</p>
       </div>
