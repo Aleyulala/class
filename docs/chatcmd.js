@@ -131,9 +131,10 @@ export function parseSettingCommand(text) {
     if (kind.startsWith('voice')) return name && (VOICE_RX.test(name) || /[:=]|\s(?:yap|olsun|seç)[\s.!]*$/i.test(t)) ? { op: 'media', kind, model: name } : null;
     return /^kapat$/i.test(m[1]) ? { op: 'media', kind, model: '' } : name ? { op: 'media', kind, model: name } : pick('audio', m[1]);
   }
-  /* sunucu adresi: "ollama adresini http://192.168.1.5:11434/v1 yap", "sunucu adresi: http://pc.local:8080/v1" */
-  m = t.match(new RegExp(`^(?:(.{0,30}?)\\s+)?(?:api\\s+|sunucu\\s+)?adres(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(https?:\\/\\/[^\\s]+?)(?:\\s+(?:yap|olsun|kullan))?${END}`, 'i'));
-  if (m) return { op: 'base', provider: findProvider(m[1] || ''), url: m[2].replace(/\/+$/, '') };
+  /* sunucu adresi: "ollama adresini http://192.168.1.5:11434/v1 yap", "sunucu adresi: http://pc.local:8080/v1"; sunucu adıyla başlarsa "http://" gerekmez */
+  m = t.match(new RegExp(`^(?:(.{0,30}?)\\s+)?(?:api\\s+|sunucu\\s+)?adres(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(https?:\\/\\/[^\\s]+?)(?:\\s+(?:yap|olsun|kullan))?${END}`, 'i'))
+    || t.match(new RegExp(`^(ollama|lm\\s*studio|(?:yerel\\s+)?sunucu|api)(?:['’]?n[ıiuü]n)?\\s+adres(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)((?:localhost|[\\w-]+(?:\\.[\\w-]+)+|[\\w-]+(?=:\\d))(?::\\d{1,5})?(?:\\/\\S*?)?)(?:\\s+(?:yap|olsun|kullan))?${END}`, 'i'));
+  if (m) return { op: 'base', provider: findProvider(m[1] || ''), url: (/^https?:/i.test(m[2]) ? '' : 'http://') + m[2].replace(/\/+$/, '') };
   /* bilgisayardaki sunucu kartı ("yapay zekâ seç", "motor seç": app.js model listesini açar) */
   if (new RegExp(`^(?:(?:api\\s+)?sağlayıcı(?:(?:yı|mı)?\\s+(?:seç|ekle|değiştir|ayarla|göster))?|(?:api(?:['’]?(?:yi|yı))?|yapay\\s+zekâ(?:yı)?|yapay\\s+zeka(?:yı)?|motoru?)\\s+(?:seç|ekle|bağla|değiştir|ayarla)|api\\s+ayarları(?:nı)?(?:\\s+aç)?|api\\s+bağla(?:ntısı)?|(?:(?:yerel|bilgisayarımdaki)\\s+)?sunucu(?:yu|ya|mu|ma)?\\s+(?:seç|ekle|bağla|bağlan|değiştir|ayarla)|bilgisayarımdaki\\s+sunucu)${END}`, 'i').test(t)) return { op: 'pick' };
   /* modelleri listele (sunucunun /models ucu) */
