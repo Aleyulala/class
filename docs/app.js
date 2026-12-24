@@ -229,7 +229,8 @@ const DB = (() => {
   };
   let tap = () => {};
   const rw = async (s, fn, ch, quiet = false) => { wrote++; try { await tx(s, 'readwrite', fn); } finally { wrote++; } const c = ch(); tap(c); if (c.length && !quiet) try { bc?.postMessage(c); } catch { /* yok say */ } };
-  const on = (s, fn) => (t) => fn(t.objectStore(s));
+  /* commit: tarayıcı başka istek beklemeden kesinleştirir; sayfa o sırada kapansa da yazılan kalır */
+  const on = (s, fn) => (t) => { const r = fn(t.objectStore(s)); if (t.mode !== 'readonly') t.commit?.(); return r; };
   return {
     all: (s) => tx([s], 'readonly', on(s, (st) => st.getAll())),
     put: (s, v) => rw([s], on(s, (st) => st.put(v)), () => [[s, v.id ?? v.key]]),
@@ -250,7 +251,8 @@ const DB = (() => {
           const st = t.objectStore(s), r = k === undefined ? st.getAll() : st.get(k);
           r.onsuccess = () => {
             got[i] = r.result; if (--left) return;
-            try { const { puts = [], dels = [] } = fn(got) || {}; ch = []; for (const d of dels) { t.objectStore(d.s).delete(d.k); ch.push([d.s, d.k]); } for (const x of puts) { t.objectStore(x.s).put(x.row); ch.push([x.s, x.row.id ?? x.row.key]); } } catch (e) { fail(e); }
+            try { const { puts = [], dels = [] } = fn(got) || {}; ch = []; for (const d of dels) { t.objectStore(d.s).delete(d.k); ch.push([d.s, d.k]); } for (const x of puts) { t.objectStore(x.s).put(x.row); ch.push([x.s, x.row.id ?? x.row.key]); } } catch (e) { return fail(e); }
+            t.commit?.();
           };
         });
       }, () => ch, quiet);
@@ -1934,11 +1936,12 @@ async function saveHist(id, h) {
 async function updateHistN() { if (pane !== 'chat') renderPane(); const b = $('#histN'); if (!b || !nb) return; const n = (await loadHist(nb.id)).length; b.textContent = n; b.hidden = !n; }
 async function newChat() {
   if (busy || !nb) return; if (!chat.some((m) => !m.live)) { setTab('chat'); $('#q').focus(); return; }
-  /* önce kayıt: yazılamazsa açık sohbet olduğu gibi durur. Öbür sekmede yazılmış mesajlar da Konular’a gider */
-  const id = nb.id; let note, old;
-  try { const c = await DB.get('chat:' + id); if (nb?.id !== id || busy) return; if (c) takeChat(c); old = new Set(chat); note = await archiveCurrent(); await DB.set('chat:' + id, []); }
+  /* önce kayıt: yazılamazsa açık sohbet olduğu gibi durur. Öbür sekmede yazılmış mesajlar da Konular’a gider; tam bu sırada yazdığı kayıtta kalır */
+  const id = nb.id, R = chatRec; let note, old;
+  try { const c = await DB.get('chat:' + id); if (nb?.id !== id || busy) return; if (c) takeChat(c); old = new Set(chat); note = await archiveCurrent();
+    const gone = new Set([...old].map(msgKey)); await DB.edit([['kv', 'chat:' + id]], ([k]) => ({ puts: [{ s: 'kv', row: { key: 'chat:' + id, value: (k?.value || []).filter((m) => !m.cut && !gone.has(msgKey(m))) } }] })); R.has = new Set(); R.rows = null; }
   catch (e) { throw Object.assign(new Error(`Yeni sohbet başlatılamadı; bu sohbet duruyor. ${dbErr(e)}`), { db: true }); }
-  unsaved.delete(id); if (nb?.id !== id) return; chatRec.rows = null;
+  unsaved.delete(id); if (nb?.id !== id) return;
   releaseBlobUrls(); closeVitrin(); chat = chat.filter((m) => !old.has(m)); chatGen++; cancelReply(); clearChatFilter(); foldOld = true; renderChat(); updateHistN(); setTab('chat');
   if (note) notify(`Yeni sohbet başladı. Öncekine Konular’dan dönebilirsin. ${note}`, { timeout: 12000 }); else toast('Yeni sohbet başladı. Öncekine Konular’dan dönebilirsin.');
 }
@@ -2004,7 +2007,7 @@ const unsaved = new Map(); /* defter → chatRec: yazılamayan sohbetler bellekt
 let flushT = 0;
 function flushSoon(ms = 10000) { if (!unsaved.size) return; clearTimeout(flushT); flushT = setTimeout(flushUnsaved, ms); }
 async function flushUnsaved() {
-  for (const [id, R] of [...unsaved]) if (nb?.id === id) await persistChat(); else await writeChat(R, R.rows).catch(() => {});
+  for (const [id, R] of [...unsaved]) if (nb?.id === id) await persistChat(true); else await writeChat(R, R.rows).catch(() => {});
   flushSoon();
 }
 /* defter açılırken: kayıttaki sohbet; yazılamamış hâli duruyorsa onunla birleşir */
@@ -2021,9 +2024,13 @@ async function writeChat(R, rows) {
   R.has = new Set(rows.map(msgKey)); R.rows = null; R.warned = 0; unsaved.delete(R.id);
   if (more && nb?.id === R.id) { heardOf.add('kv'); hearSoon(); } /* kayıtta ekranda olmayan bir şey var */
 }
-async function persistChat() {
-  if (!nb) return; const R = chatRec, n = nb, rows = chatRows(); n.updatedAt = Date.now();
+let leaving = false; addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; });
+async function persistChat(auto) {
+  if (!nb) return; const R = chatRec, n = nb, k = R.n = (R.n || 0) + 1; let rows = chatRows(); n.updatedAt = Date.now();
   try {
+    /* sayfadan çıkarken tarayıcı isteği kendisi keser, tur hatayla biter: bu hata kayıttaki yarım cevabın üstüne yazılmasın diye kısa süre beklenir
+       (arada yeni bir kayıt istendiyse o daha günceldir) */
+    if (chat[chat.length - 1]?.err) { await new Promise((r) => setTimeout(r, 120)); if (leaving || R.n !== k) return; if (nb === n) rows = chatRows(); }
     await writeChat(R, rows);
     /* eski bölümü Konular’a taşıma aksarsa açık sohbetin kaydı yine de yapılmıştır (taşıma bir sonraki kayıtta yeniden denenir). Defter bu arada
        değişirse taşınanları spillOld o kayıttan çıkarır */
@@ -2033,7 +2040,7 @@ async function persistChat() {
     }
   } catch (e) {
     console.warn('Sohbet kaydedilemedi:', e); R.rows = rows; unsaved.set(R.id, R); flushSoon();
-    if (Date.now() - (R.warned || 0) > 60000) { R.warned = Date.now(); toast(`Sohbet henüz kaydedilemedi. ${dbErr(e)}`); }
+    if (auto !== true && Date.now() - (R.warned || 0) > 60000) { R.warned = Date.now(); toast(`Sohbet henüz kaydedilemedi. ${dbErr(e)}`); }
   }
 }
 /* cevap akarken ara kayıt: en çok 3 saniyede bir (her sözcükte yazmak telefonu yorar). Sohbette görsel / ses / video varsa her kayıt onları da
@@ -6976,13 +6983,13 @@ function takeChat(db, drop = chatRec.heard) {
 }
 /** only: öbür sekmenin değiştirdiği depolar (boş: hepsi) */
 async function reloadOpen(only = null) {
-  todosFor = ''; miniList = { id: '', list: [] }; scCache = null; if (!only) usage.reload(); await window.defterJarvis?.memory?.().catch(() => {});
+  if (!only) usage.reload(); await window.defterJarvis?.memory?.().catch(() => {});
   for (let k = 0; ; k++) {
     const w = DB.writes(), n = nb, id = n?.id, big = id && (!only || ['sources', 'notes', 'outputs'].some((s) => only.has(s)));
     const [N, S, T, O, C] = await Promise.all([DB.all('notebooks'), ...['sources', 'notes', 'outputs'].map((s) => (big ? DB.all(s) : null)), id ? DB.get('chat:' + id) : null]);
     if (only && busy) { only.forEach((s) => heardOf.add(s)); hearSoon(); return; }
     if (nb !== n || (k < 8 && DB.writes() !== w)) { await new Promise((r) => setTimeout(r, 60)); continue; } /* okurken burada da yazıldı ya da başka deftere geçildi: baştan */
-    notebooks = adopt(notebooks, N);
+    notebooks = adopt(notebooks, N); todosFor = ''; miniList = { id: '', list: [] }; scCache = null;
     if (!nb) { renderHome(); return; }
     if (!notebooks.includes(nb)) { goHome(true); if (only) toast('Bu defter başka sekmede silinmiş.'); return; }
     if (big) {
@@ -7005,7 +7012,10 @@ function hearSoon(ms = 200) {
   }, ms);
 }
 DB.hear((ch) => {
-  for (const [s, k] of ch) { if (s === 'kv' && /^(?:usage$|lastModel$|att:)/.test(k)) continue; if (s === 'kv' && k === 'chat:' + chatRec.id) chatRec.heard = true; heardOf.add(s); }
+  for (const [s, k] of ch) {
+    if (s === 'kv' && /^(?:usage$|lastModel$|att:)/.test(k)) continue; heardOf.add(s); if (s !== 'kv' || k !== 'chat:' + chatRec.id) continue;
+    chatRec.heard = true; if (busy) for (const m of chat.slice(chat.map((x) => x.role).lastIndexOf('user'))) chatRec.has.delete(msgKey(m)); /* orada sohbet temizlense de burada süren soru ve cevabı kalır */
+  }
   hearSoon();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) hearSoon(0); });
@@ -7028,9 +7038,9 @@ function useSettings(from) {
     yüklemeden önceki hâle döndürür; yüklemeden sonra eklenenler durur. x: yedek dosyasının metni ya da nesnesi. Dönen: sonucu söyleyen cümle. */
 async function importAll(x) {
   const bak = readBackup(x);
-  if (busy) throw new Error('İşlem sürüyor; önce Durdur’a basıp yedeği geri yükle.');
-  await persistChat(); /* ekrandaki son hâl de birleşmeye girsin */
-  const from = nb?.id, all = STORES.map((s) => [s]), now = (rows) => Object.fromEntries(STORES.map((s, i) => [s, rows[i]])), ctl = beginTask('yedek'); let r, back = null;
+  if (!busy) await persistChat(); /* ekrandaki son hâl de birleşmeye girsin */
+  const ctl = beginTask('yedek'); if (!ctl) throw new Error('İşlem sürüyor; önce Durdur’a basıp yedeği geri yükle.');
+  const from = nb?.id, all = STORES.map((s) => [s]), now = (rows) => Object.fromEntries(STORES.map((s, i) => [s, rows[i]])); let r, back = null;
   try {
     await DB.edit(all, (rows) => { r = mergeBackup(now(rows), bak, { todoText: todoMarkdown }); return { puts: r.log.map((e) => ({ s: e.s, row: e.after })) }; });
     if (bak.settings) back = useSettings(bak.settings);
