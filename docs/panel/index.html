@@ -48,16 +48,17 @@ dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin
 <p class="not">Buradaki deneme yalnız senin tarayıcında durur, kimse görmez.</p>
 
 <h2>1. Mesajların duracağı yer</h2>
-<p>Google, Blogger’a dışarıdan yorum yazılmasına izin vermiyor. Bu yüzden mesajlar senin Google E-Tablonda durur. Bunu bir kez yaparsın.</p>
+<p>Google, Blogger’a dışarıdan yorum yazılmasına izin vermiyor. Bu yüzden mesajlar senin Google E-Tablonda durur. Bunu bir kez yaparsın; bilgisayarda yapmak daha kolay, telefonda tarayıcının menüsünden <b>Masaüstü sitesi</b>’ni aç.</p>
 <ol>
 <li><button type="button" id="kodAl">Kodu kopyala</button></li>
 <li><a href="https://script.google.com" target="_blank" rel="noopener">script.google.com</a> adresinde <b>Yeni proje</b> aç. İçindekini sil, kodu yapıştır, kaydet.</li>
-<li><b>Dağıt → Yeni dağıtım → Web uygulaması</b> seç. Çalıştıran <b>Ben</b>, erişebilen <b>Herkes</b> olsun (“Google hesabı olan herkes” değil). Dağıt’a bas.</li>
+<li><b>Dağıt → Yeni dağıtım</b> de. “Tür seçin” yazısının yanındaki dişliden <b>Web uygulaması</b>’nı seç. Yürüten (Execute as) <b>Ben</b>, erişimi olan (Who has access) <b>Herkes</b> olsun, “Google hesabı olan herkes” değil. Dağıt’a bas.</li>
 <li>Google izin ister. “Google bu uygulamayı doğrulamadı” derse <b>Gelişmiş</b>’e, sonra altındaki <b>projesine git</b> bağlantısına bas ve izin ver. İzin yazısında bütün E-Tabloların geçer; kod yalnız kendi açtığı “Plus Sohbet mesajları” tablosunu kullanır.</li>
 <li>Çıkan adresi buraya yapıştır:
 <div class="kutu"><input id="adres" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Web uygulaması adresi" placeholder="https://script.google.com/macros/s/…/exec"><button type="button" id="dene">Dene</button></div>
 <p id="sonuc" role="status"></p></li>
 </ol>
+<p class="not">Kodda sonradan bir şey değiştirirsen (şifre dahil) kaydetmek yetmez: <b>Dağıt → Dağıtımları yönet → kalem → Yeni sürüm → Dağıt</b>. “Yeni dağıtım” deme, adres değişir.</p>
 <details id="kodD"><summary>Kodu burada göster</summary><textarea id="kod" readonly aria-label="Kod.gs"></textarea></details>
 
 <h2>2. Siteye tak</h2>
@@ -65,7 +66,7 @@ dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin
 <pre id="satir"></pre>
 <button type="button" id="satirAl">Satırı kopyala</button>
 <h3>Blogger</h3>
-<p><b>Düzen → Sol Çekmece Menüsü → Gadget ekle → HTML/JavaScript</b>. Başlığı boş bırak, satırı yapıştır, kaydet. Bir kez eklemen yeter: bütün sayfalarda çalışır, #Sohbet düğmen bu paneli açar.</p>
+<p><b>Düzen → Sol Çekmece Menüsü → Gadget ekle → HTML/JavaScript</b>. Başlığı boş bırak, satırı yapıştır, kaydet. Bir kez eklemen yeter: bütün sayfalarda çalışır. #Sohbet ve yorum düğmelerin bu paneli açar, ana sayfada köşede yuvarlak bir düğme de çıkar.</p>
 <h3>Google Script</h3>
 <p>Projedeki <b>.html</b> dosyasında satırı <code>&lt;/body&gt;</code> yazısından önce yapıştır, kaydet. Sonra <b>Dağıt → Dağıtımları yönet → kalem → Yeni sürüm → Dağıt</b>. Bunu yapmazsan site eski hâliyle kalır.</p>
 <h3>GitHub</h3>
@@ -84,10 +85,11 @@ dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin
 <script>
 (() => {
   const $ = (i) => document.getElementById(i), GECER = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/, YER = 'https://aleyulala.github.io/class/docs/panel/panel-1.js';
-  let adres = ''; try { adres = localStorage.getItem('plus-panel-adres') || ''; } catch { /* gizli pencere */ }
-  const yaz = () => { $('satir').textContent = '<script src="' + YER + '"' + (adres ? ' data-depo="' + adres + '"' : '') + ' async="async"></' + 'script>'; };
+  let adres = '', ortak = ''; try { adres = localStorage.getItem('plus-panel-adres') || ''; } catch { /* gizli pencere */ }
+  const yaz = () => { $('satir').textContent = '<script src="' + YER + '"' + (adres && adres !== ortak ? ' data-depo="' + adres + '"' : '') + ' async="async"></' + 'script>'; };
   if (!GECER.test(adres)) adres = ''; $('adres').value = adres; yaz();
-  const kod = fetch('Kod.gs').then((r) => { if (!r.ok) throw 0; return r.text(); }); kod.then((t) => { $('kod').value = t; }, () => {});
+  fetch('depo.json', { cache: 'no-cache' }).then((r) => r.json()).then((j) => { ortak = String(j.depo || ''); yaz(); }, () => {}); /* adres ortak dosyadaysa satıra yazılmaz: adres değişince siteleri tek tek düzeltmek gerekmez */
+  const kod = fetch('Kod.gs', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw 0; return r.text(); }); kod.then((t) => { $('kod').value = t; }, () => {});
   async function kopyala(d, metin, yedek) {
     const eski = d.textContent; try { await navigator.clipboard.writeText(await metin); d.textContent = 'Kopyalandı'; } catch { d.textContent = 'Kopyalanamadı, elle seç'; yedek?.(); }
     setTimeout(() => { d.textContent = eski; }, 1800);
@@ -97,8 +99,9 @@ dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin
   $('dene').onclick = async () => {
     const u = $('adres').value.trim(), s = $('sonuc'); if (!GECER.test(u)) { s.textContent = 'Adres https://script.google.com/macros/s/ ile başlamalı, /exec ile bitmeli.'; return; }
     s.textContent = 'Deneniyor…';
-    try { const j = await (await fetch(u, { credentials: 'omit', cache: 'no-store' })).json(); if (j.ad !== 'Plus Sohbet') throw 0; adres = u; try { localStorage.setItem('plus-panel-adres', u); } catch { /* yalnız bu açılışta */ } yaz(); s.textContent = 'Çalışıyor. Aşağıdaki satıra adresin eklendi.'; }
-    catch { s.textContent = 'Cevap gelmedi. “Erişimi olan” Herkes mi, kod kaydedilip yeniden dağıtıldı mı, bir bak.'; }
+    try { const j = await (await fetch(u + '?is=dene', { credentials: 'omit', cache: 'no-store' })).json(); if (j.ad !== 'Plus Sohbet') throw 0;
+      if (j.tablo === false) { s.textContent = 'Kod çalışıyor ama tabloyu açamıyor. İzin adımını tamamladın mı, bir bak. Tabloyu sildiysen Drive çöp kutusundan geri al.'; return; } adres = u; try { localStorage.setItem('plus-panel-adres', u); } catch { /* yalnız bu açılışta */ } yaz(); s.textContent = adres === ortak ? 'Çalışıyor. Bu adres zaten bağlı.' : 'Çalışıyor. Aşağıdaki satıra adresin eklendi.'; }
+    catch { s.textContent = 'Cevap gelmedi. Erişimi olan “Herkes” mi, izin verildi mi, bir bak.'; }
   };
 })();
 </script>

@@ -5,7 +5,8 @@ import { apps, sunucu } from './panel/yer.mjs';
 const oku = (f) => fs.readFileSync(new URL('../docs/panel/' + f, import.meta.url), 'utf8');
 const K1 = 'a'.repeat(32), K2 = 'b'.repeat(32); let say = 0; const no = () => (++say).toString(16).padStart(32, '0');
 const yaz = (A, x) => A.gonder({ is: 'yaz', oda: 'genel', ad: 'Elif', metin: 'merhaba', no: no(), kim: K1, ...x });
-const liste = (A, oda = 'genel') => A.al({ is: 'liste', oda }).mesajlar;
+const liste = (A, oda = 'genel') => A.al({ is: 'liste', oda }).mesajlar, sil = (A, id, x) => A.gonder({ is: 'sil', oda: 'genel', id, ...x });
+/* tabloya doğrudan satır koyar: binlerce mesaj beklemeden */ const satirKoy = (A, oda, z, metin, gizle = '') => A.sayfa().r.push([new Date(z), oda, 'Elif', metin, gizle, JSON.stringify({ id: no(), z, oda, ad: 'Elif', metin, ust: '', no: no(), iz: 'x' })]);
 
 test('Kod.gs: yazılan mesaj listede, başka odada değil; yazanın sırrı dışarı çıkmaz', () => {
   const A = apps(); assert.deepEqual(liste(A), []); assert.equal(A.tablolar.size, 0, 'yalnız okuyan ziyaretçi tablo oluşturmaz');
@@ -34,21 +35,47 @@ test('Kod.gs: yanıt aynı odadaki mesaja bağlanır', () => {
 });
 test('Kod.gs: mesajı yazan siler, başkası silemez; Gizle sütunu da gizler', () => {
   const A = apps(); A.saatKur(1e12); const a = yaz(A).mesaj, b = yaz(A, { metin: 'ikinci' }).mesaj;
-  assert.equal(A.gonder({ is: 'sil', id: a.id, kim: K2 }).hata, 'izin'); assert.equal(A.gonder({ is: 'sil', id: a.id }).hata, 'izin'); assert.equal(A.gonder({ is: 'sil', id: a.id, kim: K2, sifre: '' }).hata, 'izin', 'şifre konmamışken boş şifre sahip sayılmaz'); assert.equal(liste(A).length, 2);
-  assert.equal(A.gonder({ is: 'sil', id: a.id, kim: K1 }).tamam, true); assert.deepEqual(liste(A).map((x) => x.id), [b.id]); assert.equal(A.sayfa().r.length, 3, 'satır tabloda durur, yalnız gizlenir'); assert.equal(A.gonder({ is: 'sil', id: 'yok', kim: K1 }).tamam, true);
-  A.sayfa().r[2][4] = 'x'; A.saatKur(1e12 + 26e3); assert.deepEqual(liste(A), []);
+  assert.equal(sil(A, a.id, { kim: K2 }).hata, 'izin'); assert.equal(sil(A, a.id).hata, 'izin'); assert.equal(sil(A, a.id, { kim: K2, sifre: '' }).hata, 'izin', 'şifre konmamışken boş şifre sahip sayılmaz'); sil(A, a.id, { kim: K1, oda: 'başka' }); assert.equal(liste(A).length, 2);
+  assert.equal(sil(A, a.id, { kim: K1 }).tamam, true); assert.deepEqual(liste(A).map((x) => x.id), [b.id]); assert.equal(A.sayfa().r.length, 3, 'satır tabloda durur, yalnız gizlenir'); assert.equal(sil(A, 'yok', { kim: K1 }).tamam, true);
+  A.sayfa().r[2][4] = 'x'; A.saatKur(1e12 + 26e3); assert.deepEqual(liste(A), []); yaz(A, { metin: 'ikinci', no: b.no }); assert.equal(A.sayfa().r.length, 3, 'sahibinin gizlediği mesaj "yeniden dene" ile geri gelmez'); assert.deepEqual(liste(A), []);
+  const B = apps(); assert.equal(sil(B, a.id, { kim: K1 }).tamam, true); assert.equal(B.tablolar.size, 0, 'silme isteği boş yere tablo oluşturmaz');
 });
 test('Kod.gs: şifre varsa sahibinin adı korunur, sahip herkesinkini silebilir', () => {
   const A = apps({ sifre: 'mavi-kedi' }); for (const ad of ['Ali', 'ALİ', 'alı', ' a l i ', 'A.l.i', 'Âli']) assert.equal(yaz(A, { ad }).hata, 'korunan', ad);
   assert.equal(yaz(A, { ad: 'Ali', sifre: 'mavi' }).hata, 'korunan'); const s = yaz(A, { ad: 'Ali', sifre: 'mavi-kedi', kim: K2 }).mesaj; assert.equal(s.sahip, true); const e = yaz(A, { ad: 'Alican' }).mesaj; assert.equal(e.sahip, false);
   assert.ok(!JSON.stringify([A.sayfa().r, liste(A)]).includes('mavi-kedi'), 'şifre hiçbir yere yazılmaz');
-  assert.equal(A.gonder({ is: 'sil', id: e.id, kim: K2, sifre: 'yanlış' }).hata, 'izin'); assert.equal(A.gonder({ is: 'sil', id: e.id, kim: K2, sifre: 'mavi-kedi' }).tamam, true); assert.deepEqual(liste(A).map((x) => x.id), [s.id]);
+  assert.equal(sil(A, e.id, { kim: K2, sifre: 'yanlış' }).hata, 'izin'); assert.equal(sil(A, e.id, { kim: K2, sifre: 'mavi-kedi' }).tamam, true); assert.deepEqual(liste(A).map((x) => x.id), [s.id]);
   assert.equal(yaz(apps(), { ad: 'Ali' }).mesaj.sahip, false, 'şifre konmamışsa kimse "Yazar" görünmez');
+});
+test('Kod.gs: şifre deneme-yanılmayla bulunamaz; sınır bir dakika sonra açılır', () => {
+  const A = apps({ sifre: '0042' }); A.saatKur(1e12); const say = {}; for (let i = 0; i < 100; i++) { const r = yaz(A, { ad: 'Ali', sifre: String(i).padStart(4, '0'), kim: K2 }); say[r.hata || 'girdi'] = (say[r.hata || 'girdi'] || 0) + 1; } assert.deepEqual(say, { korunan: 20, yavas: 80 }, 'sınır dolunca doğru şifre de o dakika kabul edilmez, denendiği anlaşılmaz');
+  const e = yaz(A).mesaj; assert.ok(e, 'şifresiz yazanlar etkilenmez'); assert.equal(sil(A, e.id, { kim: K2, sifre: '0042' }).hata, 'yavas', 'silme de aynı sayaca bağlı'); A.saatKur(1e12 + 61e3); assert.equal(yaz(A, { ad: 'Ali', sifre: '0042' }).mesaj.sahip, true);
 });
 test('Kod.gs: hız sınırı kişi ve oda başına; bir dakika sonra açılır', () => {
   const A = apps(); A.saatKur(1e12); for (let i = 0; i < 8; i++) assert.ok(yaz(A).tamam); assert.equal(yaz(A).hata, 'yavas'); assert.ok(yaz(A, { kim: K2 }).tamam);
   let r; for (let i = 0; i < 70 && !r?.hata; i++) r = yaz(A, { kim: (1000 + i).toString(16).padStart(32, 'c') }); assert.equal(r.hata, 'yogun'); assert.ok(yaz(A, { oda: 'başka', kim: K2 }).tamam); const n = liste(A).length; assert.equal(n, 60);
   A.saatKur(1e12 + 61e3); assert.ok(yaz(A).tamam); assert.equal(liste(A).length, n + 1);
+  /* uydurma odalarla sel: bütün odalar için de sınır var, gerçek odanın mesajı yerinde kalır */
+  const B = apps(); B.saatKur(1e12); yaz(B, { metin: 'gerçek' }); let gecen = 0; for (let i = 0; i < 400; i++) gecen += yaz(B, { oda: 'uydurma' + i, kim: (i + 9000).toString(16).padStart(32, 'd') }).tamam ? 1 : 0; assert.equal(gecen, 119); assert.deepEqual(liste(B).map((x) => x.metin), ['gerçek']);
+});
+test('Kod.gs: tablo ne kadar uzarsa uzasın eski yazının yorumları kaybolmaz, az okumayla gelir', () => {
+  const A = apps(); A.saatKur(1e12); const a = yaz(A, { oda: 'yazı', metin: 'ilk yorum' }).mesaj; for (let i = 0; i < 9000; i++) satirKoy(A, 'genel', 1e12 + i, 'sohbet ' + i); A.saatKur(2e12);
+  assert.deepEqual(liste(A, 'yazı').map((x) => x.metin), ['ilk yorum']); assert.equal(liste(A).at(-1).metin, 'sohbet 8999'); assert.equal(yaz(A, { oda: 'yazı', ust: a.id, metin: 'yanıt' }).mesaj.ust, a.id); assert.equal(sil(A, a.id, { oda: 'yazı', kim: K1 }).tamam, true); assert.deepEqual(liste(A, 'yazı').map((x) => x.metin), ['yanıt']);
+  /* satırları dağınık oda: her okuma Google'da zaman alır */
+  const B = apps(); B.saatKur(1e12); yaz(B); for (let i = 0; i < 400 * 60; i++) satirKoy(B, i % 60 ? 'başka' + (i % 7) : 'dağınık', 1e12 + i, String(i)); B.say.okuma = 0; const d = liste(B, 'dağınık'); assert.equal(d.length, 200); assert.equal(d.at(-1).metin, String(399 * 60)); assert.ok(B.say.okuma <= 9, B.say.okuma + ' okuma');
+  /* açık duran paneller: tablonun numarası günlük sınırı olan yerden her seferinde okunmaz */
+  B.say.ozellik = 0; for (let i = 0; i < 240; i++) { B.saatKur(1e12 + 1e6 + i * 15e3); liste(B, 'oda' + (i % 3)); } assert.ok(B.say.ozellik <= 1, B.say.ozellik + ' özellik okuması');
+});
+test('Kod.gs: sahibi tabloyu elle düzenlese de sohbet durmaz', () => {
+  const kur = () => { const A = apps(); A.saatKur(1e12); for (const [i, m] of ['bir', 'iki', 'üç', 'dört'].entries()) { A.saatKur(1e12 + i * 6e4); yaz(A, { metin: m }); } A.saatKur(1e12 + 1e6); return A; }, metin = (A) => liste(A).map((x) => x.metin); let A = kur(), r = A.sayfa().r;
+  for (const x of r.slice(1)) x[4] = false; assert.deepEqual(metin(A), ['bir', 'iki', 'üç', 'dört'], 'Gizle sütununa konan işaretsiz onay kutusu gizlemez'); r[2][4] = true; A.saatKur(1e12 + 2e6); assert.deepEqual(metin(A), ['bir', 'üç', 'dört']);
+  A = kur(); A.sayfa().r.splice(1, 4, ...A.sayfa().r.slice(1).reverse()); assert.deepEqual(metin(A), ['bir', 'iki', 'üç', 'dört'], 'yeniden eskiye sıralanmış tablo'); for (let i = 0; i < 300; i++) satirKoy(A, 'genel', 1e12 + 1e6 + i, 'n' + i); A.sayfa().r.splice(1, 304, ...A.sayfa().r.slice(1).reverse()); A.saatKur(1e12 + 3e6); assert.equal(metin(A).length, 200); assert.equal(metin(A).at(-1), 'n299', 'en yeni 200 mesaj');
+  A = kur(); A.sayfa().r.forEach((x) => x.fill('')); assert.deepEqual(metin(A), []); A.saatKur(1e12 + 4e6); yaz(A, { metin: 'temizlikten sonra' }); assert.deepEqual(metin(A), ['temizlikten sonra'], 'başlık satırı da silinmiş tabloda ilk mesaj kaybolmaz');
+  A = kur(); A.sayfa().r.splice(2, 1); A.sayfa().r.push([new Date(1e12), 'genel', 'ben', 'elle yazılmış satır', '', ''], [new Date(1e12), 'genel', 'ben', 'bozuk', '', '{yarım'], [new Date(1e12), 'genel', 'ben', 'boş', '', 'null']); assert.deepEqual(metin(A), ['bir', 'üç', 'dört']);
+});
+test('Kod.gs: "Dene" tabloyu gerçekten açar; tablo silinince söyler, yeniTablo kurtarır', () => {
+  const A = apps(); assert.deepEqual(A.al({}), { tamam: true, ad: 'Plus Sohbet', surum: 1 }); assert.equal(A.tablolar.size, 0); assert.deepEqual(A.al({ is: 'dene' }), { tamam: true, ad: 'Plus Sohbet', surum: 1, tablo: true }); assert.equal(A.tablolar.size, 1); A.al({ is: 'dene' }); assert.equal(A.tablolar.size, 1); assert.ok(yaz(A).tamam);
+  A.tablolar.clear(); assert.equal(A.al({ is: 'dene' }).tablo, false); assert.equal(yaz(A).hata, 'sunucu'); assert.equal(A.tablolar.size, 0, 'geçici bir Google hatasında mesajlar iki tabloya bölünmesin: kendiliğinden yenisi açılmaz'); A.yeniTablo(); assert.equal(A.al({ is: 'dene' }).tablo, true); assert.ok(yaz(A).tamam); assert.equal(A.tablolar.size, 1);
 });
 test('Kod.gs: değişmeyen liste yeniden gönderilmez; uzun sohbette son 200 mesaj', () => {
   const A = apps(); A.saatKur(1e12); yaz(A); const a = A.al({ is: 'liste', oda: 'genel' }); assert.deepEqual(A.al({ is: 'liste', oda: 'genel', iz: a.iz }), { tamam: true, ayni: true }); yaz(A); const b = A.al({ is: 'liste', oda: 'genel', iz: a.iz }); assert.equal(b.mesajlar.length, 2); assert.notEqual(b.iz, a.iz);

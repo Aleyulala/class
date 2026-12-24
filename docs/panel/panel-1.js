@@ -7,7 +7,7 @@
      data-ad="#Sohbet"      panelin adı
      data-oda="genel"       tek oda. Yazılmazsa: yazı sayfasında o yazının odası + Genel, öteki sayfalarda Genel
      data-yer="#secici"     panel pencere olarak açılmaz, bu öğenin içinde durur
-     data-dugme="hayir"     köşedeki yuvarlak düğme çıkmaz (sitenin kendi düğmesi varsa zaten çıkmaz); "evet" = o durumda da çıkar; sayı = alttan uzaklık (px).
+     data-dugme="hayir"     köşedeki yuvarlak düğme çıkmaz (sayfada yorum düğmesi varsa zaten çıkmaz); "evet" = o durumda da çıkar; sayı = alttan uzaklık (px).
                             Altında menü ya da yazı kutusu varsa düğme kendiliğinden yükselir; mesaj yeri bağlı değilse hiç çıkmaz
      data-renk="#60cdff"    ana renk. Yazılmazsa siteden alınır
    Siteden açmak için: data-plus-ac taşıyan her öğe ya da plusPanel.ac().
@@ -20,7 +20,7 @@
 (() => {
   'use strict';
   const me = document.currentScript;
-  if (!me || window.plusPanel) return;
+  if (!me || window.plusPanel || (!me.dataset.yer && !window.HTMLDialogElement?.prototype.showModal)) return; /* pencere açamayan eski tarayıcıda hiçbir düğmeye karışılmaz */
   const D = document, W = window, K = D.documentElement, opt = me.dataset, BASE = new URL('.', me.src).href;
   const EN_UZUN = 2000, AD_UZUN = 40, GENEL = 'genel';
   const fine = () => W.matchMedia('(hover:hover) and (pointer:fine)').matches;
@@ -49,13 +49,13 @@
     for (const m of t.matchAll(/\bhttps?:\/\/[^\s<>"'`]+/gi)) {
       let u = m[0].replace(/[.,;:!?\]}»”’…]+$/, ''); if (u.endsWith(')') && !u.includes('(')) u = u.replace(/\)+[.,;:!?]*$/, '');
       let url; try { url = new URL(u); } catch { continue; } if (url.protocol !== 'https:' && url.protocol !== 'http:') continue;
-      out.push(t.slice(i, m.index), h('a', { href: url.href, target: '_blank', rel: 'nofollow ugc noopener noreferrer', textContent: u.length > 60 ? u.slice(0, 57) + '…' : u })); i = m.index + u.length;
+      out.push(t.slice(i, m.index), h('a', { href: url.href, target: '_blank', rel: 'nofollow ugc noopener noreferrer', textContent: !u.toLowerCase().startsWith(url.origin) ? url.origin + '/…' : u.length > 60 ? u.slice(0, Math.max(57, url.origin.length + 1)) + '…' : u })); i = m.index + u.length; /* gidilecek site her zaman tam görünür: https://banka.com@kotu.site → https://kotu.site/… */
     }
     out.push(t.slice(i)); return out;
   }
   const rtf = new Intl.RelativeTimeFormat('tr', { numeric: 'auto' });
   function once(z, now = Date.now()) {
-    const s = (z - now) / 1000, a = Math.abs(s); if (a < 50) return 'şimdi'; if (a < 3570) return rtf.format(Math.round(s / 60), 'minute'); if (a < 86400) return rtf.format(Math.round(s / 3600), 'hour'); if (a < 604800) return rtf.format(Math.round(s / 86400), 'day');
+    const s = (z - now) / 1000, a = Math.abs(s); if (a < 50 || (s > 0 && a < 86400)) return 'şimdi'; /* ziyaretçinin saati geri kalmış olabilir */ if (a < 3570) return rtf.format(Math.round(s / 60), 'minute'); if (a < 86400) return rtf.format(Math.round(s / 3600), 'hour'); if (a < 604800) return rtf.format(Math.round(s / 86400), 'day');
     const d = new Date(z); return d.toLocaleDateString('tr', { day: 'numeric', month: 'long', ...(d.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
   }
 
@@ -69,16 +69,15 @@
   let oda = ODALAR[0];
 
   /* ---------- mesaj yerleri ---------- */
-  const duz = (m) => ({ id: String(m?.id ?? ''), z: Number(m?.z) || 0, ad: temizAd(m?.ad) || 'Ziyaretçi', metin: temizMetin(m?.metin), ust: String(m?.ust ?? ''), no: String(m?.no ?? ''), sahip: m?.sahip === true });
-  async function iste(url, body) {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), 25000);
-    try {
-      /* gövde düz metin gider: başlık eklenmez, tarayıcı ön istek (OPTIONS) göndermez; Google onu cevaplamıyor */
-      const r = await fetch(url, { signal: c.signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) });
-      let j; try { j = JSON.parse(await r.text()); } catch { throw Object.assign(new Error('cevap'), { kod: 'cevap' }); }
-      if (!r.ok || !j || j.hata) throw Object.assign(new Error(j?.hata || 'cevap'), { kod: String(j?.hata || 'cevap') }); return j;
-    } finally { clearTimeout(t); }
-  }
+  const duz = (m) => ({ id: String(m?.id ?? ''), z: Math.abs(m?.z) < 864e13 ? Number(m.z) : 0, ad: temizAd(m?.ad) || 'Ziyaretçi', metin: temizMetin(m?.metin), ust: String(m?.ust ?? ''), no: String(m?.no ?? ''), sahip: m?.sahip === true });
+  /* hiç cevap gelmeyen istek paneli "Yükleniyor…" diye bekletmesin: her isteğin süresi var */
+  const sureli = async (is) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 25000); try { return await is(c.signal); } finally { clearTimeout(t); } };
+  const iste = (url, body) => sureli(async (signal) => {
+    /* gövde düz metin gider: başlık eklenmez, tarayıcı ön istek (OPTIONS) göndermez; Google onu cevaplamıyor */
+    const r = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) });
+    let j; try { j = JSON.parse(await r.text()); } catch (e) { throw e?.name === 'AbortError' ? e : Object.assign(new Error('cevap'), { kod: 'cevap' }); }
+    if (!r.ok || !j || j.hata) throw Object.assign(new Error(j?.hata || 'cevap'), { kod: String(j?.hata || 'cevap') }); return j;
+  });
   const google = (url) => { const son = new Map(); return {
     yazilir: true, bekle: 15000,
     async oku(o) { /* liste değişmediyse mesajlar yeniden indirilmez */
@@ -86,20 +85,20 @@
       const j = await iste(u.href); if (s && j.ayni === true) return [...s.m]; const m = (Array.isArray(j.mesajlar) ? j.mesajlar : []).map(duz).filter((x) => x.id && x.metin); if (j.iz) son.set(o, { iz: String(j.iz), m }); return [...m];
     },
     async yaz(m) { const x = duz((await iste(url, { is: 'yaz', oda: m.oda, ad: m.ad, sifre: mem.get('sifre', ''), metin: m.metin, ust: m.ust, no: m.no, kim: kim() })).mesaj); if (!x.id) throw Object.assign(new Error('cevap'), { kod: 'cevap' }); return x; },
-    async sil(id) { await iste(url, { is: 'sil', id, kim: kim(), sifre: mem.get('sifre', '') }); },
+    async sil(id, o) { await iste(url, { is: 'sil', oda: o, id, kim: kim(), sifre: mem.get('sifre', '') }); },
   }; };
   const deneme = () => { const al = (o) => mem.get('deneme:' + o, []); return {
     yazilir: true, bekle: 0, not: 'Deneme: mesajlar yalnız bu tarayıcıda durur',
     async oku(o) { return al(o).map(duz); },
     async yaz(m) { const x = { id: uid(), z: Date.now(), ad: m.ad, metin: m.metin, ust: m.ust, no: m.no }; mem.set('deneme:' + m.oda, [...al(m.oda), x].slice(-200)); return duz(x); },
-    async sil(id) { mem.set('deneme:' + oda.id, al(oda.id).filter((x) => x.id !== id)); },
+    async sil(id, o) { mem.set('deneme:' + o, al(o).filter((x) => x.id !== id)); },
   }; };
   const yok = { yazilir: false, bekle: 0, async oku() { return []; } };
   const adres = (u) => { try { const x = new URL(u); return x.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(x.hostname) ? x.href : ''; } catch { return ''; } };
   let depo = null, depoHazir = null;
   const depoAl = () => (depoHazir ||= (async () => {
     if (opt.depo === 'deneme') return (depo = deneme());
-    let u = adres(opt.depo); if (!u) { const r = await fetch(BASE + 'depo.json', { cache: 'no-cache', credentials: 'omit' }); if (!r.ok) throw new Error('depo'); u = adres((await r.json()).depo); }
+    let u = adres(opt.depo); if (!u) u = adres((await sureli(async (signal) => { const r = await fetch(BASE + 'depo.json', { signal, cache: 'no-cache', credentials: 'omit' }); if (!r.ok) throw new Error('depo'); return r.json(); })).depo);
     return (depo = u ? google(u) : yok);
   })().catch((e) => { depoHazir = null; throw e; }));
 
@@ -115,14 +114,14 @@
   }
   async function eskiler() {
     const p = akis(); if (!p) return [];
-    const r = await fetch(p + '?alt=json&max-results=200', { credentials: 'omit' }); if (!r.ok) throw new Error('akis');
-    const j = await r.json(), kok = [], id = (s) => /\.post-(\d+)$/.exec(String(s ?? ''))?.[1] || '';
+    const j = await sureli(async (signal) => { const r = await fetch(p + '?alt=json&max-results=200', { signal, credentials: 'omit' }); if (!r.ok) throw new Error('akis'); return r.json(); }), kok = [], id = (s) => /\.post-(\d+)$/.exec(String(s ?? ''))?.[1] || '';
     for (const e of j.feed?.entry || []) { const a = e.author?.[0], ust = (e.link || []).find((l) => l.rel === 'related')?.href; kok.push({ id: 'b' + id(e.id?.$t), z: Date.parse(e.published?.$t) || 0, ad: temizAd(a?.name?.$t) || 'Adsız', metin: htmlMetin(e.content?.$t ?? e.summary?.$t), ust: ust ? 'b' + (/\/(\d+)(?:\?|$)/.exec(ust)?.[1] || '') : '', sahip: false, eski: true, resim: resim(a?.gd$image?.src) }); }
     return kok.filter((m) => m.metin);
   }
   const resim = (u) => { try { const x = new URL(u, 'https://a.b'); return x.protocol === 'https:' && /(^|\.)(googleusercontent|bp\.blogspot|blogger)\.com$/.test(x.hostname) ? x.href : ''; } catch { return ''; } };
 
   /* ---------- renkler: siteden alınır, okunmuyorsa bizimki geçer ---------- */
+  const KARISIM = CSS.supports('color', 'color-mix(in srgb,red,blue)'); /* eski televizyon ve telefon tarayıcılarında yok: ara renkler burada hesaplanır */
   let tuval; const rgb = (c) => { try { tuval ||= h('canvas', { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true }); tuval.clearRect(0, 0, 1, 1); tuval.fillStyle = '#000'; tuval.fillStyle = c; tuval.fillRect(0, 0, 1, 1); return [...tuval.getImageData(0, 0, 1, 1).data]; } catch { return [0, 0, 0, 0]; } };
   const isik = ([r, g, b]) => [r, g, b].map((v) => ((v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
   const zit = (a, b) => { const [x, y] = [isik(rgb(a)), isik(rgb(b))].sort((m, n) => n - m); return (x + .05) / (y + .05); };
@@ -143,6 +142,7 @@
     const oku = (v) => { const c = rgb(v), s = rgb(V.tx); for (const p of [0, .2, .4, .6]) { const m = '#' + [0, 1, 2].map((i) => Math.round(c[i] + (s[i] - c[i]) * p).toString(16).padStart(2, '0')).join(''); if (zit(m, sf) >= 4.5) return m; } return V.ac; }; /* sitenin rengi, okunacak kadar yazı rengine yaklaştırılır */
     const tx = sec(al('--bodyC', '--tx'), 7, V.tx), mu = sec(al('--bodyCa', '--mu'), 3.6, V.mu), sr = (opt.renk && CSS.supports('color', opt.renk) && opt.renk) || al('--linkC', '--ac'), ac = sr ? oku(sr) : V.ac;
     for (const [k, v] of Object.entries({ bg, sf, tx, mu, ac, on: isik(rgb(ac)) > .3 ? '#101418' : '#ffffff' })) el.style.setProperty('--pu-' + k, v);
+    if (!KARISIM) { const X = [tx, sf, ac].map(rgb), kar = (a, p) => `rgb(${[0, 1, 2].map((i) => Math.round(a[i] * p + X[1][i] * (1 - p))).join()})`; for (const [k, v] of Object.entries({ s1: kar(X[0], .04), s2: kar(X[0], .09), s3: kar(X[0], .15), tint: kar(X[2], .14), ln: `rgba(${X[0].slice(0, 3).join()},.11)` })) el.style.setProperty('--pu-' + k, v); }
     el.style.colorScheme = koyu ? 'dark' : 'light'; el.style.fontFamily = b.fontFamily;
   }
 
@@ -168,10 +168,11 @@
   const fab = h('button', { type: 'button', className: 'pu pu-ib pp-fab', 'aria-label': opt.ad || 'Sohbet', title: opt.ad || 'Sohbet', hidden: true, click: () => ac() }, ikon('chat'));
   const stil = h('link', { rel: 'stylesheet', href: BASE + 'plusui-1.css' }), stilHazir = new Promise((r) => { stil.onload = stil.onerror = r; setTimeout(r, 5000); });
   root.append(stil, h('style', { textContent: `:host{all:initial!important;display:contents!important}[hidden]{display:none!important}
-.pp{font-size:16px;line-height:1.5;color:var(--pu-tx);-webkit-text-size-adjust:100%;text-align:start}
+.pp{--ph:100vh;font-size:16px;line-height:1.5;color:var(--pu-tx);-webkit-text-size-adjust:100%;text-align:start}
 dialog.pp{position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;overflow:hidden}dialog.pp::backdrop{background:rgb(0 0 0/.55)}
-dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dvh) - 10px));animation:pp-gel .24s cubic-bezier(.2,.8,.2,1)}@keyframes pp-gel{from{transform:translateY(36px);opacity:0}}
-@media (hover:hover) and (pointer:fine){.sheet>.pu-grip{visibility:hidden}}.pu-panel:focus{outline:0}.pp-ic{display:block}.pp-ic .pu-panel{height:min(74dvh,640px);border:1px solid var(--pu-ln);border-radius:22px;overflow:hidden}.pu-grip{padding:0}.sheet .pu-top{padding-top:4px;touch-action:none}
+@supports (height:1dvh){.pp{--ph:100dvh}}.pp .pu-box textarea{max-height:min(calc(var(--ph)*.38),220px)}
+dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(var(--pv,var(--ph)) - 10px));animation:pp-gel .24s cubic-bezier(.2,.8,.2,1)}@keyframes pp-gel{from{transform:translateY(36px);opacity:0}}
+@media (hover:hover) and (pointer:fine){.sheet>.pu-grip{visibility:hidden}}.pu-panel:focus{outline:0}.pp-ic{display:block}.pp-ic .pu-panel{height:min(calc(var(--ph)*.74),640px);border:1px solid var(--pu-ln);border-radius:22px;overflow:hidden}.sheet>.pu-grip{align-self:stretch;display:grid;place-items:end center;width:auto;height:14px;margin:0;padding:0 0 1px;border-radius:0;background:none;touch-action:none}.sheet>.pu-grip::after{content:"";width:36px;height:4px;border-radius:4px;background:var(--pu-s3)}.sheet .pu-top{padding-top:4px;touch-action:none}
 .pp .pu-name{cursor:default;user-select:none}.pp-tabs{flex:none;display:flex;gap:6px}.pp-tabs .pu-chip{min-height:40px;border-color:transparent;color:var(--pu-mu)}.pp-tabs [aria-selected=true]{background:var(--pu-s2)!important;color:var(--pu-tx);font-weight:600}
 @media (max-width:559px){.pp .pu-top{flex-wrap:wrap;row-gap:4px}.pp-tabs{order:9;flex-basis:100%}}
 .pp-tx{white-space:pre-wrap}.pp-tx a{color:var(--pu-ac);text-underline-offset:2px}.pp-kim{color:var(--pu-ac);font-weight:600}.pu-msg.gidiyor{opacity:.62}.pu-msg.kaldi .pp-tx{color:var(--pu-mu)}.pp-hata{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;color:var(--pu-mu);font-size:13.5px}.pp-hata .pu-chip{min-height:36px;padding:0 13px}
@@ -182,34 +183,36 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dv
 .pp-cer{flex:1;min-height:0;padding:0 10px}.pp-cer iframe{display:block;width:100%;height:100%;border:0;border-radius:16px;background:#fff;color-scheme:light}
 .pp-fab{position:fixed;z-index:2147483000;inset:auto calc(18px + env(safe-area-inset-right,0px)) calc(var(--pp-alt,18px) + env(safe-area-inset-bottom,0px)) auto;width:56px;height:56px;background:var(--pu-ac);color:var(--pu-on);box-shadow:var(--pu-sh);transition:bottom .2s,transform .16s}.pp-fab svg{width:26px;height:26px}
 @media (max-height:500px) and (min-width:560px){.pp .pu-msg.cm{position:relative}.pp .pu-msg.cm .pu-who{padding-right:120px}.pp .pu-msg.cm>.pu-acts{position:absolute;top:-8px;right:0;margin:0}}
-@media (pointer:coarse) and (max-height:500px) and (min-width:560px){dialog.pp .sheet{height:min(calc(100dvh - 8px),calc(var(--pv,100dvh) - 4px));border-radius:22px 22px 0 0}.pp-tabs .pu-chip{min-height:36px}}
+@media (pointer:coarse) and (max-height:500px) and (min-width:560px){dialog.pp .sheet{height:min(calc(var(--ph) - 8px),calc(var(--pv,var(--ph)) - 4px));border-radius:22px 22px 0 0}.pp-tabs .pu-chip{min-height:36px}}
 @media (prefers-reduced-motion:reduce){dialog.pp .sheet{animation:none}.pp-fab{transition:none}}` }), kap, fab);
 
   /* ---------- veri ---------- */
-  let sunucu = [], eskiL = [], eskiAlindi = false, bekleyen = [], yanit = null, yukleniyor = false, hata = '', eskiHata = false, saat = 0, acik = false;
-  const benim = new Set(mem.get('benim', [])), taze = new Map(), silinen = new Set(), dugum = new Map();
-  const benimYap = (id) => { benim.add(id); mem.set('benim', [...benim].slice(-400)); };
-  const bekleyenYaz = () => mem.set('bekleyen:' + oda.id, bekleyen.length ? bekleyen.map(({ no, ad, metin, ust: u, z, oda: o }) => ({ no, ad, metin, ust: u, z, oda: o })) : null);
+  let sunucu = [], eskiL = [], eskiAlindi = false, eskiYolda = null, bekleyen = [], yanit = null, yukleniyor = false, hata = '', eskiHata = false, saat = 0, acik = false;
+  /* benim: kendi mesajlarımın kimlikleri; nolar: gönderirken verdiğim numaralar (cevabı yolda kaybolan mesaj bununla tanınır); yolda: cevabı beklenenler.
+     Saklama alanı öteki sekmelerle ortak: her değişiklik önce okur, sonra yazar */
+  const benim = new Set(), nolar = new Set(), yolda = new Map(), taze = new Map(), silinen = new Set(), dugum = new Map();
+  const kumele = (k, s, x) => { if (x) { s.add(x); mem.set(k, [...new Set([...mem.get(k, []), x])].slice(-400)); } else for (const y of mem.get(k, [])) s.add(y); }, benimYap = (id) => kumele('benim', benim, id);
+  const kuyruk = (m, ekle) => { const k = 'bekleyen:' + m.oda, l = mem.get(k, []).filter((y) => y.no !== m.no); if (ekle) l.push({ no: m.no, ad: m.ad, metin: m.metin, ust: m.ust, z: m.z, oda: m.oda }); mem.set(k, l.length ? l : null); };
   const HATA = { yavas: 'Çok hızlı yazıyorsun, bir dakika bekle.', yogun: 'Şu an çok mesaj geliyor, bir dakika sonra dene.', mesgul: 'Mesaj yeri meşgul, yeniden dene.', korunan: 'Bu ad site sahibine ayrılmış. Başka bir ad yaz.', ad: 'Adını yaz.', bos: 'Mesaj boş.', izin: 'Bu mesajı yalnız yazan silebilir.' };
   const neden = (e) => HATA[e?.kod] || (navigator.onLine === false ? 'İnternet yok.' : 'Mesaj yeri cevap vermedi.');
 
   async function tazele(sessiz) {
-    if (yukleniyor) return; yukleniyor = true; const o = oda; clearTimeout(saat); if (!sessiz) { hata = ''; ciz(); }
+    if (yukleniyor) return; yukleniyor = true; const o = oda; clearTimeout(saat); if (o.eski && !eskiAlindi && !(sessiz && eskiHata)) eskiOku(o); if (!sessiz) { hata = ''; ciz(); }
     try {
-      const [a, b] = await Promise.allSettled([depoAl().then((d) => d.oku(o.id)), o.eski && !eskiAlindi ? eskiler() : eskiL]); if (o !== oda) return;
-      if (a.status === 'fulfilled') {
+      const l = await depoAl().then((d) => d.oku(o.id)); if (o === oda) {
         /* az önce yazılan mesaj, ondan önce yola çıkmış eski bir listeyle ekrandan kaybolmasın; silinen de geri gelmesin */
-        const var_ = new Set(a.value.map((m) => m.id)), t = Date.now(); for (const [id, x] of taze) if (var_.has(id) || t - x.t > 90000) taze.delete(id);
-        sunucu = [...a.value, ...[...taze.values()].filter((x) => x.oda === o.id).map((x) => x.m)].filter((m) => !silinen.has(m.id)); hata = '';
-        /* cevabı yolda kaybolmuş ama kaydedilmiş mesaj: "gönderilmedi" diye ikinci kez görünmesin */
-        for (const m of [...bekleyen]) { const x = m.durum === 'kaldi' && sunucu.find((y) => y.no === m.no); if (x) { bekleyen = bekleyen.filter((y) => y !== m); kaldir(m); benimYap(x.id); } }
-      } else hata = neden(a.reason);
-      eskiHata = b.status !== 'fulfilled'; if (!eskiHata) { eskiL = b.value; eskiAlindi = o.eski; }
-    } finally { yukleniyor = false; if (o !== oda) tazele(); else { ciz(); kur(); } }
+        const var_ = new Set(l.map((m) => m.id)), t = Date.now(); for (const [id, x] of taze) if (var_.has(id) || t - x.t > 90000) taze.delete(id);
+        sunucu = [...l, ...[...taze.values()].filter((x) => x.oda === o.id).map((x) => x.m)].filter((m) => !silinen.has(m.id)); hata = '';
+        /* cevabı yolda kaybolmuş ya da öteki sekmede yazılmış mesajım: "gönderilmedi" diye ikinci kez görünmez, silebilirim. Numara listede herkese açık: yalnız ilki benimdir */
+        kumele('benim', benim); kumele('nolar', nolar); const ilk = new Set(); for (const m of sunucu) if (nolar.has(m.no) && !ilk.has(m.no)) { ilk.add(m.no); if (!benim.has(m.id)) benimYap(m.id); const b1 = bekleyen.find((y) => y.no === m.no && y.durum === 'kaldi'); if (b1) { bekleyen = bekleyen.filter((y) => y !== b1); kuyruk(b1); } }
+      }
+    } catch (e) { if (o === oda) hata = neden(e); } finally { yukleniyor = false; if (o !== oda) tazele(); else { ciz(); kur(); } }
   }
+  /* Blogger'ın eski yorumları ayrı gelir: gecikirse yeni mesajları bekletmez */
+  async function eskiOku(o) { if (eskiYolda === o) return; eskiYolda = o; let l = null; try { l = await eskiler(); } catch { /* aşağıda söylenir */ } if (eskiYolda !== o) return; eskiYolda = null; if (o !== oda) return; eskiHata = !l; if (l) { eskiL = l; eskiAlindi = true; } ciz(); }
   const kur = () => { clearTimeout(saat); if (acik && !D.hidden && depo?.bekle) saat = setTimeout(() => tazele(true), hata ? 60000 : depo.bekle); };
-  function odaya(o) { if (o === oda) return; mem.set('taslak:' + oda.id, yaziK.value.trim() ? yaziK.value : null); oda = o; sunucu = []; eskiL = []; eskiAlindi = eskiHata = false; hata = ''; yanitla(null); odaYukle(); tazele().then(dibe); }
-  function odaYukle() { bekleyen = mem.get('bekleyen:' + oda.id, []).filter((m) => m && m.no && m.metin).map((m) => ({ ...m, durum: 'kaldi', neden: 'Gönderilemedi.' })); yaziK.value = mem.get('taslak:' + oda.id, '') || ''; boy(); ciz(); }
+  function odaya(o) { if (o === oda) return; mem.set('taslak:' + oda.id, yaziK.value.trim() ? yaziK.value : null); oda = o; sunucu = []; eskiL = []; eskiAlindi = eskiHata = false; eskiYolda = null; hata = ''; yanitla(null); odaYukle(); tazele().then(dibe); }
+  function odaYukle() { bekleyen = mem.get('bekleyen:' + oda.id, []).filter((m) => m && m.no && m.metin).map((m) => yolda.get(m.no) || { ...m, durum: 'kaldi', neden: 'Gönderilemedi.' }); yaziK.value = mem.get('taslak:' + oda.id, '') || ''; boy(); ciz(); }
 
   /* ---------- çizim ---------- */
   const silebilir = (m) => !m.eski && depo?.yazilir && (benim.has(m.id) || mem.get('sahip', false) === true);
@@ -226,7 +229,7 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dv
       alt?.length ? h('div', { className: 'pu-reps' }, alt.map((x) => satir(x))) : null);
   }
   function ciz() {
-    const hepsi = [...eskiL, ...sunucu, ...bekleyen].sort((a, b) => a.z - b.z), id = new Map(hepsi.map((m) => [m.id || m.no, m])), kok = [], alt = new Map();
+    const gelen = new Set(sunucu.map((m) => m.no)), hepsi = [...[...eskiL, ...sunucu].sort((a, b) => a.z - b.z), ...bekleyen.filter((m) => !gelen.has(m.no))], id = new Map(hepsi.map((m) => [m.id || m.no, m])), kok = [], alt = new Map();
     for (const m of hepsi) { /* yanıtın yanıtı da ilk mesajın altında durur, kime yazıldığı adıyla görünür */
       let p = id.get(m.ust), son = p, k = 0; while (p && id.get(p.ust) && k++ < 50) p = id.get(p.ust); if (p && p !== m && k < 50) { const a = p.id || p.no; (alt.get(a) || alt.set(a, []).get(a)).push({ ...m, ustAd: son !== p ? son.ad : '' }); } else kok.push(m);
     }
@@ -237,10 +240,11 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dv
     const cocuk = [], kalan = new Set(), koy = (k, s, yap) => { let d = dugum.get(k); if (!d || d.s !== s) dugum.set(k, (d = { s, el: yap() })); kalan.add(k); cocuk.push(d.el); };
     const h1 = hata ? hata + ' Mesajlar alınamadı.' : eskiHata ? 'Eski yorumlar alınamadı.' : ''; if (h1) koy('hata', h1, () => hataSatir(h1));
     for (const m of kok) { const k = m.id || m.no, a = alt.get(k) || []; koy(k, JSON.stringify([m, a, yazar, [m, ...a].map(silebilir)]), () => satir(m, a)); }
-    if (!hepsi.length && !h1) { const bekle = yukleniyor || !depo; koy('bos', JSON.stringify([bekle, oda.sayfa, yazar, !!cv]), () => h('div', { className: 'pp-bos' }, h('p', {}, h('b', { textContent: bekle ? 'Yükleniyor…' : oda.sayfa ? 'Henüz yorum yok' : 'Henüz mesaj yok' }), !bekle && (yazar || cv) ? 'İlk yazan sen ol.' : ''))); }
+    if (!hepsi.length && !h1) { const bekle = yukleniyor || !depo || !!eskiYolda; koy('bos', JSON.stringify([bekle, oda.sayfa, yazar, !!cv]), () => h('div', { className: 'pp-bos' }, h('p', {}, h('b', { textContent: bekle ? 'Yükleniyor…' : oda.sayfa ? 'Henüz yorum yok' : 'Henüz mesaj yok' }), !bekle && (yazar || cv) ? 'İlk yazan sen ol.' : ''))); }
     for (const k of dugum.keys()) if (!kalan.has(k)) dugum.delete(k);
     const kal = new Set(cocuk); for (const c of [...liste.children]) if (!kal.has(c)) c.remove(); cocuk.forEach((c, i) => { if (liste.children[i] !== c) liste.insertBefore(c, liste.children[i] || null); });
     if (od && et && !odak.isConnected) [...liste.querySelectorAll('.pu-msg')].find((x) => x.dataset.id === od)?.querySelectorAll('button').forEach((x) => { if ((x.getAttribute('aria-label') || x.textContent) === et) x.focus({ preventScroll: true }); });
+    if (odak && !odak.isConnected && !root.activeElement) liste.focus({ preventScroll: true }); /* silinen satırdaki düğmeyle birlikte klavye odağı sayfaya düşmesin */
     if (dip) liste.scrollTop = liste.scrollHeight;
   }
   const saatler = () => { for (const e of liste.querySelectorAll('time[data-z]')) { const s = once(+e.dataset.z); if (e.textContent !== s) e.textContent = s; } };
@@ -250,52 +254,69 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dv
   /* ---------- yazma ---------- */
   const ad = () => temizAd(mem.get('ad', ''));
   function adGoster() { const a = ad(); adD.replaceChildren(a ? h('b', { textContent: harf(a) }) : ikon('kisi')); adD.setAttribute('aria-label', a ? `Adın: ${a}. Değiştir` : 'Adını yaz'); adD.title = a || 'Adını yaz'; }
-  function adSor(v) { adSatir.hidden = !v; if (v) { adKutu.value = ad(); adKutu.focus(); } else yaziK.focus(); }
-  function adKaydet() { /* "Ali#şifre": şifre yalnız mesaj yerine gider, ekranda görünmez */
-    const [a, ...s] = adKutu.value.split('#'), t = temizAd(a); if (!t) { adKutu.focus(); return false; }
-    mem.set('ad', t); if (s.length) mem.set('sifre', s.join('#').trim() || null); adGoster(); adSor(false); if (yaziK.value.trim() && adSonra) gonder(); adSonra = false; return true;
+  function adSor(v) { adSatir.hidden = !v; if (v) { adKutu.value = ad(); adKutu.focus(); } else { adSonra = false; yaziK.focus(); } }
+  function adKaydet() { /* "Ali#şifre": şifre yalnız mesaj yerine gider, ekranda görünmez; başka ad yazılınca unutulur */
+    const [a, ...s] = adKutu.value.split('#'), t = temizAd(a), g = adSonra; if (!t) { adKutu.focus(); return; }
+    if (s.length || t !== ad()) { mem.set('sifre', s.join('#').trim() || null); mem.set('sahip', null); } mem.set('ad', t); adGoster(); adSor(false); if (g) gonder(); else ciz();
   }
-  let adSonra = false, uyari = '', uyariS = 0;
+  let adSonra = false, geriAlinan = null, uyari = '', uyariS = 0;
   const uyar = (s) => { uyari = s; clearTimeout(uyariS); uyariS = setTimeout(() => { uyari = ''; ciz(); }, 6000); ciz(); };
   function yanitla(m) { yanit = m; bilgi.hidden = !m; bilgi.replaceChildren(...(m ? [h('span', { textContent: 'Yanıt: ' + m.ad }), dugme('x', 'Yanıttan vazgeç', () => yanitla(null))] : [])); if (m) yaziK.focus(); }
   function gonder() {
-    const metin = temizMetin(yaziK.value); if (!metin || !depo?.yazilir) return; if (!ad()) { adSonra = true; adSor(true); return; }
-    const m = { no: uid(), oda: oda.id, ad: ad(), metin, ust: yanit?.id || '', z: Date.now(), durum: 'gidiyor' };
-    bekleyen.push(m); bekleyenYaz(); yaziK.value = ''; mem.set('taslak:' + oda.id, null); yanitla(null); boy(); dibe(); yolla(m);
+    const metin = temizMetin(yaziK.value); if (!metin || !depo?.yazilir) return;
+    if (!adSatir.hidden && adKutu.value.trim()) { adSonra = true; adKaydet(); return; } /* adını yazıp doğrudan Gönder'e basan */ if (!ad()) { adSor(true); adSonra = true; return; }
+    const u = yanit?.id || '', g = geriAlinan, ayni = g && g.oda === oda.id && g.metin === metin && g.ust === u; geriAlinan = null; /* vazgeçilip olduğu gibi yeniden gönderilen mesaj aynı numarayla gider: aslında kaydolmuşsa ikinci kez yazılmaz */
+    const m = { no: ayni ? g.no : uid(), oda: oda.id, ad: ad(), metin, ust: u, z: Date.now(), durum: 'gidiyor' };
+    kumele('nolar', nolar, m.no); bekleyen.push(m); kuyruk(m, true); yaziK.value = ''; mem.set('taslak:' + oda.id, null); yanitla(null); boy(); if (fine()) yaziK.focus({ preventScroll: true }); dibe(); yolla(m);
   }
-  async function yolla(m) {
-    m.durum = 'gidiyor'; m.neden = ''; m.z = Date.now(); if (m.ad !== ad() && ad()) m.ad = ad(); ciz();
-    try { const x = await depo.yaz(m); benimYap(x.id); if (x.sahip) mem.set('sahip', true); taze.set(x.id, { m: x, oda: m.oda, t: Date.now() }); if (m.oda === oda.id && !sunucu.some((y) => y.id === x.id)) sunucu.push(x); bekleyen = bekleyen.filter((y) => y !== m); kaldir(m); } catch (e) { m.durum = 'kaldi'; m.neden = neden(e); m.ag = !HATA[e?.kod]; if (e?.kod === 'korunan') { mem.set('ad', null); mem.set('sifre', null); adGoster(); } }
-    ciz(); if (!m.neden) dibe();
+  let sira = Promise.resolve(); /* mesajlar yazıldıkları sırayla, tek tek gider */
+  function yolla(m) { m.durum = 'gidiyor'; m.neden = ''; m.z = Date.now(); if (m.ad !== ad() && ad()) m.ad = ad(); yolda.set(m.no, m); ciz(); sira = sira.then(() => gonderim(m)).catch(() => {}); }
+  async function gonderim(m) {
+    try {
+      const x = await depo.yaz(m); benimYap(x.id); taze.set(x.id, { m: x, oda: m.oda, t: Date.now() }); if (m.oda === oda.id && !sunucu.some((y) => y.id === x.id)) sunucu.push(x); bekleyen = bekleyen.filter((y) => y.no !== m.no); kuyruk(m);
+      if (x.sahip) mem.set('sahip', true); else if (depo.bekle && mem.get('sifre', '')) { mem.set('sifre', null); mem.set('sahip', null); uyar('Mesajın gitti ama şifre tanınmadı. Şifreyi koda yeni yazdıysan yeni sürüm dağıt.'); }
+    } catch (e) { m.durum = 'kaldi'; m.neden = neden(e); m.ag = !HATA[e?.kod]; if (e?.kod === 'korunan') { mem.set('ad', null); mem.set('sifre', null); mem.set('sahip', null); adGoster(); } }
+    yolda.delete(m.no); ciz(); if (!m.neden) dibe();
   }
   /* internet yüzünden kalan mesaj, bağlantı gelince kendiliğinden gider (aynı mesaj iki kez kaydolmaz) */
   const kalaniYolla = () => { for (const m of bekleyen) if (m.durum === 'kaldi' && m.ag && Date.now() - m.z < 6e5) yolla(m); };
-  /* oda bu arada değiştiyse o odanın saklı kuyruğundan düşülür */
-  function kaldir(m) { const k = 'bekleyen:' + m.oda, kalan = mem.get(k, []).filter((y) => y.no !== m.no); mem.set(k, kalan.length ? kalan : null); }
-  function vazgec(m) { bekleyen = bekleyen.filter((y) => y !== m); kaldir(m); if (!yaziK.value.trim()) { yaziK.value = m.metin; boy(); } ciz(); yaziK.focus(); }
-  async function sil(m) { const i = sunucu.findIndex((x) => x.id === m.id), eski = sunucu[i]; if (i < 0) return; sunucu.splice(i, 1); silinen.add(m.id); ciz(); try { await depo.sil(m.id); taze.delete(m.id); } catch (e) { silinen.delete(m.id); if (!sunucu.some((x) => x.id === eski.id)) sunucu.push(eski); uyar('Silinemedi. ' + neden(e)); } }
+  function vazgec(m) {
+    bekleyen = bekleyen.filter((y) => y.no !== m.no); kuyruk(m); ciz();
+    if (!yaziK.value.trim()) { yaziK.value = m.metin; mem.set('taslak:' + oda.id, m.metin); geriAlinan = m; yanitla(sunucu.find((x) => m.ust && x.id === m.ust) || null); boy(); } yaziK.focus();
+  }
+  async function sil(m) {
+    const o = oda, i = sunucu.findIndex((x) => x.id === m.id), eski = sunucu[i]; if (i < 0) return; sunucu.splice(i, 1); silinen.add(m.id); ciz();
+    try { await depo.sil(m.id, o.id); taze.delete(m.id); } catch (e) { silinen.delete(m.id); if (o === oda && !sunucu.some((x) => x.id === eski.id)) sunucu.push(eski); if (e?.kod === 'izin') mem.set('sahip', null); uyar('Silinemedi. ' + neden(e)); }
+  }
   async function kopyala(m, d) {
     let oldu = true; try { await navigator.clipboard.writeText(m.metin); } catch { const t = h('textarea', { value: m.metin, readOnly: true, tabIndex: -1 }); t.style.cssText = 'position:fixed;top:0;opacity:0'; panel.append(t); t.select(); try { oldu = D.execCommand('copy'); } catch { oldu = false; } t.remove(); d.focus({ preventScroll: true }); }
     if (!oldu) return uyar('Kopyalanamadı. Yazıyı seçip kopyala.'); d.replaceChildren(ikon('ok')); setTimeout(() => d.replaceChildren(ikon('copy')), 1400);
   }
   function boy() { yaziK.style.height = 'auto'; const cok = yaziK.scrollHeight > 50 || yaziK.value.includes('\n'); kutu.classList.toggle('tall', cok); yaziK.style.height = 'auto'; yaziK.style.height = yaziK.scrollHeight + 'px'; gonderD.disabled = !yaziK.value.trim(); }
   yaziK.addEventListener('input', () => { boy(); mem.set('taslak:' + oda.id, yaziK.value.trim() ? yaziK.value : null); });
-  yaziK.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && (e.ctrlKey || e.metaKey || (!e.shiftKey && fine()))) { e.preventDefault(); gonder(); } });
-  adKutu.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); adKaydet(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); adSor(false); } });
+  gonderD.addEventListener('mousedown', (e) => e.preventDefault()); /* odak yazı kutusunda kalır: telefonda klavye her mesajda kapanıp açılmaz */
+  function tus(e, t) {
+    if (t === yaziK) { if (e.key === 'Enter' && !e.isComposing && (e.ctrlKey || e.metaKey || (!e.shiftKey && fine()))) { e.preventDefault(); gonder(); } }
+    else if (t === adKutu) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); adKaydet(); } else if (e.key === 'Escape') { e.preventDefault(); adSor(false); } }
+  }
+  /* Tuşlar siteye ulaşmaz. Sitenin document'taki kısayolları gölge ağacın içindeki kutuyu tanımaz: Plus UI'da panele yazılan "h" ana sayfaya götürüyor, silme tuşu geri gidiyordu */
+  for (const ad1 of ['keydown', 'keypress', 'keyup']) W.addEventListener(ad1, (e) => { if (e.target !== host && !(kap.open && acik)) return; e.stopImmediatePropagation(); if (ad1 === 'keydown') tus(e, e.composedPath()[0]); }, true);
 
   /* ---------- Google'ın kendi kutusu (mesaj yeri bağlı değilken) ---------- */
   function cerceveAc() { const u = cerceve(); if (!u) return; cer.replaceChildren(h('iframe', { src: u, title: 'Blogger yorum kutusu' })); cer.hidden = false; liste.hidden = true; geri.hidden = false; ciz(); }
   function cerceveKapat() { cer.replaceChildren(); cer.hidden = true; liste.hidden = false; geri.hidden = true; eskiAlindi = false; tazele(); }
 
   /* ---------- açma / kapama ---------- */
-  let tasma = '';
+  let tasma = null; /* null: sayfanın kaydırması bizde kilitli değil */
   async function ac(o) {
-    if (o) odaya(o); if (acik) return; acik = true; renk(kap); await stilHazir; if (!acik) return;
-    if (!ic) { tasma = K.style.overflow; K.style.overflow = 'hidden'; kap.showModal(); sigdir(); (fine() ? (kutu.hidden ? panel : yaziK) : panel).focus({ preventScroll: true }); }
-    fab.hidden = true; boy(); if (!sunucu.length && !eskiL.length) dibe(); saatler(); await tazele(!!(sunucu.length || eskiL.length)); dibe();
+    if (o) odaya(o); if (acik) return; acik = true; if (!host.isConnected) (D.body || K).append(host); /* sayfa daha inerken basıldı */ renk(kap); await stilHazir; if (!acik || kap.open) return;
+    if (!ic) { try { kap.showModal(); } catch { acik = false; return; } if (tasma == null) { tasma = K.style.overflow; K.style.overflow = 'hidden'; } sigdir(); (fine() && !kutu.hidden ? yaziK : panel).focus({ preventScroll: true }); }
+    fab.hidden = true; boy(); if (!sunucu.length && !eskiL.length) dibe(); saatler(); await tazele(!!(sunucu.length || eskiL.length)); dibe(); if (!ic && fine() && !kutu.hidden && root.activeElement === panel) yaziK.focus({ preventScroll: true });
   }
   function kapat() { if (ic || !acik) return; if (kap.open) kap.close(); kapandi(); }
-  function kapandi() { if (!acik || kap.open) return; acik = false; clearTimeout(saat); K.style.overflow = tasma; if (!fabYok) renk(fab); if (!cer.hidden) { cer.replaceChildren(); cer.hidden = true; liste.hidden = false; geri.hidden = true; } fab.hidden = fabYok; yerBul(); }
+  function kapandi() { if (!acik || kap.open) return; acik = false; clearTimeout(saat); if (tasma != null) { K.style.overflow = tasma; tasma = null; }
+    if (alindi) D.getElementById('forComments')?.dispatchEvent(new Event('change', { bubbles: true })); /* tema kendi penceresini kapanmış saysın: yoksa sayfanın kaydırması kilitli kalıyor, #comment bağlantısıyla gelende pencere yeniden açılıyor */
+    if (!fabYok) renk(fab); if (!cer.hidden) { cer.replaceChildren(); cer.hidden = true; liste.hidden = false; geri.hidden = true; } fab.hidden = fabYok; yerBul(); }
   const vv = W.visualViewport, sigdir = () => { if (!vv || !acik || vv.scale > 1.05) return; const k = Math.max(0, W.innerHeight - vv.height - vv.offsetTop); kap.style.setProperty('--pk', (k > 60 ? k : 0) + 'px'); kap.style.setProperty('--pv', vv.height + 'px'); };
   if (!ic) {
     kap.addEventListener('close', kapandi); kap.addEventListener('click', (e) => { if (e.target === kap) kapat(); }); vv?.addEventListener('resize', sigdir); vv?.addEventListener('scroll', sigdir);
@@ -339,12 +360,12 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dv
   function hazirla() { /* iki kez çalışır: sayfaya yerleşince ve mesaj yerinin adresi öğrenilince */
     const kutucuk = D.getElementById('forComments');
     if (kutucuk && !alindi && acilir(ODALAR[0])) { /* temanın kendi yorum penceresi yerine bu panel açılır */ alindi = true; const vardi = kutucuk.checked; kutucuk.checked = false; Object.defineProperty(kutucuk, 'checked', { configurable: true, get: () => acik, set: (v) => { v ? ac() : kapat(); } }); if (vardi) ac(); }
-    fabYok = !depo?.yazilir || opt.dugme === 'hayir' || (opt.dugme !== 'evet' && !/^\d{1,3}$/.test(opt.dugme || '') && (!!plusTema() || !!D.querySelector(HEP))); fab.hidden = fabYok || acik; if (!fab.hidden) { renk(fab); yerBul(); }
+    fabYok = !depo?.yazilir || opt.dugme === 'hayir' || (opt.dugme !== 'evet' && !/^\d{1,3}$/.test(opt.dugme || '') && (!!D.getElementById('forComments') || !!D.querySelector(HEP))); /* Plus UI'ın ana sayfasında #Sohbet yalnız dönen şeritte, birkaç saniye görünüyor: orada düğme çıkar */ fab.hidden = fabYok || acik; if (!fab.hidden) { renk(fab); yerBul(); }
     if (capa && !acik && acilir(capa)) { const o = capa; capa = null; ac(o); }
   }
   function yerles() {
     if (ic) { const y = D.querySelector(opt.yer); if (!y) return console.warn('plus-panel: yer bulunamadı', opt.yer); y.replaceChildren(host); ac(); } else {
-      D.body.append(host); if (plusTema() && /^#(comments?|sohbet|c\d+)$/i.test(location.hash)) capa = /^#sohbet$/i.test(location.hash) ? ODALAR.find((o) => o.id === GENEL) : ODALAR[0];
+      if (!host.isConnected) D.body.append(host); /* açıkken yeniden eklenirse pencere en üst katmandan düşer */ if (plusTema() && /^#(comments?|sohbet|c\d+)$/i.test(location.hash)) capa = /^#sohbet$/i.test(location.hash) ? ODALAR.find((o) => o.id === GENEL) : ODALAR[0];
       hazirla(); depoAl().then(hazirla, () => { /* adres dosyası alınamadı: site olduğu gibi çalışır, panel açılınca yeniden denenir */ });
     }
     renk(fab); let sira = 0; const boya = () => { cancelAnimationFrame(sira); sira = requestAnimationFrame(() => { if (!fab.hidden) renk(fab); if (acik) renk(kap); }); };
