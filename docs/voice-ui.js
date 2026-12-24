@@ -293,7 +293,7 @@ function wire() {
   };
   const wrap = att.closest('.plusWrap');
   if (wrap) { /* alt çubukta yalnız mikrofon; kamera ve ekran + balonunda */
-    wrap.after(mk('micBtn', IC.mic, 'Sesli sohbet (mikrofon)', toggleMic));
+    ($('#clipBtn') || wrap).after(mk('micBtn', IC.mic, 'Sesli sohbet (mikrofon)', toggleMic)); /* sıra: + · ataş · mikrofon */
     att.after(row('camBtn', IC.cam, 'Kamera', 'Tek kare çekip ekler', () => grab('cam')), row('screenBtn', IC.screen, 'Ekranı paylaş', 'Jarvis canlı izler, sorunca bakar', screenToggle));
   } else att.after(mk('micBtn', IC.mic, 'Sesli sohbet (mikrofon)', toggleMic), mk('screenBtn', IC.screen, 'Ekranı paylaş (Jarvis: canlı izler, sorunca o anki ekrana bakar)', screenToggle), mk('camBtn', IC.cam, 'Kamera (tek kare ekler)', () => grab('cam')));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && session && session.state !== VSTATE.idle) stop(); });

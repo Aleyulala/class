@@ -23,6 +23,14 @@ test('komut tanıma: sıkıştır, durum, geri al, otomatik (Türkçe karakterli
   /* "tamamen" sıradan geri almadır: kayıp varsa uyarı çıkar (uyarıyı görmemiş biri de "özeti tamamen sil" yazabilir) */
   for (const t of ['sıkıştırmayı geri al', 'sikistirmayi geri al', 'sıkıştırmayı kaldır', 'sohbet özetini sil', 'sohbet özetini kaldır', 'sıkıştırmayı sil', 'sıkıştırmayı tamamen sil', 'sıkıştırmayı tamamen kaldır', 'sohbet özetini tamamen sil'])
     assert.deepEqual(compactIntent(t), { kind: 'undo' }, t);
+  /* kibar biçimler de geri almadır; olumsuzu ve başka nesne değildir */
+  for (const t of ['sıkıştırmayı geri alır mısın', 'sıkıştırmayı geri alırmısın', 'sıkıştırmayı geri alabilir misin', 'sıkıştırmayı geri alsana', 'sıkıştırmayı kaldırır mısın', 'sıkıştırmayı kaldırabilir misiniz',
+    'sıkıştırmayı iptal eder misin', 'sıkıştırmayı iptal etsene', 'sıkıştırmayı siler misin', 'sohbet özetini siler misin', 'sohbet özetini silebilir misin', 'sohbet özetini unutur musun', 'Jarvis, sıkıştırmayı geri alır mısın lütfen'])
+    assert.deepEqual(compactIntent(t), { kind: 'undo' }, t);
+  for (const t of ['sıkıştırmayı geri alma', 'sıkıştırmayı silme', 'sohbet özetini unutma', 'özeti siler misin', 'sıkıştırmayı geri alır', 'sıkıştırmayı geri almış mısın'])
+    assert.notEqual(compactIntent(t)?.kind, 'undo', t);
+  for (const t of ['sıkıştırmayı kalıcı olarak kaldırır mısın', 'sohbet özetini yine de siler misin'])
+    assert.deepEqual(compactIntent(t), { kind: 'undo', force: true }, t);
   /* özetlenen mesajlar cihazda yokken sorulan onayın cevabı */
   for (const t of ['sıkıştırmayı kalıcı olarak kaldır', 'sikistirmayi kalici olarak kaldir', 'Sıkıştırmayı kalıcı olarak kaldır.', 'sohbet özetini kalıcı olarak sil', 'sıkıştırmayı yine de kaldır'])
     assert.deepEqual(compactIntent(t), { kind: 'undo', force: true }, t);
@@ -422,6 +430,17 @@ test('yalın kip: "bunu not al" ve adresli kısa mesaj modele gitmeden tanınır
   assert.deepEqual(leanIntent('(https://example.com/yazi) ne anlatıyor'), { kind: 'url', url: 'https://example.com/yazi' });
   assert.deepEqual(leanIntent('https://example.com/a_(b)_c nedir'), { kind: 'url', url: 'https://example.com/a_(b)_c' });
   assert.deepEqual(leanIntent('https://example.com adresine git'), { kind: 'url', url: 'https://example.com' }, '"git" fiili komut sayılmaz');
+  /* tırnağa alınarak yapıştırılan adres de sayfa sorusudur (koddan sayılmaz); tırnak adrese karışmaz */
+  for (const t of ['"https://example.com/yazi" ne anlatıyor', "'https://example.com/yazi' ne anlatıyor", '“https://example.com/yazi” ne anlatıyor', '«https://example.com/yazi» ne anlatıyor', '`https://example.com/yazi` ne anlatıyor',
+    'şu sayfa: "https://example.com/yazi" ne diyor', '<https://example.com/yazi> ne anlatıyor', 'bu ne: "https://example.com/yazi".'])
+    assert.deepEqual(leanIntent(t), { kind: 'url', url: 'https://example.com/yazi' }, t);
+  assert.equal(trimUrl('https://example.com/yazi”'), 'https://example.com/yazi');
+  assert.equal(trimUrl('https://example.com/yazi".'), 'https://example.com/yazi');
+  assert.equal(trimUrl("https://example.com/x_(y)')"), 'https://example.com/x_(y)');
+  /* tırnak kodun içindeyse (atama, çağrı, dizi, nesne) sayfa sorusu değildir */
+  for (const t of ['const u = "https://example.com/a" ne yapar', 'window.open("https://example.com") çalışmıyor', "open('https://example.com') ne yapar", '["https://example.com/a"] nedir', '{"url": "https://example.com/a"} nedir',
+    'x = \'https://example.com\' hata veriyor', 'a + "https://example.com" olur mu'])
+    assert.equal(leanIntent(t), null, JSON.stringify(t));
   /* kod / komut sorusu, yerel adres ve gerçek olmayan adres sayfa okuma isteği değildir: modele gider */
   for (const t of ['curl https://api.github.com ne yapar', 'git clone https://github.com/a/b.git komutu ne yapar', "fetch('https://api.example.com') neden hata veriyor", 'http://localhost:3000 açılmıyor neden',
     'http ile https://... arasındaki fark nedir', 'http://192.168.1.1 açılmıyor', 'href="https://example.com" ne demek', 'wget https://example.com/a.zip nasıl kullanılır', 'npm install https://github.com/a/b neden olmuyor'])
@@ -438,4 +457,23 @@ test('yalın kip: "bunu not al" ve adresli kısa mesaj modele gitmeden tanınır
     'bunu sesli oku', 'notlarımı özetle', 'bunu not almak ister misin', 'toplantıyı not al', 'bunu nota ekleme', 'merhaba', 'fotosentez nedir', 'bunu not al\nikinci satır',
     'şu hatayı alıyorum: Failed to load resource https://cdn.x/y.js net::ERR_BLOCKED nasıl çözerim', 'https://example.com adresindeki sitenin tasarımına benzer bir site yapmak için hangi adımları izlemeliyim anlatır mısın'])
     assert.equal(leanIntent(t), null, JSON.stringify(t));
+});
+
+test('leanIntent: kod satırındaki tırnaklı adres sayfa sorusu değildir; adresin içindeki ’ ` « adresi kesmez', () => {
+  for (const q of ['baseURL: "https://api.example.com/v1" ne demek', "url: 'https://example.com/a' ne işe yarar", '"homepage": "https://example.com/" ne demek', '"url": "https://example.com/a" ne işe yarar',
+    'base_url: "https://example.com/a" ne demek', 'echo "https://example.com/a" ne yapar', 'return "https://example.com/a" ne demek', 'print "https://example.com/a" ne yazar', '#define URL "https://example.com/a" ne demek',
+    'open "https://example.com/a" ne yapar', 'case "https://example.com/a": ne demek', 'proxy_pass "https://example.com/a"; ne yapar', '"https://example.com/api/" + id ne döndürür', 'f(a, "https://example.com/x") ne döndürür'])
+    assert.equal(leanIntent(q), null, q);
+  /* düz yazı: iki nokta ya da virgülden sonra tırnağa alınmış adres */
+  assert.deepEqual(leanIntent('şu sayfa: "https://example.com/haber" ne diyor'), { kind: 'url', url: 'https://example.com/haber' });
+  assert.deepEqual(leanIntent('şuna bak, "https://example.com/haber" ne diyor'), { kind: 'url', url: 'https://example.com/haber' });
+  assert.deepEqual(leanIntent('adres: “https://example.com/haber” özetle'), { kind: 'url', url: 'https://example.com/haber' });
+  assert.deepEqual(leanIntent('link: "https://example.com/haber" ne anlatıyor'), { kind: 'url', url: 'https://example.com/haber' });
+  /* adresin içindeki kıvrık kesme, ters tırnak ve « adresi kesmez; yalnız aynı türden açılış tırnağı varsa kapanışta biter */
+  assert.deepEqual(leanIntent('https://tr.wikipedia.org/wiki/Türkiye’nin_illeri nedir'), { kind: 'url', url: 'https://tr.wikipedia.org/wiki/Türkiye’nin_illeri' });
+  assert.deepEqual(leanIntent('https://example.com/a`b nedir'), { kind: 'url', url: 'https://example.com/a`b' });
+  assert.deepEqual(leanIntent('https://example.com/a«b nedir'), { kind: 'url', url: 'https://example.com/a«b' });
+  assert.deepEqual(leanIntent('“https://example.com/haber” ne anlatıyor'), { kind: 'url', url: 'https://example.com/haber' });
+  assert.deepEqual(leanIntent('«https://example.com/haber» ne anlatıyor'), { kind: 'url', url: 'https://example.com/haber' });
+  assert.deepEqual(leanIntent('‘https://example.com/haber’ ne anlatıyor'), { kind: 'url', url: 'https://example.com/haber' });
 });

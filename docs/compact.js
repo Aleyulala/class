@@ -33,10 +33,14 @@ const RUN = new RegExp(`${WAKE}(?:${OBJ}\\s+(?:ozetle(?:yip|\\s+ve)\\s+)?sikisti
 const RUN_SUM = new RegExp(`${WAKE}(?:${OBJ_SUM}\\s+${MID}${OZETLE}|${OZET_OF})${TAIL}`);
 const STATUS = new RegExp(`${WAKE}(?:sikistirma\\s+(?:durumu|ne\\s+durumda|bilgisi)|sohbet\\s+ozeti(?:ni)?(?:\\s+(?:goster|ac|oku|ne|nedir))?|(?:baglam|sohbet)\\s+(?:durumu|ne\\s+kadar\\s+(?:uzun|doldu|dolu))|model\\s+(?:neyi|neleri|ne\\s+kadarini)\\s+(?:hatirliyor|goruyor))${TAIL}`);
 /* geri alma: "özeti sil" tek başına başka bir özeti (kaynak özeti, not) de gösterebilir → "sohbet" ya da "sıkıştırma" sözcüğü şart */
-const UNDO = new RegExp(`${WAKE}(?:sikistirma(?:yi)?\\s+(?:tamamen\\s+)?(?:geri\\s+al|kaldir|iptal\\s+et|sil)|sohbet\\s+ozeti(?:ni)?\\s+(?:tamamen\\s+)?(?:sil|kaldir|unut))${TAIL}`);
+/* kibar biçimler fiile göre: "geri alır mısın", "kaldırabilir misin", "siler misin", "iptal eder misin", "unutur musun" (olumsuzu — "geri alma" — komut değildir) */
+const QM = '\\s*m[iu]s[iu]n(?:[iu]z)?';
+const U_AL = `al(?:ir${QM}|sana|abilir${QM})?`, U_KALDIR = `kaldir(?:ir${QM}|sana|abilir${QM})?`, U_SIL = `sil(?:er${QM}|sene|ebilir${QM})?`;
+const U_IPTAL = `iptal\\s+(?:et(?:sene)?|eder${QM}|edebilir${QM})`, U_UNUT = `unut(?:ur${QM}|sana|abilir${QM})?`;
+const UNDO = new RegExp(`${WAKE}(?:sikistirma(?:yi)?\\s+(?:tamamen\\s+)?(?:geri\\s+${U_AL}|${U_KALDIR}|${U_IPTAL}|${U_SIL})|sohbet\\s+ozeti(?:ni)?\\s+(?:tamamen\\s+)?(?:${U_SIL}|${U_KALDIR}|${U_UNUT}))${TAIL}`);
 /* özetlenen mesajlar cihazda yokken geri alma sorar; kullanıcı bunu açıkça yazarsa özet yine de kaldırılır.
    "tamamen" buraya girmez: "özeti tamamen sil" uyarıyı hiç görmemiş birinin de yazabileceği olağan bir cümledir (sıradan geri alma sayılır, uyarı çıkar). */
-const UNDO_F = new RegExp(`${WAKE}(?:sikistirma(?:yi)?|sohbet\\s+ozeti(?:ni)?)\\s+(?:kalici\\s+olarak|yine\\s+de)\\s+(?:kaldir|sil)${TAIL}`);
+const UNDO_F = new RegExp(`${WAKE}(?:sikistirma(?:yi)?|sohbet\\s+ozeti(?:ni)?)\\s+(?:kalici\\s+olarak|yine\\s+de)\\s+(?:${U_KALDIR}|${U_SIL})${TAIL}`);
 const SHOW = new RegExp(`${WAKE}(?:eski|onceki|katlanan|gizli)\\s+mesajlari\\s+(?:geri\\s+)?(goster|ac|getir|gizle|katla|kapat)${TAIL}`);
 /* otomatik: nesne şart ("kendin kısalt", "otomatik toparla" modele yazılmış sıradan sözlerdir; kalıcı ayarı açmamalı) */
 const AUTO = new RegExp(`${WAKE}(?:otomatik\\s+sikistirma(?:yi)?\\s*(ac|kapat|acik|kapali|baslat|durdur)?|${OBJ}\\s+(?:otomatik|kendiliginden|kendin)\\s+${VERB}(ma)?|otomatik\\s+sikistir(ma)?)${TAIL}`);
@@ -302,14 +306,21 @@ const NOTE_VERB = '(?:not\\s+(?:al|alir\\s*misin|alabilir\\s*misin|alsana|et|ede
 /* başta uyandırma sözcüğü / "lütfen, şimdi, hadi", nesneden sonra "da / de" olabilir: "Jarvis, son cevabı da not al" */
 const NOTE_LAST = new RegExp(`${WAKE}${NOTE_WHAT}\\s+(?:d[ae]\\s+)?(?:lutfen\\s+)?${NOTE_VERB}${TAIL}`);
 const LEAN_URL = /https?:\/\/[^\s<>"']+/i;
-/** Cümle içinden alınan adresin sonundaki noktalama atılır; ")" yalnız adreste eşi "(" yoksa atılır ("…/Merkür_(gezegen)" bozulmasın). */
+/* kıvrık tırnak, « » ya da ` içinde yapıştırılan adres kapanan eşinde biter; açılışı yoksa bu işaretler adresin parçasıdır ("…/Türkiye’nin_illeri") */
+const QUOTE_PAIR = { '“': '”', '”': '”', '‘': '’', '’': '’', '«': '»', '`': '`' };
+/** Cümle içinden alınan adresin sonundaki noktalama ve tırnak atılır; ")" yalnız adreste eşi "(" yoksa atılır ("…/Merkür_(gezegen)" bozulmasın). */
+const URL_END = /[.,;:!?\]"'“”‘’«»`]+$/;
 export function trimUrl(u) {
-  u = String(u || '').replace(/[.,;:!?\]]+$/, '');
-  while (u.endsWith(')') && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length) u = u.slice(0, -1).replace(/[.,;:!?\]]+$/, '');
+  u = String(u || '').replace(URL_END, '');
+  while (u.endsWith(')') && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length) u = u.slice(0, -1).replace(URL_END, '');
   return u;
 }
 /* kod / komut içindeki adres sayfa okuma isteği değildir: "curl https://… ne yapar", "fetch('https://…') neden hata veriyor" */
-const CODEY = /(?:^|[^\p{L}])(?:curl|wget|npm|npx|pip|fetch|href|src|import|require|docker|ssh|ping|git\s+(?:clone|pull|push|fetch|remote|checkout))(?![\p{L}])/iu;
+const CODEY = /(?:^|[^\p{L}])(?:curl|wget|npm|npx|pip|fetch|href|src|import|require|docker|ssh|ping|echo|printf|println|puts|define|proxy_pass|server_name|git\s+(?:clone|pull|push|fetch|remote|checkout))(?![\p{L}])/iu;
+/* tırnaklı adresin hemen önündeki sözcük: kod anahtarı (baseURL:, base_url:, "url":, url:) ya da komut / deyim (return "…", open "…") */
+const CODE_KEY = /(?:["'`]|(?:^|[^\p{L}])(?:[a-z]+[A-Z][A-Za-z]*|[A-Za-z]+[_.][\w.]*))\s*:$/u;
+const CODE_KEY_I = /(?:^|[^\p{L}])(?:url|uri|href|src|endpoint|origin|host|homepage|repository|registry|proxy|api)\s*:$/iu;
+const CODE_WORD = /(?:^|[^\p{L}])(?:print|return|open|case|from|include|source|export|set|const|let|var|yield|throw|new)$/iu;
 /** Dönen: { kind: 'noteLast', explicit } | { kind: 'url', url } | null.
     explicit: cümle cevabı açıkça gösteriyor ("son cevabı …"); "bunu / şunu / onu" ile kurulduysa false (neyin kastedildiğine araç kullanabilen model karar verebilir). */
 export function leanIntent(text) {
@@ -318,11 +329,24 @@ export function leanIntent(text) {
   if (NOTE_LAST.test(t)) return { kind: 'noteLast', explicit: /(?:cevab|yanit|mesaj)(?:i|ini)\s/.test(t) };
   const m = LEAN_URL.exec(raw);
   if (m && !/youtu\.?be/i.test(m[0])) {
-    const url = trimUrl(m[0]);
+    let hit = m[0];
+    const close = QUOTE_PAIR[raw[m.index - 1]];
+    if (close) { const k = hit.indexOf(close); if (k > 0) hit = hit.slice(0, k); }
+    const url = trimUrl(hit);
     const host = (/^https?:\/\/([^/?#:@]+)/i.exec(url) || [])[1] || '';
-    /* gerçek bir sayfa adresi mi? yalnız şema ("https://…"), localhost, IP adresi ve kod içindeki adres (tırnak, =, + ardından; curl, fetch…) değildir */
-    const page = /\.[a-z]{2,}$/i.test(host) && !/["'`=+<]$/.test(raw.slice(0, m.index).trimEnd()) && !CODEY.test(raw);
-    const rest = (raw.slice(0, m.index) + ' ' + raw.slice(m.index + m[0].length)).replace(/[:,;.!?()]/g, ' ').trim();
+    /* gerçek bir sayfa adresi mi? yalnız şema ("https://…"), localhost, IP adresi ve kod içindeki adres değildir.
+       Kod: adres =, + ardından gelir; ya da tırnağın içindedir ve tırnak ( = + [ { ardından, açık parantez içindeki virgülden sonra,
+       bir kod anahtarından (baseURL: "…", "url": "…") ya da deyimden (return "…", echo "…") sonra açılır, ya da kapanan tırnağı + ; ) izler
+       ("…" + id); süslü parantez; curl, fetch… Düz yazıda tırnağa alınmış adres ("https://…" ne anlatıyor; şu sayfa: "…"; şuna bak, "…")
+       koddan sayılmaz: yapıştırırken tırnak koymak olağandır. */
+    const before = raw.slice(0, m.index).trimEnd(), after = raw.slice(m.index + hit.length);
+    const quoted = /["'`“”‘’«]$/.test(before);
+    const pre = quoted ? before.slice(0, -1).trimEnd() : before;
+    const post = quoted ? after.replace(/^["'`”’»]/, '').trimStart() : '';
+    const code = /[=+]$/.test(before) || /[{}]/.test(raw) || CODEY.test(raw)
+      || (quoted && (/[(=+[{]$/.test(pre) || /[([][^)\]]*,$/.test(pre) || CODE_KEY.test(pre) || CODE_KEY_I.test(pre) || CODE_WORD.test(pre) || /^[+;)\]]/.test(post)));
+    const page = /\.[a-z]{2,}$/i.test(host) && !code;
+    const rest = (raw.slice(0, m.index) + ' ' + after).replace(/[:,;.!?()<>"'“”‘’«»`]/g, ' ').trim();
     if (page && rest.split(/\s+/).filter(Boolean).length <= 6) return { kind: 'url', url };
   }
   return null;

@@ -308,7 +308,7 @@ test('Yerel model (wllama): uzun sohbet bağlama sığdırılır, "sığmadı" h
   assert.deepEqual(A.errs, []);
 });
 
-test('Uzun sohbet: 60 mesaj sınırını aşınca özet korunur (yenileme, arşiv); geri alma kayıp varsa sorar', { skip: !pw && 'playwright yok', timeout: 180000 }, async (t) => {
+test('Uzun sohbet: 60 mesajı aşınca özet de eski mesajlar da yerinde (yenileme, arşiv); eski sürümden kalan eksik sohbette geri alma sorar', { skip: !pw && 'playwright yok', timeout: 180000 }, async (t) => {
   const A = await openApp(t, { cfg: geminiCfg, route: (ctx) => ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
     const q = r.request();
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
@@ -317,15 +317,44 @@ test('Uzun sohbet: 60 mesaj sınırını aşınca özet korunur (yenileme, arşi
     return r.fulfill(b.stream ? sse(text) : say(text));
   }) });
   const { page, send } = A;
+  const reload = async () => { await page.waitForTimeout(700); /* son kayıt diske yazılsın */ await page.reload(); await page.waitForFunction(() => window.defterApp?.compact && document.querySelector('#msgs .foldRow, #msgs > .msg'), null, { timeout: 20000 }); await A.toChat(); };
+  const stored = () => page.evaluate(async () => ((await window.defterApp.db.get('chat:' + window.defterApp.current().id)) || []).length);
   await A.inject(3, 'Eski');
   await send('sohbeti özetle', () => !!document.querySelector('#msgs > .msg.sumMsg')); /* "sohbeti özetle" de sıkıştırır (eskiden kaynak özeti ajanına gidiyordu) */
   assert.match(await A.last(), /Sohbet sıkıştırıldı · 6 mesaj/);
-  await A.inject(32, 'Yeni'); /* 64 mesaj daha: özet ve özetlediği 6 mesaj artık son 60'ın dışında */
-  await page.waitForTimeout(700); /* son kayıt diske yazılsın */
-  await page.reload(); await page.waitForFunction(() => window.defterApp?.compact && document.querySelector('#msgs .foldRow, #msgs > .msg'), null, { timeout: 20000 });
-  await A.toChat();
+  await A.inject(32, 'Yeni'); /* 64 mesaj daha: eski sürümlerde özet ve özetlediği 6 mesaj "son 60"ın dışında kalıp siliniyordu */
+  await reload();
+  assert.equal(await stored(), 72, 'sohbetin tamamı saklandı (6 eski + komut + özet + 64 yeni)');
   assert.match(await A.summary(), /Klorofilin ışığı soğurduğu konuşuldu\./, 'yenilemeden sonra özet duruyor');
-  assert.equal(await page.evaluate(() => /Eski soru 1/.test(document.querySelector('#msgs').textContent)), false);
+  assert.deepEqual(await A.fold(), { text: '4 eski mesaj Göster', open: 'false' });
+  await page.click('#msgs .foldRow');
+  assert.equal(await page.evaluate(() => /Eski soru 1/.test(document.querySelector('#msgs').textContent)), true, 'özetlenen eski mesajlar hâlâ bu cihazda');
+
+  await t.test('arşiv: "Yeni sohbet"ten sonra konu yeniden açılınca özet ve bütün mesajlar duruyor', async () => {
+    await page.evaluate(() => window.defterApp.newChat()); await page.waitForFunction(() => !document.querySelector('#msgs > .msg'));
+    assert.equal(await A.summary(), '');
+    const h = await page.evaluate(async () => (await window.defterApp.db.get('chats:' + window.defterApp.current().id)).map((x) => [x.n, x.msgs.length]));
+    assert.deepEqual(h, [[72, 72]], 'Konular’daki sayı gerçekten saklanan mesaj sayısı (önceden 72 yazıp 60 saklıyordu)');
+    await send('konular', () => !!document.querySelector('#msgs .slideMsg button'));
+    await page.locator('#msgs .slideMsg button').nth(1).click(); /* 0: Yeni sohbet, 1: az önce arşivlenen sohbet */
+    await page.waitForFunction(() => !!document.querySelector('#msgs > .msg.sumMsg, #msgs .foldRow'), null, { timeout: 10000 });
+    assert.match(await A.summary(), /Klorofilin ışığı soğurduğu konuşuldu\./, 'arşivden dönen sohbette özet var');
+    assert.equal(await stored(), 72);
+  });
+
+  await t.test('geri alma: özetlenen mesajlar cihazda durduğu için özet sormadan kaldırılır', async () => {
+    await send('sıkıştırmayı geri al', () => /Sıkıştırma geri alındı/.test([...document.querySelectorAll('#msgs > .msg')].at(-1)?.innerText || ''));
+    assert.match(await A.last(), /Sıkıştırma geri alındı: özet kaldırıldı, eski mesajlar yeniden açık\./);
+    assert.equal(await A.summary(), '');
+  });
+
+  /* Eski sürümlerde (2.1.29 ve öncesi) son 60 mesajdan öncesi saklanmıyordu: o günlerden kalan sohbette özet, silinen mesajların tek kaydıdır */
+  await page.waitForTimeout(400);
+  await page.evaluate(async (sum) => {
+    const id = window.defterApp.current().id; const cur = (await window.defterApp.db.get('chat:' + id)) || [];
+    await window.defterApp.db.set('chat:' + id, [{ id: 'eski-ozet', role: 'assistant', via: 'Sıkıştırma', sum: true, sumText: sum, sumN: 6, sumBy: 'model', text: `**Sohbet sıkıştırıldı** · 6 mesaj\n\n${sum}`, at: 5 }, ...cur.slice(-10)]);
+  }, SUM);
+  await page.reload(); await page.waitForFunction(() => window.defterApp?.compact && document.querySelector('#msgs > .msg'), null, { timeout: 20000 }); await A.toChat();
 
   await t.test('uyarı görülmeden yazılan "kalıcı olarak kaldır" da önce sorar; "tamamen sil" sıradan geri almadır', async () => {
     for (const q of ['sıkıştırmayı tamamen sil', 'sıkıştırmayı kalıcı olarak kaldır']) {
@@ -336,20 +365,11 @@ test('Uzun sohbet: 60 mesaj sınırını aşınca özet korunur (yenileme, arşi
     }
   });
 
-  await t.test('geri alma: özetlenen mesajlar cihazda yoksa özet sormadan silinmez', async () => {
+  await t.test('eski sürümden kalan sohbet: özetlenen mesajlar cihazda yoksa özet sormadan silinmez', async () => {
     await send('sıkıştırmayı geri al');
     const txt = await A.last();
     assert.match(txt, /bu cihazda artık durmayan 6 eski mesajın tek kaydı/); assert.match(txt, /sıkıştırmayı kalıcı olarak kaldır/);
     assert.match(await A.summary(), /Klorofilin ışığı soğurduğu konuşuldu\./, 'özet yerinde');
-  });
-
-  await t.test('arşiv: "Yeni sohbet"ten sonra konu yeniden açılınca özet duruyor', async () => {
-    await page.evaluate(() => window.defterApp.newChat()); await page.waitForFunction(() => !document.querySelector('#msgs > .msg'));
-    assert.equal(await A.summary(), '');
-    await send('konular', () => !!document.querySelector('#msgs .slideMsg button'));
-    await page.locator('#msgs .slideMsg button').nth(1).click(); /* 0: Yeni sohbet, 1: az önce arşivlenen sohbet */
-    await page.waitForFunction(() => !!document.querySelector('#msgs > .msg.sumMsg, #msgs .foldRow'), null, { timeout: 10000 });
-    assert.match(await A.summary(), /Klorofilin ışığı soğurduğu konuşuldu\./, 'arşivden dönen sohbette özet var (önceden son 60 mesajla birlikte düşüyordu)');
   });
 
   await t.test('açıkça istenirse özet kalıcı olarak kaldırılır', async () => {

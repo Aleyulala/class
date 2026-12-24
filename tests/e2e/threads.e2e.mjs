@@ -142,13 +142,13 @@ test('Konu görünümü: mesaja dokununca mesaj ve yanıtları', { skip: !pw && 
     assert.equal(await page.evaluate(() => document.getElementById('panelChat').dataset.pane), 'chat');
   });
 
-  await t.test('Son Aktiviteler: tüm mesajlar en yeniden; yanıtlarda "Reply" + kime; arama; karta dokununca mesaja (konusuna) gider', async () => {
+  await t.test('Son Aktiviteler: tüm mesajlar en yeniden; yanıtlarda "Yanıt" + kime; arama; karta dokununca mesaja (konusuna) gider', async () => {
     await pickMenu(page, 'Son Aktiviteler');
     assert.equal(await page.locator('#msgs').isVisible(), false); assert.equal(await page.locator('.chHead').isVisible(), false, 'üst arama gizli');
     assert.match(await page.textContent('#chPane .pnTitle'), /Son Aktiviteler \(6\)/);
     const cards = await page.$$eval('#chPane .pcCard', (a) => a.map((c) => ({ who: c.querySelector('.pcMeta b').textContent, type: c.querySelector('.pcType').textContent, q: !!c.querySelector('.pcQuote') })));
     assert.equal(cards.length, 6);
-    assert.deepEqual(cards.map((c) => c.type), ['Reply', 'Reply', 'Reply', 'Reply', 'Ana Yorum', 'Ana Yorum'], 'en yeni üstte');
+    assert.deepEqual(cards.map((c) => c.type), ['Yanıt', 'Yanıt', 'Yanıt', 'Yanıt', 'Ana Yorum', 'Ana Yorum'], 'en yeni üstte');
     assert.ok(cards.slice(0, 4).every((c) => c.q) && !cards[4].q, 'yanıtlarda kime olduğu görünür');
     assert.equal(await page.evaluate(() => document.getElementById('panelChat').dataset.pane), 'act');
     await page.fill('#chPane .pnQ', 'geceleri');
