@@ -51,7 +51,7 @@ test('"devam et": son sözler gider; dar bağlamda baş + son eski sınırı aş
   assert.ok(t.hist.length + t.tail.length <= 500, `${t.hist.length} + ${t.tail.length}`); assert.ok(t.tail.endsWith('Cümle 60 burada biter.')); assert.ok(t.hist.startsWith('Cümle 1 '));
   assert.deepEqual(A.resumeParts('Kısa yarım', 500, true), { hist: 'Kısa yarım', tail: 'Kısa yarım' });
   for (const n of [1, 40, 166, 167, 168, 333, 499, 500, 501]) { const r = A.resumeParts('a b '.repeat(200).slice(0, n), 500, true); assert.ok(r.hist && r.tail && r.hist.length + r.tail.length <= 500, String(n)); }
-  assert.ok(A.resumeNote('karşıya').includes('karşıya'));
+  assert.match(A.resumeNote('karşıya'), /yarıda kesildi[\s\S]*karşıya/); assert.doesNotMatch(A.resumeNote('karşıya', false), /yarıda kesildi/); /* tamamlanmış cevaba "yarım" denmez */
 });
 
 test('hangi sözler "devam et" sayılır', () => {
@@ -62,10 +62,10 @@ test('hangi sözler "devam et" sayılır', () => {
 /* ---------- ajanın kendi akış okuyucusu (araçlı istek) ---------- */
 const ev = (o) => `data: ${typeof o === 'string' ? o : JSON.stringify(o)}\n\n`;
 const parca = (content, fin = null) => ev({ choices: [{ delta: { content }, finish_reason: fin }] });
-async function sor(govde, { provider = 'groq', maxTokens = 700, type = 'text/event-stream' } = {}) {
-  const old = globalThis.fetch; const bodies = []; let live = null; const fins = [];
-  globalThis.fetch = async (_u, o) => { bodies.push(JSON.parse(o.body)); return new Response(govde, { status: 200, headers: { 'content-type': type } }); };
-  const agent = A.createAgent({ CFG: { api: { base: 'https://api.example.test/v1', key: 'test', model: 'm', provider }, temperature: 0.3, maxTokens }, engine: { kind: 'openai' }, sources: () => [], searchMore: () => [], chatTask: async () => ({}), studyMaterial: async () => ({}), saveNote: async () => {}, addSource: async () => {}, chatStream: async () => { throw new Error('buraya düşmemeli'); } });
+async function sor(govde, { provider = 'groq', maxTokens = 700, type = 'text/event-stream', ek = {} } = {}) {
+  const old = globalThis.fetch, sira = [].concat(govde); const bodies = []; let live = null; const fins = [];
+  globalThis.fetch = async (_u, o) => { bodies.push(JSON.parse(o.body)); return new Response(sira.length > 1 ? sira.shift() : sira[0], { status: 200, headers: { 'content-type': type } }); };
+  const agent = A.createAgent({ CFG: { api: { base: 'https://api.example.test/v1', key: 'test', model: 'm', provider }, temperature: 0.3, maxTokens }, engine: { kind: 'openai' }, sources: () => [], searchMore: () => [], chatTask: async () => ({}), studyMaterial: async () => ({}), saveNote: async () => {}, addSource: async () => {}, chatStream: async () => { throw new Error('buraya düşmemeli'); }, ...ek });
   try {
     await agent.run('soru', { messages: [{ role: 'system', content: 's' }, { role: 'user', content: 'soru' }], cites: [], onLive: { start: () => (live = { text: '' }), update: () => {}, close: () => {}, finish: (_m, f) => fins.push(f) } });
     return { text: live.text, fins, bodies };
@@ -98,4 +98,11 @@ test('araçlı istekte: giden max_tokens', async () => {
 test('araçlı istekte: bitiş işareti gelmeden kopan araç çağrısı çalıştırılmaz', async () => {
   const r = await sor(ev({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'save_note', arguments: '{"title":"Al' } }] } }] }));
   assert.equal(errorKind(r.err || {}), 'network'); assert.equal(r.bodies.length, 1);
+});
+/* yarım kalan materyal nota yazılmaz: asistana da "kaydedildi" denmez, yoksa kullanıcıya olmayan bir nottan söz eder */
+test('araçla hazırlanan materyal yarım kaldıysa sonuç bunu söyler', async () => {
+  const arac = ev({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'create_study_material', arguments: '{"kind":"faq"}' } }] }, finish_reason: 'tool_calls' }] });
+  const sonuc = async (m) => (await sor([arac, parca('Bitti.', 'stop')], { ek: { sources: () => [{ id: 's', title: 'K', text: 'metin', on: true }], chatTask: async () => m } })).bodies[1].messages.at(-1).content;
+  assert.match(await sonuc({ text: 'Tam metin' }), /nota da kaydedildi/);
+  const y = await sonuc({ text: 'Yarım met', incomplete: 'length' }); assert.match(y, /yarım kaldı/); assert.doesNotMatch(y, /kaydedildi/);
 });

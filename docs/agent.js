@@ -55,7 +55,7 @@ export function resumeParts(text, clip, tight = false) {
   if (tight) return { hist: s.slice(0, Math.min(s.length, clip) - tail.length).trim() || '…', tail };
   return { hist: s.length <= clip * 2 ? s : `${s.slice(0, clip)}\n[…]\n${s.slice(-clip)}`, tail };
 }
-export const resumeNote = (tail) => `\n\n(Önceki cevabın yarıda kesildi. Son sözleri: «…${tail}». Tam bu noktadan sürdür: baştan alma, yazdığını yineleme, giriş cümlesi kurma.)`;
+export const resumeNote = (tail, half = true) => `\n\n(${half ? 'Önceki cevabın yarıda kesildi. Son sözleri' : 'Önceki cevabının son sözleri'}: «…${tail}». Tam bu noktadan sürdür: baştan alma, yazdığını yineleme, giriş cümlesi kurma.)`;
 const H = () => window.defterHub;
 
 /* Araçlar (Sesli özet, Quiz…) adları */
@@ -81,7 +81,7 @@ export function createAgent(d) {
       run: async ({ kind }, x) => {
         const k = KINDS[kind]; if (!k) return `Bilinmeyen tür: ${kind}. Geçerli türler: ${Object.keys(KINDS).join(', ')}`;
         const m = await d.chatTask({ via: 'Araçlar', label: `${k[1]} hazırlanıyor`, run: (set) => d.studyMaterial(k[0], x.signal, set) });
-        return m.kind === 'slides' ? `${k[1]} hazır: “${m.title || m.text}”. Sohbette slayt kartı olarak gösterildi.` : `${k[1]} hazır ve sohbette gösterildi; nota da kaydedildi. Başı: ${str(m.text, 1200)}`;
+        return m.kind === 'slides' ? `${k[1]} hazır: “${m.title || m.text}”. Sohbette slayt kartı olarak gösterildi.` : `${k[1]} ${m.incomplete ? 'yarım kaldı; yazılan kısım sohbette duruyor, nota yazılmadı' : 'hazır ve sohbette gösterildi; nota da kaydedildi'}. Başı: ${str(m.text, 1200)}`;
       } },
     { name: 'generate_image', label: 'Görsel', desc: 'Görsel stüdyosuyla resim çizer ve sohbette gösterir. İstemi ayrıntılı ve tercihen İngilizce yaz.',
       params: { prompt: ['string', 'Çizilecek şeyin ayrıntılı tarifi'] }, need: ['prompt'], avail: (c) => c.image,

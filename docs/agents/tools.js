@@ -6,6 +6,7 @@ import { createPerf } from '../perf.js';
 import { searchTerms, browserSearch, relevantRows, answerMessages, cleanAnswer, sourceDigest } from './webanswer.js';
 import { LANGUAGES, detectLanguage, codeHtml, codeStats } from '../code.js';
 import { errorKind } from '../errtext.js';
+import { settle } from '../agent.js';
 
 const localPerf = createPerf({ fetchImpl: null });
 
@@ -222,9 +223,10 @@ export function registerCoreTools(tools) {
       { role: 'user', content: prompt },
     ];
     try {
-      const out = String(await harness.complete(messages, { maxTokens: input.maxTokens, signal: ctx.signal }) || '').trim();
+      let finish = '';
+      const out = String(await harness.complete(messages, { maxTokens: input.maxTokens, signal: ctx.signal, onFinish: (f) => { finish = f || finish; } }) || '').trim();
       if (!out || /^Demo kipi/i.test(out)) return { ...artifactText(fallback || prompt, input.filename || 'class-output.txt'), ...(fallback && !out ? { why: whyPlain('empty') } : {}) };
-      return artifactText(out, input.filename || 'class-output.txt');
+      return { ...artifactText(out, input.filename || 'class-output.txt'), ...(settle({ text: out, finish }).incomplete ? { why: 'Modelin cevabı yarım kaldı; bu çıktı eksik olabilir.' } : {}) };
     } catch (e) {
       if (ctx.signal?.aborted) throw e; /* Durdur: yarım iş "hazır" diye bitmez */
       return { ...artifactText(fallback || prompt, input.filename || 'class-output.txt'), ...(fallback ? { why: whyPlain(errorKind(e)) } : {}) };

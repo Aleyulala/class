@@ -296,7 +296,7 @@ test('Yerel model (wllama): uzun sohbet bağlama sığdırılır, "sığmadı" h
   let cut = 0;
   for (let k = 1; k <= 4; k++) {
     await send(long(k));
-    const err = await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg.err')].at(-1)?.innerText || '');
+    const err = await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg.err')].map((x) => x.innerText).filter((x) => !/Model boş cevap döndürdü/.test(x)).at(-1) || ''); /* rastgele ağırlıklı model hiç sözcük yazmayabilir */
     assert.equal(err, '', `${k}. uzun mesajda hata çıkmamalı`);
     const f = await page.evaluate(() => window.defterApp.compact.lastFit());
     assert.ok(f && f.limit > 0 && f.tokens <= f.limit, `istek bağlama sığdırıldı (${f?.tokens} ≤ ${f?.limit})`);
