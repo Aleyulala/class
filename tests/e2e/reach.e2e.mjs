@@ -11,7 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, noAsk } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const { createReach } = require('../../scripts/search/reach.js');
@@ -76,7 +76,7 @@ test('Kaynak kanalları: çok kanallı arama, okuma yolu, kaynak ekleme, site se
   await page.evaluate(() => window.defterApp.createNb({ title: 'Fizik' }));
   await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); });
   const send = async (text) => { if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat')); await page.fill('#q', text); await page.press('#q', 'Enter'); };
-  const okCard = async () => { await page.waitForSelector('.ccAsk .ccTitle'); await page.click('.ccAsk button:has-text("Tamam")'); };
+  const okCard = () => noAsk(page); /* kaynak arama onay kartı açılmadan başlar */
   const webCount = () => page.locator('#msgs .webMsg').count();
   const lastWeb = () => page.evaluate(() => { const m = [...document.querySelectorAll('#msgs .webMsg')].at(-1); return m ? {
     head: m.firstChild.innerText, where: m.querySelector('.webWhere')?.textContent || '',
@@ -122,7 +122,7 @@ test('Kaynak kanalları: çok kanallı arama, okuma yolu, kaynak ekleme, site se
 
   await t.test('adres ekle: GitHub deposu API ile (README dahil) okunur, okuma yolu yazar', async () => {
     await send('https://github.com/acme/tool ekle');
-    if (await page.locator('.ccAsk .ccTitle').count() || await page.waitForSelector('.ccAsk .ccTitle', { timeout: 3000 }).catch(() => null)) await page.click('.ccAsk button:has-text("Tamam")');
+    await okCard();
     await page.waitForFunction(() => /Kaynak eklendi · acme\/tool/.test(document.querySelector('#msgs')?.innerText || ''), null, { timeout: 15000 }).catch(async (e) => { console.log('SON MESAJLAR:', (await page.evaluate(() => [...document.querySelectorAll('#msgs .msg')].slice(-3).map((m) => m.innerText).join('\n----\n'))).slice(0, 1500)); throw e; });
     assert.match(await lastMsg(), /Okundu: GitHub, GitHub API/);
     const src = await page.evaluate(() => window.defterApp.enabledSources().find((s) => s.title === 'acme/tool')?.text || '');

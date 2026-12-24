@@ -38,6 +38,12 @@ export async function pickMenu(page, label) {
 }
 const labelsNow = (page) => page.$$eval('.menu [role="menuitem"]', (a) => a.map((b) => (b.disabled ? '[kapalı] ' : '') + b.querySelector('.ml').firstChild.textContent.trim()));
 /** ⋮ menüsündeki öğelerin adları (ilk satır), kapalı olanlar "[kapalı] " ile; ardından "Diğer…" altındakiler. first: yalnız ilk menü. Menüyü açıp kapatır. */
+/** Açık istek onay kartı açılmadan başlar: kart çıkarsa test kalır */
+export async function noAsk(page, ms = 250) {
+  await page.waitForTimeout(ms);
+  const t = await page.$$eval('.ccAsk .ccTitle', (a) => a.map((x) => x.textContent));
+  if (t.length) throw new Error('Onay kartı açılmamalıydı: ' + t.join(' | '));
+}
 export async function menuLabels(page, { first = false } = {}) {
   await page.click('#moreBtn'); await page.waitForSelector('.menu [role="menuitem"]');
   const r = await labelsNow(page);

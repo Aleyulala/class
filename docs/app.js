@@ -16,9 +16,9 @@ import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './us
 import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml, codeKey } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
-import { editRequest } from './agents/intent.js';
+import { endsAsCommand, editRequest } from './agents/intent.js';
 import { parseJarvis, planFor, describe, WIPES, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
-import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent, srcFindIntent, reachIntent } from './agents/route.js';
+import { trRestore, toolMatch, toolSure, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent, srcFindIntent, reachIntent } from './agents/route.js';
 import { syncNote } from './srcadd.js';
 import { ksysPasted, ksysTarget, ksysMessages, ksysAudit } from './agents/ksys.js';
 import { explainError, errorMarkdown } from './errtext.js';
@@ -33,6 +33,7 @@ import { openBubble, closeBubble } from './bubble.js';
 import { STEPS as ONB, matchOption, isSkip, isFinish, providerFrom, numberOf, fold } from './onboard.js';
 import { sciIntent, MODES as SCI_MODES } from './scholar.js';
 import { SIDES, usable, sideDecision, recommendedSide, stepMatch, stepDanger } from './steps.js';
+import { asksKnowledge, askFirstIntent, autoRule, autoStart, isAsking, jobTopic } from './autopilot.js';
 import { ROUTER_ID, ROUTER_BASE, AUTO_PROFILES, STRATEGIES, SAVE_LEVELS, profileOf, strategyOf, loadState, blankState, planRoute, routeChat, compressMessages, recordTokens, recordSaved, usageRows, modelInfo, costOf, connId, targetHealth, resetHealth, pricesFromOpenRouter, routerIntent, parseTargets, WHY, targetKey, p50, classify } from './router.js';
 import { OMNI_BASE, OMNI_MODELS, NODE_RANGE, OS_LIST, omniIntent, normBase, isLoopback, mixedBlocked, guessOs, installSteps, startCmd, stopCmd, logCmd, opencodeSteps, classifyProbe, modelIds } from './omniroute.js';
 import { translateIntent, detectLang, builtinAvail, builtinTranslate, builtinDetect, chunkText as mtChunks, lineChunks, runChunks, mtMessages, cleanOut, langName, langById, dative, pairLabel, pickLang, defaultTarget, LANGS, MT_MODEL, nllbCode, mtFileUrl } from './translate-chat.js';
@@ -1404,7 +1405,7 @@ async function redoCmd(t) {
   const ty = Object.keys(TYPES).find((k) => TYPES[k].label === t); if (ty) return makeRich(ty);
   const draft = q.value, held = pending; pending = []; if (held.length) renderPending();
   qKeep = draft; q.value = t;
-  try { await onSend(); }
+  try { await onSend(); if (autoWait) await autoWait; }
   finally {
     qKeep = null;
     const now = q.value.trim();
@@ -1438,7 +1439,8 @@ function slidesNode(m) {
   });
   const dots = el('div', { className: 'sldDots' }, ...sl.map((_, k) => el('button', { type: 'button', className: k ? '' : 'on', ariaLabel: `Slayt ${k + 1}`, onclick: () => track.children[k].scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' }) })));
   track.addEventListener('scroll', () => { const k = Math.round(track.scrollLeft / (track.children[0].offsetWidth + 10)); [...dots.children].forEach((d, x) => d.classList.toggle('on', x === k)); }, { passive: true });
-  wrap.append(track, dots); return wrap;
+  wrap.append(track, dots); if (m.note) wrap.append(el('p', { className: 'sldNote', textContent: m.note.replace(/^_|_$/g, '') }));
+  return wrap;
 }
 /** Hata mesajının altında katlı "Teknik ayrıntı": servisin kendi (çoğu zaman İngilizce) mesajı ve kodu; anahtarlar gizli. */
 const errDetailNode = (t) => el('details', { className: 'mErrDet' }, el('summary', { textContent: 'Teknik ayrıntı' }), el('p', { textContent: t }));
@@ -2447,12 +2449,58 @@ const STUDIO = [
      istem ve denetim agents/ksys.js'de. Hedef isteğe bağlı: "Google TV için bilgi sistemi çıkar". */
   { id: 'sistem', ic: '🧭', label: 'Bilgi sistemi', sub: '4 bölüm, kaynak atıflı', p: '', maxTokens: 2000 },
 ];
-function studioMsgs(t, said = '') {
+/* ---------- üretim neye dayanacak? ----------
+   Seçili kaynaklara. Cümlede konu yazıldıysa ("fotosentez hakkında quiz hazırla") kaynakların o konudaki bölümlerine; konu kaynaklarda
+   geçmiyorsa ya da hiç kaynak yoksa modelin genel bilgisine (sonuçta söylenir). "Bunu özetle" yanıtlanan ya da son cevaba.
+   Hiçbiri yoksa null: "Hangi konuda?" sorulur. Dönen: { on: [{ title, text }], topic?, bare?, chat? } */
+function studyBase(said, rq = null) {
+  const on = enabledSources(); const { topic, points, src } = jobTopic(said || '');
+  if (topic && !src) {
+    const want = [...new Set(tokens(topic))], hits = on.length ? search(topic, on, 10).filter((h) => h.score > 0) : [];
+    const seen = new Set(hits.flatMap((h) => tokens(h.text)));
+    if (hits.length && want.filter((w) => seen.has(w)).length >= Math.ceil(want.length * 0.6)) {
+      const by = new Map(); for (const h of hits.sort((a, b) => a.i - b.i)) by.set(h.src, [...(by.get(h.src) || []), h.text]);
+      return { on: [...by].map(([s, xs]) => ({ title: s.title, text: xs.join('\n\n') })), topic };
+    }
+    return { on: [{ title: topic, text: topic }], topic, bare: true, miss: on.length > 0 };
+  }
+  if (points && !src) {
+    const a = rq?.text ? { text: rq.text } : lastAnswer();
+    /* kaynak seçiliyken "bunu" ancak yanıtlanan mesajı ya da hemen önceki cevabı gösterir */
+    if (a && (rq?.text || !on.length || chat[chat.length - 1] === a)) return { on: [{ title: 'Sohbetteki cevap', text: a.text }], chat: true };
+  }
+  return on.length ? { on } : null;
+}
+const bareNote = (b) => (b?.bare ? `_${b.miss ? 'Bu konu seçili kaynaklarında geçmiyor' : 'Kaynak eklemedin'}: modelin genel bilgisiyle hazırlandı, önemli yerleri denetle._` : '');
+const BARE_SYS = 'Sen bir çalışma yardımcısısın. Kullanıcının bu konuda kaynağı yok: genel bilginle çalış, yalnız emin olduğun bilgileri kullan, uydurma. Türkçe yaz.';
+/** Ne konusu ne kaynağı var: konu yazıyla sorulur; "dosya ekle" denirse dosya okununca iş kendiliğinden başlar. */
+function askTopic(id, said) {
+  const name = TYPES[id]?.label || STUDIO.find((x) => x.id === id)?.label || 'Çalışma', ksys = id === 'sistem', target = ksys ? ksysTarget(said || '') : '';
+  /* konu belli olunca model de hazır mı diye bakılır (hazır değilse kart sorar, seçilince iş sürer) */
+  const go = (text, base) => { const plan = { name, rule: 'tool:' + id, sure: true, q: true, base: true, fn: () => { toolGo(id, text, base); } }; if (CFG.askFirst) plan.fn(); else askAgentCard(text, plan); };
+  if (said) userSaid(said);
+  const card = stepCard({ title: name, via: name, cls: 'ccAsk' });
+  const file = { label: 'Dosya ekle', sub: 'Okununca iş kendiliğinden başlar.', say: ['dosya ekle', 'kaynak ekle', 'dosya'], run: () => {
+    const f = el('input', { type: 'file', multiple: true });
+    f.onchange = async () => { const id0 = nb?.id, files = [...f.files]; if (!files.length) return; card.busy('Dosya okunuyor…'); const got = await ingestFiles(files).catch(() => []);
+      if (nb?.id !== id0 || !card.alive()) return; if (!got.length) { card.note('Bu dosyada okunabilir yazı bulunamadı; başka bir dosya seç ya da konuyu yaz.'); return; }
+      card.drop(); go(name); };
+    f.click();
+  } };
+  const find = target && { label: `“${target}” için kaynak bul`, say: ['kaynak bul', 'bul'], run: () => { card.drop(); findSources(target, `${target} hakkında kaynak bul`); } };
+  card.ask({ title: ksys ? 'Bilgi sistemi kaynaklardan çıkarılır. Hangi kaynaktan?' : `Hangi konuda ${name.toLocaleLowerCase('tr')} hazırlayayım?`, short: 'Konu',
+    who: 'Bu defterde seçili kaynak yok.', opts: [...(find ? [{ ...find, rec: true }] : []), file], tip: ksys ? '' : 'Konuyu yazman yeter (ör. “fotosentez”).',
+    /* cevap bir konu olmalı: soru ya da başka bir komut yazıldıysa kart beklemez, yazılan kendi yoluna gider */
+    free: ksys ? null : (x) => { const c = String(x || '').trim(); if (!c || c.length > 160 || isAsking(c) || endsAsCommand(c) || planFor(c)) return false; card.drop(); const topic = c.replace(/[.!]+$/, ''); go(c, { on: [{ title: topic, text: topic }], topic, bare: true }); return true; } });
+  return card;
+}
+function studioMsgs(t, said = '', base = null) {
   if (t.id === 'sistem') return ksysStudio(said);
-  const on = enabledSources(); const cap = budgetChars(400); const per = Math.floor(cap / on.length);
+  const on = base?.on || enabledSources(); const cap = budgetChars(400); const per = Math.floor(cap / on.length);
   const body = on.map((s) => `### ${s.title}\n${s.text.slice(0, per)}`).join('\n\n');
-  const sys = `Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca verilen kaynaklara dayan, Türkçe yaz, uydurma.\n\nKAYNAKLAR:\n${body}`;
-  return { messages: [{ role: 'system', content: sys }, { role: 'user', content: t.p }], cut: on.some((s) => s.text.length > per), title: `${t.label} — ${on.map((s) => s.title).join(', ').slice(0, 50)}`,
+  const sys = base?.bare ? BARE_SYS : `Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca verilen kaynaklara dayan, Türkçe yaz, uydurma.\n\nKAYNAKLAR:\n${body}`;
+  const p = base?.topic ? `Konu: ${base.topic}.${base.bare ? ' (Aşağıda “kaynaklar” denen yerde bu konudaki genel bilgini kullan.)' : ' Yalnız bu konuya odaklan.'}\n\n${t.p}` : t.p;
+  return { messages: [{ role: 'system', content: sys }, { role: 'user', content: p }], cut: on.some((s) => s.text.length > per), title: `${t.label} — ${on.map((s) => s.title).join(', ').slice(0, 50)}`,
     demoText: `Demo kipi — "${t.label}" çıktısı gerçek model ile üretilir.\n\n` + on.map((s) => `- ${s.title}: ${s.text.replace(/\s+/g, ' ').slice(0, 140)}…`).join('\n') };
 }
 /* Bilgi sistemi isteği: numaralı kaynaklar + 4 bölümlü görev (agents/ksys.js); atıflar sohbette tıklanabilir [n] */
@@ -2464,14 +2512,18 @@ function ksysStudio(said) {
 }
 /* modelin bilgi sistemi çıktısı denetlenir: olmayan kaynak numaraları işaretlenir, eksik/atıfsız bölümler "doğrulanmamış" diye yazılır */
 function ksysFinish(text, n) { const a = ksysAudit(text, n); return `${a.text.trim()}\n\n---\n${a.summary}`; }
-async function studio(t, said) {
-  if (busy || needModel()) return;
-  if (!enabledSources().length) { toast('Önce en az bir kaynak ekle ve seç.'); setTab('sources'); return; }
-  const { messages, cut, title, demoText, cites = [] } = studioMsgs(t, said);
+async function studio(t, said, base = null) {
+  if (busy) return;
+  const rq = replyTo; base ||= t.id === 'sistem' ? (enabledSources().length ? {} : null) : studyBase(said, rq);
+  if (!base) { askTopic(t.id, said); return; }
+  if (needModel()) return;
+  if (rq) cancelReply();
+  const { messages, cut, title, demoText, cites = [] } = studioMsgs(t, said, base);
   setTab('chat');
   ctxSay(cut ? 'Kaynaklar uzun olduğu için her biri baştan kısaltıldı.' : '');
   const r = await run({ userText: t.label, shownText: said || t.label, cmd: true, messages, cites, title, maxTokens: t.maxTokens || 900, demo: demoText });
   if (t.id === 'sistem' && r && !r.err && r.text.trim() && engine.kind !== 'demo' && !/^\((?:Boş cevap|Durduruldu)/.test(r.text)) { r.text = ksysFinish(r.text, cites.length); renderChat(); persistChat(); }
+  if (base.bare && r && !r.err && r.text.trim() && engine.kind !== 'demo') { r.text = `${r.text.trim()}\n\n${bareNote(base)}`; renderChat(); persistChat(); }
   if (r && !r.err && r.text.trim() && engine.kind !== 'demo') await saveNote(title, r.text, t.ic);
 }
 
@@ -2805,9 +2857,10 @@ function loadDraft() { let v = ''; try { v = localStorage.getItem(draftKey(nb?.i
 q.addEventListener('input', saveDraft);
 q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && (CFG.enterSend || e.ctrlKey || e.metaKey)) { e.preventDefault(); if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; } $('#composer').requestSubmit(); } });
 /* gönderim bitince (hangi yoldan çıkarsa çıksın) taslak, kutuda o an ne varsa ona eşitlenir */
-$('#composer').onsubmit = async (e) => { e.preventDefault(); if (!nb) { homeSend(); return; } try { await onSend(); } finally { saveDraft(); } };
+$('#composer').onsubmit = async (e) => { e.preventDefault(); if (!nb) { homeSend(); return; } try { await onSend(); if (autoWait) await autoWait; } finally { saveDraft(); } };
 async function onSend() {
   if (pane !== 'chat') setPane('chat'); /* Son Aktiviteler / Konular açıkken yazınca sohbete dönülür */
+  if (autoWait) await autoWait; /* az önce yazılan iş başlamak üzere (kimin yapacağına bakılıyor) */
   if (busy && AB.answer(q.value.trim())) { clearQ(); return; } /* tarayıcı ajanı izin bekliyor: "evet" / "hayır" */
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
   let t = q.value.trim();
@@ -2859,7 +2912,7 @@ async function onSend() {
   { const tri = t ? mtTake(t) : null; /* "çevir: …", "… İngilizceye çevir" → Çeviri ajanı onayı; "çeviri ajanı", "çeviri motoru", "çeviri modelini indir" doğrudan */
     if (tri) {
       const run = () => translateCmd(tri, t, { files: tri.withFiles ? pending : [] }).catch((e) => toast(e?.message || 'Çeviri başlatılamadı.'));
-      if (mtIsJob(tri)) askAgentCard(t, { name: 'Çeviri ajanı', fn: run }); else { clearQ(); run(); }
+      if (mtIsJob(tri)) askAgentCard(t, { name: 'Çeviri ajanı', fn: run, rule: 'translate', sure: true }); else { clearQ(); run(); }
       return;
     } }
   if (t && godmodeIntent(t) && naturalCmd(t)) return; /* "godmode: …" diğer komut ayrıştırıcılarından önce */
@@ -3464,6 +3517,7 @@ async function cardRoom() {
 }
 /** Kart açmadan, tek cümleyle ayar: söylenecek metin ya da null (cümle ayar değil). Defter açık değilse sonuç bildirim olarak görünür. */
 async function settingsNow(t) {
+  { const af = askFirstIntent(t); if (af) return askFirstSet(af === 'on', t); }
   if (!quickItem(t) && (!maybeSetting(t) || planFor(t))) return null; /* "koyu temaya geç" gibi Jarvis'in bildiği komutlar onda kalır (geri al, zincir) */
   let m; try { m = await import('./setchat-ui.js'); } catch (e) { toast('Ayarlar açılamadı: ' + (e?.message || e)); return null; }
   const flat = (x) => String(x || '').replace(/[*_`]/g, '');
@@ -3474,6 +3528,16 @@ async function settingsNow(t) {
       notify(text, { action: { label: 'Geri al', run: window.defterJarvis?.record?.({ said: t, label: flat(text), undo: back }) || back } });
     } });
   return r ? flat(r.card ? r.card.speak?.() : r.text) : null;
+}
+/** "işlerden önce sor" / "sormadan yap" */
+function askFirstSet(on, said) {
+  const was = !!CFG.askFirst; const set = (v) => { CFG.askFirst = v; saveCfg(); };
+  clearQ(); set(on);
+  const text = on ? '**Tamam:** her işten önce sorarım. Geri almak için **sormadan yap** yaz.'
+    : '**Tamam:** açık istekleri (“quiz hazırla”, “kedi resmi çiz”) sormadan yaparım. Silme, büyük indirme ve yazdıklarının ilk kez cihazından çıkacağı işlerde yine sorarım. Her işten önce sormamı istersen **işlerden önce sor** yaz.';
+  if (was !== on) window.defterJarvis?.record?.({ said, label: on ? 'Her işten önce sor' : 'Sormadan yap', undo: () => set(was) });
+  if (nb) { userSaid(said); classSay(text, 'Ayarlar'); } else toast(text.replace(/[*]/g, '').split('. ')[0]);
+  return text.replace(/[*_`]/g, '');
 }
 /** Ayarlar kartını açar. */
 async function settingsChat(section = '', said = '') {
@@ -4442,16 +4506,18 @@ function redo(t) {
 /* Doğal stüdyo emirleri, araç adları, model/sistem ve stüdyo komutlarının tabloları: agents/route.js (Node'da derlemle sınanır). */
 function toolCmd(t) {
   const id = toolMatch(t); if (!id) return false;
-  const nm = TYPES[id]?.label || STUDIO.find((x) => x.id === id)?.label || 'Araç';
-  return want(nm, () => { clearQ(); if (TYPES[id]) makeRich(id, t); else studio(STUDIO.find((x) => x.id === id), t); });
+  return toolRun(id, t, toolSure(t));
 }
+const toolName = (id) => TYPES[id]?.label || STUDIO.find((x) => x.id === id)?.label || 'Araç';
+const toolGo = (id, t, base = null) => { clearQ(); return TYPES[id] ? makeRich(id, t, base) : studio(STUDIO.find((x) => x.id === id), t, base); };
+const toolRun = (id, t, sure) => want(toolName(id), () => { toolGo(id, t); }, '', { rule: 'tool:' + id, sure });
 const HUB_AGENT = { 'Görsel soru': 'Görme ajanı', Dönüştür: 'Dönüştürme ajanı', Torrent: 'Torrent ajanı', Wayback: 'Wayback ajanı', Kaynak: 'Kaynak ajanı', Modeller: 'Model ajanı', Sistem: 'Sistem ajanı' };
 /* take(): bekleyen ekler ancak iş onaylanınca alınır (onay kartı beklerken dosyalar kaybolmasın) */
-function hubChat(t, via, fn, take) {
+function hubChat(t, via, fn, take, rule = '') {
   return want(HUB_AGENT[via] || via, () => {
     clearQ(); const ctx = take?.();
     chatTask({ cmd: t, via, label: via, run: (set, signal) => fn(set, signal, ctx) }).catch(() => {});
-  });
+  }, '', { rule, sure: !!rule });
 }
 function toolChat(t) {
   const C = window.defterHub?.chat;
@@ -4471,14 +4537,14 @@ function toolChat(t) {
       return true;
     }
     const take = si.kind === 'torrentFile' ? () => { const files = pending.map((p) => p.file || p); pending = []; renderPending(); return files; } : null;
-    return hubChat(t, 'Kaynak', async (set, signal, files) => (await import('./srcadd-ui.js')).chatSource(si, t, set, signal, files || []), take);
+    return hubChat(t, 'Kaynak', async (set, signal, files) => (await import('./srcadd-ui.js')).chatSource(si, t, set, signal, files || []), take, 'source');
   }
   /* torrent: ekli dosyalardan .torrent + magnet, .torrent dosyasını ya da magnet bağlantısını oku (indirme yok) */
   const tor = torrentIntent(t, pending.map((p) => p.file || p));
   if (tor === 'studio') { if (!window.defterHub) return false; clearQ(); window.defterHub.open('convert:torrent'); return true; }
   if (tor) {
     const take = tor === 'magnet' ? null : () => { const files = pending.map((p) => p.file || p); pending = []; renderPending(); return files; };
-    return hubChat(t, 'Torrent', async (set, signal, files) => (await import('./torrent-ui.js')).chatTorrent(tor, t, files || [], set, signal), take);
+    return hubChat(t, 'Torrent', async (set, signal, files) => (await import('./torrent-ui.js')).chatTorrent(tor, t, files || [], set, signal), take, 'torrent:' + tor);
   }
   /* wayback: "example.com'u wayback'ten indir" → arşiv ZIP'i sohbete; "… arşivini kaynak ekle" → arşiv kopyası künyesiyle kaynak olur */
   const wb = pending.length ? null : waybackIntent(t);
@@ -4488,7 +4554,7 @@ function toolChat(t) {
     clearQ(); chatTask({ cmd: t, via: 'Wayback', label: 'Wayback', run: async () => ({ text: (await import('./wayback-ui.js')).WAYBACK_HELP }) }).catch(() => {});
     return true;
   }
-  if (wb) return hubChat(t, 'Wayback', async (set, signal) => (await import('./wayback-ui.js')).chatWayback(wb, t, set, signal, { messages: chat.slice(0, -2) }));
+  if (wb) return hubChat(t, 'Wayback', async (set, signal) => (await import('./wayback-ui.js')).chatWayback(wb, t, set, signal, { messages: chat.slice(0, -2) }), null, 'wayback:' + wb.mode);
   /* ekli fotoğraf + düzenleme isteği görsel soruya gitmez; fotoğraf düzenleme ajanı yapar */
   if (pending.some((p) => p.img) && visionOk() && !CONV_RX.test(t) && !editRequest(t, { hasImage: true })) {
     const takeImgs = () => { const imgs = pending.filter((p) => p.img).map((p) => p.file); pending = pending.filter((p) => !p.img); renderPending(); return imgs; };
@@ -4498,7 +4564,7 @@ function toolChat(t) {
       for (const f of imgs) parts.push({ type: 'image_url', image_url: { url: await new Promise((r, j) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.onerror = j; fr.readAsDataURL(f); }) } });
       const out = await complete([{ role: 'user', content: parts }], { signal, maxTokens: CFG.maxTokens });
       return { text: out || 'Model boş yanıt verdi.' };
-    }, takeImgs);
+    }, takeImgs, 'vision');
   }
   const cv = pending.length && t.match(CONV_RX);
   if (cv) {
@@ -4509,7 +4575,7 @@ function toolChat(t) {
       const out = await convertFile(files, cv[1].replace(/^metne$/i, 'metin'));
       if (out.length === 1 && /^(image|audio|video)\//.test(out[0].blob?.type || '')) return { blob: out[0].blob, text: `Dönüştürüldü · ${out[0].name}` };
       return { kind: 'files', text: `**Dönüştürüldü** · ${out.length} dosya`, files: out.map((x) => ({ name: x.name, blob: x.blob, size: x.blob?.size })) };
-    }, takeFiles);
+    }, takeFiles, 'convert');
   }
   if (!C) return false;
   const h = hubMatch(t);
@@ -4517,13 +4583,13 @@ function toolChat(t) {
   if (h.kind === 'hfKey') { clearQ(); keyCard('hf', '', t); return true; }
   const via = ['models', 'hf', 'download', 'use'].includes(h.kind) ? 'Modeller' : 'Sistem';
   const fn = { models: C.models, hf: (set, sg) => C.hf(h.arg, set, sg), download: (set, sg) => C.download(h.arg, set, sg), use: (set, sg) => C.use(h.arg, set, sg), updateCheck: C.updateCheck, updateApply: C.updateApply, cleanup: C.cleanup, sysInfo: C.sysInfo }[h.kind];
-  return hubChat(t, via, fn);
+  return hubChat(t, via, fn, null, 'hub:' + h.kind);
 }
 function studioText(t) {
   if (toolChat(t)) return true;
   const so = studioOpen(t);
   if (so && window.defterHub) { q.value = ''; q.style.height = 'auto'; window.defterHub.open(so); return true; }
-  if (!pending.length && STT_BARE.test(t)) return want('Yazıya dökme ajanı', () => { clearQ(); studioCmd('stt', '', t); });
+  if (!pending.length && STT_BARE.test(t)) return want('Yazıya dökme ajanı', () => { clearQ(); studioCmd('stt', '', t); }, '', { rule: 'stt', sure: true });
   const u = t.match(URL_ADD);
   if (u && URL_VERB.test(t) && !/youtu\.?be/i.test(u[1])) {
     if (!nb) { toast('Kaynak eklemek için önce bir not defteri aç.'); return true; }
@@ -4536,18 +4602,22 @@ function studioText(t) {
       await addSource(pg.title, pg.text);
       const how = pg.viaLabel ? `\n\n_Okundu: ${pg.label && pg.label !== 'Web' ? `${pg.label}, ` : ''}${pg.viaLabel}${pg.third ? ' (üçüncü taraf okuyucu)' : ''}${pg.note ? ` · ${pg.note}` : ''}_` : '';
       return { text: `**Kaynak eklendi · ${pg.title}**\n\n${url}${how}\n\n${pg.text.slice(0, 360).trim()}${pg.text.length > 360 ? '…' : ''}` };
-    } }).catch(() => {}); }, 'page');
+    } }).catch(() => {}); }, 'page', { rule: 'url', sure: true });
   }
   return false;
 }
 const MIN_AGENT_SCORE = 8;
+const STUDY_TOOL = { 'study.quiz': 'quiz', 'study.summary': 'ozet' };
 function runAgent(route, t) {
+  /* özet / quiz ajanı kaynaklarla çalışır: kaynak yoksa ya da "bunu özetle" sohbetteki cevabı gösteriyorsa aynı işi araç yapar */
+  const tool = STUDY_TOOL[route.pluginId];
+  if (tool && !pending.length && (!enabledSources().length || studyBase(t, replyTo)?.chat)) return toolRun(tool, t, !!route.sure);
   return want(route.name, () => {
     const files = pending; pending = []; renderPending();
     const rq = replyTo; cancelReply(); clearQ();
     if (route.pluginId !== 'image.edit') ingestFiles(files); /* düzenlenecek fotoğraf kaynak olarak eklenmez */
     window.defterAgents.run(route, { text: t, files, reply: rq });
-  });
+  }, '', { rule: 'agent:' + route.pluginId, sure: !!route.sure });
 }
 /* sohbetteki son fotoğraf: üretilen / düzenlenen görsel ya da kullanıcının eklediği görsel */
 function lastChatImage() {
@@ -4574,16 +4644,16 @@ const STUDIO_AGENT = { image: 'Görsel ajanı', tts: 'Seslendirme ajanı', music
 function routeCmd(t) {
   { const g = godmodeIntent(t) || (t.length <= 400 ? godmodeIntent(trRestore(t)) : null); if (g) return godmodeCmd(g, t); }
   /* yapıştırılan uzun "bilgi sistemi" istemi (yönetici sentezi, çelişkiler ve boşluklar…): 400 karakteri aşsa da araca gider */
-  if (!pending.length && ksysPasted(t)) return want('Bilgi sistemi', () => { clearQ(); studio(STUDIO.find((x) => x.id === 'sistem'), t); });
+  if (!pending.length && ksysPasted(t)) return want('Bilgi sistemi', () => { clearQ(); studio(STUDIO.find((x) => x.id === 'sistem'), t); }, '', { rule: 'tool:sistem', sure: true, q: true });
   if (t.length > 400) return false;
   t = trRestore(t); /* "gorsel ciz", "ozet cikar" gibi Türkçe karaktersiz komut sözcükleri onarılır (agents/trfix.js) */
   const gm = t.match(/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*([\s\S]+)$/i);
   if (gm && window.defterTasks) { q.value = ''; q.style.height = 'auto'; window.defterTasks.open({ description: gm[1].trim() }); return true; }
   /* bilimsel araştırma: sohbet kutusunda Bilim/Derin kipi açıksa ya da cümle makale/literatür istiyorsa */
   const sci = pending.length ? null : sciMode !== 'off' ? sciMode : sciIntent(t);
-  if (sci) return want('Bilimsel araştırma ajanı', () => { clearQ(); sciAsk(t, sci).catch((e) => { if (!nb || /Başka bir işlem/.test(e?.message)) toast(e?.message || 'Araştırma başlatılamadı.'); }); });
+  if (sci) return want('Bilimsel araştırma ajanı', () => { clearQ(); sciAsk(t, sci).catch((e) => { if (!nb || /Başka bir işlem/.test(e?.message)) toast(e?.message || 'Araştırma başlatılamadı.'); }); }, '', { rule: 'sci', sure: true, q: sciMode !== 'off' }); /* kipi kullanıcı açtıysa soru cümlesi de araştırılır */
   const sf = pending.length ? null : srcFindIntent(t);
-  if (sf) return want('Kaynak', () => { clearQ(); findSources(sf.topic, t); });
+  if (sf) return want('Kaynak', () => { clearQ(); findSources(sf.topic, t); }, '', { rule: 'srcfind', sure: true });
   if (!pending.length && model3dInstallIntent(t)) return want('3D model', () => { clearQ(); install3D(t); });
   const m3 = pending.length ? null : model3dIntent(t);
   if (m3) return want('3D model', () => { clearQ(); make3D(m3.subject, t); });
@@ -4596,33 +4666,37 @@ function routeCmd(t) {
       clearQ();
       chatImageFile(src).then((file) => window.defterAgents.run({ pluginId: 'image.edit', score: 99, name: 'Fotoğraf düzenleme ajanı' }, { text: t, files: [file] }))
         .catch((e) => toast(e?.message || 'Fotoğraf açılamadı.'));
-    });
+    }, '', { rule: 'edit', sure: true });
   }
   const route = window.defterAgents?.match?.(t, { files: pending });
   if (route && route.score >= MIN_AGENT_SCORE) return runAgent(route, t);
   const nat = natMatch(t);
-  if (nat) return want(STUDIO_AGENT[nat.kind] || 'Stüdyo', () => { clearQ(); studioCmd(nat.kind, nat.arg, t); });
+  if (nat) return want(STUDIO_AGENT[nat.kind] || 'Stüdyo', () => { clearQ(); studioCmd(nat.kind, nat.arg, t); }, '', { rule: 'nat:' + nat.kind, sure: true });
   return false;
 }
 let planOnly = null;
 let qKeep = null; /* komut yeniden denenirken (redoCmd) kutuda duran yarım yazı: komut kutudan alınınca yerine geri konur */
 const clearQ = () => { const kept = qKeep; qKeep = null; q.value = kept || ''; q.style.height = 'auto'; if (kept) q.dispatchEvent(new Event('input')); else saveDraft(); };
-/** Bir yol işini bildirir: plan aşamasındaysa yalnız kaydeder, değilse hemen çalıştırır. */
-function want(name, fn, kind) {
-  if (planOnly) { planOnly.name = name; planOnly.fn = fn; if (kind) planOnly.kind = kind; return true; }
+/** Bir yol işini bildirir: plan aşamasındaysa yalnız kaydeder, değilse hemen çalıştırır.
+    how: { rule, sure, q } — hangi kural tanıdı, kalıbıyla mı tanındı, soru biçimi serbest mi (autopilot.js: sorulmadan başlama kararı) */
+function want(name, fn, kind, how = {}) {
+  if (planOnly) { Object.assign(planOnly, { name, fn, rule: how.rule || '', sure: !!how.sure, q: !!how.q }, kind ? { kind } : {}); return true; }
   fn(); return true;
 }
-/** Yazılan (ya da söylenen) cümle bir ajana gidiyorsa çalıştırmadan önce her zaman sorar (onay kartı). */
+/** Yazılan (ya da söylenen) cümle bir ajana gidiyor mu? Açık istek hemen başlar, gerisinde onay kartı sorar (askAgentCard). */
 function naturalCmd(t) {
   const plan = {}; planOnly = plan;
   let hit = false; try { hit = routeCmd(t); } finally { planOnly = null; }
   if (!hit) return false;
+  /* "ana fikir ne demek?", "resim nasıl çizilir": içinde araç adı geçen bilgi sorusu; kart açılmadan sohbete gider */
+  if (plan.fn && !plan.q && !pending.length && /^(?:tool|agent|nat):/.test(plan.rule) && asksKnowledge(t) && !endsAsCommand(t)) return false;
   if (plan.fn) askAgentCard(t, plan);
   return true;
 }
 
 /* ---------------- Sohbet eylem kartları ----------------
-   1) Ajan onayı: yazılan cümle bir ajana gidecekse önce "X ajanını çağırayım mı?" diye sorulur; "tamam" yazmak da yeter.
+   1) Ajan onayı: açık istek ("quiz hazırla") sorulmadan başlar. İzin listesinde olmayan, belirsiz, veriyi ilk kez cihazdan çıkaracak
+      ya da büyük bir model indirecek iş için "X ajanını çağırayım mı?" diye sorulur; "tamam" yazmak da yeter (autopilot.js).
    2) Ayarlar sohbetten: "gemini anahtarımı kaydet", "sağlayıcıyı openrouter yap", "modeli … yap", "ayarlarımı göster"…
    Bekleyen kart sohbet geçmişine kaydedilmez; işleyicileri ve DOM'u yalnız bellekte durur. API anahtarı yalnız
    karttaki parola alanında yaşar: mesaj nesnesine, geçmişe, modele ya da loglara yazılmaz. */
@@ -4727,7 +4801,8 @@ let askCard = null;
    Yapay zekâ = çevrimiçi API: Gemini, OpenAI, OpenRouter, Groq… Görsel, yazı ya da ses fark etmez.
    Her taraf için yalnız doğrulanabilen durum gösterilir: hazır ('yes'), hazırlanabilir ('prep': son GGUF önbellekten açılır,
    kayıtlı anahtara geçilir), yok (''), bu iş için hiç yok ('none'). Hazır olmayan taraf seçilirse o işe ve tarafa uygun
-   modeller açılır. Seçim CFG.route[iş] olarak kalır; "tamam" bir dahaki sefere aynı tarafı kullanır. */
+   modeller açılır. Kullanıcının seçimi CFG.route[iş] olarak kalır; "tamam" bir dahaki sefere aynı tarafı kullanır. Kendiliğinden
+   başlayan işte seçilen taraf oraya yazılmaz (onay sayılmaz): autoSide'da, yalnız bu oturum için durur. */
 const KIND_CAT = { text: 'chat', web: 'chat', vision: 'chat', image: 'image', tts: 'audio', stt: 'audio', music: 'music', video: 'video' };
 const TEXT_KINDS = new Set(['text', 'web', 'vision']);
 const MEDIA_KINDS = new Set(['image', 'tts', 'stt']);
@@ -4762,7 +4837,8 @@ async function sideState(kind) {
     const what = { image: 'Stable Diffusion', tts: 'Türkçe seslendirme', stt: 'Whisper' }[kind];
     /* tarayıcıdaki görsel modeli: model seçiminde "Kullan" denmişse sunucudan önce gelir; indirildiyse "indirildi" yazar */
     const wiOk = kind === 'image' && !!(await H?.gen?.browserImage?.());
-    const wi = wiOk ? { ok: 'yes', text: `bu tarayıcıda · Janus-Pro 1B (WebGPU; ${DLQ.get(WEBIMG_JOB)?.state === 'done' || (await webImgCached()) ? 'indirildi' : 'ilk seferde 1 GB+ model iner'})` } : null;
+    const wiGot = wiOk && (DLQ.get(WEBIMG_JOB)?.state === 'done' || (await webImgCached()));
+    const wi = wiOk ? { ok: 'yes', big: !wiGot, text: `bu tarayıcıda · Janus-Pro 1B (WebGPU; ${wiGot ? 'indirildi' : 'ilk seferde 1 GB+ model iner'})` } : null;
     st.local = wi && CFG.imgEngine === 'browser' ? wi : srv.ok ? { ok: 'yes', text: `yerel sunucu · ${what}` } : caps[kind] && apiLocal ? { ok: 'yes', text: `${apiHost()} · ${mediaModel(kind)}` }
       : wi || { ok: '', text: /^(localhost|127\.|\[::1\])/.test(location.hostname) ? 'yerel sunucu bağlı değil' : 'yerel sunucu gerekir (bilgisayarda başlatıcıyla)' };
     st.ai = caps[kind] && !apiLocal ? { ok: 'yes', text: `${apiHost()} · ${mediaModel(kind)}` } : { ok: '', text: kind === 'image' ? 'çevrimiçi görsel modeli bağlanır (ör. Gemini)' : 'çevrimiçi ses modeli bağlanır (ör. OpenAI, Groq)' };
@@ -4811,10 +4887,47 @@ async function plainHint(kind) {
   let srv = { ok: false }; try { srv = (await window.defterHub?.server?.()) || srv; } catch {}
   return srv.ok ? 'yerel sunucu' : 'yerel sunucu gerekiyor (şu an bağlı değil)';
 }
+/* ---------- sorulmadan başlama ----------
+   Açık istek izin listesindeyse (autopilot.js) kart açılmadan başlar. İşin yerel / çevrimiçi seçimi varsa önce iki tarafın durumuna bakılır
+   (çoğu zaman anlık); hazır model yoksa, büyük bir indirme gerekiyorsa ya da yazılanlar ilk kez cihazdan çıkacaksa kart açılır ve nedeni yazar. */
+const autoSide = {}; /* iş → bu oturumda kendiliğinden seçilen taraf (hub.js route) */
+let autoWait = null;
+const chatSide = () => engineSide(engine.kind, CFG.api.base);
+/** Bu iş çevrimiçi servise gidebilir mi? Sohbet zaten çevrimiçiyse ya da kullanıcı bu iş için çevrimiçini kendi seçtiyse evet. */
+const cloudOk = (kind) => chatSide() === 'ai' || CFG.route?.[kind] === 'ai' || isLocalBase(CFG.api.base);
+/** Kutuya bu arada yazılmış yarım yazı silinmeden çalıştırır (clearQ onu geri koyar) */
+const keepingQ = (fn) => { qKeep = q.value || null; try { return fn(); } finally { qKeep = null; } };
+const AUTO_WHY = {
+  cloud: 'Bu işi çevrimiçi yapay zekâ yapacak: yazdıkların ilk kez cihazından çıkacak. Bir kez onaylarsan bir daha sormam.',
+  big: 'Bunu bu cihazda yapmak için önce büyük bir model (1 GB’tan fazla) inecek; Wi-Fi önerilir.',
+};
+function askAgentCard(t, plan) {
+  const kind = plan.kind || agentKind(agentLabel(plan.name)), choice = !!KIND_CAT[kind];
+  const rule = { text: plan.q ? '' : t, rule: plan.rule, sure: plan.sure, askFirst: !!CFG.askFirst };
+  if (!autoStart(rule).go) { askJob(t, plan); return; }
+  /* hemen başlayanlar: tarafı fark etmeyen iş ve konusu / kaynağı belli olmayan üretim (önce konu sorulur, model sonra) */
+  if (!choice || autoRule(plan.rule).free || (plan.rule.startsWith('tool:') && !plan.base && !studyBase(plan.rule === 'tool:sistem' ? '' : t, replyTo))) {
+    const was = q.value; plan.fn(); if (was && q.value === was) clearQ(); return;
+  }
+  const files = pending; pending = []; renderPending();
+  const rq = replyTo; cancelReply(); clearQ();
+  const gen = chatGen, id = nb?.id;
+  const back = () => { pending = [...files, ...pending]; renderPending(); if (rq && !replyTo) { replyTo = rq; paintReplyBar(); } };
+  const w = autoWait = (async () => {
+    let st = null; try { st = await sideState(kind); } catch (e) { console.warn('Taraf durumu okunamadı:', e); }
+    if (nb?.id !== id || chatGen !== gen) return; /* bu arada başka deftere / sohbete geçildi */
+    const a = autoStart({ ...rule, choice, textKind: TEXT_KINDS.has(kind), st, pref: CFG.route?.[kind], chatSide: chatSide() });
+    back();
+    if (a.go && !busy && st?.[a.side]?.ok !== 'prep') { if (a.side) autoSide[kind] = a.side; keepingQ(plan.fn); return; }
+    /* model açılacak ya da seçilecek: kart ilerlemeyi gösterir, hazır olunca iş kendiliğinden sürer */
+    keepingQ(() => askJob(t, plan, { auto: !busy && (a.go || a.why === 'need'), note: AUTO_WHY[a.why] || '' }));
+  })().finally(() => { if (autoWait === w) autoWait = null; });
+}
+
 /* Ajan onayı adım adım: 1) "X ajanını çağırayım mı?" (Tamam / Hayır). Seçim tanıyan işlerde (yazı, görsel, ses…) sonra:
    yalnız bir taraf hazırsa o yapar (soru yok); iki taraf da hazırsa 2) "kim yapsın: ajan mı, yapay zekâ mı?"; hiçbiri hazır
    değilse 2) "ne yapalım?" (bu işe uygun modelleri aç / öteki taraf / hayır). Model seçilince iş kendiliğinden sürer. */
-function askAgentCard(t, plan) {
+function askJob(t, plan, { auto = false, note = '' } = {}) {
   const files = pending; pending = []; renderPending();
   const rq = replyTo; cancelReply(); clearQ();
   if (askCard) { engineWatch.delete(askCard.refresh); askCard.card.drop(); askCard = null; }
@@ -4824,7 +4937,7 @@ function askAgentCard(t, plan) {
   let finished = false, checking = false, st = null, stage = 'confirm', need = '';
   const card = stepCard({ title, via: label, cls: 'ccAsk' }); const m = card.m;
   const pickModel = (side) => window.defterModels?.open(cat, { task: `${job} işi`, side });
-  const finish = () => { finished = true; engineWatch.delete(refresh); card.drop(); askCard = null; renderChat(); pending = files; renderPending(); if (rq) { replyTo = rq; paintReplyBar(); } };
+  const finish = () => { finished = true; engineWatch.delete(refresh); card.drop(); askCard = null; renderChat(); pending = [...files, ...pending]; renderPending(); if (rq && !replyTo) { replyTo = rq; paintReplyBar(); } };
   const whoEl = el('small', { className: 'ccWho', textContent: 'İşi yapacak: bakılıyor…' });
   const sideLine = (side) => (side === 'demo' ? 'deneme motoru' : `${SIDE_NAME[side]} · ${st[side].text}`);
   function paintWho() {
@@ -4861,7 +4974,7 @@ function askAgentCard(t, plan) {
       tip: `Bu işe uygun ${side === 'local' ? 'ajan (yerel)' : 'yapay zekâ (çevrimiçi)'} modelleri açıldı. Birini seçince kendiliğinden devam ederim; olmazsa “devam” yaz.` });
     pickModel(side); /* liste soru kartından sonra açılır: yazılan numara listeye gider */
   }
-  async function decide(how) {
+  async function decide(how, self = false) {
     checking = true; card.busy('Bakılıyor…');
     try {
       st = await sideState(kind); paintWho();
@@ -4872,19 +4985,19 @@ function askAgentCard(t, plan) {
       if (d.side !== 'demo') {
         if (st[d.side].ok === 'prep') card.busy(`${SIDE_NAME[d.side]} hazırlanıyor: ${st[d.side].text}…`);
         if (!(await prepareSide(d.side, st))) { st = await sideState(kind); askNeed(d.side); return 'model'; }
-        CFG.route = { ...(CFG.route || {}), [kind]: d.side }; saveCfg();
+        if (self) autoSide[kind] = d.side; else { CFG.route = { ...(CFG.route || {}), [kind]: d.side }; saveCfg(); } /* yalnız kullanıcının kendi seçimi kalıcıdır */
       }
     } catch (e) { card.note('Hazırlanamadı: ' + (e?.message || e)); return 'model'; } finally { checking = false; }
     if (finished || !card.alive()) return;
-    finish(); plan.fn(); return 'ran';
+    finish(); keepingQ(plan.fn); return 'ran';
   }
   /* how: 'ok' (tamam / önerilen), 'no', 'local' (ajan), 'ai' (yapay zekâ) — düğme, yazı ya da ses aynı yoldan */
   const go = async (how) => {
     if (finished || checking) return;
     if (!card.alive()) { askCard = null; engineWatch.delete(refresh); return; } /* sohbet temizlendiyse eski onay çalışmaz */
     if (busy && how !== 'no') { toast('Önce süren işi bitir ya da Durdur’a bas.'); return; }
-    if (how === 'no') { finish(); sendPlain(t); return 'plain'; }
-    if (!choice) { finish(); plan.fn(); return 'ran'; }
+    if (how === 'no') { finish(); keepingQ(() => sendPlain(t)); return 'plain'; }
+    if (!choice) { finish(); keepingQ(plan.fn); return 'ran'; }
     if (how === 'ok' && stage === 'side') how = recommendedSide(st, CFG.route?.[kind]) || 'ok';
     else if (how === 'ok' && stage === 'need') { const x = need || SIDES.find((y) => st?.[y]?.ok !== 'none'); if (x) { card.chose(`${SIDE_NAME[x]} modeli seç`); openModels(x); return 'model'; } }
     else if (how === 'ok' && stage === 'wait') how = need || 'ok';
@@ -4901,7 +5014,9 @@ function askAgentCard(t, plan) {
     tip: choice ? '“tamam” ya da “hayır” yaz (söyle); doğrudan “ajan” ya da “yapay zekâ” da diyebilirsin.' : '“tamam” ya da “hayır” yazman da yeter.' });
   if (choice) refresh(); else plainHint(kind).then((h) => { whoEl.textContent = 'İşi yapacak: ' + h; }).catch(() => { whoEl.textContent = ''; });
   engineWatch.add(refresh);
+  if (note) card.note(note);
   askCard = { m, go, refresh, card, speakText: () => card.speak() };
+  if (auto && choice) { card.chose('Tamam'); decide('ok', true).catch(() => {}); } /* istek açıktı, yalnız model hazır değildi: ilk soru atlanır */
 }
 
 /* ---------- ayarlar sohbetten ---------- */
@@ -5884,7 +5999,7 @@ async function settingsSummary() {
     `- Kayıtlı anahtarlar (bu tarayıcıda): ${keyed.length ? keyed.map(provName).join(', ') : 'yok'} — anahtarlar gösterilmez`,
     `- Görsel modeli: ${img} · ses: ${CFG.media.tts || 'kapalı'}${CFG.media.tts ? ` (sesler ${CFG.media.voice || '—'} / ${CFG.media.voice2 || '—'})` : ''} · yazıya dök: ${CFG.media.stt || 'kapalı'}`,
     `- Sıcaklık ${CFG.temperature} · yanıt uzunluğu ${CFG.maxTokens} token`,
-    '- Ajan onayı: her ajan çalışmadan önce sorulur (“tamam” yazman ya da demen yeter)',
+    CFG.askFirst ? '- İş onayı: her işten önce sorulur (kapatmak için “sormadan yap”)' : '- İş onayı: açık istekler sorulmadan başlar; silme, büyük indirme ve ilk kez cihazdan çıkacak iş sorulur (hep sorulsun istersen “işlerden önce sor”)',
     `- Yerel sunucu: ${srv.ok ? 'bağlı' : 'bağlı değil'}`,
     `- Kalıcı depolama: ${persisted === true ? 'verildi' : persisted === false ? 'verilmedi (tarayıcı yer açarken silebilir)' : 'bilinmiyor'}`,
     '', 'Yazarak değiştir: “sağlayıcı seç”, “sağlayıcıyı openrouter yap”, “modelleri listele”, “modeli … yap”, “ollama adresini http://… yap”, “görsel modelini … yap”, “ses modelini tts-1 yap”, “sesi nova yap”, “ikinci sesi onyx yap”, “yazıya dök modelini whisper-1 yap”, “gemini anahtarımı kaydet”, “anahtarımı sil”, “sıcaklığı 0.5 yap”, “yanıt uzunluğunu 1200 yap”, “kalıcı depolamayı aç”.'].join('\n');
@@ -6208,7 +6323,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && bus
 /** Açık defterin kutusuna yazılıp gönderilmiş gibi aynı yoldan geçer; kutudaki yarım yazı durur. */
 async function sendAs(t) {
   qKeep = q.value.trim() && q.value.trim() !== t ? q.value : null; q.value = t; q.dispatchEvent(new Event('input'));
-  try { await onSend(); } finally { saveDraft(); }
+  try { await onSend(); if (autoWait) await autoWait; } finally { saveDraft(); }
 }
 /** Bir iş için uygun defterler, son kullanılan önce. kind: 'src' | 'note' | 'todo' | 'chat' (içinde bunlardan olan) · 'any' (hepsi) · 'new' (kullanıcının defterleri) */
 async function nbWith(kind) {
@@ -6376,14 +6491,16 @@ $('#genStop').addEventListener('click', stopActive);
 $('#genStop').addEventListener('pointerdown', stopActive);
 
 /* Araçlar (Sesli özet, Quiz…) çıktısını üretir; çıktı kaydedilir, sohbete konmaz (çağıran koyar) */
-async function richCore(type, signal, prog = () => {}) {
-  const on = enabledSources(); const T = TYPES[type]; if (!on.length) throw new Error('Önce en az bir kaynak ekle ve seç.');
+async function richCore(type, signal, prog = () => {}, base = null) {
+  const on = base?.on || enabledSources(); const T = TYPES[type]; if (!on.length) throw new Error('Önce en az bir kaynak ekle ve seç.');
   let data;
   if (engine.kind === 'demo') { await sleep(600); data = demo(type, on); }
   else {
     const cap = budgetChars(T.max * 2 + 600); const per = Math.floor(cap / on.length);
     const body = on.map((s) => `### ${s.title}\n${s.text.slice(0, per)}`).join('\n\n');
-    const messages = [{ role: 'system', content: `Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca verilen kaynaklara dayan, Türkçe yaz, uydurma. Yalnızca geçerli JSON döndür.\n\nKAYNAKLAR:\n${body}` }, { role: 'user', content: T.prompt }];
+    const sys = base?.bare ? `${BARE_SYS} Yalnızca geçerli JSON döndür.` : `Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca verilen kaynaklara dayan, Türkçe yaz, uydurma. Yalnızca geçerli JSON döndür.\n\nKAYNAKLAR:\n${body}`;
+    const ask = base?.topic ? `Konu: ${base.topic}.${base.bare ? ' (Aşağıda “kaynaklar” denen yerde bu konudaki genel bilgini kullan.)' : ' Yalnız bu konuya odaklan.'}\n\n${T.prompt}` : T.prompt;
+    const messages = [{ role: 'system', content: sys }, { role: 'user', content: ask }];
     let last = null;
     for (const rf of [{ type: 'json_schema', json_schema: { name: type, schema: T.schema, strict: true } }, { type: 'json_object' }, undefined]) {
       let text = '';
@@ -6396,16 +6513,19 @@ async function richCore(type, signal, prog = () => {}) {
   outputs.push(out); await DB.put('outputs', out); touchNb(); renderOutputs(); return out;
 }
 const richMsg = (out) => ({ kind: 'slides', outId: out.id, text: `${TYPES[out.type].emoji} ${out.title} (${TYPES[out.type].label})` });
-async function makeRich(type, said) {
-  if (busy || needModel()) return;
-  const on = enabledSources(); const T = TYPES[type];
-  if (!on.length) { toast('Önce en az bir kaynak ekle ve seç.'); setTab('sources'); return; }
+async function makeRich(type, said, base = null) {
+  if (busy) return;
+  const T = TYPES[type], rq = replyTo; base ||= studyBase(said, rq);
+  if (!base) { askTopic(type, said); return; }
+  if (needModel()) return;
+  if (rq) cancelReply();
   const ctl = beginTask('stüdyo'); if (!ctl) return;
   showGen(true, `${T.label} hazırlanıyor…`);
   chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said || T.label }); renderChat(); setTab('chat');
   try {
-    const out = await richCore(type, ctl.signal, (t) => { $('#genText').textContent = t; });
-    chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...richMsg(out) }); renderChat(); persistChat(); setTab('chat'); toast(`${T.label} hazır.`);
+    const out = await richCore(type, ctl.signal, (t) => { $('#genText').textContent = t; }, base);
+    const msg = richMsg(out); if (base.bare && engine.kind !== 'demo') msg.note = bareNote(base);
+    chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...msg }); renderChat(); persistChat(); setTab('chat'); toast(`${T.label} hazır.`);
     studioFollow(out);
   } catch (e) {
     const cancelled = ctl.signal.aborted;
@@ -6430,7 +6550,8 @@ async function studyMaterial(id, signal, set) {
 async function studioFollow(out) {
   const H = window.defterHub; if (!H?.gen) return;
   const srv = !!(await H.server()).ok, api = H.gen.apiCaps();
-  if (out.type === 'podcast' ? !(srv || api.tts) : out.type === 'infographic' ? !(srv || api.image) : true) return;
+  const may = (kind) => srv || (api[kind] && cloudOk(kind)); /* sohbet cihazdaysa çevrimiçi servise kendiliğinden gönderilmez */
+  if (out.type === 'podcast' ? !may('tts') : out.type === 'infographic' ? !may('image') : true) return;
   if (out.type === 'podcast' && out.data.turns?.length) {
     chatTask({ via: 'Ses', label: 'Ses stüdyosu seslendiriyor', run: async (set, signal) => { const blob = await H.gen.podcast(out.data.turns, {}, set, signal); out.audioBlob = blob; await DB.put('outputs', out); return { blob, text: `${out.title} · Sesli özet` }; } }).catch(() => {});
   } else if (out.type === 'infographic') {
@@ -6647,7 +6768,8 @@ async function submitText(t, { voice } = {}) {
     const m = fresh().reverse().find((x) => x.role !== 'user');
     return m?.card ? 'Anahtarı ekrandaki karta yapıştır; sesle söyleme.' : (m?.text || '').replace(/[*_`]/g, '');
   }
-  if (naturalCmd(t)) {
+  if (keepingQ(() => naturalCmd(t))) { /* söylenen iş, kutudaki yarım yazıyı silmez */
+    if (autoWait) await autoWait;
     if (askCard && chat.includes(askCard.m)) { await new Promise((r) => setTimeout(r, 400)); return askCard.speakText(); } /* durum yoklaması bitsin, “tamam”ın hangi tarafı seçeceği söylensin */
     await new Promise((r) => setTimeout(r, 300));
     for (let i = 0; i < 6000 && busy; i++) await new Promise((r) => setTimeout(r, 200));
@@ -6686,7 +6808,7 @@ async function addSourceExt(title, text, kind, lang, extra) { if (!nb) throw new
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { mediaApi: () => (CFG.api.provider === ROUTER_ID ? routeMediaApi() : null), router: { on: () => routerOn(), state: () => RS, cfg: () => RT() }, pickProvider: () => { if (!nb) return false; providerCard(); return true; }, modelPickCard, onboard: { start: (o) => startOnboarding(o), alive: () => onbAlive(), answer: (t) => onbAnswer(t) }, askInstall, onModelLoad: (f) => { dlSubs.add(f); return () => dlSubs.delete(f); }, downloads: { add: (id, o) => downloadPreset(id, o), use: (id) => usePreset(id), cancel: (jid) => DLQ.cancel(jid), get: (jid) => DLQ.get(jid), list: () => DLQ.list(), on: (f) => DLQ.on(f), whenDone: (jid) => DLQ.whenDone(jid), cached: (force) => cachedModelMap(force), presetCached: (id) => presetCached(PRESETS.find((x) => x.id === id)), job: presetJob, webImage: { add: (o) => downloadWebImage(o), use: () => useWebImage(), cached: () => webImgCached(), job: WEBIMG_JOB } }, noteText,
+window.defterApp = { autoSide, cloudOk, mediaApi: () => (CFG.api.provider === ROUTER_ID ? routeMediaApi() : null), router: { on: () => routerOn(), state: () => RS, cfg: () => RT() }, pickProvider: () => { if (!nb) return false; providerCard(); return true; }, modelPickCard, onboard: { start: (o) => startOnboarding(o), alive: () => onbAlive(), answer: (t) => onbAnswer(t) }, askInstall, onModelLoad: (f) => { dlSubs.add(f); return () => dlSubs.delete(f); }, downloads: { add: (id, o) => downloadPreset(id, o), use: (id) => usePreset(id), cancel: (jid) => DLQ.cancel(jid), get: (jid) => DLQ.get(jid), list: () => DLQ.list(), on: (f) => DLQ.on(f), whenDone: (jid) => DLQ.whenDone(jid), cached: (force) => cachedModelMap(force), presetCached: (id) => presetCached(PRESETS.find((x) => x.id === id)), job: presetJob, webImage: { add: (o) => downloadWebImage(o), use: () => useWebImage(), cached: () => webImgCached(), job: WEBIMG_JOB } }, noteText,
   /* Model seçimindeki "Bağla / Geç": anahtar yoksa güvenli anahtar kartı, varsa doğrudan geçiş (sonuç sohbete yazılır) */
   connectProvider: (id) => {
     const p = presetOf(id); if (!nb || !p) return false;

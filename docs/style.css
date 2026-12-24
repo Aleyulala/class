@@ -648,7 +648,7 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .mPin{display:inline-flex;color:var(--ac)}.mPin svg{width:15px;height:15px;fill:currentColor}
 .mHd{position:relative}.mHd .mWho{padding-inline-end:0}
 .sld{margin:2px 0 4px}.sldHd{display:flex;align-items:center;gap:10px;margin-bottom:10px;min-width:0}.sldHd b{font-size:14.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sldHd small{margin-inline-start:auto;color:var(--mu);font-size:12px;white-space:nowrap}
-.sldHd .tIc{font-size:20px}.sldGone{padding:12px;color:var(--mu);font-size:13px}
+.sldNote{margin:8px 0 0;font-size:12.5px;line-height:1.45;color:var(--mu)}.sldHd .tIc{font-size:20px}.sldGone{padding:12px;color:var(--mu);font-size:13px}
 .sldTrack{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 0;overscroll-behavior-x:contain;outline:0}.sldTrack::-webkit-scrollbar{display:none}
 .sldCard{flex:0 0 88%;scroll-snap-align:start;min-height:170px;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:var(--rp);background:var(--btn);border:1px solid var(--line);border-inline-start:3px solid var(--ac);box-sizing:border-box}
 .sldK{font-size:12px;font-weight:700;color:var(--ac);letter-spacing:.06em;text-transform:uppercase}

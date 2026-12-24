@@ -5,7 +5,7 @@
    - çıktı Notlar'a kaydedilir; yapıştırılan uzun İngilizce istem de aynı araca gider */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, noAsk } from './helpers.mjs';
 
 const KEY = 'AIzaTEST_not_a_real_key_000000000000';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' };
@@ -50,18 +50,11 @@ test('Bilgi sistemi: 4 bölüm, kaynak atıflı, denetimli', { skip: !pw && 'pla
   await page.waitForFunction(() => document.querySelectorAll('#srcList > li').length === 2);
   await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); });
   if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
-  const confirm = async () => {
-    await page.waitForSelector('.ccAsk .ccTitle');
-    const title = await page.textContent('.ccAsk .ccTitle');
-    const btn = page.locator('.ccAsk button:has-text("Tamam"), .ccAsk button:has-text("Yapay zekâ")').first();
-    await btn.click();
-    return title;
-  };
   const lastAnswer = () => page.evaluate(() => { const m = [...document.querySelectorAll('#msgs > .msg:not(.me)')].at(-1); return { text: m?.querySelector('.mBd')?.innerText || '', chips: [...(m?.querySelectorAll('.cite-chip') || [])].map((c) => c.textContent) }; });
 
-  await t.test('hedefli komut: onay → numaralı kaynaklar ve 4 başlıklı görev modele gider', async () => {
+  await t.test('hedefli komut: onay kartı açılmadan numaralı kaynaklar ve 4 başlıklı görev modele gider', async () => {
     await page.fill('#q', 'Google TV için bilgi sistemi çıkar'); await page.press('#q', 'Enter');
-    assert.match(await confirm(), /Bilgi sistemi/i);
+    await noAsk(page);
     await page.waitForFunction(() => /Denetim \(Class\)/.test(document.querySelector('#msgs').innerText), null, { timeout: 15000 });
     const b = bodies.at(-1); const sys = b.messages[0].content; const user = b.messages.at(-1).content;
     assert.match(sys, /\[1\] fotosentez\.txt\n/); assert.match(sys, /\[2\] solunum\.txt\n/);
@@ -104,7 +97,7 @@ test('Bilgi sistemi: 4 bölüm, kaynak atıflı, denetimli', { skip: !pw && 'pla
   await t.test('yapıştırılan uzun İngilizce istem de bilgi sistemine gider (yer tutucu hedef sayılmaz)', async () => {
     const n = bodies.length;
     await page.fill('#q', PASTED); await page.press('#q', 'Enter');
-    assert.match(await confirm(), /Bilgi sistemi/i);
+    await noAsk(page);
     await page.waitForFunction((k) => document.querySelectorAll('#msgs > .msg').length && /Denetim \(Class\)/.test([...document.querySelectorAll('#msgs > .msg:not(.me)')].at(-1)?.innerText || ''), n, { timeout: 15000 });
     assert.equal(bodies.length, n + 1);
     assert.match(bodies.at(-1).messages.at(-1).content, /Hedef kullanım: kaynakların kendi konusu\./);

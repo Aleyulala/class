@@ -135,7 +135,7 @@ export async function route(kind) {
   const pref = kind === 'image' && A()?.CFG?.imgEngine === 'browser';
   const gpu = kind === 'image' && (!srv || pref) && (await browserImageOk());
   if (pref && gpu) return 'browser';
-  const want = A()?.CFG?.route?.[kind] || '';
+  const want = A()?.CFG?.route?.[kind] || A()?.autoSide?.[kind] || ''; /* önce kullanıcının seçimi, sonra bu oturumda kendiliğinden seçilen taraf */
   if (want === 'ai' && api && !apiLocal) return 'api';
   if (want === 'local') { if (srv) return 'server'; if (apiLocal) return 'api'; if (gpu) return 'browser'; }
   return srv ? 'server' : api ? 'api' : gpu ? 'browser' : '';
@@ -225,7 +225,7 @@ export async function genImage({ prompt, neg = '', model, w = 512, h = 512, step
     return { img, text: prompt };
   } catch (e) {
     /* sunucuda yerel model ve bulut anahtarı yok: Ayarlar'daki API anahtarıyla tarayıcıdan üret */
-    if (e?.code === 'NO_IMAGE_PROVIDER' && apiCaps().image && !signal?.aborted) { over = true; set(`${apiWho()} görsel üretiyor… (sunucuda görsel modeli yok)`); return { img: await apiImage(prompt, signal), text: prompt }; }
+    if (e?.code === 'NO_IMAGE_PROVIDER' && apiCaps().image && !signal?.aborted && A()?.cloudOk?.('image') !== false) { over = true; set(`${apiWho()} görsel üretiyor… (sunucuda görsel modeli yok)`); return { img: await apiImage(prompt, signal), text: prompt }; }
     throw e;
   } finally { over = true; clearInterval(poll); }
 }

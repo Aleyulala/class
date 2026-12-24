@@ -7,7 +7,7 @@
    Ağa çıkılmaz (yerel sunucu istekleri kesilir). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, noAsk } from './helpers.mjs';
 import { createTorrent, parseTorrent } from '../../docs/torrent.js';
 
 const A = Buffer.from('Fotosentez notları: ışık, su ve karbondioksit.\n'.repeat(900));
@@ -118,18 +118,15 @@ test('Torrent: oluştur, oku, sohbetten kullan; hatalar anlaşılır', { skip: !
     assert.deepEqual(await st(), { files: 12, more: 'Tümünü göster (30 dosya)', scrolls: false });
   });
 
-  await t.test('sohbet: ekli dosyalar + “bunları torrent yap” → onay → .torrent sohbete düşer; magnet bilgisi yazılır', async () => {
+  await t.test('sohbet: ekli dosyalar + “bunları torrent yap” → sorulmadan .torrent sohbete düşer; magnet bilgisi yazılır', async () => {
     await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); window.defterSlide?.hideHub?.(); });
     await page.evaluate(() => window.defterApp.attach([new File(['birinci dosya '.repeat(500)], 'bir.txt', { type: 'text/plain' }), new File(['ikinci dosya '.repeat(700)], 'iki.txt', { type: 'text/plain' })]));
     await send('bunları torrent yap');
-    await page.waitForSelector('.ccAsk .ccTitle');
-    assert.match(await page.textContent('.ccAsk .ccTitle'), /Torrent ajan/);
-    assert.match(await page.textContent('.ccAsk .ccFiles'), /2 ek: bir\.txt, iki\.txt/);
-    await page.click('.ccAsk button:has-text("Tamam")');
+    await noAsk(page);
     await page.waitForFunction(() => [...document.querySelectorAll('#msgs .fileRow a[download]')].some((a) => /^Paylaşım \d{4}-\d{2}-\d{2}\.torrent$/.test(a.getAttribute('download'))), null, { timeout: 15000 });
     assert.match(await page.textContent('#msgs'), /Torrent hazır/);
     await send('magnet:?xt=urn:btih:cd1b54346a4fe7157b5a6485e63d73dce66eccb2&dn=Deneme&tr=udp%3A%2F%2Ft.example%3A80');
-    await page.waitForSelector('.ccAsk .ccTitle'); await page.click('.ccAsk button:has-text("Tamam")');
+    await noAsk(page);
     await page.waitForFunction(() => /Magnet bağlantısı · Deneme/.test(document.querySelector('#msgs').textContent), null, { timeout: 15000 });
   });
 

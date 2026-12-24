@@ -120,12 +120,13 @@ test('Komutlar ve Konular sohbetin içinde kaydırmalı şerit', { skip: !pw && 
     await page.evaluate(() => window.defterApp.newChat()); await page.waitForSelector('#msgs .welcome .mSlide');
   });
 
-  await t.test('boş sohbetteki şeritten komuta dokununca yazılmış gibi gönderilir (onay kartı), kutu boş kalır', async () => {
+  await t.test('boş sohbetteki şeritten komuta dokununca yazılmış gibi gönderilir; kaynak yoksa konu sorulur, kutu boş kalır', async () => {
     const s = page.locator('#msgs .welcome .mSlide');
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/slides-${phone ? 'phone' : 'pc'}.png` }).catch(() => {});
     await s.locator('button:has-text("zihin haritası çıkar")').click();
     await page.waitForSelector('.ccAsk .ccTitle');
-    assert.match(await page.textContent('.ccAsk'), /zihin haritası çıkar/);
+    assert.match(await page.textContent('.ccAsk .ccTitle'), /Hangi konuda zihin haritası hazırlayayım\?/);
+    assert.match(await page.locator('#msgs > .msg.me').last().innerText(), /zihin haritası çıkar/);
     assert.equal(await page.inputValue('#q'), '');
     const over = await page.evaluate(() => { const p = document.getElementById('panelChat'); return [p.scrollWidth - p.clientWidth, document.documentElement.scrollWidth - innerWidth]; });
     assert.ok(over[0] <= 0 && over[1] <= 0, `taşma yok (${over})`);

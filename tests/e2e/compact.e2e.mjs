@@ -229,13 +229,11 @@ test('Sohbeti sıkıştır: özet, katlama, modele giden bağlam, geri al, kalı
     await A.toChat();
     /* "Kaynak eklendi" satırı sohbete yarım saniye sonra düşer (art arda eklenenler tek mesajda toplansın diye): beklenmezse özetin arkasına düşüp sırayı karıştırır */
     await page.waitForFunction(() => /Kaynak eklendi/.test(document.querySelector('#msgs')?.innerText || ''), null, { timeout: 10000 });
-    /* eski yol: kaynak özeti ajanı (çağırmadan önce sorar) */
-    await send('bu sohbeti özetle', () => /Kaynak özeti ajanını çağırayım mı\?/.test(document.querySelector('#msgs').innerText));
+    /* eski yol: kaynak özeti ajanı (sorulmadan başlar) */
+    const before = bodies.length;
+    await send('bu sohbeti özetle', () => /Kaynak özeti/.test([...document.querySelectorAll('#msgs > .msg')].at(-1)?.innerText || '')); await A.idle();
     assert.doesNotMatch(await page.evaluate(() => document.querySelector('#msgs').innerText), /Sohbet henüz kısa/, 'boş sohbette "henüz kısa" denmez: istenen, kaynaktaki yazışmanın özeti olabilir');
     assert.equal(await A.summary(), '', 'sohbet sıkıştırılmadı');
-    const before = bodies.length;
-    await page.fill('#q', 'hayır'); await page.press('#q', 'Enter'); /* ajan çağrılmaz; cümle sohbete (modele) gider */
-    await page.waitForFunction(() => /Cevap \d+:/.test([...document.querySelectorAll('#msgs > .msg')].at(-1)?.innerText || ''), null, { timeout: 30000 }); await A.idle();
     assert.ok(bodies.length > before, 'istek modele gitti');
     await A.inject(3, 'Uzun');
     await send('bu sohbeti özetle', () => /Sohbet sıkıştırıldı ·/.test(document.querySelector('#msgs > .msg.sumMsg:last-child')?.innerText || '')); /* özet yazılıp yerine oturana dek bekle */

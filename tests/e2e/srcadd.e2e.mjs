@@ -8,7 +8,7 @@
    - "künye" → onaysız yardım, "künyeyi elle gir" → form (kaydı sohbete yazılır), okunamayan "künye: …" → dolu form; panelde DOI düğmesi yok */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, noAsk } from './helpers.mjs';
 import { createTorrent, parseTorrent } from '../../docs/torrent.js';
 
 const CR = { status: 'ok', message: { DOI: '10.1038/s41586-020-2649-2', type: 'journal-article', title: ['Array programming with NumPy'], author: [{ given: 'Charles R.', family: 'Harris' }, { given: 'K. Jarrod', family: 'Millman' }], 'container-title': ['Nature'], volume: '585', issue: '7825', page: '357-362', issued: { 'date-parts': [[2020, 9, 16]] } } };
@@ -71,7 +71,7 @@ test('Kaynak ekle akıllı kutu + sohbet eş zamanlama + kaynakları torrent ola
   const openDlg = async () => { if (!(await page.isVisible('#srcDlg'))) await page.evaluate(() => document.getElementById('srcDlg').showModal()); };
   const closeDlg = () => page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); });
   const send = async (text) => { await closeDlg(); if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat')); await page.fill('#q', text); await page.press('#q', 'Enter'); };
-  const ok = async (rx = /Kaynak ajan/) => { await page.waitForSelector('.ccAsk .ccTitle'); assert.match(await page.textContent('.ccAsk .ccTitle'), rx); await page.click('.ccAsk button:has-text("Tamam")'); };
+  const ok = () => noAsk(page); /* kaynak ve torrent istekleri onay kartı açılmadan başlar */
 
   await t.test('akıllı kutu yazdıkça ne olduğunu söyler; boş giriş anlaşılır hata', async () => {
     await page.click('#srcOmniGo');
@@ -165,7 +165,7 @@ test('Kaynak ekle akıllı kutu + sohbet eş zamanlama + kaynakları torrent ola
 
   await t.test('sohbet: yalın magnet bilgisi + “Kaynaklara ekle” düğmesi; “magnet… kaynaklara ekle” doğrudan ekler', async () => {
     const MAG2 = MAG.replace(HASH, 'a'.repeat(40)).replace('Ders%20kay%C4%B1tlar%C4%B1', 'Konferans');
-    await send(MAG2); await ok(/Torrent ajan/);
+    await send(MAG2); await ok();
     const btn = page.locator('#msgs .offerRow button').last();
     await btn.waitFor({ timeout: 10000 });
     assert.equal((await btn.textContent()).trim(), 'Kaynaklara ekle');

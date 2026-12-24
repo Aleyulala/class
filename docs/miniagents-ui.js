@@ -179,7 +179,7 @@ async function deliver(out, text, title) {
   return '';
 }
 function runAsk(agent, task, said) {
-  X.askAgentCard(said, { name: `${agent.name} ajanı`, kind: 'text', fn: () => runAgent(agent, task, said) });
+  X.askAgentCard(said, { name: `${agent.name} ajanı`, kind: 'text', fn: () => runAgent(agent, task, said), rule: 'mini', sure: true });
 }
 async function runAgent(agent, task, said) {
   const q = task || agent.task;

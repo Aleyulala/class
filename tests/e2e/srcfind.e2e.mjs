@@ -8,7 +8,7 @@
    kalanlar "Kaynak ekle" ile eklenir; "Kaynak ekle" penceresindeki akıllı kutu da aynı süzgeci kullanır. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, noAsk } from './helpers.mjs';
 
 const phone = process.env.E2E_DEVICE === 'phone';
 const SHOTS = process.env.E2E_SHOTS || '';
@@ -54,13 +54,11 @@ test('Kaynak bul: konuyla ilgili sonuçlar, istek sözcükleri aramaya karışma
   const send = async (text) => { if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat')); await page.fill('#q', text); await page.press('#q', 'Enter'); };
   const lastWeb = () => page.evaluate(() => { const m = [...document.querySelectorAll('#msgs .webMsg')].at(-1); return m ? { head: m.firstChild.innerText, titles: [...m.querySelectorAll('.webRes > a')].map((a) => a.textContent) } : null; });
 
-  await t.test('sohbette “fotosentez hakkında kaynak bul”: onay kartı, modele gitmez, yalnız ilgili kaynaklar', async () => {
+  await t.test('sohbette “fotosentez hakkında kaynak bul”: sorulmadan başlar, modele gitmez, yalnız ilgili kaynaklar', async () => {
     asked.length = 0;
     const n0 = await page.locator('#msgs .webMsg').count();
     await send('fotosentez hakkında kaynak bul');
-    await page.waitForSelector('.ccAsk .ccTitle');
-    assert.match(await page.textContent('.ccAsk .ccTitle'), /Kaynak ajanını çağırayım mı/);
-    await page.click('.ccAsk button:has-text("Tamam")');
+    await noAsk(page);
     await page.waitForFunction((n) => document.querySelectorAll('#msgs .webMsg').length > n, n0);
     const w = await lastWeb();
     assert.deepEqual(asked, ['tr:fotosentez', 'en:fotosentez'], 'aramaya yalnız konu gider');
@@ -80,14 +78,14 @@ test('Kaynak bul: konuyla ilgili sonuçlar, istek sözcükleri aramaya karışma
   await t.test('konusuz istek: konu sorulur ya da defterin adıyla aranır', async () => {
     asked.length = 0;
     await send('kaynak bul');
-    await page.waitForSelector('.ccAsk .ccTitle'); await page.click('.ccAsk button:has-text("Tamam")');
+    await noAsk(page);
     await page.waitForFunction(() => /Biyoloji/.test([...document.querySelectorAll('#msgs .webMsg')].at(-1)?.innerText || '') || /Hangi konuda/.test(document.querySelector('#msgs .msg:last-child')?.innerText || ''));
     assert.deepEqual(asked.slice(0, 1), ['tr:Biyoloji'], 'defterin adı konu olur');
     await page.evaluate(() => window.defterApp.createNb({ title: 'Adsız not defteri' }));
     await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); });
     asked.length = 0;
     await send('bu konuyla ilgili kaynak bul');
-    await page.waitForSelector('.ccAsk .ccTitle'); await page.click('.ccAsk button:has-text("Tamam")');
+    await noAsk(page);
     await page.waitForFunction(() => /Hangi konuda kaynak arayayım/.test(document.querySelector('#msgs')?.innerText || ''));
     assert.deepEqual(asked, [], 'konu yokken aranmaz');
   });
@@ -95,7 +93,7 @@ test('Kaynak bul: konuyla ilgili sonuçlar, istek sözcükleri aramaya karışma
   await t.test('alakasız sonuçlar tek kalırsa uydurma liste yerine dürüst “bulunamadı”', async () => {
     asked.length = 0;
     await send('kaynak bul: kuantum dolanıklık');
-    await page.waitForSelector('.ccAsk .ccTitle'); await page.click('.ccAsk button:has-text("Tamam")');
+    await noAsk(page);
     await page.waitForFunction(() => /kuantum dolanıklık/.test([...document.querySelectorAll('#msgs .webMsg')].at(-1)?.innerText || ''));
     const w = await lastWeb();
     assert.deepEqual(w.titles, []);

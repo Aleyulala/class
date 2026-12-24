@@ -1,6 +1,6 @@
 /* Çeviri ajanı: sohbette yazıyla, internetsiz. Uçtan uca, gerçek tarayıcı; çevirmen, çeviri modeli ve sohbet modelleri TEST TAKLİDİ.
    Çalıştırma:  node --test tests/e2e/translate.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/translate.e2e.mjs
-   - her çeviri isteğinde önce "Çeviri ajanını çağırayım mı?" onayı; "tamam" yazılarak sürer
+   - her çeviri isteğinde çeviri onay kartı açılmadan başlar (metin internete gitmez)
    - tarayıcının cihazdaki çevirmeni (Translator API taklidi) varsa o çevirir: model çağrılmaz, ağa istek gitmez
    - Türkçe metin + dil yok → "Hangi dile çevireyim?" adım kartı; dil adı yazılarak seçilir
    - dil paketi ilk kez iniyorsa ilerleme gösterilir
@@ -11,7 +11,7 @@
    - "PDF'e çevir" çeviriye gitmez; sayfa çevirisi çevrimiçi olduğu söylenerek sorulur; yardım; hata yok */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, noAsk } from './helpers.mjs';
 
 const phone = process.env.E2E_DEVICE === 'phone';
 const SHOTS = process.env.E2E_SHOTS || '';
@@ -104,12 +104,8 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     await page.evaluate(() => { const m = [...document.querySelectorAll('#msgs > .msg')].at(-1); m?.scrollIntoView({ block: 'end' }); });
     await page.screenshot({ path: `${SHOTS}/${name}-${phone ? 'telefon' : 'pc'}.png` });
   };
-  /* çeviri isteği → önce ajan onayı → "tamam" */
-  const agent = async (text) => {
-    await say(text);
-    await waitTitle(/Çeviri ajanını çağırayım mı\?/);
-    await say('tamam');
-  };
+  /* çeviri isteği onay kartı açılmadan başlar (varsa kendi sorusunu sorar: hangi dile?) */
+  const agent = async (text) => { await say(text); await noAsk(page, 120); };
   const noHScroll = () => page.evaluate(() => [document.documentElement, document.querySelector('#msgs')].every((e) => !e || e.scrollWidth <= e.clientWidth + 1));
 
   await t.test('yardım: komutlar ve bu cihazda hazır motorlar', async () => {
@@ -125,12 +121,8 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
   });
 
   await t.test('cihazdaki çevirmen: İngilizce → Türkçe, model çağrılmaz', async () => {
-    await say('çevir: Good morning, how are you?');
-    await waitTitle(/Çeviri ajanını çağırayım mı\?/);
-    await page.waitForFunction(() => /tarayıcının çevirmeni \(bu cihazda\) · metin internete gitmez/.test([...document.querySelectorAll('#msgs .ccStep .ccWho')].at(-1)?.textContent || ''));
+    await agent('çevir: Good morning, how are you?');
     assert.equal(await page.inputValue('#q'), '', 'yazı kutusu boşaldı');
-    await shot('cev-0-ajan-onay');
-    await say('tamam');
     await waitLast(/\[tr\] Good morning, how are you\?/);
     const m = await lastMsg();
     assert.match(m, /Çeviri · İngilizce → Türkçe/);
@@ -217,9 +209,7 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     await page.setInputFiles('#chatFile', [{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Light behaves both as a wave and as a particle.') }]);
     await page.waitForFunction(() => !document.querySelector('#attList')?.hidden);
     await say('Türkçeye çevir');
-    await waitTitle(/Çeviri ajanını çağırayım mı\?/);
-    assert.match(await page.locator('#msgs .ccStep').last().innerText(), /1 ek: notes\.txt/);
-    await say('tamam');
+    await noAsk(page);
     await waitLast(/notes \(Türkçe çeviri\)/);
     const m = await lastMsg();
     assert.match(m, /Çeviri · İngilizce → Türkçe · “notes\.txt”/);

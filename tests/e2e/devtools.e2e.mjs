@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, noAsk } from './helpers.mjs';
 
 const phone = process.env.E2E_DEVICE === 'phone';
 const SHOTS = process.env.E2E_SHOTS || '';
@@ -101,11 +101,10 @@ test('Cihaz araçları ve mini ajanlar sohbetten', { skip: !pw && 'playwright yo
     await shot('mini-3-hazir', '#msgs > .msg');
   });
 
-  await t.test('mini ajan: çağır → onay → yalnız izinli kaynak modele gider', async () => {
+  await t.test('mini ajan: çağırınca hemen başlar, yalnız izinli kaynak modele gider', async () => {
     const before = seen.length;
     await say('@Özetçi');
-    await waitTitle('.ccAsk', /Özetçi ajanını çağırayım mı\?/);
-    await say('tamam');
+    await noAsk(page);
     await waitLast(/Işık hem dalga/);
     await page.waitForFunction(() => ![...document.querySelectorAll('#msgs > .msg')].at(-1)?.querySelector('.mLiveSec'), null, { timeout: 15000 }).catch(() => {});
     const req = seen.slice(before).find((b) => /mini görev ajanısın/.test(sys(b)));
@@ -129,8 +128,7 @@ test('Cihaz araçları ve mini ajanlar sohbetten', { skip: !pw && 'playwright yo
     await waitLast(/Postacı hazır/);
     const before = seen.length;
     await say('Postacı: yarınki toplantının ertelendiğini yaz');
-    await waitTitle('.ccAsk', /Postacı ajanını çağırayım mı\?/);
-    await say('tamam');
+    await noAsk(page);
     await waitLast(/Class e-posta göndermez/);
     const req = seen.slice(before).find((b) => /mini görev ajanısın/.test(sys(b)));
     assert.doesNotMatch(allText(req), /dalga|GIZLI/, 'kaynaksız ajana kaynak gitmez');
@@ -230,9 +228,7 @@ test('Cihaz araçları ve mini ajanlar sohbetten', { skip: !pw && 'playwright yo
     await page.waitForFunction(() => /silindi/.test(document.querySelector('#attList')?.innerText || ''), null, { timeout: 10000 });
     const before = seen.length;
     await say('Bunu kısaca anlat');
-    await waitTitle('.ccAsk', /Görme ajanını çağırayım mı\?/);
-    assert.match(await page.locator('.ccAsk').last().innerText(), /1 ek: oda\.jpg/);
-    await say('tamam');
+    await noAsk(page);
     const hasImg = (b) => (b.messages || []).some((m) => Array.isArray(m.content) && m.content.some((c) => c.type === 'image_url'));
     for (let i = 0; i < 100 && !seen.slice(before).some(hasImg); i++) await page.waitForTimeout(150);
     const req = seen.slice(before).find(hasImg);

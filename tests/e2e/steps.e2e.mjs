@@ -20,7 +20,7 @@ test('Sohbet kartları adım adım', { skip: !pw && 'playwright yok', timeout: 2
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const ctx = await appContext(browser, { phone });
   /* sohbet: Ollama (bu bilgisayarda → ajan hazır); Gemini anahtarı kayıtlı (→ yapay zekâ hazırlanabilir) */
-  await ctx.addInitScript((k) => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' }, apiKeys: { gemini: k } })); }, GKEY);
+  await ctx.addInitScript((k) => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ askFirst: true, engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' }, apiKeys: { gemini: k } })); }, GKEY);
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
   const seen = { ollama: [], gemini: [], groq: 0, omniChat: [] };
   await ctx.route('http://localhost:11434/**', (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS }); seen.ollama.push(r.request().url()); return r.fulfill(reply('Yerel cevap')); });

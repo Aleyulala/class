@@ -1,6 +1,6 @@
 import { BUILTIN_PLUGINS } from './plugins.js';
 import { clone, extOf, normalizeText, template, uid } from './util.js';
-import { intentPoints } from './intent.js';
+import { endsAsCommand, intentPoints } from './intent.js';
 
 const REQUIRED = ['id', 'name', 'workflow'];
 
@@ -41,29 +41,31 @@ export function createAgents(options = {}) {
 
   const registerBuiltins = () => BUILTIN_PLUGINS.forEach((p) => registerPlugin(p, false));
 
+  /* { points, sure } — sure: cümle kalıbıyla (rx ya da kurallı niyet) tanındı; yalnız içinde geçen bir sözcükle tanınan iş sorulmadan başlamaz (autopilot.js) */
   const score = (manifest, text, files = []) => {
     const t = normalizeText(text);
     const triggers = manifest.triggers || {};
-    let textPoints = 0;
+    const none = { points: 0, sure: false };
+    let textPoints = 0, sure = false;
     for (const phrase of triggers.any || []) if (t.includes(normalizeText(phrase))) textPoints += Math.max(6, normalizeText(phrase).length);
-    for (const rx of triggers.rx || []) if (new RegExp(rx.source, rx.flags.includes('i') ? rx.flags : rx.flags + 'i').test(String(text))) textPoints += 10;
+    for (const rx of triggers.rx || []) if (new RegExp(rx.source, rx.flags.includes('i') ? rx.flags : rx.flags + 'i').test(String(text))) { textPoints += 10; sure = endsAsCommand(text); }
     /* kurallı niyet çözümleyici (agents/intent.js): kibar biçimleri de tanır, soru cümlelerini eler */
-    if (triggers.intent) textPoints += intentPoints(triggers.intent, String(text), files);
+    if (triggers.intent) { const p = intentPoints(triggers.intent, String(text), files); textPoints += p; if (p) sure = true; }
     if (triggers.files) {
-      if (!files.length) return 0;
-      if ((triggers.any?.length || triggers.rx?.length || triggers.intent) && !textPoints) return 0;
+      if (!files.length) return none;
+      if ((triggers.any?.length || triggers.rx?.length || triggers.intent) && !textPoints) return none;
       const allowed = triggers.files;
-      if (!allowed.includes('*') && !files.some((f) => allowed.includes(extOf(f.name || f.file?.name)))) return 0;
-      return textPoints + 12;
+      if (!allowed.includes('*') && !files.some((f) => allowed.includes(extOf(f.name || f.file?.name)))) return none;
+      return { points: textPoints + 12, sure };
     }
-    return textPoints;
+    return { points: textPoints, sure };
   };
 
   const match = (text, { files = [] } = {}) => {
     let best = null;
     for (const manifest of plugins.values()) {
-      const points = score(manifest, text, files);
-      if (points > (best?.score || 0)) best = { pluginId: manifest.id, score: points, name: manifest.name, icon: manifest.icon };
+      const { points, sure } = score(manifest, text, files);
+      if (points > (best?.score || 0)) best = { pluginId: manifest.id, score: points, sure, name: manifest.name, icon: manifest.icon };
     }
     return best;
   };

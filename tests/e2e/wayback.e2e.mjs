@@ -7,7 +7,7 @@
    - Arşive ulaşılamazsa (CORS/ağ, yerel sunucu yok) uydurma sonuç yok, ne yapılacağı söylenir */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, noAsk } from './helpers.mjs';
 
 /* sıkıştırmasız ZIP okuyucu (convert.js zip() çıktısı için yeter) */
 function unzip(u8) {
@@ -68,7 +68,9 @@ test('Wayback: her şey sohbetten — indir, tarihler, seçenekler, kaynak ekle;
   await page.evaluate(() => window.defterApp.createNb('Arşiv defteri'));
   await page.waitForSelector('#srcDlg[open]'); await page.evaluate(() => document.getElementById('srcDlg').close());
   const send = async (text) => { if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat')); await page.fill('#q', text); await page.press('#q', 'Enter'); };
+  /* bütün siteyi indirmek büyük iştir: önce sorulur. Tek sayfa, tarih listesi ve kaynak ekleme sorulmadan başlar */
   const ok = async () => { await page.waitForSelector('.ccAsk .ccTitle'); assert.match(await page.textContent('.ccAsk .ccTitle'), /Wayback ajan/); await page.click('.ccAsk button:has-text("Tamam")'); };
+  const now = () => noAsk(page);
   const zipOf = async (sel) => unzip(Uint8Array.from(await page.evaluate(async (s) => [...new Uint8Array(await (await fetch([...document.querySelectorAll(s)].at(-1).href)).arrayBuffer())], sel))); /* aynı adlı birden çok ZIP varsa en sonuncusu */
 
   await t.test('sohbet: “example.com’u wayback’ten indir” → ZIP sohbete düşer; bağlantılar çevrimdışı çalışır', async () => {
@@ -85,7 +87,7 @@ test('Wayback: her şey sohbetten — indir, tarihler, seçenekler, kaynak ekle;
   });
 
   await t.test('sohbet: web.archive.org bağlantısı + “kaynak ekle” → arşiv kopyası künyesiyle kaynak olur', async () => {
-    await send('https://web.archive.org/web/20150301000000/http://example.com/makale kaynak ekle'); await ok();
+    await send('https://web.archive.org/web/20150301000000/http://example.com/makale kaynak ekle'); await now();
     await page.waitForFunction(() => /Kaynak eklendi · Fotosentez yazısı \(arşiv, 2015-03-01\)/.test(document.querySelector('#msgs').textContent), null, { timeout: 15000 });
     const s = await page.evaluate(async () => (await window.defterApp.searchData()).sources.find((x) => /arşiv, 2015-03-01/.test(x.title)));
     assert.ok(s, 'kaynak kaydedildi');
@@ -104,7 +106,7 @@ test('Wayback: her şey sohbetten — indir, tarihler, seçenekler, kaynak ekle;
   });
 
   await t.test('yazıyla: “hangi tarihler var” → yıllara göre kopya listesi', async () => {
-    await send("example.com wayback'te hangi tarihler var"); await ok();
+    await send("example.com wayback'te hangi tarihler var"); await now();
     await page.waitForFunction(() => /Wayback kopyaları · example\.com\//.test(document.querySelector('#msgs').textContent), null, { timeout: 15000 });
     const m = await lastMsg();
     assert.match(m, /2 gün kopyalanmış · ilk: 1 Ocak 2010 · son: 1 Mart 2015/);
@@ -149,7 +151,7 @@ test('Wayback: her şey sohbetten — indir, tarihler, seçenekler, kaynak ekle;
 
   await t.test('yazıyla: “example.com’un 2015 arşivini kaynak ekle” (Kaynak ekle penceresindeki örnek)', async () => {
     const n = await page.evaluate(async () => (await window.defterApp.searchData()).sources.length);
-    await send('example.com’un 2015 arşivini kaynak ekle'); await ok();
+    await send('example.com’un 2015 arşivini kaynak ekle'); await now();
     await page.waitForFunction(() => /Kaynak eklendi · Örnek \(arşiv, 2015-03-01\)/.test([...document.querySelectorAll('#msgs .msg')].at(-1)?.textContent || ''), null, { timeout: 15000 });
     assert.equal(await page.evaluate(async () => (await window.defterApp.searchData()).sources.length), n + 1);
   });

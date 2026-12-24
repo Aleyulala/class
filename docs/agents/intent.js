@@ -151,6 +151,12 @@ export function editRequest(text, { hasImage = false } = {}) {
   return { ops, generative, prompt };
 }
 
+/* Cümle emir ya da kibar rica ile mi bitiyor ("… yap", "… oluşturur musun lütfen") ya da "komut: içerik" biçiminde mi?
+   "şarkı yapmayı seviyorum" gibi cümlelerde fiil geçer ama istek yoktur. */
+const CMD_END = new RegExp(String.raw`(?:^|\s)(?:${verb(['çiz', 'oluştur', 'üret', 'yap', 'hazırla', 'tasarla', 'göster', 'çek', 'canlandır', 'bestele', 'çıkar', 'yaz', 'ver', 'getir', 'başlat', 'özetle', 'seslendir', 'oku', 'dönüştür', 'çevir',
+  'değiştir', 'ara', 'araştır', 'bul', 'ekle', 'incele', 'listele', 'say', 'sıkıştır', 'dök'])}|analiz\s+et(?:er\s+misin)?|özeti|özetini|transkripsiyon)${TAIL}`, 'i');
+export const endsAsCommand = (text) => { const t = String(text || '').trim(); return CMD_END.test(t) || /^[^:：\n]{2,60}[:：](?!\/\/)\s*\S/.test(t); };
+
 /** Ekli dosya bir görsel mi */
 export const isImageFile = (f) => /^image\//.test(f?.type || f?.file?.type || '') || /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif)$/i.test(f?.name || f?.file?.name || '');
 

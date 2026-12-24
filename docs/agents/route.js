@@ -67,6 +67,15 @@ export function toolMatch(t) {
   return null;
 }
 
+/** Araç açıkça mı istendi? Emir / rica fiiliyle ("quiz hazırla", "podcast yapar mısın") ya da yalnız adıyla ("zihin haritası"). "biyoloji podcast" gibi
+ *  fiilsiz sözler bir arama da olabilir: araç yine tanınır ama sorulmadan başlamaz (autopilot.js). */
+export function toolSure(t) {
+  if (!toolMatch(t)) return false;
+  if (TOOL_VERB.test(t) || ksysPasted(t) || /bilgi\s+sistem\S*\s+(?:çıkar|oluştur|hazırla|yap|üret|kur|getir|ver)/i.test(t)) return true;
+  const hit = [...TOOL_NAT.map(([rx]) => t.match(rx)), t.match(/bilgi\s+sistem/i)].find(Boolean);
+  return !!hit && !t.slice(0, hit.index).trim();
+}
+
 /* ---------- Modeller ve Sistem: iş sohbette çalışır ---------- */
 export const MODELISH = /gemma|qwen|llama|phi|mistral|deepseek|smol|granite|minicpm|lfm|\.gguf|\b\d+(?:\.\d+)?b\b/i;
 /** { kind: 'models'|'hf'|'download'|'use'|'updateCheck'|'updateApply'|'cleanup'|'sysInfo'|'hfKey', arg } ya da null */
