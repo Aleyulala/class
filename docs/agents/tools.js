@@ -5,6 +5,7 @@ import { fileRequest, FORMATS, convertText, cleanModelOutput, validate, formatPr
 import { createPerf } from '../perf.js';
 import { searchTerms, browserSearch, relevantRows, answerMessages, cleanAnswer, sourceDigest } from './webanswer.js';
 import { LANGUAGES, detectLanguage, codeHtml, codeStats } from '../code.js';
+import { errorKind } from '../errtext.js';
 
 const localPerf = createPerf({ fetchImpl: null });
 
@@ -205,6 +206,10 @@ const nlmList = (rows, fn, empty = 'Sonuç yok.') => (rows?.length ? rows.map((r
 const nlmUrl = (input) => String(input.url || input.text || input.query || '').match(/https?:\/\/[^\s<>"')]+/i)?.[0] || '';
 const nlmImport = (r) => r?.imported ? `\n\n**İçe aktarma:** ${r.imported.added} eklendi, ${r.imported.failed} başarısız (toplam ${r.imported.total}).` : '';
 
+/* model cevap vermeyince çıktı kaynaktan seçilen cümlelerdir: nedeni sonuçla birlikte söylenir (ham hata metni değil) */
+const NO_MODEL = { quota: 'kullanım sınırı doldu', key: 'anahtar geçersiz', credit: 'kredi bitti', network: 'bağlantı kurulamadı', server: 'servis yanıt vermedi', long: 'kaynaklar çok uzun', model: 'model bulunamadı', perm: 'izin verilmedi', region: 'bu bölgede kullanılamıyor', safety: 'içerik süzgecine takıldı', empty: 'boş cevap geldi' };
+const whyPlain = (kind) => `Model cevap vermedi${NO_MODEL[kind] ? ` (${NO_MODEL[kind]})` : ''}; bu çıktı kaynaktan seçilen cümlelerden oluşuyor.`;
+
 export function registerCoreTools(tools) {
   tools.register('text.write', async (input, ctx) => {
     const prompt = String(input.prompt || '');
@@ -217,10 +222,13 @@ export function registerCoreTools(tools) {
       { role: 'user', content: prompt },
     ];
     try {
-      const out = String(await harness.complete(messages, { maxTokens: input.maxTokens }) || '').trim();
-      if (!out || /^Demo kipi/i.test(out)) return artifactText(fallback || prompt, input.filename || 'class-output.txt');
+      const out = String(await harness.complete(messages, { maxTokens: input.maxTokens, signal: ctx.signal }) || '').trim();
+      if (!out || /^Demo kipi/i.test(out)) return { ...artifactText(fallback || prompt, input.filename || 'class-output.txt'), ...(fallback && !out ? { why: whyPlain('empty') } : {}) };
       return artifactText(out, input.filename || 'class-output.txt');
-    } catch { return artifactText(fallback || prompt, input.filename || 'class-output.txt'); }
+    } catch (e) {
+      if (ctx.signal?.aborted) throw e; /* Durdur: yarım iş "hazır" diye bitmez */
+      return { ...artifactText(fallback || prompt, input.filename || 'class-output.txt'), ...(fallback ? { why: whyPlain(errorKind(e)) } : {}) };
+    }
   });
 
   tools.register('text.summary', async (input, ctx) => {

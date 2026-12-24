@@ -8,10 +8,10 @@ import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
 import { open as openVitrin, close as closeVitrin, mark as markVitrin } from './vitrin.js';
 import { sheetize, phone } from './sheet.js';
-import { createAgent } from './agent.js';
+import { createAgent, settle, streamFault, streamEnd, dropped, outLimit, isContinue, resumeParts, resumeNote } from './agent.js';
 import { alternateRoles, isLocalBase } from './roles.js';
 import { cloudErrorMessage, geminiFallback, isGeminiBase, engineSide, SIDE_NAME, GEMINI_IMAGE_MODEL, PROVIDER_PRESETS } from './providers.js';
-import { parseSettingCommand, findSecret, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, parseSideSwitch, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName, slideIntent, godmodeIntent } from './chatcmd.js';
+import { parseSettingCommand, findSecret, keyIn, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, parseSideSwitch, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName, slideIntent, godmodeIntent } from './chatcmd.js';
 import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
 import { STORES, same, msgKey, mergeTabs, readBackup, mergeBackup, undoMerge, backupSay } from './storage.js';
 import { createPerf } from './perf.js';
@@ -411,6 +411,8 @@ const CFG = (() => { try { const c = JSON.parse(localStorage.getItem('class-cfg'
 function saveCfg() { try { localStorage.setItem('class-cfg', JSON.stringify(CFG)); } catch {} }
 /* eski sürümde GodMode bir "motor" olarak seçilebiliyordu; artık yalnız yazıyla çalışır ("godmode: soru") */
 if (CFG.engine === 'godmode') { CFG.engine = CFG_DEF.engine; saveCfg(); }
+/* 2.1.31 ve öncesi yönlendirici açılırken anahtarın bir kopyasını da saklıyordu: "sil" denen anahtar orada kalıyordu. Geri kopyalanmaz (silinmiş olabilir), yalnız temizlenir. */
+if (CFG.router?.prev?.api?.key) { delete CFG.router.prev.api.key; saveCfg(); }
 /* OpenAI uyumlu akış (yerel sunucu /api/llm/chat, LM Studio, Ollama, OpenRouter…): SSE "data:" satırları */
 async function streamSSE(url, headers, body, { signal, onToken, base, onThink, onFinish, onAct }) {
   const send = (model) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(model === body.model ? body : { ...body, model }), signal });
@@ -425,7 +427,8 @@ async function streamSSE(url, headers, body, { signal, onToken, base, onThink, o
    onAct: herhangi bir bayt geldi (sağlayıcının ": ping" satırları dahil) — bekçi zaman aşımını buna göre sayar */
 async function readSSE(res, onToken, onUsage, { onThink, onFinish, onAct } = {}) {
   if (typeof res.body?.getReader !== 'function' || !/event-stream/i.test(res.headers.get('content-type') || '')) {
-    const j = await res.json().catch(() => ({}));
+    const j = await res.json().catch((e) => { if (e?.name === 'SyntaxError') return {}; throw e; }); /* yarıda kopan gövde "boş cevap" sayılmasın */
+    const bad = streamFault(j); if (bad) throw bad;
     if (j?.usage) onUsage?.(j.usage);
     const c = j?.choices?.[0]; const th = reasoningOf(c?.message || c?.delta); if (th) onThink?.(th);
     const t = c?.message?.content ?? c?.delta?.content ?? c?.text ?? j?.content ?? j?.response ?? '';
@@ -433,26 +436,28 @@ async function readSSE(res, onToken, onUsage, { onThink, onFinish, onAct } = {})
     if (c?.finish_reason) onFinish?.(c.finish_reason);
     return;
   }
-  const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+  const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '', fin = false, some = false, fault = null;
   const take = (ev) => {
     const data = ev.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n').trim();
-    if (!data) return false; if (data === '[DONE]') return true;
+    if (!data) return false; if (data === '[DONE]') return (fin = true);
     try {
-      const j = JSON.parse(data); if (j.usage) onUsage?.(j.usage); const c = j.choices?.[0];
+      const j = JSON.parse(data); if ((fault = streamFault(j))) return true; if (streamEnd(j)) fin = true; if (j.usage) onUsage?.(j.usage); const c = j.choices?.[0];
       const th = reasoningOf(c?.delta || c?.message); if (th) onThink?.(th);
-      const t = c?.delta?.content ?? c?.message?.content ?? c?.text ?? j.content ?? j.response ?? ''; if (t) onToken(typeof t === 'string' ? t : '');
+      const t = c?.delta?.content ?? c?.message?.content ?? c?.text ?? j.content ?? j.response ?? ''; if (t) { some = true; onToken(typeof t === 'string' ? t : ''); }
       if (c?.finish_reason) onFinish?.(c.finish_reason);
     } catch {}
     return false;
   };
-  for (;;) {
+  for (let end = false; !end;) {
     const { done, value } = await rd.read(); buf += dec.decode(value || new Uint8Array(), { stream: !done });
     if (value?.length) onAct?.();
     const evs = buf.split(/\r?\n\r?\n/); buf = evs.pop() || '';
-    for (const ev of evs) if (take(ev)) { try { rd.cancel(); } catch {} return; }
+    for (const ev of evs) if (take(ev)) { try { rd.cancel(); } catch {} end = true; buf = ''; break; }
     if (done) break;
   }
   if (buf.trim()) take(buf);
+  if (!fin && !fault) { if (some) onFinish?.('net'); else fault = dropped(); } /* bitiş işareti gelmeden kapandı: cevap yarım */
+  if (fault) throw fault;
 }
 
 /** Cihaz / tarayıcı uygunluğu: model yüklemeden önce anlaşılır bir uyarı için */
@@ -977,13 +982,15 @@ function paintReplyBar() {
 /* modele giden geçmiş: ana akışın son 6 içerik mesajı (araya giren uygulama komutları pencereyi doldurmaz; sohbet sıkıştırıldıysa
    özetten sonrası — compact.js contextWindow); konudaysa kökten önceki mesaj + kök + konunun son yanıtları.
    P: istek profili — telefondaki küçük modelde (yalın) geçmiş her iki görünümde de 4 mesajla sınırlıdır; GodMode bulut modellerine gittiği için geniş profili verir. */
-const ctxMain = () => chat.filter((m) => !thRoot(m) && !m.err && !m.card && !m.live);
+const noWord = (m) => m.incomplete === 'stopped' && !m.stopped; /* "(Durduruldu.)": cevap değil, modele geçmiş diye gitmez */
+let regenOf = null; /* süren "Yeniden üret": { gen, text: soru, had: başlarken duran mesajlar, off: yenilenen soru ve sonrası — yeni isteğin geçmişine girmez } */
+const ctxMain = () => chat.filter((m) => !thRoot(m) && !m.err && !m.card && !m.live && !noWord(m) && !regenOf?.off.has(m));
 const WIDE = promptProfile({});
 function ctxPool(P = promptProfile(engine)) {
   const main = ctxMain();
   if (!thr) return contextWindow(main, P.keep, 2, P.cap, { dropChatter: P.dropChatter }).pool;
   const k = main.findIndex((m) => m.id === thr);
-  const replies = thReplies(thr).filter((m) => !m.err && !m.live);
+  const replies = thReplies(thr).filter((m) => !m.err && !m.live && !noWord(m) && !regenOf?.off.has(m));
   return P.lite ? [...main.slice(Math.max(0, k), k + 1), ...replies.slice(-(P.keep - 1))] : [...main.slice(Math.max(0, k - 1), k + 1), ...replies.slice(-5)];
 }
 /* Alıntılı gönderim ("Yanıtla" ya da konu görünümü): modele "şu mesaja yanıt" ön eki. Yalın istekte alıntı kısadır; konu kökü zaten geçmişin
@@ -1065,7 +1072,7 @@ async function postSlide(kind, cmd) {
 /* Sohbet: üstte arama; solda Blogger şablonundaki 3 simgeli ray (.cmPkr). Yeni sohbet ve önceki sohbetler Tartışma Konuları sekmesinde. */
 const chatF = { q: '' };
 const nq = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
-function chatVisible(m) { if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; return true; }
+function chatVisible(m) { if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; if (regenOf?.gen === chatGen && m.role === 'user' && m.text === regenOf.text && !regenOf.had.has(m)) return false; /* yeniden üretilirken soru ikinci kez görünmez */ return true; }
 /* Sohbet / Son Aktiviteler / Tartışma Konuları seçimi üstteki ⋮ menüsünde; menü her açılışta durumu okur (sabit ray yok) */
 function updateChatRail() { const pc = $('#panelChat'); if (pc) pc.dataset.pane = pane; }
 function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } paintNoHit(); paintLast(); paintSearch(); updateChatRail(); }
@@ -1397,7 +1404,7 @@ function msgHead(m, me, i) {
   const pin = m.pin ? el('span', { className: 'mPin', title: 'Sabitlendi', innerHTML: IC.star }) : '';
   /* Class mesajında saniye sayacı adın yanında, "Yanıt" etiketi sağda (yer değiştirdiler); Sen mesajı aynı kalır */
   const nm = me ? el('div', { className: 'mNm' }, el('b', { textContent: 'Sen' }), badge, pin)
-    : el('div', { className: 'mNm' }, el('b', { textContent: 'Class' }), ...(m.live ? [liveBadge()] : m.stopped ? [el('span', { className: 'mStop', title: 'Bu cevap tamamlanmadan durdu (durduruldu ya da sayfa kapandı).', textContent: 'Yarım kaldı' })] : []), pin);
+    : el('div', { className: 'mNm' }, el('b', { textContent: 'Class' }), ...(m.live ? [liveBadge()] : halfOf(m) ? [el('span', { className: 'mStop', title: m.stopped ? 'Bu cevap tamamlanmadan durdu (durduruldu ya da sayfa kapandı).' : 'Bu cevap tamamlanmadı.', textContent: 'Yarım kaldı' })] : []), pin);
   return el('div', { className: 'mHd' }, el('span', { className: 'mAv ' + (me ? 'u' : 'a'), textContent: me ? 'S' : 'C', 'aria-hidden': 'true' }),
     el('div', { className: 'mWho' }, nm, el('time', { className: 'mTi', textContent: msgClock(m.at), title: msgWhen(m.at), dateTime: m.at ? new Date(m.at).toISOString() : '' }),
       ...(m.route?.text ? [el('span', { className: 'mRoute' + (m.route.fell ? ' fell' : ''), title: m.route.title || '', textContent: (m.route.fell ? '↪ ' : '') + m.route.text })] : [])),
@@ -1430,7 +1437,7 @@ function msgMenu(anchor, m, i) {
   if (me && m.text) items.push({ icon: 'edit', label: 'Düzenle', sub: 'Metni yazma alanına al', run: () => { $('#q').value = m.text; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); setTab('chat'); } });
   /* özet mesajında yok: özeti silip yeniden yazdırmak, sınırın dışında kalan eski mesajların tek kaydını kaybettirebilir ("sıkıştırmayı geri al" açıkça sorar).
      Uygulama komutunun cevabında da yok ("Son cevap notlara kaydedildi", "Not alındı"…): yeniden üretmek komutu modele soru diye gönderirdi. */
-  if (!me && !m.err && !m.live && !m.sum && m.via !== 'Sıkıştırma' && !(m.via === 'Jarvis' && chat[i - 1]?.cmd) && m.kind !== 'slides' && chat[i - 1]?.role === 'user' && !busy) items.push({ icon: 'refresh', label: 'Yeniden üret', run: () => { const p = chat[i - 1]; chat.splice(i - 1, 2); renderChat(); if (p.cmd) redo(p.text); else ask(p.text); } });
+  if (!me && !m.err && !m.live && !m.sum && m.via !== 'Sıkıştırma' && !(m.via === 'Jarvis' && chat[i - 1]?.cmd) && m.kind !== 'slides' && chat[i - 1]?.role === 'user' && !busy) items.push({ icon: 'refresh', label: 'Yeniden üret', run: () => regenMsg(m) });
   if (m.blob instanceof Blob) items.push({ icon: 'search', label: 'Önizle ve ayrıntılar', sub: 'Codec, çözünürlük, meta veri', run: () => showInVitrin(m, m.kind === 'model3d' ? '3d' : 'media', { info: true }) });
   if (m.atts?.length === 1 && m.atts[0].bid) items.push({ icon: 'search', label: 'Eki önizle', sub: m.atts[0].name, run: () => openAtt(m.atts[0], m) });
   if (m.kind === 'slides') items.push({ icon: 'expand', label: 'Tam ekranda aç', run: () => { const o = outputs.find((x) => x.id === m.outId); if (o) openOutput(o); else toast('Bu çıktı silinmiş.'); } });
@@ -1466,9 +1473,68 @@ function deleteMsg(m, { cmd = false } = {}) {
 }
 /* Hata veren cevap: sorusu bir önceki mesajsa "Yeniden dene" aynı soruyu yeniden gönderir (hata ve soru yerinde yenilenir). */
 const retryable = (m) => { if (!m?.err || m.live) return false; const i = chat.indexOf(m), p = i > 0 ? chat[i - 1] : null; return !!(p && p.role === 'user' && (p.th || null) === (m.th || null) && (p.text || p.atts?.length)); };
-const lastErr = () => { const list = thr ? thReplies(thr) : chat.filter((x) => !thRoot(x)); const m = list[list.length - 1]; return m && retryable(m) ? m : null; };
+/** Yarım kalmış cevap: 'net' | 'length' | 'stopped', değilse ''. stopped işareti 2.1.31 ve öncesinin kaydında ve cevap sürerken kapanan sayfada (chatsafe storable) tek başınadır. */
+const halfOf = (m) => (!m || m.role === 'user' || m.live || m.err || noWord(m) ? '' : m.incomplete || (m.stopped ? 'stopped' : ''));
+/* düğmeler yalnız en alttaki cevapta: ortadaki yarım cevabı sürdürmek akışı karıştırır (soru kartları sayılmaz) */
+const lastIn = () => { const list = (thr ? thReplies(thr) : chat.filter((x) => !thRoot(x))).filter((x) => !x.card); return list[list.length - 1] || null; };
+const goable = (m) => !!halfOf(m) && !m.via && !m.kind && lastIn() === m;
+const lastErr = () => { const list = thr ? thReplies(thr) : chat.filter((x) => !thRoot(x)); const m = list[list.length - 1]; return m && (retryable(m) || (halfOf(m) && askedOf(m))) ? m : null; };
+/* ---- "Yeniden üret" ve yarım cevapta "Yeniden dene": yeni cevap gelene kadar eskisi yerinde durur ----
+   Soru yeniden gönderilir, yeni cevap altta yazılır (sorunun yinelenen balonu gizlidir). Tamamlanınca eskisinin yerine geçer; gelmezse kaldırılır, eskisi kalır.
+   Yeni cevap da yarım kaldıysa ya da arada sohbet değiştiyse ikisi de durur: hiçbir şey silinmez. */
+const askedOf = (m) => { const i = chat.indexOf(m), p = i > 0 ? chat[i - 1] : null; return p?.role === 'user' && (p.th || null) === (m.th || null) && (p.text || p.atts?.length) ? p : null; };
+/** Sorunun ekleri modele yeniden anlatılır: dosya saklanan ekten, metni defterdeki kaynağından okunur (saklanmayan büyük dosyada yalnız kaynağından). */
+async function fileCtxOf(p) {
+  const files = [], read = [];
+  for (const a of p?.atts || []) {
+    const b = await attBlob(a), src = sources.find((x) => x.title === a.name), ok = b instanceof Blob; if (!ok && !src) continue;
+    files.push({ name: a.name, ...(ok ? { file: b instanceof File ? b : new File([b], a.name, { type: a.type || b.type }) } : {}) });
+    if (src) read.push({ name: a.name, text: src.text });
+  }
+  return files.length ? fileContext(files, read).catch(() => '') : '';
+}
+const swapMsg = (m, x) => { for (const k of Object.keys(m)) delete m[k]; return Object.assign(m, x); };
+/** Dönen: { undo } (cevap yenilendi) | null (eskisi duruyor). */
+async function regen(m) {
+  if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return null; }
+  const p = askedOf(m); if (!p) return null;
+  const gen = chatGen, kept = nb?.id, fileCtx = p.cmd ? '' : await fileCtxOf(p);
+  if (busy || gen !== chatGen || !chat.includes(m)) return null;
+  const had = new Set(chat); regenOf = { gen, text: p.text, had, off: new Set(chat.slice(chat.indexOf(p))) };
+  try { await (p.cmd ? redo(p.text) : ask(p.text, { reply: p.reply, atts: p.atts, fileCtx })); }
+  catch (e) { console.warn('Yeniden üretme:', e); }
+  finally { regenOf = null; }
+  const now = gen === chatGen && chat.includes(m) ? chat.filter((x) => !had.has(x)) : [], a = now[now.length - 1];
+  if (now.length !== 2 || now[0].role !== 'user' || a.role === 'user' || a.live || a.card || halfOf(a)) { if (now.length) renderStay(); return null; }
+  chat = chat.filter((x) => had.has(x));
+  if (a.err || noWord(a)) {
+    keepScroll(renderChat); persistChat();
+    const why = a.err ? String(a.text || '').split('\n')[0].replace(/[*_`]/g, '').trim() : '';
+    notify(a.err ? `Yeni cevap alınamadı; eskisi duruyor. ${why}` : 'Durduruldu; eski cevap duruyor.', { kind: a.err ? 'err' : 'info' });
+    return null;
+  }
+  const old = { ...m }; swapMsg(m, { ...a, id: old.id, ...(old.th ? { th: old.th } : {}), ...(old.pin ? { pin: true } : {}) }); if (!old.th) delete m.th;
+  renderStay(); persistChat();
+  if (chat[chat.length - 1] !== m) $(`#msgs .msg[data-mid="${old.id}"]`)?.scrollIntoView({ block: 'start' }); /* ortadaki cevap yenilendi: yeni hâli yerinde gösterilir */
+  return { undo: undoOnce(() => {
+    stay(kept); const x = byId(old.id); if (!x) throw new Error('yenilenen cevap artık bu sohbette değil');
+    swapMsg(x, old); keepScroll(renderChat); persistChat();
+  }) };
+}
+async function regenMsg(m) {
+  const r = await regen(m); if (!r) return;
+  window.defterJarvis?.record?.({ said: 'yeniden üret', label: 'Yeniden üret', undo: r.undo });
+  notify('Cevap yenilendi.', { action: { label: 'Geri al', run: () => r.undo().catch((e) => toast('Geri konamadı: ' + (e?.message || e))) } });
+}
+/** "Devam et" düğmesi: yazılmış gibi sohbete düşer; modele cevabın son sözleri de gider (buildChatMessages). */
+async function goOn() {
+  if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; }
+  await unparkChat(); if (!gmReady() && needModel()) return;
+  const t0 = Date.now(); await ask('Devam et'); afterAnswer({ stopped: stoppedAt >= t0 });
+}
 function retryErr(m) {
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return false; }
+  if (halfOf(m) && askedOf(m)) { regenMsg(m); return true; } /* yarım cevap, yenisi gelene kadar durur */
   if (!retryable(m)) return false;
   const i = chat.indexOf(m), p = chat[i - 1];
   chat.splice(i - 1, 2); renderChat();
@@ -1479,7 +1545,7 @@ function retryErr(m) {
   const had = new Set(chat), gen = chatGen, came = () => chat.some((x) => !had.has(x));
   const back = (quiet) => { if (busy || gen !== chatGen || chat.includes(p) || came()) return; chat.splice(Math.min(i - 1, chat.length), 0, p, m); renderChat(); persistChat(); if (!quiet) toast('Yeniden deneme başlatılamadı.'); };
   try {
-    const r = p.cmd ? redoCmd(p.text) : ask(p.text, { reply: p.reply, atts: p.atts });
+    const r = p.cmd ? redoCmd(p.text) : p.atts?.length ? fileCtxOf(p).then((fileCtx) => (busy || gen !== chatGen ? null : ask(p.text, { reply: p.reply, atts: p.atts, fileCtx }))) : ask(p.text, { reply: p.reply });
     Promise.resolve(r).then(() => { if (!came()) setTimeout(() => back(true), 1500); }, (e) => { console.warn('Yeniden deneme:', e); back(); });
   } catch (e) { console.warn('Yeniden deneme:', e); back(); }
   return true;
@@ -1580,6 +1646,11 @@ function msgNode(m, i) {
   else bd.innerHTML = md(m.text);
   if (m.err && m.errDetail) bd.append(errDetailNode(m.errDetail));
   if (retryable(m)) bd.append(el('button', { type: 'button', className: 'btn sm errRetry', textContent: 'Yeniden dene', onclick: (e) => { e.stopPropagation(); retryErr(m); } }));
+  if (m.why && !m.err) bd.append(el('div', { className: 'mWhy', innerHTML: md(m.why) }));
+  if (goable(m)) {
+    const btn = (t, run) => el('button', { type: 'button', className: 'btn sm', textContent: t, onclick: (e) => { e.stopPropagation(); run(); } });
+    bd.append(el('div', { className: 'mGo' }, btn('Devam et', goOn), ...(halfOf(m) === 'net' && askedOf(m) ? [btn('Yeniden dene', () => retryErr(m))] : [])));
+  }
   if (m.pick) bd.append(el('button', { type: 'button', className: 'btn sm primary pickBtn', textContent: 'Dosya seç', onclick: (e) => { e.stopPropagation(); $('#chatFile').click(); } })); /* "dosya ekle" komutunun kartı */
   if (m.offer && !m.live) bd.append(offerNode(m));
   if (m.live) d.append(el('div', { className: 'mWait', role: 'status', hidden: !m.note }));
@@ -2149,7 +2220,7 @@ function chatCompactIntent(t) {
    stopped: cevap kullanıcı tarafından durduruldu. Durdurulan ya da hata veren cevabın hemen ardından yeni bir model isteği başlatılmaz. */
 function afterAnswer({ stopped = false } = {}) {
   if (!nb || thr || busy) return;
-  if (stopped || chat[chat.length - 1]?.err) return;
+  if (stopped || chat[chat.length - 1]?.err || chat[chat.length - 1]?.incomplete) return; /* yarım cevabın altına özet girerse "Devam et" kaybolur */
   const fresh = sumFresh().length;
   if (autoHold.has(nb.id) && fresh < autoHold.get(nb.id)) autoHold.delete(nb.id); /* sohbet temizlendi ya da özet kaldırıldı: erteleme geçersiz */
   if (autoDue(fresh - (autoHold.get(nb.id) || 0), { on: CFG.autoCompact })) { compactChat({ auto: true }).catch((e) => console.warn('Otomatik sıkıştırma:', e)); return; }
@@ -2276,7 +2347,7 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
   const ctl = beginTask('sohbet'); if (!ctl) return;
   const signal = ctl.signal;
   const reply = { id: uid(), role: 'assistant', text: '', live: true, cites, title, at: Date.now() };
-  let ticker = null, lastTokenAt = Date.now(), timedOut = false, hinted = false;
+  let ticker = null, lastTokenAt = Date.now(), timedOut = null, hinted = false, thinkN = 0, finish = '', fail = null;
   bumpActivity = () => { lastTokenAt = Date.now(); };
   try {
     chat.push({ id: uid(), at: Date.now(), role: 'user', text: shownText ?? userText, ...(cmd ? { cmd: true } : {}), ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) });
@@ -2291,34 +2362,42 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
       setSec(idle);
       if (signal.aborted) { if (!timedOut && reply.note !== 'Durduruluyor…') { reply.note = 'Durduruluyor…'; paintNote(); } return; }
       if (idle >= 25 && !hinted) { hinted = true; reply.note = hintText(engine.kind === 'wllama' ? 'wllama' : engine.kind === 'openai' ? 'openai' : 'server'); paintNote(); }
-      if (idle >= 180 && !timedOut) { timedOut = true; stoppedAt = Date.now(); ctl.abort('Zaman aşımı'); reply.note = 'Model 180 saniye yanıt vermedi; iş iptal edildi.'; paintNote(); }
+      if (idle >= 180 && !timedOut) { timedOut = { secs: 180, got: !!reply.text || thinkN > 0 }; stoppedAt = Date.now(); ctl.abort('Zaman aşımı'); reply.note = 'Model 180 saniye yanıt vermedi; iş iptal edildi.'; paintNote(); }
     }, 1000);
     /* düşünen model: düşünce gösterilmez, "akıl yürütüyor (N karakter)" ilerlemesi görünür ve canlılık sayılır */
-    let thinkN = 0, finish = '';
     const onThink = (t) => { bumpActivity(); setSec(0); thinkN += t.length; if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } if (!reply.text) node().innerHTML = `<span class="agThink">${thinkLabel({ chars: thinkN })}</span>`; };
     const onProgress = (p) => { bumpActivity(); hinted = true; if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } if (!reply.text && !thinkN) node().innerHTML = `<span class="agThink">${readingLabel(p)}</span>`; };
     const stream = chatStream(messages, { maxTokens, signal, demo, onThink, onProgress, speed: true, turnAt: messages.at(-1)?.role === 'user' ? messages.length - 1 : -1 /* soru: kaynak parçalarından önce kırpılmaz */, onFinish: (f) => { finish = f || finish; }, onToken: (t) => { bumpActivity(); setSec(0); if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } reply.text = dropThinkHead(reply.text + t); paint(); liveEmit(reply, 'update'); persistSoon(); }, onUsage: demo ? undefined : (u) => usage.add({ ...u, kind: cmd ? 'komut' : 'sohbet', label: title || engine.label || CFG.engine }) });
     await raceAbort(stream, signal);
     if (lastRoute?.at >= reply.at && CFG.api.provider === ROUTER_ID) reply.route = lastRoute.chip;
-    if (!reply.text.trim()) reply.text = timedOut ? 'Model yanıt vermedi. Daha küçük bir model ya da yerel sunucu dene.' : signal.aborted ? '(Durduruldu.)' : emptyAnswerText({ thinkChars: thinkN, finish, maxTokens });
-  } catch (e) {
-    const cancelled = signal.aborted;
-    reply.err = !cancelled && !timedOut;
-    if (timedOut) reply.text = (reply.text || 'Model yanıt vermedi.') + '\n\nDaha küçük model, CPU modu ya da yerel sunucu dene.';
-    else if (cancelled) reply.text = reply.text || 'Yanıt durduruldu.';
-    else errInto(reply, e);
-  } finally {
+  } catch (e) { fail = e; }
+  finally {
     if (ticker) clearInterval(ticker);
     bumpActivity = () => {};
-    delete reply.note;
-    reply.live = false;
-    if (signal.aborted && !reply.err && reply.text.trim() && !/^\(?(?:Yanıt d|D)urduruldu\.\)?$/.test(reply.text.trim())) reply.stopped = true; /* yarım cevap: başlığında "Yarım kaldı" */
+    closeAnswer(reply, { error: fail, aborted: signal.aborted, timedOut, kind: engine.kind, thinkN, finish, maxTokens });
     endTask(ctl);
-    if (!reply.text.trim()) reply.text = reply.err ? 'Yanıt alınamadı.' : '(Boş cevap geldi. Soruyu değiştirmeyi dene.)';
     renderStay(); persistChat();
   }
   return reply;
 }
+/* Cevabın bitişi (run ve askAgent aynı kuralla, agent.js settle): gelen metin hiçbir hatayla silinmez, neden metne karışmadan m.why'da durur (kopyalanan, nota yazılan
+   ve modele giden metin temiz kalır). Metin hiç gelmediyse neden mesajın kendisidir ve "Yeniden dene" çıkar. */
+function closeAnswer(m, { error = null, aborted = false, timedOut = null, kind = '', thinkN = 0, finish = '', maxTokens = 0, toolsRan = false } = {}) {
+  delete m.live; delete m.note; m.text = String(m.text || '');
+  const end = settle({ text: m.text, error, aborted, timedOut: !!timedOut, finish });
+  if (toolsRan && !timedOut && end.incomplete === 'empty') { m.text = 'Tamam.'; return; } /* işi araçlar yaptı, sonuç sohbette */
+  Object.assign(m, end);
+  if (timedOut) { const t = timeoutText({ kind, secs: timedOut.secs, got: timedOut.got, thinkChars: end.err ? thinkN : 0 }); if (end.err) m.text = t; else m.why = t; }
+  else if (end.err) { if (error) errInto(m, error); else m.text = emptyAnswerText({ thinkChars: thinkN, finish, maxTokens }); if (!m.text.trim()) m.text = 'Yanıt alınamadı.'; }
+  else if (end.incomplete === 'stopped') { if (!m.text.trim()) m.text = '(Durduruldu.)'; }
+  else if (end.incomplete === 'length') m.why = 'Cevap uzunluk sınırında kesildi.';
+  else if (end.incomplete) {
+    const x = error ? explainError(error, engineCtx(error)) : { kind: 'network' };
+    m.why = `**Yanıt yarıda kesildi:** ${kind === 'wllama' ? 'model durdu.' : x.kind === 'network' ? 'bağlantı koptu.' : ['aborted', 'plain', 'unknown'].includes(x.kind) ? 'sağlayıcı cevabı yarıda bıraktı.' : x.title}`;
+  }
+}
+/* gönderilen uzunluk sınırı; boş cevap açıklamasındaki sayı da budur. floor: araçlı istekte en az 900, düz sohbette kullanıcının ayarı */
+const outMax = (floor = 900) => outLimit(CFG.maxTokens, engine.kind === 'openai' ? CFG.api.provider : '', floor);
 
 const IMAGE_TOOL_HINT = '\n\nKullanıcı bir görsel/resim/çizim/illüstrasyon oluşturmanı isterse cevabının sonuna tek satırda [GORSEL_URET: <kısa İngilizce görsel istemi>] yaz; Class otomatik olarak görsel modelini çalıştırıp sohbette görseli üretir.';
 function extractImageToolRequest(text) {
@@ -2348,13 +2427,16 @@ function buildChatMessages(question, { voice, fileCtx, raw = question } = {}) {
   /* raw: kullanıcının yazdığı söz (alıntı ön eki olmadan). Asistan soruyla bitirdiyse ("… anlatayım mı?") "olur / evet anlat" bir cevaptır:
      kaynaklar asistanın sorusuyla aranır. Yoksa selamlaşma / teşekkür gibi kısa sözlere kaynak parçası eklenmez: "Merhaba" için binlerce
      karakter okutmak cevabı geciktirir, model de "kaynaklarda yok" der. */
-  const lastA = pool.length && pool[pool.length - 1].role !== 'user' ? String(pool[pool.length - 1].text || '').trim() : '';
-  const ack = /\?$/.test(lastA) && isAck(raw);
-  const on = isSmallTalk(raw) && !ack ? [] : enabledSources();
-  const query = ack ? `${lastA.slice(-300)} ${question}` : question;
+  const prevA = pool.length && pool[pool.length - 1].role !== 'user' ? pool[pool.length - 1] : null, lastA = String(prevA?.text || '').trim();
+  /* "devam et": cevap yarım kaldıysa (ya da soruyla bitmediyse) kaldığı yerden sürer; kaynaklar ilk soruyla yeniden aranır, atıf numaraları kaymaz */
+  const go = !!lastA && isContinue(raw) && (!!halfOf(prevA) || !/\?$/.test(lastA)), cont = go ? resumeParts(lastA, P.clip, engine.kind === 'wllama') : null;
+  const ack = !go && /\?$/.test(lastA) && isAck(raw);
+  const on = isSmallTalk(raw) && !ack && !go ? [] : enabledSources();
+  const query = go ? [...pool].reverse().find((m) => m.role === 'user' && !isContinue(m.text))?.text || question : ack ? `${lastA.slice(-300)} ${question}` : question;
+  if (cont) question += resumeNote(cont.tail);
   const hint = P.imageHint ? IMAGE_TOOL_HINT : ''; /* küçük modelde görsel isteğini sohbet kutusundaki komut ayrıştırıcısı yakalar */
   /* geçmişte eklenen dosyaların adı da hatırlansın ("o dosyada…") */
-  const hist = pool.map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: ((m.role === 'user' && m.atts?.length ? `[Ekler: ${m.atts.map((a) => a.name).join(', ')}] ` : '') + (m.text || '')).slice(0, m.kind === 'slides' && !P.lite ? P.clip * 3 : P.clip) })); /* çalışma kartı bütün gider: “6. soruyu açıkla” son soruyu da bulsun */
+  const hist = pool.map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: cont && m === prevA ? cont.hist : ((m.role === 'user' && m.atts?.length ? `[Ekler: ${m.atts.map((a) => a.name).join(', ')}] ` : '') + (m.text || '')).slice(0, m.kind === 'slides' && !P.lite ? P.clip * 3 : P.clip) })); /* çalışma kartı bütün gider: “6. soruyu açıkla” son soruyu da bulsun */
   const files = fileCtx ? `\n\nKULLANICININ BU MESAJLA EKLEDİĞİ DOSYALAR (türü dosyanın kendi baytlarından tanındı, uzantıdan değil):\n${fileCtx}\nKullanıcı "bu dosya", "bunu", "ekteki" derse bu dosyaları kastediyor. İçeriği verilmeyen dosyanın içeriğini uydurma; yalnız türünü ve bilinenleri söyle.` : '';
   /* Sıra önemli: sistem notu bağlama sığmazsa sondan kırpılır (fitSystem, fitMessages). Bu yüzden çalışma kuralları, sohbet özeti,
      kullanıcının kendi talimatı ve hafıza başta durur; uzun kaynak parçaları en sonda (önceden talimat ve hafıza sonda kalıp kırpılabiliyordu). */
@@ -2457,21 +2539,15 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
     if (st === 'hint' && !hinted && !reading) { hinted = true; m.note = hintText(kind); paintNote(m); }
     if (st === 'timeout') { timedOut = { secs: got ? lim.stall : lim.first, got }; stoppedAt = Date.now(); ctl.abort('Zaman aşımı'); }
   }, 1000);
-  let last = null;
+  let last = null, fail = null;
   try { last = await raceAbort(singleAgent.run(question, { messages: fitted, cites, signal: ctl.signal, onLive }), ctl.signal); }
   catch (e) {
     last = chat.filter((m) => m.live).pop() || { id: uid(), role: 'assistant', text: '', at: Date.now() };
     if (!chat.includes(last)) chat.push(last);
-    if (!ctl.signal.aborted) errInto(last, e);
+    fail = e;
   } finally { clearInterval(tick); }
   for (const m of chat) if (m.live && m !== last) { delete m.live; delete m.note; }
-  if (last) {
-    delete last.live; delete last.note; last.text = String(last.text || '');
-    if (ctl.signal.aborted && !last.err && last.text.trim()) last.stopped = true; /* yarım cevap: başlığında "Yarım kaldı" */
-    if (timedOut) { const msg = timeoutText({ kind, secs: timedOut.secs, got: timedOut.got, thinkChars: thinkN }); if (last.text.trim()) last.text += `\n\n---\n${msg}`; else { last.text = msg; last.err = true; } }
-    /* yalın istekte cevap sınırı kullanıcının ayarıdır (900'e yükseltilmez): açıklamadaki sayı gönderilen sınırla aynı olsun */
-    else if (!last.err && !last.text.trim()) last.text = ctl.signal.aborted ? '(Durduruldu.)' : toolsRan ? 'Tamam.' : emptyAnswerText({ thinkChars: thinkN, finish, maxTokens: lite ? CFG.maxTokens : Math.max(CFG.maxTokens || 0, 900) });
-  }
+  if (last) closeAnswer(last, { error: fail, aborted: ctl.signal.aborted, timedOut, kind, thinkN, finish, toolsRan, maxTokens: lite ? CFG.maxTokens : outMax() }); /* yalın istekte sınır kullanıcının ayarıdır */
   if (last && !last.err && CFG.api.provider === ROUTER_ID && lastRoute?.at >= ctl.startedAt) last.route = lastRoute.chip;
   endTask(ctl); renderStay(); persistChat();
   return last;
@@ -2571,7 +2647,7 @@ async function ask(question, { reply: rq, atts, voice, fileCtx } = {}) {
   const { messages, cites } = buildChatMessages(withQuote(question, rq), { voice, fileCtx, raw: question });
   const fitted = await fitSystem(messages);
   ctxSay(cites.length ? `${cites.length} kaynak parçası kullanıldı · bağlam ${engine.nctx}` : '');
-  const res = await run({ userText: question, messages: fitted, cites, maxTokens: CFG.maxTokens, demo: demoAnswer(cites), reply: rq, atts });
+  const res = await run({ userText: question, messages: fitted, cites, maxTokens: outMax(0), demo: demoAnswer(cites), reply: rq, atts });
   const imgReq = res && !res.err ? extractImageToolRequest(res.text) : null;
   if (imgReq?.prompt) {
     res.text = imgReq.cleaned || `Görsel motoru çalıştırılıyor: ${imgReq.prompt}`;
@@ -2614,9 +2690,12 @@ async function studio(t, said, base = null) {
   const { messages, cut, title, demoText, cites = [] } = studioMsgs(t, said, base);
   setTab('chat');
   ctxSay(cut ? 'Kaynaklar uzun olduğu için her biri baştan kısaltıldı.' : '');
-  const r = await run({ userText: t.label, shownText: said || t.label, cmd: true, messages, cites, title, maxTokens: t.maxTokens || 900, demo: demoText, reply: base?.rq, atts: base?.atts });
-  if (t.id === 'sistem' && r && !r.err && r.text.trim() && engine.kind !== 'demo' && !/^\((?:Boş cevap|Durduruldu)/.test(r.text)) { r.text = ksysFinish(r.text, cites.length); renderChat(); persistChat(); }
-  if (r && !r.err && r.text.trim() && engine.kind !== 'demo') await saveNote(title, r.text, t.ic);
+  const r = await run({ userText: t.label, shownText: said || t.label, cmd: true, messages, cites, title, maxTokens: t.maxTokens || (engine.kind === 'openai' ? outMax() : 900), demo: demoText, reply: base?.rq, atts: base?.atts });
+  if (!r || r.err || engine.kind === 'demo') return;
+  /* durdurulan ya da yarım kalan cevap bitmiş not gibi saklanmaz; sohbette durur, "Devam et" ile sürer */
+  if (r.incomplete) { if (halfOf(r)) { r.why = `${r.why ? r.why + ' ' : ''}Yarım olduğu için nota yazılmadı.`; renderStay(); persistChat(); } return; }
+  if (t.id === 'sistem') { r.text = ksysFinish(r.text, cites.length); renderChat(); persistChat(); }
+  await saveNote(title, r.text, t.ic);
 }
 
 /* ---------------- Atıf ---------------- */
@@ -4105,16 +4184,10 @@ async function appOp(c, { voice = false } = {}) {
       const seen = chat.filter((x) => !planIds.has(x.id)), m = seen[seen.length - 1], p = seen[seen.length - 2], i = chat.indexOf(m);
       if (!m || m.role === 'user' || m.err || m.live || m.card || m.sum || m.via === 'Sıkıştırma' || (m.via === 'Jarvis' && p?.cmd) || m.kind === 'slides' || p?.role !== 'user' || chat[i - 1] !== p)
         return tell('Yeniden üretilecek bir cevap yok: son mesaj bir sorunun cevabı olmalı. Hata veren cevap için “yeniden dene” yaz.', { ok: false });
-      chat.splice(i - 1, 2); renderChat();
-      const kept = nb.id, had = new Set(chat.map((x) => x.id));
-      setTimeout(() => { if (p.cmd) redo(p.text); else ask(p.text); }, 0); /* mesaj menüsündeki "Yeniden üret" ile aynı yol */
-      /* geri alınca eski soru ve cevap, yeniden üretilenin yerine geçer */
+      let job = null; setTimeout(() => { job = regen(m); }, 0); /* mesaj menüsündeki "Yeniden üret" ile aynı yol; eskisi yeni cevap gelene kadar durur */
       return hush('', { undo: async () => {
         if (busy) throw Object.assign(new Error('yanıt sürüyor; bitince yeniden yaz'), { later: true });
-        stay(kept);
-        const k = chat.findIndex((x) => !had.has(x.id) && x.role === 'user' && x.text === p.text);
-        if (k < 0 || (had.size && !chat.some((x) => had.has(x.id)))) throw new Error('yeniden üretilen soru artık bu sohbette değil');
-        chat.splice(k, chat[k + 1] && chat[k + 1].role !== 'user' ? 2 : 1, p, m); renderChat(); persistChat();
+        const r = await job; if (!r) throw new Error('yeni cevap eskisinin yerine geçmemişti; eskisi duruyor'); await r.undo();
       } });
     }
     case 'delLast': {
@@ -5185,17 +5258,19 @@ function useProvider(id, key) {
   if (!same) CFG.media = { ...CFG_DEF.media, ...p.media };
   CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx);
 }
-/* Kaydedilen anahtarı sağlayıcıya sorarak doğrular (yalnız durum kodu ve model sayısı; yanıt gövdesi gösterilmez) */
+/* Anahtarı kaydetmeden önce sağlayıcıya sorar (yalnız durum kodu ve model sayısı; yanıt gövdesi gösterilmez). bad: sağlayıcı reddetti, kaydedilmez.
+   Ağ engeli, zaman aşımı ya da başka bir durum kodu anahtarın yanlış olduğunu göstermez: anahtar kaydedilir ve denenemediği yazılır. */
 async function verifyKey(id, key) {
-  const p = presetOf(id); const base = (CFG.api.provider === id && CFG.api.base) || p?.base; if (!base) return '';
+  const p = presetOf(id); const base = (CFG.api.provider === id && CFG.api.base) || p?.base; if (!base) return { text: '' };
   const url = id === 'openrouter' ? base + '/auth/key' : base.replace(/\/+$/, '') + '/models';
   try {
-    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + key } });
-    if (r.status === 401 || r.status === 403 || r.status === 400) return `Sağlayıcı anahtarı reddetti (HTTP ${r.status}); anahtarı denetle.`;
-    if (!r.ok) return `Doğrulanamadı: sağlayıcı HTTP ${r.status} döndü.`;
+    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(9000) });
+    if (r.status === 403 && /missing scopes|insufficient permissions/i.test(await r.text().catch(() => ''))) return { text: 'Anahtar geçerli; model listesi bu anahtara kapalı.' }; /* OpenAI'nin kısıtlı anahtarı */
+    if (r.status === 401 || r.status === 403 || r.status === 400) return { bad: true, text: '' };
+    if (!r.ok) return { text: `Anahtar şu an denenemedi (${provName(id)} ${r.status} hatası verdi); yine de kaydedildi.` };
     const j = await r.json().catch(() => ({})); const n = (j.data || j.models || []).length;
-    return id === 'openrouter' ? 'Anahtar doğrulandı (OpenRouter).' : `Anahtar doğrulandı: ${n} model görünüyor.`;
-  } catch { return 'Doğrulanamadı (ağ ya da CORS engeli); anahtar yine de kaydedildi.'; }
+    return { text: id === 'openrouter' ? 'Anahtar doğrulandı (OpenRouter).' : `Anahtar doğrulandı: ${n} model görünüyor.` };
+  } catch { return { text: 'Anahtar şu an denenemedi (bağlantı yok ya da sağlayıcı yanıt vermedi); yine de kaydedildi.' }; }
 }
 /* Yerel sunucu (ana deponun "Hibrit API & Bulut" ayarı): diğer anahtarlar maskeli gönderilir, sunucu onları korur */
 async function serverKey(id, key) {
@@ -5216,14 +5291,17 @@ const KEY_PROVIDERS = ['gemini', 'openai', 'openrouter', 'groq', 'hf'];
 const keyProviders = () => { const c = curProvider(); return [...KEY_PROVIDERS, ...(c === 'other' && CFG.api.base ? ['other'] : []), ...(c === 'omniroute' ? ['omniroute'] : [])]; };
 const keyHint = (id) => (id === 'hf' ? 'Yalnız yerel sunucuda, model indirmek için kullanılır.' : id === 'other' ? 'Yazdığın adresin anahtarı · yalnız bu tarayıcıda saklanır.'
   : id === 'omniroute' ? 'OmniRoute paneli › API Keys · yalnız bu tarayıcıda saklanır.' : `Anahtarı buradan al: ${presetOf(id)?.key || '—'} · bu tarayıcıda saklanır; yerel sunucu açıksa ona da kaydedilir.`);
-/* sohbet kutusuna yapıştırılan anahtar mı? (boşluksuz, uzun, harf + rakam; adres değil) */
-const looksKey = (t) => { t = String(t || '').trim(); return t.length >= 16 && !/\s/.test(t) && !/^https?:/i.test(t) && /\d/.test(t) && /[a-z]/i.test(t); };
+/* aynı bilgi, anahtarın alınacağı adres dokunulabilir */
+const keyWho = (id) => { const u = presetOf(id)?.key, h = keyHint(id); if (!u || !h.includes(u)) return h; const [a, b] = h.split(u); return el('small', { className: 'ccWho' }, a, el('a', { href: 'https://' + u, target: '_blank', rel: 'noopener noreferrer', textContent: u }), b); };
+/* anahtar adımı beklerken sohbet kutusuna yazılan: anahtarsa alınır; anahtara benziyor ama bütünü anahtar değilse take('') yeniden ister (metin sohbete gitmez); değilse false → sohbete */
+const keyFree = (take) => (t) => { const k = keyIn(t, { card: true }); return k ? take(k.value) : false; };
 /* API anahtarı adım adım: 1) hangi sağlayıcı (verilmediyse) 2) anahtarı yapıştır 3) sohbet de onunla çalışsın mı (gerekirse).
    Anahtar yalnız parola alanında ya da bu kapanışta yaşar: mesaja, geçmişe, modele, loglara yazılmaz. */
 function keyCard(provider = '', value = '', said = '') {
   if (said) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: redactSecrets(said) });
   const card = stepCard({ title: 'API anahtarı', via: 'Ayarlar', cls: 'ccKey' });
-  const warn = said && findSecret(said) ? 'Mesajında bir API anahtarı vardı: sohbete yazılmadı, modele gönderilmedi. Kaydetmek istersen onayla.' : '';
+  const sec = said ? keyIn(said) : null;
+  const warn = !sec ? '' : sec.value ? 'Mesajında bir API anahtarı vardı: sohbete yazılmadı, modele gönderilmedi. Kaydetmek istersen onayla.' : 'Mesajında API anahtarına benzeyen bir yazı vardı: sohbete yazılmadı, modele gönderilmedi. Kaydetmek istersen yalnız anahtarı yapıştır.';
   const opts = keyProviders();
   if (provider && !opts.includes(provider)) {
     card.ask({ title: `${provName(provider)} anahtarı`, short: 'Anahtar', who: el('small', { className: 'ccWarn', textContent: 'Bu anahtar türü tarayıcıdan kullanılamıyor; yerel sunucu açıksa Ayarlar › Hibrit API bölümünden ekleyebilirsin.' }), cancel: { label: 'Kapat' } });
@@ -5236,51 +5314,61 @@ function keyCard(provider = '', value = '', said = '') {
     tip: 'Numarasını ya da adını yazman yeter: “1”, “gemini”, “groq”…' });
   return card;
 }
-function keyStep(card, sel, { value = '', warn = '', title = '', onKey = null } = {}) {
+function keyStep(card, sel, { value = '', warn = '', title = '', onKey = null, more = [] } = {}) {
   card.addClass('ccKey');
   const inp = el('input', { type: 'password', className: 'stIn', placeholder: 'Anahtarı buraya yapıştır', autocomplete: 'off', spellcheck: false, ariaLabel: `${provName(sel)} API anahtarı` });
   inp.value = value; value = '';
-  const take = (raw) => {
-    const key = String(raw || '').trim();
-    if (!key || /\s/.test(key) || key.length < 16) { card.note('Geçerli bir anahtar yapıştır (boşluksuz, en az 16 karakter).'); return false; }
-    inp.value = ''; card.chose('•••• (sohbete yazılmadı)'); if (onKey) onKey(key); else keySaved(card, sel, key); return true;
+  let trying = false;
+  const again = (msg) => { card.note(msg); inp.focus(); return true; };
+  /* önce sağlayıcıya sorulur, sonra kaydedilir: reddedilen anahtar yazılmaz, çalışan eski anahtar durur */
+  const take = async (raw) => {
+    const key = String(raw || '').replace(/[\s\u200b-\u200d\u2060\ufeff]+/g, ''); if (trying) return true;
+    if (key.length < 16) return again('Yalnız anahtarı yapıştır: baştan sona, başka söz olmadan.');
+    /* öneki başka bir sağlayıcınınsa anahtar onundur ("sk-" birçok serviste ortak olduğu için sayılmaz) */
+    const own = findSecret(key)?.provider, to = own !== sel && (['gemini', 'openrouter', 'groq'].includes(own) || (own === 'hf' && !onKey)) && KEY_PROVIDERS.includes(sel) ? own : sel;
+    inp.value = ''; trying = true; card.busy('Anahtar deneniyor…');
+    const v = to === 'hf' ? { text: '' } : await verifyKey(to, key); trying = false;
+    if (!card.alive()) return true; /* bu sırada vazgeçildi */
+    if (v.bad) return again(`${provName(to)} bu anahtarı kabul etmedi; kaydedilmedi${provKeys(to).length ? ', eski anahtarın duruyor' : ''}. Anahtarı baştan sona kopyalayıp yeniden yapıştır.`);
+    if (to !== sel) { card.q.short = `${provName(to)} anahtarı`; v.text = [`Yapıştırdığın anahtar ${provName(to)} anahtarıydı, ${provName(sel)} anahtarı değil.`, v.text].filter(Boolean).join(' '); }
+    card.chose('•••• (sohbete yazılmadı)'); if (onKey) onKey(key, to); else keySaved(card, to, key, { v }); return true;
   };
   inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); take(inp.value); } };
-  card.ask({ title: title || `${provName(sel)} anahtarını yapıştır`, short: `${provName(sel)} anahtarı`, who: keyHint(sel), body: [warn ? el('small', { className: 'ccWarn', textContent: warn }) : '', inp],
-    opts: [{ label: 'Kaydet', run: () => take(inp.value) }],
-    free: (t) => looksKey(t) && take(t),
+  card.ask({ title: title || `${provName(sel)} anahtarını yapıştır`, short: `${provName(sel)} anahtarı`, who: keyWho(sel), body: [warn ? el('small', { className: 'ccWarn', textContent: warn }) : '', inp],
+    opts: [{ label: 'Kaydet', run: () => take(inp.value) }, ...more],
+    free: keyFree(take),
     cancel: { label: 'Vazgeç', run: () => { inp.value = ''; card.drop(); } },
     tip: 'Kutuya ya da doğrudan sohbet kutusuna yapıştırabilirsin: mesaj olarak görünmez, modele gönderilmez.' });
   setTimeout(() => { if (!inp.value && card.alive()) inp.focus(); }, 0);
 }
 /* anahtar alındı: tarayıcıya kaydedilir; sohbet başka bir modeldeyse "sohbet de bununla mı çalışsın" sorulur */
-function keySaved(card, sel, key, { decided = false } = {}) {
+function keySaved(card, sel, key, { decided = false, v = {} } = {}) {
   const old = sel !== 'hf' && sel !== 'other' && sel !== 'omniroute' ? CFG.apiKeys?.[sel] : '';
   if (old && old !== key && !decided && !provKeys(sel).includes(key)) {
     card.ask({ title: `${provName(sel)} için zaten bir anahtar var. Ne yapalım?`, short: 'Eski anahtar', who: 'Yedek anahtar, Class yönlendirici açıkken biri kotaya takılınca kullanılır.',
-      opts: [{ label: 'Eskisinin yerine kaydet', done: 'yerine', say: ['yerine', 'degistir', 'eskisinin yerine'], run: () => keySaved(card, sel, key, { decided: true }) },
+      opts: [{ label: 'Eskisinin yerine kaydet', done: 'yerine', say: ['yerine', 'degistir', 'eskisinin yerine'], run: () => keySaved(card, sel, key, { decided: true, v }) },
         { label: 'Yedek anahtar olarak ekle', done: 'yedek', sub: 'İkisi de kalır', say: ['yedek', 'ikisi de', 'ekle'], run: () => poolAdd(card, sel, key) }], cancel: false });
     return;
   }
   if (sel !== 'hf') { CFG.apiKeys = { ...(CFG.apiKeys || {}), [sel]: key }; if (CFG.api.provider === sel) CFG.api.key = key; saveCfg(); }
   const same = engine.kind === 'openai' && CFG.api.provider === sel;
-  if (sel === 'hf' || ['none', 'demo'].includes(engine.kind) || same) return keyDone(card, sel, key, sel !== 'hf');
+  if (sel === 'hf' || ['none', 'demo'].includes(engine.kind) || same) return keyDone(card, sel, key, sel !== 'hf', v);
   const now = String(engine.label || '').replace(/^(API|Yerel sunucu) · /, '') || 'şimdiki model';
   card.ask({ title: `Sohbet de ${provName(sel)} ile çalışsın mı?`, short: 'Sohbet', who: `Şu an sohbet: ${now}. Anahtar her iki durumda da kaydedildi.`,
-    opts: [{ label: `Evet, ${provName(sel)} ile çalışsın`, done: 'Evet', say: ['evet', 'tamam', 'olur', 'gec'], run: () => keyDone(card, sel, key, true) },
-      { label: 'Hayır, şimdiki kalsın', done: 'Hayır', say: ['hayir', 'kalsin'], run: () => keyDone(card, sel, key, false) }],
+    opts: [{ label: `Evet, ${provName(sel)} ile çalışsın`, done: 'Evet', say: ['evet', 'tamam', 'olur', 'gec'], run: () => keyDone(card, sel, key, true, v) },
+      { label: 'Hayır, şimdiki kalsın', done: 'Hayır', say: ['hayir', 'kalsin'], run: () => keyDone(card, sel, key, false, v) }],
     cancel: false, tip: '“evet” ya da “hayır” yazman yeter.' });
 }
-async function keyDone(card, sel, key, useChat) {
+async function keyDone(card, sel, key, useChat, v = {}) {
   card.busy('Kaydediliyor…');
   const lines = [];
   if (sel !== 'hf') {
     if (useChat) { useProvider(sel, key); lines.push(`Sohbet artık **${provName(sel)} · ${CFG.api.model || 'model seçilmedi'}** ile çalışıyor.`); }
     else lines.push(`Sohbet motoru değişmedi; “${provName(sel).toLocaleLowerCase('tr')}'ye geç” yazınca bu anahtar kullanılır.`);
   }
-  const [v, s] = await Promise.all([sel === 'hf' ? '' : verifyKey(sel, key), sel === 'other' || sel === 'omniroute' ? '' : serverKey(sel, key)]);
+  const s = sel === 'other' || sel === 'omniroute' ? '' : await serverKey(sel, key);
   if (sel === 'hf' && !s) lines.push('Yerel sunucu bağlı değil; Hugging Face anahtarı kaydedilmedi.');
-  card.end([`**${provName(sel)} anahtarı ${sel === 'hf' && !s ? 'kaydedilemedi' : 'kaydedildi'}** · anahtarın kendisi sohbete yazılmadı.`, ...lines, v, s].filter(Boolean).join('\n\n'));
+  card.end([`**${provName(sel)} anahtarı ${sel === 'hf' && !s ? 'kaydedilemedi' : 'kaydedildi'}** · anahtarın kendisi sohbete yazılmadı.`, ...lines, v.text, s].filter(Boolean).join('\n\n'));
 }
 /* ---------- Class yönlendirici (router.js): OmniRoute'un ana özellikleri Class'ın içinde, kurulum gerekmeden ----------
    Bağlı sağlayıcılar (anahtarı kayıtlı olanlar + seçilen yereller) tek bir "model" gibi çalışır: auto profilleri ya da zincirler,
@@ -5363,13 +5451,15 @@ function routeMediaApi() {
 }
 function routerApply(route) {
   const r = RT(); if (route) r.route = route;
-  if (CFG.api.provider !== ROUTER_ID) r.prev = { api: { ...CFG.api }, engine: CFG.engine, kind: engine.kind, label: engine.label || '', nctx: engine.nctx };
+  const { key, ...api } = CFG.api; if (key && api.provider && api.provider !== ROUTER_ID && !CFG.apiKeys?.[api.provider]) CFG.apiKeys = { ...(CFG.apiKeys || {}), [api.provider]: key }; /* anahtar yalnız kendi yerinde durur: ikinci kopya "sil" deyince kalırdı */
+  if (CFG.api.provider !== ROUTER_ID) r.prev = { api, engine: CFG.engine, kind: engine.kind, label: engine.label || '', nctx: engine.nctx };
   r.configured = true;
   CFG.api = { provider: ROUTER_ID, base: ROUTER_BASE, key: '', model: r.route }; CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx);
 }
 function routerOff() {
   const p = RT().prev;
-  if (p?.api?.provider && p.api.provider !== ROUTER_ID && p.api.base && p.engine === 'openai') { CFG.api = { ...p.api }; CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx); return `Yönlendirici kapandı; sohbet yeniden **${provName(CFG.api.provider)} · ${CFG.api.model || '—'}** ile çalışıyor.`; }
+  const pk = CFG.apiKeys?.[p?.api?.provider] || '';
+  if (p?.api?.provider && p.api.provider !== ROUTER_ID && p.api.base && p.engine === 'openai' && (pk || !presetOf(p.api.provider)?.key)) { CFG.api = { ...p.api, key: pk }; CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx); return `Yönlendirici kapandı; sohbet yeniden **${provName(CFG.api.provider)} · ${CFG.api.model || '—'}** ile çalışıyor.`; }
   if (p?.kind === 'wllama' && engine.wllama) { CFG.engine = 'wllama'; saveCfg(); setEngine('wllama', p.label, p.nctx || CFG.ctx); return `Yönlendirici kapandı; sohbet yeniden **${p.label.replace(/^.*? · /, '') || 'tarayıcıdaki model'}** ile çalışıyor.`; }
   if (p?.kind === 'server') { CFG.engine = 'server'; saveCfg(); setEngine('server', p.label, CFG.ctx); return 'Yönlendirici kapandı; sohbet yeniden yerel sunucuyla çalışıyor.'; }
   const id = routeConnected().find((x) => presetOf(x)?.key);
@@ -5455,19 +5545,8 @@ function routerWizard({ card = null, said = '', direct = false } = {}) {
   function needKeys() {
     const id = [...sel].find((x) => !ROUTE_LOCAL.has(x) && !provKeys(x).length);
     if (!id) { r.members = [...sel]; saveCfg(); return askRoute(); }
-    const inp = el('input', { type: 'password', className: 'stIn', placeholder: 'Anahtarı buraya yapıştır', autocomplete: 'off', spellcheck: false, ariaLabel: `${provName(id)} API anahtarı` });
-    const take = (raw) => {
-      const k = String(raw || '').trim();
-      if (!k || /\s/.test(k) || k.length < 16) { card.note('Geçerli bir anahtar yapıştır (boşluksuz, en az 16 karakter).'); return true; }
-      inp.value = ''; card.chose('•••• (sohbete yazılmadı)');
-      CFG.apiKeys = { ...(CFG.apiKeys || {}), [id]: k }; saveCfg(); serverKey(id, k).catch(() => {});
-      needKeys(); return true;
-    };
-    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); take(inp.value); } };
-    card.ask({ title: `${provName(id)} anahtarını yapıştır`, short: `${provName(id)} anahtarı`, who: keyHint(id), body: inp,
-      opts: [{ label: 'Kaydet', run: () => take(inp.value) }, { label: 'Bunu çıkar', sub: `${shortProv(id)} katılmasın`, done: 'çıkarıldı', say: ['cikar', 'gec', 'atla'], run: () => { sel.delete(id); if (!sel.size) return askMembers(); needKeys(); } }],
-      free: (t) => looksKey(t) && take(t), tip: 'Kutuya ya da doğrudan sohbet kutusuna yapıştırabilirsin: mesaj olarak görünmez, modele gönderilmez.' });
-    setTimeout(() => { if (card.alive()) inp.focus(); }, 0);
+    keyStep(card, id, { onKey: (k, to) => { CFG.apiKeys = { ...(CFG.apiKeys || {}), [to]: k }; sel.add(to); saveCfg(); serverKey(to, k).catch(() => {}); needKeys(); },
+      more: [{ label: 'Bunu çıkar', sub: `${shortProv(id)} katılmasın`, done: 'çıkarıldı', say: ['cikar', 'gec', 'atla'], run: () => { sel.delete(id); if (!sel.size) return askMembers(); needKeys(); } }] });
   }
   function askRoute() {
     const cur = r.route;
@@ -5636,7 +5715,7 @@ function keyPoolCard(provider, said) {
   if (said) userSaid(said);
   const card = stepCard({ title: 'Yedek anahtar', via: 'Ayarlar', cls: 'ccKey' });
   const opts = KEY_PROVIDERS.filter((id) => id !== 'hf');
-  const go = (id) => keyStep(card, id, { title: `${provName(id)} için yedek anahtarı yapıştır`, onKey: (k) => poolAdd(card, id, k) });
+  const go = (id) => keyStep(card, id, { title: `${provName(id)} için yedek anahtarı yapıştır`, onKey: (k, to) => poolAdd(card, to, k) });
   if (opts.includes(provider)) { go(provider); return card; }
   card.ask({ title: 'Hangi sağlayıcıya yedek anahtar ekleyelim?', short: 'Sağlayıcı', opts: opts.map((id) => ({ label: provName(id), sub: `şu an ${provKeys(id).length} anahtar`, run: () => go(id) })),
     free: (t) => { const id = providerFrom(t); if (!opts.includes(id)) return false; card.chose(provName(id)); go(id); return true; } });
@@ -5810,11 +5889,11 @@ function omniWizard({ card = null, said = '', direct = false } = {}) {
   }
   function askKey(status) {
     const inp = el('input', { type: 'password', className: 'stIn', placeholder: 'OmniRoute anahtarını yapıştır', autocomplete: 'off', spellcheck: false, ariaLabel: 'OmniRoute API anahtarı' });
-    const take = (raw) => { const k = String(raw || '').trim(); if (!k || /\s/.test(k) || k.length < 8) { card.note('Anahtarı boşluksuz yapıştır.'); return false; } inp.value = ''; st.key = k; card.chose('•••• (sohbete yazılmadı)'); probe(); return true; };
+    const take = (raw) => { const k = String(raw || '').replace(/\s+/g, ''); if (k.length < 8) { card.note('Yalnız anahtarı yapıştır: baştan sona, başka söz olmadan.'); return true; } inp.value = ''; st.key = k; card.chose('•••• (sohbete yazılmadı)'); probe(); return true; };
     inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); take(inp.value); } };
     const had = !!st.key;
     card.ask({ title: 'OmniRoute anahtar istiyor', short: 'Anahtar', who: `${had ? 'Bu anahtar kabul edilmedi' : 'Anahtar zorunlu'} (HTTP ${status}). Panelde (${panel()}) API Keys bölümünden bir anahtar oluştur ve buraya yapıştır.`,
-      body: inp, opts: [{ label: 'Kaydet ve dene', run: () => take(inp.value) }], free: (t) => looksKey(t) && take(t),
+      body: inp, opts: [{ label: 'Kaydet ve dene', run: () => take(inp.value) }], free: keyFree(take),
       tip: 'Kutuya ya da doğrudan sohbet kutusuna yapıştırabilirsin: mesaj olarak görünmez, modele gönderilmez.' });
     setTimeout(() => { if (card.alive()) inp.focus(); }, 0);
   }
@@ -5886,10 +5965,11 @@ function omniWizard({ card = null, said = '', direct = false } = {}) {
 }
 function forgetKey(id) {
   id = id || curProvider();
-  const had = !!(CFG.apiKeys?.[id] || (CFG.api.provider === id && CFG.api.key));
+  const prev = CFG.router?.prev?.api, had = !!(provKeys(id).length || (prev?.provider === id && prev.key));
   if (CFG.apiKeys) delete CFG.apiKeys[id];
   if (CFG.keyPool?.[id]) delete CFG.keyPool[id]; /* yönlendiricinin yedek anahtarları da */
   if (CFG.api.provider === id) CFG.api.key = '';
+  if (prev?.provider === id) delete prev.key;
   saveCfg();
   return serverKey(id, '').then((s) => [`**${provName(id)} anahtarı ${had ? 'bu tarayıcıdan silindi' : 'bu tarayıcıda zaten yoktu'}.**`, CFG.api.provider === id && CFG.engine === 'openai' ? 'Sohbet bu sağlayıcıyla anahtarsız çalışmaz; yeni anahtar için “anahtarımı kaydet” yaz.' : '', s].filter(Boolean).join('\n\n'));
 }
@@ -6158,6 +6238,11 @@ async function settingsSummary() {
     '', 'Yazarak değiştir: “sağlayıcı seç”, “sağlayıcıyı openrouter yap”, “modelleri listele”, “modeli … yap”, “ollama adresini http://… yap”, “görsel modelini … yap”, “ses modelini tts-1 yap”, “sesi nova yap”, “ikinci sesi onyx yap”, “yazıya dök modelini whisper-1 yap”, “gemini anahtarımı kaydet”, “anahtarımı sil”, “sıcaklığı 0.5 yap”, “yanıt uzunluğunu 1200 yap”, “kalıcı depolamayı aç”.'].join('\n');
 }
 /** Ayar komutu mu? Öyleyse uygular, sonucu sohbete yazar (anahtar asla yazılmaz). */
+/* "modeli değiştir", "görsel modeli seç": seçim kartı; "modeli sen seç": karttaki önerilen */
+async function pickModelCmd(c, t) {
+  if (nb) userSaid(t); window.defterModels?.open(c.cat, { task: { chat: 'Sohbet', image: 'Görsel', audio: 'Ses' }[c.cat] || '' });
+  const r = c.auto && nb ? await window.defterModels?.answer?.('sen seç') : ''; if (r) classSay(r, 'Model');
+}
 function settingsCmd(t) {
   const c = parseSettingCommand(t); if (!c) return false;
   clearQ();
@@ -6165,6 +6250,7 @@ function settingsCmd(t) {
   if (c.op === 'key') { keyCard(c.provider, '', t); return true; }
   if (c.op === 'pick') { providerCard(t); return true; }
   if (c.op === 'models') { modelsCard(t); return true; }
+  if (c.op === 'pickModel' && !(c.auto && c.cat === 'chat' && engine.kind === 'openai')) { pickModelCmd(c, t); return true; }
   const say = (fn) => {
     if (!nb) { toast('Ayarları sohbetten değiştirmek için önce bir not defteri aç.'); return true; }
     chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t });
@@ -6175,6 +6261,12 @@ function settingsCmd(t) {
   switch (c.op) {
     case 'forget': return say(() => forgetKey(c.provider));
     case 'show': return say(settingsSummary);
+    case 'pickModel': return say(() => { /* "modeli sen seç": bağlı sağlayıcının önerilen modeli */
+      const best = routerOn() ? 'auto' : presetOf(curProvider())?.model; if (!best) { setTimeout(() => window.defterModels?.open('chat', { task: 'Sohbet' }), 0); return 'Bu sağlayıcı için hazır bir önerim yok; aşağıdan seç.'; }
+      if (CFG.api.model === best) return `Zaten önerdiğim modeldesin: **${best}**.`;
+      if (routerOn()) routerApply(best); else { CFG.api.model = best; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx); }
+      return `Sohbet modeli **${best}** oldu (${provName(curProvider())}).`;
+    });
     case 'provider': if (c.provider === 'omniroute') { omniWizard({ said: t, direct: true }); return true; } return say(() => {
       const p = presetOf(c.provider); const key = CFG.apiKeys?.[c.provider] || (CFG.api.provider === c.provider ? CFG.api.key : '');
       if (p.key && !key) { setTimeout(() => keyCard(c.provider), 0); return `${provName(c.provider)} için kayıtlı anahtar yok; aşağıdaki karta yapıştır.`; }
@@ -6626,9 +6718,10 @@ async function makeRich(type, said, base = null) {
 async function studyMaterial(id, signal, set) {
   if (TYPES[id]) { const out = await richCore(id, signal, set); setTimeout(() => studioFollow(out), 0); return { ...richMsg(out), title: out.title }; }
   const t = STUDIO.find((x) => x.id === id); if (!t) throw new Error('Bilinmeyen araç: ' + id);
-  const { messages, title, demoText, cites = [] } = studioMsgs(t); let text = '';
-  await chatStream(messages, { maxTokens: t.maxTokens || 900, signal, demo: demoText, onToken: (x) => { text += x; set(`${t.label} yazılıyor… ${text.length} karakter`); } });
+  const { messages, title, demoText, cites = [] } = studioMsgs(t); let text = '', fin = '';
+  await chatStream(messages, { maxTokens: t.maxTokens || (engine.kind === 'openai' ? outMax() : 900), signal, demo: demoText, onFinish: (f) => { fin = f || fin; }, onToken: (x) => { text += x; set(`${t.label} yazılıyor… ${text.length} karakter`); } });
   if (!text.trim()) throw new Error('Boş çıktı geldi.');
+  const half = settle({ text, finish: fin }).incomplete; if (half) return { text: `**${t.label}**\n\n${text}`, title, incomplete: half, why: 'Yarım olduğu için nota yazılmadı.', ...(cites.length ? { cites } : {}) };
   if (t.id === 'sistem' && engine.kind !== 'demo') text = ksysFinish(text, cites.length);
   if (engine.kind !== 'demo') await saveNote(title, text, t.ic);
   return { text: `**${t.label}**\n\n${text}`, title, ...(cites.length ? { cites } : {}) };

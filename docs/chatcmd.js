@@ -1,6 +1,8 @@
 /* Sohbetten ayar yönetimi ve ajan onayı için saf (DOM'suz) çözümleyiciler. Node'da test edilir.
-   Güvenlik: sohbet kutusuna yapıştırılan API anahtarı findSecret ile yakalanır; anahtar modele gönderilmez,
+   Güvenlik: sohbet kutusuna yapıştırılan API anahtarı keyIn ile yakalanır; anahtar modele gönderilmez,
    sohbet geçmişine yazılmaz, yalnız güvenli karttaki parola alanına taşınır. */
+
+import { fold, isQuestion } from './onboard.js';
 
 export const PROVIDER_IDS = ['gemini', 'openai', 'openrouter', 'groq', 'ollama', 'lmstudio', 'omniroute', 'hf'];
 export const PROVIDER_NAMES = { gemini: 'Gemini', openai: 'OpenAI', openrouter: 'OpenRouter', groq: 'Groq', ollama: 'Ollama', lmstudio: 'LM Studio', omniroute: 'OmniRoute', hf: 'Hugging Face', router: 'Class yönlendirici' };
@@ -36,8 +38,36 @@ export function findSecret(t) {
   for (const [provider, rx] of SECRET_RX) { const m = s.match(rx); if (m) return { provider, value: m[0] }; }
   return null;
 }
-/** Anahtarı göstermeden iz bırakmak için: yalnız sağlayıcı adı, uzunluk yok, karakter yok. */
-export const redactSecrets = (t) => SECRET_RX.reduce((s, [, rx]) => s.replace(new RegExp(rx.source, 'g'), '[gizli anahtar]'), String(t || ''));
+/* Boşlukla bölünmüş anahtarın parçası mı, sözcük mü? ("QMnM7x" parça · "kaydet", "Gemini" sözcük) */
+const piece = (w) => /^[\w-]+$/.test(w) && (/\d/.test(w) || (/\w[A-Z]/.test(w) && /[a-z]/.test(w)));
+const WHOLE_RX = SECRET_RX.map(([id, rx]) => [id, new RegExp(`^(?:${rx.source})$`)]);
+const START_RX = [['gemini', /^AIza([\w-]*)/], ['openrouter', /^sk-or-([\w-]*)/], ['anthropic', /^sk-ant-([\w-]*)/], ['openai', /^sk-(?:proj-|svcacct-)?([\w-]*)/], ['groq', /^gsk_(\w*)/], ['hf', /^hf_(\w*)/], ['xai', /^xai-(\w*)/]];
+/* Öneki tanınmayan anahtar: ayraçsız en az 16 karakterlik harf + rakam dizisi. Adres, dosya adı, model adı, hash, UUID ve IBAN böyle değildir. */
+const opaque = (w) => /^[\w-]{20,}$/.test(w) && !/^(?:0x)?[0-9a-f-]+$/i.test(w) && w.split(/[-_]/).some((x) => x.length >= 16 && (x.match(/\d/g) || []).length > 1 && (x.match(/[a-z]/gi) || []).length > 5);
+/**
+ * Mesajdaki API anahtarı: null (yok) | { provider, value }. value boşsa metin anahtara benziyor ama hangi kısmının anahtar olduğu belli değil:
+ * sohbete ve modele gitmez, kart yeniden sorar.
+ * card: anahtar kartı bekliyor → yalnız bütünü tek anahtar olan mesaj alınır; öneki tanınmayan uzun dize de anahtar sayılır.
+ */
+export function keyIn(text, { card = false } = {}) {
+  const s = String(text || '').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim();
+  const ws = s.split(/\s+/).map((w) => w.replace(/^["'`“”‘’(<[]+|["'`“”‘’)>\].,;]+$/g, '')).filter(Boolean); if (!ws.length) return null;
+  const one = ws.join(''), whole = WHOLE_RX.find(([, rx]) => rx.test(one));
+  if (whole && ws.slice(1).every(piece)) return { provider: whole[0], value: one }; /* "… bunu kaydet" de harf olduğundan kalıba uyar: kalan her söz anahtar parçasına benzemeli */
+  const hit = findSecret(s), begin = s.length > 400 ? null : ws.map((w) => START_RX.map(([id, rx]) => [id, rx.exec(w)?.[1]]).find(([, x]) => x != null)).find(Boolean);
+  if (hit) return { provider: hit.provider, value: card ? '' : hit.value };
+  if (begin && ((begin[1].length > 5 && (begin[0] === 'gemini' || piece(begin[1]))) || ws.some((w) => w.length > 11 && piece(w) && opaque(w)))) return { provider: begin[0], value: '' };
+  if (ws.length === 1 && (card ? one.length >= 16 && !/^https?:/i.test(one) && /\d/.test(one) && /[a-z]/i.test(one) : opaque(one))) return { provider: '', value: one };
+  if (!card || s.length > 400) return null;
+  if (one.length >= 24 && ws.length < 5 && ws.every((w) => w.length > 3 && piece(w))) return { provider: '', value: one };
+  return ws.some(opaque) ? { provider: '', value: '' } : null;
+}
+/** Anahtarı göstermeden iz bırakmak için: yalnız sağlayıcı adı, uzunluk yok, karakter yok. Bölünmüş ya da öneksiz anahtarda metnin bütünü gizlenir. */
+export function redactSecrets(t) {
+  const s = String(t || ''), k = keyIn(s);
+  if (k && (!k.value || !s.includes(k.value) || !findSecret(s))) return '[gizli anahtar]';
+  return SECRET_RX.reduce((x, [, rx]) => x.replace(new RegExp(rx.source, 'g'), '[gizli anahtar]'), s);
+}
 
 const END = '\\s*[.!?]*$';
 const MEDIA_RX = [
@@ -46,6 +76,13 @@ const MEDIA_RX = [
   ['voice2', 'ikinci\\s+ses(?:i)?'],
   ['voice', '(?:birinci\\s+)?ses(?:i)?'],
 ];
+/* Model / ses adı olamayacak sözler: "ses nedir", "modeli hızlı olsun", "ses gelmiyor". Ada rakam ya da tire şartı konmaz ("nova", "mistral" geçerlidir). */
+const PICK_RX = /^(sec|seceyim|secelim|degistir|degistirelim|degissin|goster|listele|baska|diger|farkli|yeniden|tekrar|yeni|hizli|iyi|akilli|guclu|kucuk|buyuk|hafif|ucuz|ucretsiz|bedava|indir|yukle|guncelle|ayarla)$/;
+const AUTO_RX = /^(sen|kendin|onerilen|otomatik|varsayilan|uygun|en uygun)$/;
+const VOID_RX = /^(ac|kapat|sil|kaldir|kur|kullan|kullanma|ayari|ayarlari|listesi|adi|yok|var|cok|az|o|bu|su|erkek|kadin|kalin|ince|net|sakin|dogal|normal|robot|kaydi|kaydet|kayit|notu|dosyasi|efekti|hizi|tonu|seviyesi|gelmiyor|geliyor|cikmiyor|kisik|yuksek|alcak|duyulmuyor)$/;
+/** Yazılan ad gerçekten bir model / ses adı olabilir mi? Olabilirse sondaki noktalamasız hâli, değilse ''. */
+const nameOf = (x) => { const n = String(x || '').replace(/[.!?,;]+$/, ''), f = fold(n); return /^[\x21-\x7e]+$/.test(n) && !PICK_RX.test(f) && !AUTO_RX.test(f) && !VOID_RX.test(f) ? n : ''; };
+const VOICE_RX = /^(alloy|ash|ballad|coral|echo|fable|nova|onyx|sage|shimmer|verse|marin|cedar|kore|puck|zephyr|charon|fenrir|leda|orus|aoede)$/i;
 const num = (s) => Number(String(s).replace(',', '.'));
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -54,12 +91,12 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
  * Dönenler: {op:'secret', provider, value} | {op:'key', provider} | {op:'forget', provider} | {op:'provider', provider}
  *  | {op:'model', model} | {op:'imageModel', model} | {op:'show'} | {op:'temperature', value}
  *  | {op:'maxTokens', value} | {op:'persist'} | {op:'media', kind, model} | {op:'base', provider, url}
- *  | {op:'pick'} | {op:'models'}
+ *  | {op:'pick'} | {op:'models'} | {op:'pickModel', cat, auto?} (seçim kartı; auto: önerileni seç)
  */
 export function parseSettingCommand(text) {
   const t = String(text || '').trim();
   if (!t) return null;
-  const secret = findSecret(t);
+  const secret = keyIn(t);
   if (secret) return { op: 'secret', provider: secret.provider, value: secret.value };
   if (t.length > 120) return null;
   const KEY = '(?:api\\s+)?(?:anahtar(?:ım(?:ı)?|ı(?:nı)?)?|key(?:im(?:i)?|i)?|token(?:ım(?:ı)?|ı(?:nı)?)?)';
@@ -71,14 +108,18 @@ export function parseSettingCommand(text) {
     || t.match(new RegExp(`^(.+?)['’]?(?:y?[ae])?\\s+geç${END}`, 'i'))
     || t.match(new RegExp(`^(.+?)\\s+(?:sağlayıcısını|api['’]?sini)\\s+kullan${END}`, 'i'));
   if (m) { const p = findProvider(m[1]); if (p && p !== 'hf' && m[1].split(/\s+/).length <= 3) return { op: 'provider', provider: p }; }
-  m = t.match(new RegExp(`^görsel\\s+model(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(\\S+)(?:\\s+(?:yap|olsun|seç))?${END}`, 'i'));
-  if (m) return /^kapat$/i.test(m[1]) ? { op: 'media', kind: 'image', model: '' } : { op: 'imageModel', model: m[1] };
+  const ask = isQuestion(t);
+  const pick = (cat, w) => { const f = fold(w); return AUTO_RX.test(f) ? { op: 'pickModel', cat, auto: true } : PICK_RX.test(f) ? { op: 'pickModel', cat } : null; };
+  m = !ask && t.match(new RegExp(`^görsel\\s+model(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(\\S+)(?:\\s+(?:yap|olsun|seç))?${END}`, 'i'));
+  if (m) return /^kapat$/i.test(m[1]) ? { op: 'media', kind: 'image', model: '' } : nameOf(m[1]) ? { op: 'imageModel', model: nameOf(m[1]) } : pick('image', m[1]);
   /* ses / yazıya dök modelleri ve iki ses (eskiden Ayarlar'daki API kutusundaydı) */
   for (const [kind, rx] of MEDIA_RX) {
     m = t.match(new RegExp(`^${rx}\\s*(?:[:=]\\s*|\\s+)(\\S+)(?:\\s+(?:yap|olsun|seç))?${END}`, 'i'));
-    if (!m) continue;
-    if (kind.startsWith('voice') && /^(?:aç|kapat|kıs|yükselt|çal|durdur|dinle|artır|azalt)$/i.test(m[1])) return null; /* "sesi kapat" ses ayarı değil */
-    return { op: 'media', kind, model: /^kapat$/i.test(m[1]) ? '' : m[1] };
+    if (!m || ask) continue;
+    const name = nameOf(m[1]);
+    /* ses adı: "sesi nova yap", "ses: Kore". Emir sözü yoksa yalnız bilinen bir ad: "ses dalgaları", "sesi kapat" ses ayarı değil */
+    if (kind.startsWith('voice')) return name && (VOICE_RX.test(name) || /[:=]|\s(?:yap|olsun|seç)[\s.!]*$/i.test(t)) ? { op: 'media', kind, model: name } : null;
+    return /^kapat$/i.test(m[1]) ? { op: 'media', kind, model: '' } : name ? { op: 'media', kind, model: name } : pick('audio', m[1]);
   }
   /* OpenAI uyumlu adres: "ollama adresini http://192.168.1.5:11434/v1 yap", "api adresi: https://…/v1" */
   m = t.match(new RegExp(`^(?:(.{0,30}?)\\s+)?(?:api\\s+|sunucu\\s+)?adres(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(https?:\\/\\/[^\\s]+?)(?:\\s+(?:yap|olsun|kullan))?${END}`, 'i'));
@@ -89,7 +130,8 @@ export function parseSettingCommand(text) {
   if (new RegExp(`^(?:(?:api\\s+)?modelleri(?:mi)?\\s+(?:listele|göster|getir|say)|hangi\\s+modeller\\s+var|model\\s+listesi|bağlantıyı\\s+(?:test\\s+et|dene|sına))${END}`, 'i').test(t)) return { op: 'models' };
   m = t.match(new RegExp(`^(?:sohbet\\s+)?model(?:i|imi)?\\s*(?:[:=]\\s*|\\s+)(\\S+)\\s+(?:yap|olsun|seç)${END}`, 'i'))
     || t.match(new RegExp(`^(?:sohbet\\s+)?model\\s*[:=]\\s*(\\S+)${END}`, 'i'));
-  if (m) return { op: 'model', model: m[1] };
+  if (!ask && m) return nameOf(m[1]) ? { op: 'model', model: nameOf(m[1]) } : pick('chat', m[1]);
+  if (!ask && new RegExp(`^(?:sohbet\\s+)?model(?:i|imi|ini)?\\s+(?:seç|değiştir)${END}`, 'i').test(t)) return { op: 'pickModel', cat: 'chat' };
   if (new RegExp(`^(?:ayarlar(?:ım)?(?:ı)?(?:\\s+(?:göster|neler|ne))?|ayarlarımı\\s+göster|hangi\\s+(?:model(?:i)?|sağlayıcı(?:yı)?|motoru?)\\s+kullanıyorum|şu\\s+an(?:ki)?\\s+(?:model|motor)\\s+ne|motor\\s+durumu|bağlı\\s+(?:model|motor)\\s+ne)${END}`, 'i').test(t)) return { op: 'show' };
   m = t.match(new RegExp(`^(?:sıcaklı(?:k|ğı)|temperature)\\s*(?:[:=]\\s*|\\s+)(\\d+(?:[.,]\\d+)?)(?:\\s+(?:yap|olsun))?${END}`, 'i'));
   if (m) return { op: 'temperature', value: clamp(num(m[1]), 0, 2) };
