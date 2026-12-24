@@ -3359,4 +3359,4 @@ a.abUrl:hover{color:var(--ac);text-decoration:underline}
 /* az mesajlı sohbette "Mesajlarda ara" gizli (yazıyla: "sohbette … ara") */
 #panelChat.chFew .chHead{display:none}
 /* telefonda kutunun alt satırındaki bildirim iki satıra kadar okunur */
-@media (max-width:640px){#composer .cmpNote.inFoot .cnT{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25}}
+@media (max-width:640px){#composer .cmpNote.inFoot{padding:0 0 0 8px;gap:5px;font-size:11.5px}#composer .cmpNote.inFoot .cnT{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25}}
