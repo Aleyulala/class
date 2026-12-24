@@ -3670,7 +3670,7 @@ const miniCtx = () => ({ stepCard, userSaid, classSay, el, toast, askAgentCard, 
   agents: () => (miniList.id === nb?.id ? miniList.list : []), saveAgents: saveMini, sources: () => enabledSources(),
   hasModel: () => chatReady() || !!chatParked,
   needModel: () => (window.defterModels ? window.defterModels.open('chat', { task: 'Ekip işi' }) : needModel()),
-  parallel: () => 1, engineLabel: () => engine.label || CFG.api.model || engine.kind });
+  engineLabel: () => engine.label || CFG.api.model || engine.kind });
 function miniCmd(mi, said) {
   if (!nb) { toast('Mini ajanlar için önce bir not defteri aç.'); return; }
   import('./miniagents-ui.js').then((m) => m.miniCard(miniCtx(), mi, said)).catch((e) => toast('Mini ajanlar açılamadı: ' + (e?.message || e)));
@@ -5280,9 +5280,9 @@ function useServer(api = CFG.api) {
   CFG.api = { ...CFG_DEF.api, ...api }; CFG.engine = 'openai'; saveCfg(); setEngine('openai', serverLabel(CFG.api), CFG.ctx);
 }
 /** Sunucunun model listesi → { ids } · { status, why }: sunucu hata verdi · { err }: ulaşılamadı. Anahtar yalnız sorulan adrese gider. */
-async function askServer(api) {
+async function askServer(api, wait = 20000) {
   try {
-    const r = await modelFetch(api.base.replace(/\/+$/, '') + '/models', { headers: api.key ? { Authorization: 'Bearer ' + api.key } : {}, signal: AbortSignal.timeout(20000) });
+    const r = await modelFetch(api.base.replace(/\/+$/, '') + '/models', { headers: api.key ? { Authorization: 'Bearer ' + api.key } : {}, signal: AbortSignal.timeout(wait) });
     if (!r.ok) return { status: r.status, why: cloudErrorMessage(await r.text().catch(() => ''), r.status) };
     const j = await r.json().catch(() => null); if (!j || typeof j !== 'object' || !('data' in j || 'models' in j)) return { status: 404, why: 'bu adreste model listesi yok' };
     return { ids: [...new Set(localModels(j.data || j.models || []).map((x) => String(x.id || x.name || '')).filter(Boolean))] };
@@ -5384,7 +5384,7 @@ function srvKeyCard(said) {
   const card = stepCard({ title: 'Sunucu anahtarı', via: 'Ayarlar', cls: 'ccKey' });
   const ask = (warn = '') => askKey(card, { title: `${serverName(CFG.api)} anahtarını yapıştır`, warn, who: `Yalnız ${hostOf(base)} adresine gönderilir, bu tarayıcıda saklanır.`, take: async (key) => {
     card.busy('Anahtar deneniyor…');
-    const r = await askServer({ base, key }); if (!card.alive()) return;
+    const r = await askServer({ base, key }, 9000); if (!card.alive()) return;
     if (r.status === 401 || r.status === 403) { card.chose(''); return ask('Sunucu bu anahtarı kabul etmedi; kaydedilmedi.'); }
     if (!sameBase(base, CFG.api.base)) return card.end('Bu arada sunucu değişti; anahtar kaydedilmedi.');
     CFG.api.key = key; saveCfg(); card.end(`**Sunucu anahtarı kaydedildi** · anahtarın kendisi sohbete yazılmadı.${r.err ? '\n\nSunucuya şu an ulaşılamadı; anahtar denenmedi.' : ''}`);
