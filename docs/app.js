@@ -3255,7 +3255,7 @@ function fitBox() {
   const cs = getComputedStyle(q), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
   c.classList.toggle('tall', q.scrollHeight - pad > parseFloat(cs.lineHeight) * 1.5); q.style.height = q.scrollHeight + 'px';
 }
-q.addEventListener('input', fitBox); addEventListener('resize', () => { if (q.value) fitBox(); });
+q.addEventListener('input', fitBox); addEventListener('resize', () => { if (q.value) fitBox(); paintBoxHint(); });
 /* Taslak: yazı kutusundaki yarım mesaj defter başına bu cihazda saklanır; sayfa yenilenince ya da başka deftere gidip dönünce geri gelir. */
 const draftKey = (id) => 'class-draft:' + id;
 function saveDraft() { const id = nb?.id; if (!id) return; try { const v = q.value; if (v.trim() && !keyIn(v)) /* yazılıp gönderilmeyen API anahtarı taslakta kalmaz */ localStorage.setItem(draftKey(id), v.slice(0, 20000)); else localStorage.removeItem(draftKey(id)); } catch { /* depolama kapalı */ } }
@@ -4827,9 +4827,12 @@ function sciPlaceholder() {
   $('#q').placeholder = last?.kind === 'research' ? 'Devam sorusu sor…' : sciMode === 'deep' ? 'Derin araştırma sorusu…' : 'Bilimsel soru sor…';
 }
 /** Kutu boşken görünen yazı: telefonda tek satıra sığar; defterde kullanılan kaynak sayısını da söyler. */
+/* dar ekranda ve büyütülmüş yazıda soluk yazı harfin ortasından kesilmesin: sığan en uzunu yazılır */
+let hintPen = null;
+function hintFits(t) { const w = q.clientWidth; if (!w) return true; const s = getComputedStyle(q); hintPen ||= document.createElement('canvas').getContext('2d'); hintPen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; return hintPen.measureText(t).width <= w - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight); }
 function paintBoxHint() {
   const on = enabledSources().length;
-  $('#q').placeholder = on && !nb?.general ? `${on} kaynağa sor` : 'Sor ya da iş yaptır';
+  q.placeholder = (on && !nb?.general ? [`${on} kaynağa sor`] : ['Sor ya da iş yaptır', 'Bir şey sor']).find(hintFits) || 'Sor';
   sciPlaceholder();
 }
 function setSciMode(v) { sciMode = v; try { localStorage.setItem('class-sci', v); } catch {} sciPlaceholder(); if (v === 'off') renderSources(); }

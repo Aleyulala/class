@@ -36,6 +36,6 @@ function openSetup() { return A().onboard?.start({ again: true }); }
 function boot() {
   restoreEngine();
   /* open(bölüm): eski "Ayarlar penceresini aç" çağrıları artık sohbetteki Ayarlar kartını açar */
-  window.defterSettings = { open: (section = '') => A().settingsChat?.(section), setup: openSetup, applyPrefs, zoom: (v) => { lsSet('class-zoom', v); applyPrefs(); } };
+  window.defterSettings = { open: (section = '') => A().settingsChat?.(section), setup: openSetup, applyPrefs, zoom: (v) => { lsSet('class-zoom', v); applyPrefs(); dispatchEvent(new Event('resize')); } };
 }
 if (window.defterApp) boot(); else document.addEventListener('defter-ready', boot, { once: true });

@@ -269,5 +269,11 @@ test('Genel sohbet: telefon yan çevrilince menü solda', { ...opt, skip: opt.sk
     await page.setViewportSize({ width: 360, height: 740 }); await page.evaluate(() => window.defterApp.general()); await wait(page, 350); await page.fill('#q', 'yarım yazı'); await A.list(); assert.equal(await vis(page, '#genSide'), true);
     await page.setViewportSize({ width: 796, height: 360 }); await wait(page, 400); assert.equal(await page.inputValue('#q'), 'yarım yazı'); await page.setViewportSize({ width: 360, height: 740 }); await wait(page, 400); assert.equal(await page.inputValue('#q'), 'yarım yazı'); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0); assert.equal(await vis(page, '#mobM'), false);
   });
+
+  await t.test('yazı büyütülünce kutudaki soluk yazı harfin ortasından kesilmez, küçültülünce uzunu geri gelir', async () => {
+    await page.fill('#q', ''); const bak = () => page.evaluate(() => { const q = document.querySelector('#q'), s = getComputedStyle(q), k = document.createElement('canvas').getContext('2d'); k.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; return { yazi: q.placeholder, sigar: k.measureText(q.placeholder).width <= q.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) }; });
+    assert.deepEqual(await bak(), { yazi: 'Sor ya da iş yaptır', sigar: true }); await page.evaluate(() => window.defterSettings.zoom(1.2)); let o = await bak(); assert.ok(o.sigar && o.yazi !== 'Sor ya da iş yaptır', JSON.stringify(o));
+    await page.setViewportSize({ width: 320, height: 640 }); await wait(page, 300); o = await bak(); assert.ok(o.sigar, JSON.stringify(o)); await page.evaluate(() => window.defterSettings.zoom(1)); await page.setViewportSize({ width: 360, height: 740 }); await wait(page, 300); assert.deepEqual(await bak(), { yazi: 'Sor ya da iş yaptır', sigar: true });
+  });
   assert.deepEqual(A.errs, []); assert.deepEqual(A.dialogs, []);
 });
