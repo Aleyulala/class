@@ -8,29 +8,54 @@ const FOLD = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î
 export const foldTr = (t) => String(t || '').toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g, (c) => FOLD[c]).replace(/[’'`"“”]/g, '').replace(/[.!?…]+\s*$/u, '').replace(/\s+/g, ' ').trim();
 
 /* nesne: sohbeti / konuşmayı / bağlamı / geçmişi / mesajları (katlanmış yazımla) */
-const OBJ = '(?:(?:bu|tum|butun|eski|onceki|uzun)\\s+)?(?:sohbet(?:i|imizi|\\s+gecmisini)|konusma(?:yi|mizi|\\s+gecmisini)|muhabbet(?:i|imizi)|yazisma(?:yi|mizi)|baglami|gecmisi|mesajlari|konusulanlari)';
+const PRE = '(?:(?:bu|tum|butun|eski|onceki|uzun)\\s+)?';
+const OBJ = `${PRE}(?:sohbet(?:i|imizi|\\s+gecmisini)|konusma(?:yi|mizi|\\s+gecmisini)|muhabbet(?:i|imizi)|yazisma(?:yi|mizi)|baglami|gecmisi|mesajlari|konusulanlari)`;
+/* "kısalt / toparla / daralt" gündelik dilde başka anlama da gelir ("mesajları kısalt" = daha kısa yaz, "konuşmayı toparla" = konuyu bağla):
+   bu fiiller yalnız sohbetin kendisini açıkça gösteren nesneyle komut sayılır. "sıkıştır" her nesneyle açıktır. */
+const OBJ_CHAT = `${PRE}(?:sohbet(?:i|imizi|\\s+gecmisini)|konusma\\s+gecmisini|baglami)`;
+const SOFT = '(?:kisalt|daralt|toparla)';
 const VERB = '(?:sikistir|kisalt|daralt|toparla)';
-const POLITE = '(?:ir\\s+misin|ir\\s+misiniz|sana|alim|abilir\\s+misin)?';
+const POLITE = '(?:i?r\\s*misin(?:iz)?|sana|y?alim|y?abilir\\s*misin(?:iz)?)?'; /* soru eki bitişik de yazılır: "sıkıştırırmısın" */
+/* "sohbeti özetle": sohbetin özeti istenir → sıkıştırma tam bunu üretir (eskiden kaynak özeti ajanına gidiyordu).
+   Nesne sohbetin kendisi olmalı: "konuşmayı / yazışmayı / muhabbeti / konuşulanları özetle" kaynaklardaki bir konuşmayı (söyleşi, ders kaydı,
+   e-posta ya da WhatsApp dökümü) da gösterebilir, o yüzden buraya düşmez; "-mız" ekliler ("yazışmamızı", "konuştuklarımızı") bu sohbeti gösterir. */
+const OBJ_SUM = `${PRE}(?:sohbet(?:i|imizi|\\s+gecmisini)|konusma(?:mizi|\\s+gecmisini)|muhabbetimizi|yazismamizi|(?:(?:simdiye|buraya|bugune|su\\s+ana)\\s+kadar\\s+|bugun\\s+)?konustuklarimizi)`;
+const MID = '(?:(?:kisaca|bana|bir|hemen)\\s+)?'; /* "sohbeti kısaca özetle", "sohbeti bana özetle" */
+const OZETLE = 'ozetle(?:r\\s*misin(?:iz)?|sene|yelim|yebilir\\s*misin(?:iz)?|yiver)?';
+/* kibar ekler fiile göre: çıkar-ır / yap-ar / yaz-ar / ver-ir mısın, çıkar-sana / ver-sene, çıkar-abilir / ver-ebilir misin */
+const ASKV = (stem, aor, dim, abil) => `${stem}(?:${aor}\\s*misin(?:iz)?|${dim}|${abil}bilir\\s*misin(?:iz)?)?`;
+const V_CIKAR = ASKV('cikar', 'ir', 'sana', 'a'), V_YAP = ASKV('yap', 'ar', 'sana', 'a'), V_YAZ = ASKV('yaz', 'ar', 'sana', 'a'), V_VER = ASKV('ver', 'ir', 'sene', 'e');
+const OZET_OF = `(?:(?:bu\\s+)?(?:sohbet(?:in|imizin)|konusmamizin|yazismamizin|muhabbetimizin|konustuklarimizin)\\s+ozetini\\s+(?:${V_CIKAR}|${V_YAP}|${V_YAZ}|${V_VER})|sohbet\\s+ozeti(?:ni)?\\s+(?:${V_CIKAR}|${V_YAP}|${V_YAZ}))`;
 const WAKE = '^(?:(?:hey\\s+)?(?:jarvis|class|asistan)\\s*[,:-]?\\s*)?(?:lutfen\\s+|simdi\\s+|hadi\\s+)?';
 const TAIL = '(?:\\s+lutfen)?$';
-const RUN = new RegExp(`${WAKE}(?:${OBJ}\\s+(?:ozetle(?:yip|\\s+ve)\\s+)?${VERB}${POLITE}|\\/(?:sikistir|compact|kisalt))${TAIL}`);
+const RUN = new RegExp(`${WAKE}(?:${OBJ}\\s+(?:ozetle(?:yip|\\s+ve)\\s+)?sikistir${POLITE}|${OBJ_CHAT}\\s+(?:ozetle(?:yip|\\s+ve)\\s+)?${SOFT}${POLITE}|\\/(?:sikistir|compact|kisalt))${TAIL}`);
+/* "özetle" ile gelen istek (soft): sohbet sıkıştırılamayacak kadar kısaysa ve defterde kaynak varsa çağıran bunu kaynak özetine bırakabilir */
+const RUN_SUM = new RegExp(`${WAKE}(?:${OBJ_SUM}\\s+${MID}${OZETLE}|${OZET_OF})${TAIL}`);
 const STATUS = new RegExp(`${WAKE}(?:sikistirma\\s+(?:durumu|ne\\s+durumda|bilgisi)|sohbet\\s+ozeti(?:ni)?(?:\\s+(?:goster|ac|oku|ne|nedir))?|(?:baglam|sohbet)\\s+(?:durumu|ne\\s+kadar\\s+(?:uzun|doldu|dolu))|model\\s+(?:neyi|neleri|ne\\s+kadarini)\\s+(?:hatirliyor|goruyor))${TAIL}`);
-const UNDO = new RegExp(`${WAKE}(?:sikistirma(?:yi)?\\s+(?:geri\\s+al|kaldir|iptal\\s+et|sil)|(?:sohbet\\s+)?ozeti(?:ni)?\\s+(?:sil|kaldir|unut))${TAIL}`);
+/* geri alma: "özeti sil" tek başına başka bir özeti (kaynak özeti, not) de gösterebilir → "sohbet" ya da "sıkıştırma" sözcüğü şart */
+const UNDO = new RegExp(`${WAKE}(?:sikistirma(?:yi)?\\s+(?:tamamen\\s+)?(?:geri\\s+al|kaldir|iptal\\s+et|sil)|sohbet\\s+ozeti(?:ni)?\\s+(?:tamamen\\s+)?(?:sil|kaldir|unut))${TAIL}`);
+/* özetlenen mesajlar cihazda yokken geri alma sorar; kullanıcı bunu açıkça yazarsa özet yine de kaldırılır.
+   "tamamen" buraya girmez: "özeti tamamen sil" uyarıyı hiç görmemiş birinin de yazabileceği olağan bir cümledir (sıradan geri alma sayılır, uyarı çıkar). */
+const UNDO_F = new RegExp(`${WAKE}(?:sikistirma(?:yi)?|sohbet\\s+ozeti(?:ni)?)\\s+(?:kalici\\s+olarak|yine\\s+de)\\s+(?:kaldir|sil)${TAIL}`);
 const SHOW = new RegExp(`${WAKE}(?:eski|onceki|katlanan|gizli)\\s+mesajlari\\s+(?:geri\\s+)?(goster|ac|getir|gizle|katla|kapat)${TAIL}`);
-const AUTO = new RegExp(`${WAKE}(?:otomatik\\s+sikistirma(?:yi)?\\s*(ac|kapat|acik|kapali|baslat|durdur)?|(?:${OBJ}\\s+)?(?:otomatik|kendiliginden|kendin)\\s+${VERB}(ma)?|otomatik\\s+sikistir(ma)?)${TAIL}`);
+/* otomatik: nesne şart ("kendin kısalt", "otomatik toparla" modele yazılmış sıradan sözlerdir; kalıcı ayarı açmamalı) */
+const AUTO = new RegExp(`${WAKE}(?:otomatik\\s+sikistirma(?:yi)?\\s*(ac|kapat|acik|kapali|baslat|durdur)?|${OBJ}\\s+(?:otomatik|kendiliginden|kendin)\\s+${VERB}(ma)?|otomatik\\s+sikistir(ma)?)${TAIL}`);
 
-/** Sohbete yazılan cümle sıkıştırma komutu mu?  { kind: 'run' | 'status' | 'undo' | 'show' | 'hide' | 'auto', on? } ya da null.
-    Yalnız kısa ve kalıba tam uyan cümleler; "pdf'i sıkıştır", "bu sohbeti özetle" (modele soru) buraya düşmez. */
+/** Sohbete yazılan cümle sıkıştırma komutu mu?  { kind: 'run' | 'status' | 'undo' | 'show' | 'hide' | 'auto', on?, force?, soft? } ya da null.
+    soft: istek "özetle / özetini çıkar" ile geldi ("sıkıştır" denmedi).
+    Yalnız kısa ve kalıba tam uyan cümleler; "pdf'i sıkıştır", "kaynakları özetle", "mesajları kısalt" buraya düşmez. */
 export function compactIntent(text) {
   const raw = String(text || '').trim(); if (!raw || raw.length > 70 || /\n/.test(raw)) return null;
   const t = foldTr(raw);
   let m = AUTO.exec(t);
   if (m) { const w = m[1] || ''; const off = /kapa|durdur/.test(w) || !!m[2] || !!m[3]; return { kind: 'auto', on: w ? !off : !(m[2] || m[3]) }; }
+  if (UNDO_F.test(t)) return { kind: 'undo', force: true };
   if (UNDO.test(t)) return { kind: 'undo' };
   m = SHOW.exec(t);
   if (m) return { kind: /gizle|katla|kapat/.test(m[1]) ? 'hide' : 'show' };
   if (STATUS.test(t)) return { kind: 'status' };
   if (RUN.test(t)) return { kind: 'run' };
+  if (RUN_SUM.test(t)) return { kind: 'run', soft: true };
   return null;
 }
 
@@ -96,11 +121,24 @@ export function summaryPrompt(chunk, prev = '', { points = 7, maxSummary = 1000 
   return [{ role: 'system', content: sys }, { role: 'user', content: user }];
 }
 
-/** Modelin yazdığı özeti temizler: düşünce etiketleri, başlık / kapanış satırları atılır, madde biçimine getirilir, boyut sınırlanır. Kullanılamıyorsa ''. */
+/* giriş / başlık / kapanış satırları (Türkçe küçük harfe çevrilmiş metinde aranır: "İşte" → "işte") */
+const INTRO_RX = /^(?:işte|tabii(?: ki)?|elbette|aşağıda|buyurun?)(?!\p{L})(?:[\s,!.:]*$|.{0,50}[^\p{L}](?:özet|madde)\S*.{0,20}$)/u;
+const TITLE_RX = /^(?:(?:konuşma(?:nın)?|sohbet(?:in)?)\s+)?özet(?:i)?\s*[:.]?$/u;
+const OUTRO_RX = /^(?:umarım(?!\p{L}).{0,80}|başka\s+bir\s+(?:sorun(?:uz)?|soru|şey(?:e\s+ihtiyac\p{L}*)?|konu(?:da\s+yardımcı)?|isteğin(?:iz)?)(?!\p{L}).{0,60}|yardımcı\s+olabil.{0,60})$/u;
+const BULLET_RX = /^(?:[-*•–]|\d+[.)])\s+/u;
+/** Modelin yazdığı özeti temizler: düşünce etiketleri, başlık / giriş / kapanış satırları atılır, madde biçimine getirilir, boyut sınırlanır. Kullanılamıyorsa ''.
+    Madde imiyle başlayan satır içeriktir ("- Özet 12 Mart sınavı için hazırlandı." atılmaz); giriş / kapanış süzgeci yalnız madde imi taşımayan ilk ve son satıra bakar. */
 export function cleanSummary(text, maxSummary = 1000) {
-  let s = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<think>[\s\S]*$/i, '').replace(/```[a-z]*\n?|```/gi, '');
-  const lines = s.split('\n').map((l) => l.replace(/^\s*(?:[-*•–]|\d+[.)])\s*/u, '').replace(/\*\*/g, '').trim())
-    .filter((l) => l.length > 3 && !/^(?:özet|ozet|konuşma\s+özeti|işte|tabii|elbette|aşağıda|umarım|başka\s+bir)\b.{0,40}[:.!]?$/iu.test(l) && !/^#{1,6}\s/.test(l));
+  const s = String(text || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<think>[\s\S]*$/i, '').replace(/```[a-z]*\n?|```/gi, '');
+  /* önce kalın işaretleri, sonra madde imi: "**Özet:**" başlık olarak tanınsın ("- *Özet:" diye madde olmasın) */
+  const rows = s.split('\n').map((l) => l.replace(/\*\*|__/g, '').trim()).filter((l) => l && !/^#{1,6}\s/.test(l))
+    .map((l) => ({ bullet: BULLET_RX.test(l), text: l.replace(/^(?:[-*•–]|\d+[.)])\s*/u, '').replace(/^\*+|\*+$/g, '').trim() })).filter((r) => r.text.length > 3);
+  const lines = rows.filter((r, i) => {
+    const low = r.text.toLocaleLowerCase('tr');
+    if ((/:$/.test(low) && low.length <= 40) || TITLE_RX.test(low)) return false; /* "Özet:", "İşte konuşmanın özeti:", "Konuşma Özeti" */
+    if (r.bullet) return true;
+    return !((i === 0 && INTRO_RX.test(low)) || (i === rows.length - 1 && rows.length > 1 && OUTRO_RX.test(low)) || (i === 0 && rows.length === 1 && INTRO_RX.test(low)));
+  }).map((r) => r.text);
   if (!lines.length) return '';
   /* "Tamam.", "Anladım" gibi birkaç sözcüklük cevap özet değildir: boş sayılır, çağıran ilk cümlelerden özet çıkarır ve bunu söyler */
   const body = lines.join(' '); if (body.length < 20 || body.split(/\s+/).length < 3) return '';
@@ -109,11 +147,14 @@ export function cleanSummary(text, maxSummary = 1000) {
   return out.join('\n');
 }
 
-/** Model yokken (ya da model boş / bozuk cevap verince) kullanılan özet: her mesajın ilk cümlesi; sığmazsa kullanıcının yazdıkları ve en yeni mesajlar öncelikli. */
+/** Model yokken (ya da model boş / bozuk cevap verince) kullanılan özet: her mesajın ilk cümlesi; sığmazsa kullanıcının yazdıkları ve en yeni mesajlar öncelikli.
+    Önceki özet madde madde taşınır (payı en çok yarı); sığmazsa en eski maddeleri atılır — art arda kullanımda aradaki dönemler tümden silinmez. */
 export function digest(msgs, maxSummary = 1000, prev = '') {
   const list = summarizable(msgs);
   const first = (t, n) => { const s = oneLine(t); const m = /^(.{12,}?[.!?…])(?:\s|$)/u.exec(s); return clipAt(m && m[1].length <= n ? m[1] : s, n); };
-  const head = prev ? clipAt(String(prev).trim(), Math.floor(maxSummary * 0.4)) + '\n' : '';
+  const cap = Math.floor(maxSummary * 0.5); const old = String(prev || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  while (old.length > 1 && old.join('\n').length > cap) old.shift();
+  const head = old.length ? clipAt(old.join('\n'), cap) + '\n' : '';
   const room = Math.max(120, maxSummary - head.length);
   let per = Math.min(160, Math.max(50, Math.floor(room / Math.max(1, list.length)) - 14));
   let rows = list.map((m) => ({ m, row: `- ${m.role === 'user' ? 'Kullanıcı' : 'Class'}: ${first(m.text, per)}` }));
@@ -124,10 +165,16 @@ export function digest(msgs, maxSummary = 1000, prev = '') {
   return (head + rows.map((r) => r.row).join('\n')).trim();
 }
 
-/** Modelin sistem notuna eklenen blok (özet yoksa ''). */
+const SUM_MARK = 'ÖNCEKİ KONUŞMANIN ÖZETİ';
+/** Modelin sistem notuna eklenen blok (özet yoksa ''). Özet tek blok hâlindedir (içinde boş satır yoktur). */
 export function summaryNote(text) {
   const s = String(text || '').trim(); if (!s) return '';
-  return `\n\nÖNCEKİ KONUŞMANIN ÖZETİ (bu sohbetin daha eski, artık gönderilmeyen mesajlarından çıkarıldı; gerektiğinde kullan, buna bilgi ekleme):\n${s}`;
+  return `\n\n${SUM_MARK} (bu sohbetin daha eski, artık gönderilmeyen mesajlarından çıkarıldı; gerektiğinde kullan, buna bilgi ekleme):\n${s}`;
+}
+/** Sistem notunda özet notunun bittiği yer (karakter); özet yoksa 0. Sığdırma sırasında notun bu noktaya kadarki başı (kurallar + özet) korunur. */
+export function summaryEnd(sys) {
+  const s = String(sys || ''); const a = s.indexOf(SUM_MARK); if (a < 0) return 0;
+  const b = s.indexOf('\n\n', a); return b < 0 ? s.length : b;
 }
 
 /** Sohbetteki son özet mesajının yeri; yoksa -1. */
@@ -159,45 +206,75 @@ const msgText = (m) => (Array.isArray(m?.content) ? m.content.filter((p) => p?.t
 /** İstem için token sınırı: bağlamın bir kısmı cevaba ayrılır (en çok %30'u ya da maxTokens, hangisi küçükse). */
 export const promptLimit = (nctx, maxTokens = 0) => { const n = Number(nctx) || 0; if (n < 256) return 0; return n - Math.min(Number(maxTokens) || 0, Math.floor(n * 0.3)) - 32; };
 /** messages: [system?, …geçmiş, şimdiki tur]. count(text) → token sayısı (kesin ya da tahmin; async olabilir). limit: istem için en çok token.
-    Sıra: (1) en eski geçmiş atılır (son `tail` mesaj kalır), (2) en uzun mesaj kırpılır (kaynak parçaları, araç sonucu, soru),
-    (3) hâlâ sığmıyorsa son mesaj dışındakiler de atılır, (4) yeniden kırpılır.
-    Dönen: { messages, dropped, clipped, tokens, fits } — girdi değiştirilmez. */
-export async function fitMessages(messages, { count, limit, perMsg = 8, base = 16, tail = 3, minChars = 240 } = {}) {
+    turnAt: kullanıcının sorusunun yeri (ajanın araç turlarında soru sondan 3., 5. … sırada kalır; verilmezse korunan tek mesaj sonuncudur).
+    Sıra: (1) sorudan önceki en eski geçmiş atılır (son `tail` mesaj kalır); (2) uzun mesajlar kırpılır — önce sistem dışındakiler (araç sonucu,
+    geçmiş; yük uzun mesajlara paylaştırılır), sonra sistem notunun sonu (kaynak parçaları); notun başı (çalışma kuralları + sohbet özeti) korunur;
+    (3) hâlâ sığmıyorsa kalan geçmiş ve soru ile son mesaj arasındaki eski araç turları atılır; yeri bildirilen soru (turnAt) ancak bundan sonra kırpılır:
+    kullanıcının kendi sözü kaynak parçalarından önce kısaltılmaz; (4) son çare: sistem notunun korunan başı da kırpılır.
+    Soru ve son mesaj hiçbir zaman atılmaz. Dönen: { messages, dropped, clipped, tokens, fits } — girdi değiştirilmez. */
+const SYS_CUT = '\n[… bağlama sığmayan kısım atlandı]';
+export async function fitMessages(messages, { count, limit, perMsg = 8, base = 16, tail = 3, minChars = 240, turnAt = -1 } = {}) {
   const list = (messages || []).map((m) => ({ ...m }));
   const sizes = []; for (const m of list) sizes.push((await count(msgText(m))) + perMsg);
   const total = () => sizes.reduce((a, b) => a + b, base);
   let dropped = 0, clipped = 0;
   const done = () => ({ messages: list, dropped, clipped, tokens: total(), fits: total() <= limit });
   if (!(limit > 0) || total() <= limit) return done();
-  const dropOld = (keepLast) => {
+  const first = list.findIndex((m) => m.role !== 'system');
+  const hard = first >= 0 ? list[turnAt >= first && turnAt < list.length ? turnAt : list.length - 1] : null; /* soru: asla atılmaz */
+  const soft = hard ? list[Math.max(first, Math.min(list.indexOf(hard), list.length - tail))] : null;        /* buradan sonrası ilk aşamada kalır */
+  /* sorunun yeri bildirildiyse soru en son kırpılır (bildirilmediyse son mesaj uzun bir araç sonucu da olabilir: o ilk sırada kırpılır) */
+  const ask = first >= 0 && turnAt >= first && turnAt < list.length ? hard : null;
+  const drop = (i) => { list.splice(i, 1); sizes.splice(i, 1); dropped++; };
+  const dropBefore = (stop) => { while (total() > limit) { const i = list.findIndex((m) => m.role !== 'system'); if (i < 0 || list[i] === stop || list[i] === hard) break; drop(i); } };
+  const clipOne = async (j, floor) => {
+    const s = list[j].content; const cur = Math.max(1, sizes[j] - perMsg); const over = total() - limit;
+    const want = Math.max(cur - over - 12, Math.floor(cur / 2)); /* bir adımda en çok yarısı: yük tek mesaja binmez */
+    const chars = Math.max(floor, Math.floor((s.length * Math.max(0, want)) / cur * 0.96));
+    if (chars >= s.length) return false;
+    const sysm = list[j].role === 'system';
+    const atHead = sysm && chars === floor && floor > minChars; /* tam özetin sonuna inildi: özetin son sözcüğü kesilmez */
+    const next = (atHead ? s.slice(0, chars) : s.slice(0, chars).replace(/\s+\S*$/, '')) + (sysm ? SYS_CUT : ' […]');
+    if (next.length >= s.length) return false;
+    list[j].content = next;
+    sizes[j] = (await count(list[j].content)) + perMsg; clipped++; return true;
+  };
+  const clip = async (keepHead, spare = null) => {
+    for (let guard = 0; guard < 24 && total() > limit; guard++) {
+      let j = -1, floor = minChars;
+      for (let i = 0; i < list.length; i++) { const c = list[i].content; if (list[i].role !== 'system' && list[i] !== spare && typeof c === 'string' && c.length > minChars + 8 && (j < 0 || sizes[i] > sizes[j])) j = i; }
+      if (j < 0) for (let i = 0; i < list.length; i++) { /* sistem dışında kırpılacak yer kalmadı: sıra sistem notunda */
+        const c = list[i].content; if (list[i].role !== 'system' || typeof c !== 'string') continue;
+        const f = Math.max(minChars, keepHead ? summaryEnd(c) : 0);
+        if (c.length > f + 8 && !(c.endsWith(SYS_CUT) && c.length <= f + SYS_CUT.length) && (j < 0 || sizes[i] > sizes[j])) { j = i; floor = f; } /* korunan başına inmiş not yeniden seçilmez */
+      }
+      if (j < 0 || !(await clipOne(j, floor))) return;
+    }
+  };
+  dropBefore(soft); await clip(true, ask);
+  if (total() > limit) {
+    dropBefore(hard);
+    /* soru ile son mesaj arasındaki eski araç turları: çağrı + sonucu birlikte gider */
     while (total() > limit) {
-      const i = list.findIndex((m) => m.role !== 'system');
-      if (i < 0 || list.length - i <= keepLast) break;
-      list.splice(i, 1); sizes.splice(i, 1); dropped++;
+      const a = list.indexOf(hard); if (a < 0 || a + 1 >= list.length - 1) break;
+      drop(a + 1); while (a + 1 < list.length - 1 && list[a + 1].role !== 'assistant') drop(a + 1);
     }
-  };
-  const clip = async () => {
-    for (let guard = 0; guard < 8 && total() > limit; guard++) {
-      let j = -1; for (let i = 0; i < list.length; i++) if (typeof list[i].content === 'string' && list[i].content.length > minChars && (j < 0 || sizes[i] > sizes[j])) j = i;
-      if (j < 0) return;
-      const cur = sizes[j] - perMsg; const want = cur - (total() - limit) - 12;
-      const s = list[j].content; const chars = Math.max(minChars, Math.floor(s.length * Math.max(0, want) / Math.max(1, cur) * 0.96));
-      if (chars >= s.length) return;
-      list[j].content = s.slice(0, chars).replace(/\s+\S*$/, '') + (list[j].role === 'system' ? '\n[… bağlama sığmayan kısım atlandı]' : ' […]');
-      sizes[j] = (await count(list[j].content)) + perMsg; clipped++;
-    }
-  };
-  dropOld(tail); await clip();
-  if (total() > limit) { dropOld(1); await clip(); }
+    await clip(true, ask);
+    if (total() > limit) await clip(true); /* başka kırpılacak yer kalmadı: sıra soruda */
+  }
+  if (total() > limit) await clip(false);
   return done();
 }
 
+/** Otomatik sıkıştırma eşiği: son özetten beri bu kadar içerik mesajı birikince (uygulamada tek yerden kullanılır). */
+export const AUTO_MIN = 16;
 /** Otomatik sıkıştırma zamanı mı? since: son özetten (yoksa baştan) beri özetlenebilir mesaj sayısı. */
-export const autoDue = (since, { on = false, min = 20 } = {}) => !!on && since >= min;
+export const autoDue = (since, { on = false, min = AUTO_MIN } = {}) => !!on && since >= min;
 
-/** Sohbette gösterilen sonuç satırı: "34 mesaj (9.240 karakter) → 612 karakterlik özet". */
-export function compactStat(msgs, summary) {
-  const list = summarizable(msgs); const chars = list.reduce((n, m) => n + oneLine(m.text).length, 0);
+/** Sohbette gösterilen sonuç satırı: "34 mesaj (9.240 karakter) → 612 karakterlik özet".
+    filtered: liste zaten özetlenebilir mesajlardan oluşuyor (yeniden süzülmez; sayı, özet mesajına yazılan sumN ile aynı kalır). */
+export function compactStat(msgs, summary, { filtered = false } = {}) {
+  const list = filtered ? (msgs || []) : summarizable(msgs); const chars = list.reduce((n, m) => n + oneLine(m.text).length, 0);
   const f = (n) => n.toLocaleString('tr-TR');
   return `${f(list.length)} mesaj (${f(chars)} karakter) → ${f(String(summary || '').length)} karakterlik özet`;
 }
@@ -213,6 +290,42 @@ export function promptProfile({ kind = '', nctx = 0, gpu } = {}) {
   /* dar bağlam (telefon varsayılanı) ya da ekran kartı kullanılmıyor (gpu === false): model yazıyı işlemciyle, yavaş okur */
   if (kind === 'wllama' && ((n > 0 && n <= 2048) || gpu === false)) return { lite: true, keep: 4, clip: 500, cap: 6, dropChatter: true, chunkMax: 1500, imageHint: false };
   return { lite: false, keep: 6, clip: 1200, cap: 12, dropChatter: false, chunkMax: Infinity, imageHint: true };
+}
+
+/* Yalın kipte model araç kullanamaz (not kaydedemez, web sayfası okuyamaz). Bu iki istek modele gitmeden karşılanır:
+   'noteLast': "bunu not al", "son cevabı notlara kaydet"…  'url': içinde adres olan kısa mesaj ("https://… ne anlatıyor").
+   "not al: süt al", "toplantıyı not al", içinde adres geçen uzun soru ve YouTube adresi buraya düşmez (kendi yolları var). */
+const NOTE_WHAT = '(?:bunu|sunu|onu|(?:(?:bu|son)\\s+)?(?:cevab|yanit|mesaj)(?:i|ini))'; /* "son cevabı", "son cevabını" */
+const NOTE_VERB = '(?:not\\s+(?:al|alir\\s*misin|alabilir\\s*misin|alsana|et|eder\\s*misin|edebilir\\s*misin|etsene)'
+  + '|(?:nota|notlara|notlarima)\\s+(?:ekle|ekler\\s*misin|ekleyebilir\\s*misin|eklesene|kaydet|kaydeder\\s*misin|kaydedebilir\\s*misin|kaydetsene)'
+  + '|not\\s+olarak\\s+(?:kaydet|kaydeder\\s*misin|kaydedebilir\\s*misin|ekle|ekler\\s*misin))';
+/* başta uyandırma sözcüğü / "lütfen, şimdi, hadi", nesneden sonra "da / de" olabilir: "Jarvis, son cevabı da not al" */
+const NOTE_LAST = new RegExp(`${WAKE}${NOTE_WHAT}\\s+(?:d[ae]\\s+)?(?:lutfen\\s+)?${NOTE_VERB}${TAIL}`);
+const LEAN_URL = /https?:\/\/[^\s<>"']+/i;
+/** Cümle içinden alınan adresin sonundaki noktalama atılır; ")" yalnız adreste eşi "(" yoksa atılır ("…/Merkür_(gezegen)" bozulmasın). */
+export function trimUrl(u) {
+  u = String(u || '').replace(/[.,;:!?\]]+$/, '');
+  while (u.endsWith(')') && (u.match(/\(/g) || []).length < (u.match(/\)/g) || []).length) u = u.slice(0, -1).replace(/[.,;:!?\]]+$/, '');
+  return u;
+}
+/* kod / komut içindeki adres sayfa okuma isteği değildir: "curl https://… ne yapar", "fetch('https://…') neden hata veriyor" */
+const CODEY = /(?:^|[^\p{L}])(?:curl|wget|npm|npx|pip|fetch|href|src|import|require|docker|ssh|ping|git\s+(?:clone|pull|push|fetch|remote|checkout))(?![\p{L}])/iu;
+/** Dönen: { kind: 'noteLast', explicit } | { kind: 'url', url } | null.
+    explicit: cümle cevabı açıkça gösteriyor ("son cevabı …"); "bunu / şunu / onu" ile kurulduysa false (neyin kastedildiğine araç kullanabilen model karar verebilir). */
+export function leanIntent(text) {
+  const raw = String(text || '').trim(); if (!raw || raw.length > 300 || /\n/.test(raw)) return null;
+  const t = foldTr(raw);
+  if (NOTE_LAST.test(t)) return { kind: 'noteLast', explicit: /(?:cevab|yanit|mesaj)(?:i|ini)\s/.test(t) };
+  const m = LEAN_URL.exec(raw);
+  if (m && !/youtu\.?be/i.test(m[0])) {
+    const url = trimUrl(m[0]);
+    const host = (/^https?:\/\/([^/?#:@]+)/i.exec(url) || [])[1] || '';
+    /* gerçek bir sayfa adresi mi? yalnız şema ("https://…"), localhost, IP adresi ve kod içindeki adres (tırnak, =, + ardından; curl, fetch…) değildir */
+    const page = /\.[a-z]{2,}$/i.test(host) && !/["'`=+<]$/.test(raw.slice(0, m.index).trimEnd()) && !CODEY.test(raw);
+    const rest = (raw.slice(0, m.index) + ' ' + raw.slice(m.index + m[0].length)).replace(/[:,;.!?()]/g, ' ').trim();
+    if (page && rest.split(/\s+/).filter(Boolean).length <= 6) return { kind: 'url', url };
+  }
+  return null;
 }
 
 const TALK = '(?:merhaba(?:lar)?|meraba|mrb|selam(?:lar)?|slm|sa|as|selamun aleykum|selamin aleykum|aleykum selam|hey|hi|hello|gunaydin|tunaydin|iyi (?:gunler|aksamlar|geceler|sabahlar|calismalar)|hayirli (?:gunler|aksamlar|sabahlar|geceler|isler)|kolay gelsin|nasilsin(?:iz)?|naber|ne haber|napiyorsun|ne yapiyorsun|iyi misin|iyiyim|tesekkur(?:ler)?(?: ederim| ederiz)?|cok tesekkur(?:ler)?(?: ederim)?|sagol(?:asin)?|sag ol(?:asin)?|eyvallah|eyv|eline saglik|tamam(?:dir)?|tmm|ok(?:ey)?|olur|peki|anladim|anlasildi|super|harika|guzel|gorusuruz|hosca kal|bay bay|bye|test|deneme|orada misin|burada misin|sen kimsin|kimsin|adin ne)';
@@ -239,25 +352,25 @@ export function isAck(text) {
 
 /** Yerel model soruyu okurken canlı mesajda görünen ilerleme. total / cache / processed: çalıştırıcının bildirdiği sözcük parçası sayıları
     (cache: önceki istekten hazır olan, yeniden okunmayan kısım); elapsedMs: okuma başlayalı geçen süre. */
-export function readingLabel({ total = 0, cache = 0, processed = 0, elapsedMs = 0 } = {}) {
+export function readingLabel({ total = 0, cache = 0, processed = 0, elapsedMs = 0 } = {}, head = 'Model soruyu okuyor…') {
   const all = Math.max(0, total - cache), done = Math.max(0, Math.min(all, processed - cache));
-  if (!all) return 'Model soruyu okuyor…';
+  if (!all) return head;
   const pct = Math.floor((done / all) * 100);
   let eta = '';
   if (done > 0 && done < all && elapsedMs >= 1500) {
     const left = Math.round((((all - done) / done) * elapsedMs) / 1000);
     if (left >= 2) eta = ` · yaklaşık ${left >= 90 ? Math.round(left / 60) + ' dk' : left + ' sn'} kaldı`;
   }
-  return `Model soruyu okuyor… %${pct}${eta}`;
+  return `${head} %${pct}${eta}`;
 }
 
 /** Yerel modelin son cevabındaki hız, sade bir cümleyle ("sohbet özeti" durumunda görünür; yavaşlık şikâyetinde ne olduğunu gösterir).
-    promptN / promptMs: okunan token ve süresi; cacheN: önceki istekten hazır olan; outN / outMs: yazılan token ve süresi. */
+    promptN / promptMs: okunan sözcük parçası sayısı ve süresi; cacheN: önceki istekten hazır olan; outN / outMs: yazılan ve süresi. */
 export function speedNote({ promptN = 0, promptMs = 0, cacheN = 0, outN = 0, outMs = 0 } = {}) {
   if (!(promptN > 0) && !(outN > 0)) return '';
   const sec = (ms) => { const s = ms / 1000; return (s >= 10 ? String(Math.round(s)) : s.toFixed(1).replace('.', ',')) + ' sn'; };
   const parts = [];
-  if (promptN > 0) parts.push(`${promptN} token okudu (${sec(promptMs)})`);
-  if (outN > 0) parts.push(`${outN} token yazdı (${sec(outMs)})`);
-  return `Son cevapta model ${parts.join(', ')}.${cacheN > 0 ? ` ${cacheN} token önceki sorudan hazırdı, yeniden okunmadı.` : ''}`;
+  if (promptN > 0) parts.push(`soruyu ${sec(promptMs)} okudu (${promptN} sözcük parçası)`);
+  if (outN > 0) parts.push(`cevabı ${sec(outMs)} yazdı (${outN} sözcük parçası)`);
+  return `Son cevapta model ${parts.join(', ')}.${cacheN > 0 ? ` ${cacheN} sözcük parçası önceki sorudan hazırdı, yeniden okunmadı.` : ''}`;
 }

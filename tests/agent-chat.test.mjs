@@ -104,3 +104,17 @@ test('küçük bağlamlı yerel modelde (telefon) app_control araç listesine gi
     assert.equal(seen[0].includes('app_control'), want, `nctx ${nctx}`);
   }
 });
+
+test('araç turlarında sorunun yeri çalıştırıcıya bildirilir (yerel modelin bağlamına sığdırırken soru atılmaz)', async () => {
+  const seen = []; let turn = 0;
+  const call = 'ARAÇ {"name":"save_note","arguments":{"title":"Not","text":"Merhaba"}}';
+  const { ask } = setup([], { engine: { kind: 'wllama', nctx: 8192 }, chatStream: async (messages, { onToken, turnAt }) => {
+    seen.push({ n: messages.length, turnAt, q: messages[turnAt]?.content });
+    onToken(turn++ === 0 ? call : 'Not kaydedildi.');
+  } });
+  const { result } = await ask();
+  assert.equal(result.text, 'Not kaydedildi.');
+  assert.deepEqual(seen.map((x) => x.turnAt), [1, 1], 'soru: sistem notundan sonraki mesaj');
+  assert.deepEqual(seen.map((x) => x.n), [2, 4], 'ikinci turda araç çağrısı + sonucu eklendi; soru sondan üçüncü');
+  assert.ok(seen.every((x) => x.q === 'merhaba'));
+});

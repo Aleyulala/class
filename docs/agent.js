@@ -228,14 +228,14 @@ export function createAgent(d) {
     };
     return { push, done, text: () => full };
   }
-  async function callText(messages, { signal, onToken, onThink, onFinish, onAct, onProgress, lite }) {
+  async function callText(messages, { signal, onToken, onThink, onFinish, onAct, onProgress, lite, turnAt = -1 }) {
     if (lite) { /* araçsız düz sohbet: cevap süzülmeden akar, uzunluk kullanıcının ayarı kadar */
       let all = '';
-      await d.chatStream(messages, { signal, maxTokens: d.CFG.maxTokens, onToken: (t) => { all += t; onToken(t); }, onThink, onFinish, onAct, onProgress, speed: true });
+      await d.chatStream(messages, { signal, maxTokens: d.CFG.maxTokens, onToken: (t) => { all += t; onToken(t); }, onThink, onFinish, onAct, onProgress, speed: true, turnAt });
       const text = stripThink(all); return { text, calls: [], raw: text };
     }
     const f = textFilter(onToken);
-    await d.chatStream(messages, { signal, maxTokens: Math.max(d.CFG.maxTokens, 900), onToken: (t) => f.push(t), onThink, onFinish, onAct, onProgress, speed: true });
+    await d.chatStream(messages, { signal, maxTokens: Math.max(d.CFG.maxTokens, 900), onToken: (t) => f.push(t), onThink, onFinish, onAct, onProgress, speed: true, turnAt });
     f.done();
     const full = stripThink(f.text()); const c = findCall(full);
     return { text: c ? c.before : full, calls: c ? [{ id: `txt_${Date.now()}`, name: c.name, args: c.args }] : [], raw: full };
@@ -252,12 +252,13 @@ export function createAgent(d) {
     const x = { cites: [...(cites || [])], steps: [], signal };
     const base = messages[0]; const sysBase = base.content;
     const msgs = [...messages]; if (!lite) msgs[0] = { ...base, content: sysText(tools, native) + '\n\n' + sysBase };
+    const qAt = messages.length - 1; /* kullanıcının sorusu: araç turları arkasına eklenir; yerel modelin bağlamına sığdırırken soru atılmaz (compact.js fitMessages) */
     let live = onLive.start(), used = 0;
     for (let turn = 0; ; turn++) {
       const last = used >= MAX_STEPS;
       const onToken = (t) => { live.text = dropThinkHead(live.text + t); onLive.update(live); };
       /* düşünme ilerlemesi, bitiş nedeni ve canlılık: askAgent'in bekçisi (zaman aşımı, sayaç, dürüst boş cevap) kullanır */
-      const hooks = { onThink: (t) => onLive.think?.(live, t), onFinish: (f) => onLive.finish?.(live, f), onAct: () => onLive.act?.(live), onProgress: (p) => onLive.progress?.(live, p), lite };
+      const hooks = { onThink: (t) => onLive.think?.(live, t), onFinish: (f) => onLive.finish?.(live, f), onAct: () => onLive.act?.(live), onProgress: (p) => onLive.progress?.(live, p), lite, turnAt: qAt };
       let r;
       try {
         if (native) r = await callNative(msgs, last ? [] : tools, { signal, onToken, ...hooks });

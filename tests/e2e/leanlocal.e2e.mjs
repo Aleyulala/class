@@ -50,7 +50,10 @@ async function openLocal(t, { nctx = '2048', sources = 8 } = {}) {
     return page.evaluate(() => ({ cap: window.__cap.splice(0), think: window.__think.splice(0), err: [...document.querySelectorAll('#msgs > .msg.err')].at(-1)?.innerText || '' }));
   };
   const all = (c) => c.msgs.map((m) => m.text).join('\n');
-  return { page, errs, send, count, all };
+  /* notlar kimlikle karşılaştırılır: veritabanı onları ekleme sırasıyla değil (rastgele) kimlik sırasıyla döndürür */
+  const notes = () => page.evaluate(async () => (await window.defterApp.db.all('notes')).map((x) => ({ id: x.id, text: x.text })));
+  const added = async (before) => (await notes()).filter((x) => !before.some((y) => y.id === x.id)).map((x) => x.text);
+  return { page, errs, send, count, all, notes, added };
 }
 
 test('Küçük yerel model: "Merhaba" yalın gider; soruda kaynak parçaları sınırlı; okuma ilerlemesi ve hız görünür', { skip: !pw && 'playwright yok', timeout: 240000 }, async (t) => {
@@ -96,7 +99,59 @@ test('Küçük yerel model: "Merhaba" yalın gider; soruda kaynak parçaları s�
     const n = await A.count(); await page.fill('#q', 'sohbet özeti'); await page.press('#q', 'Enter');
     await page.waitForFunction((k) => document.querySelectorAll('#msgs > .msg').length >= k + 2, n, { timeout: 20000 });
     const st = await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1).innerText);
-    assert.match(st, /Son cevapta model \d+ token okudu \([\d,]+ sn\), \d+ token yazdı \([\d,]+ sn\)\./);
+    assert.match(st, /Son cevapta model soruyu [\d,]+ sn okudu \(\d+ sözcük parçası\), cevabı [\d,]+ sn yazdı \(\d+ sözcük parçası\)\./);
+    assert.match(st, /Bu sohbetin henüz özeti yok\./);
+    assert.doesNotMatch(st, /token/, 'teknik sözcük yok');
+  });
+
+  await t.test('"bunu not al": bu model araç kullanamaz; son cevap modele gitmeden nota kaydedilir', async () => {
+    const want = await page.evaluate(() => window.defterApp.lastAnswer()?.text || '');
+    assert.ok(want.length > 0, 'kaydedilecek bir cevap var');
+    const b0 = await A.notes();
+    const r = await send('bunu not al');
+    assert.equal(r.cap.length, 0, 'model isteği yok');
+    assert.match(await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1).innerText), /Son cevap notlara kaydedildi\./);
+    assert.deepEqual(await A.added(b0), [want], 'tek yeni not: son cevap');
+  });
+
+  await t.test('adresli kısa soru: model sayfayı okuyamaz; nasıl kaynak ekleneceği söylenir, model isteği harcanmaz', async () => {
+    const r = await send('https://example.com/yazi ne anlatıyor');
+    assert.equal(r.cap.length, 0, 'model isteği yok');
+    const txt = await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1).innerText);
+    assert.match(txt, /Bu model web sayfası okuyamıyor\./); assert.match(txt, /https:\/\/example\.com\/yazi kaynak ekle/);
+    assert.match(txt, /Metin yapıştır/, 'yerel sunucu yokken ikinci yol da söylenir (tarayıcı çoğu siteyi kendisi okuyamaz)');
+    const r2 = await send('https://example.com/yazi adresindeki sitenin tasarımına benzer bir site yapmak için hangi adımları izlemeliyim anlatır mısın');
+    assert.equal(r2.cap.length, 1, 'içinde adres geçen uzun soru modele gider');
+  });
+
+  await t.test('adres uyarısı aynı adres için bir kez verilir; kod / komut sorusu ve yerel adres araya girmez; parantezli adres bozulmaz', async () => {
+    const last = () => page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1).innerText);
+    let r = await send('https://example.com/yazi ne anlatıyor');
+    assert.equal(r.cap.length, 1, 'aynı adresli soru ikinci kez yazılınca modele gider (uyarı kullanıcıyı döngüye sokmaz)');
+    r = await send('curl https://example.com/api ne yapar');
+    assert.equal(r.cap.length, 1, 'komut sorusu modele gider');
+    r = await send('http://localhost:3000 açılmıyor neden');
+    assert.equal(r.cap.length, 1, 'yerel adres sayfa okuma isteği değildir');
+    r = await send('https://tr.wikipedia.org/wiki/Merkür_(gezegen) ne anlatıyor');
+    assert.equal(r.cap.length, 0);
+    assert.match(await last(), /https:\/\/tr\.wikipedia\.org\/wiki\/Merkür_\(gezegen\) kaynak ekle/, 'parantezle biten adres olduğu gibi kalır');
+    /* komut cevabının menüsünde "Yeniden üret" yok: komutu modele soru diye gönderirdi */
+    await page.locator('#msgs > .msg:last-child .mMore').click(); await page.waitForSelector('.menu [role="menuitem"]');
+    const items = await page.$$eval('.menu [role="menuitem"]', (a) => a.map((b) => b.querySelector('.ml').firstChild.textContent.trim()));
+    await page.evaluate(() => window.defterApp.closeMenu());
+    assert.ok(items.length > 0 && !items.includes('Yeniden üret'), items.join(' | '));
+  });
+
+  await t.test('"son cevabını not al", "Jarvis, bunu da not al" ve zincirin sonu: son cevap kaydedilir, model isteği yok', async () => {
+    const want = await page.evaluate(() => window.defterApp.lastAnswer()?.text || '');
+    assert.ok(want.length > 0);
+    for (const q of ['son cevabını not al', 'Jarvis, bunu da not al', 'açık temaya geç ve son cevabı not al']) {
+      const b0 = await A.notes();
+      const n = await A.count(); await page.fill('#q', q); await page.press('#q', 'Enter');
+      await page.waitForFunction((k) => { const a = [...document.querySelectorAll('#msgs > .msg')]; return a.length >= k + 2 && /Son cevap notlara kaydedildi\./.test(a.at(-1)?.innerText || ''); }, n, { timeout: 20000 });
+      assert.deepEqual(await A.added(b0), [want], `${q}: tek yeni not, son cevap`);
+      assert.equal(await page.evaluate(() => window.__cap.splice(0).length), 0, `${q}: model isteği yok`);
+    }
   });
 
   assert.deepEqual(A.errs, []);
@@ -117,6 +172,19 @@ test('Konu görünümü, alıntı ve onay: istek her yolda yalın kalır; okuma 
   const A = await openLocal(t); const { page, send, all } = A;
   await send('Çizgi romanda sayfa düzeni nasıl olur?');
   const say = (text) => page.evaluate((x) => window.defterApp.say(x, ''), text); /* asistanın içerik mesajı (model cevabı gibi) */
+
+  await t.test('konu görünümünde "bu cevabı not al": dokunulan (kök) cevap kaydedilir; yanıt varken de alıntı çubuğundaki cevap', async () => {
+    const root = 'Kök cevap: konuşma balonları soldan sağa, yukarıdan aşağı okunur.';
+    await say(root);
+    await page.evaluate(() => { const m = [...document.querySelectorAll('#msgs > .msg')].at(-1); window.defterApp.thread.open(m.dataset.mid); });
+    const b0 = await A.notes();
+    let r = await send('bu cevabı not al');
+    assert.equal(r.cap.length, 0, 'model isteği yok');
+    assert.match(await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1).innerText), /Son cevap notlara kaydedildi\./, 'önceden: "Kaydedilecek bir cevap yok"');
+    assert.deepEqual(await A.added(b0), [root], 'tek yeni not: konunun kök cevabı');
+    await page.evaluate(() => window.defterApp.thread.close());
+    assert.equal(await page.evaluate(() => window.defterApp.thread.current()), null);
+  });
 
   await t.test('konu görünümünde "teşekkürler": kök iki kez gitmez, kaynak eklenmez, geçmiş en çok 4 mesaj', async () => {
     await say('Sayfa düzeninde kareler soldan sağa, yukarıdan aşağı okunur; büyük kare vurgu içindir.');

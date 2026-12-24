@@ -83,6 +83,12 @@ import { parseNoteTodo, todoAdd, todoFind, todoMarkdown, planSteps, splitItems }
 test('hızlı not ve yapılacaklar komutları (içerik yazıldığı gibi kalır)', () => {
   assert.deepEqual(parseJarvis('not al: Ahmet Bey Salı 14:00’te arayacak'), { act: 'note', text: 'Ahmet Bey Salı 14:00’te arayacak' });
   assert.deepEqual(parseJarvis('Jarvis, Kira ödemesi 5’inde diye not al'), { act: 'note', text: 'Kira ödemesi 5’inde' });
+  /* "son cevabı not al" içerik değil gösterimdir: yazısı "son cevabı" olan not açılmaz (son cevabı kaydetme başka yoldan yapılır) */
+  for (const t of ['son cevabı not al', 'son cevabını not al', 'Jarvis, son cevabı da not al', 'SON CEVABI NOT AL', 'bu yanıtı nota ekle', 'mesajı notlara ekle', 'onu not al', 'bunu not al'])
+    assert.equal(parseJarvis(t), null, t);
+  assert.deepEqual(parseJarvis('toplantıyı not al'), { act: 'note', text: 'toplantıyı' });
+  assert.deepEqual(parseJarvis('son cevabı beğendim diye not al'), { act: 'note', text: 'son cevabı beğendim' });
+  { const p = planFor('koyu temaya geç ve son cevabı not al'); assert.deepEqual(p.steps.map((x) => x.act), ['theme']); assert.equal(p.rest, 'son cevabı not al', 'kalan kısım sohbete (son cevabı kaydetme yoluna) gider'); }
   assert.deepEqual(parseJarvis('süt al, ekmek al yapılacaklara ekle'), { act: 'todoAdd', text: 'süt al, ekmek al' });
   assert.deepEqual(parseJarvis('yapılacaklara ekle: Raporu PDF yap'), { act: 'todoAdd', text: 'Raporu PDF yap' });
   assert.equal(act('yapılacaklar'), 'todoList'); assert.equal(act('yapılacaklarımı göster'), 'todoList'); assert.equal(act('neler yapacaktım'), 'todoList');

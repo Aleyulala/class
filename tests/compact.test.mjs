@@ -1,7 +1,7 @@
 /* Sohbeti sıkıştır (docs/compact.js): komut tanıma, bütçe, döküm, özet temizliği, modelsiz özet, bağlam penceresi. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compactIntent, budgets, summarizable, isChatter, transcriptChunks, summaryPrompt, cleanSummary, digest, summaryNote, lastSumIndex, contextWindow, promptLimit, fitMessages, autoDue, compactStat, foldTr, promptProfile, isSmallTalk, isAck, readingLabel, speedNote } from '../docs/compact.js';
+import { compactIntent, budgets, summarizable, isChatter, transcriptChunks, summaryPrompt, cleanSummary, digest, summaryNote, summaryEnd, lastSumIndex, contextWindow, promptLimit, fitMessages, autoDue, AUTO_MIN, compactStat, foldTr, promptProfile, isSmallTalk, isAck, readingLabel, speedNote, leanIntent, trimUrl } from '../docs/compact.js';
 
 const U = (text, x = {}) => ({ id: 'u' + Math.abs(hash(text)), role: 'user', text, ...x });
 const A = (text, x = {}) => ({ id: 'a' + Math.abs(hash(text)), role: 'assistant', text, ...x });
@@ -10,12 +10,22 @@ function hash(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) 
 test('komut tanıma: sıkıştır, durum, geri al, otomatik (Türkçe karakterli ve karaktersiz)', () => {
   for (const t of ['sohbeti sıkıştır', 'Sohbeti sıkıştır.', 'sohbeti sikistir', 'SOHBETİ SIKIŞTIR', 'konuşmayı sıkıştır', 'bağlamı sıkıştır', 'baglami sikistir', 'geçmişi sıkıştır',
     'mesajları sıkıştır', 'eski mesajları sıkıştır', 'sohbeti kısalt', 'sohbeti özetleyip sıkıştır', 'sohbeti özetle ve sıkıştır', 'sohbeti sıkıştırır mısın', 'lütfen sohbeti sıkıştır',
-    'bu sohbeti sıkıştır', 'sohbet geçmişini sıkıştır', 'Class, sohbeti sıkıştır', '/sıkıştır', '/compact', 'sohbetimizi toparla'])
+    'bu sohbeti sıkıştır', 'sohbet geçmişini sıkıştır', 'Class, sohbeti sıkıştır', '/sıkıştır', '/compact', 'sohbetimizi toparla', 'sohbeti toparlar mısın', 'bağlamı daralt',
+    'sohbeti sıkıştırırmısın', 'sohbeti sıkıştırabilirmisin', 'yazışmayı sıkıştır', 'konuşulanları sıkıştır'])
     assert.deepEqual(compactIntent(t), { kind: 'run' }, t);
+  /* sohbetin özeti istenirse de sıkıştırma çalışır (özet sohbete düşer); eskiden kaynak özeti ajanına gidiyordu. soft: "özetle" ile geldi */
+  for (const t of ['sohbeti özetle', 'bu sohbeti özetle', 'Sohbeti özetle.', 'konuşmamızı özetler misin', 'yazışmamızı özetle', 'muhabbetimizi özetle', 'sohbetin özetini çıkar', 'konuşmamızın özetini çıkarır mısın',
+    'sohbeti özetleyebilir misin', 'konuştuklarımızı özetle', 'sohbeti kısaca özetle', 'sohbeti bana özetle', 'şimdiye kadar konuştuklarımızı özetle', 'bugün konuştuklarımızı özetle', 'sohbeti özetlermisin',
+    'sohbetin özetini yapar mısın', 'sohbetin özetini yazar mısın', 'sohbetin özetini versene', 'sohbetin özetini verebilir misin', 'sohbetin özetini çıkarsana', 'sohbet özetini çıkar', 'konuştuklarımızın özetini çıkar'])
+    assert.deepEqual(compactIntent(t), { kind: 'run', soft: true }, t);
   for (const t of ['sıkıştırma durumu', 'sohbet özeti', 'sohbet özetini göster', 'bağlam durumu', 'model neyi hatırlıyor', 'sohbet ne kadar uzun'])
     assert.deepEqual(compactIntent(t), { kind: 'status' }, t);
-  for (const t of ['sıkıştırmayı geri al', 'sikistirmayi geri al', 'sıkıştırmayı kaldır', 'sohbet özetini sil', 'özeti sil'])
+  /* "tamamen" sıradan geri almadır: kayıp varsa uyarı çıkar (uyarıyı görmemiş biri de "özeti tamamen sil" yazabilir) */
+  for (const t of ['sıkıştırmayı geri al', 'sikistirmayi geri al', 'sıkıştırmayı kaldır', 'sohbet özetini sil', 'sohbet özetini kaldır', 'sıkıştırmayı sil', 'sıkıştırmayı tamamen sil', 'sıkıştırmayı tamamen kaldır', 'sohbet özetini tamamen sil'])
     assert.deepEqual(compactIntent(t), { kind: 'undo' }, t);
+  /* özetlenen mesajlar cihazda yokken sorulan onayın cevabı */
+  for (const t of ['sıkıştırmayı kalıcı olarak kaldır', 'sikistirmayi kalici olarak kaldir', 'Sıkıştırmayı kalıcı olarak kaldır.', 'sohbet özetini kalıcı olarak sil', 'sıkıştırmayı yine de kaldır'])
+    assert.deepEqual(compactIntent(t), { kind: 'undo', force: true }, t);
   for (const t of ['eski mesajları göster', 'eski mesajlari goster', 'önceki mesajları aç', 'katlanan mesajları göster']) assert.deepEqual(compactIntent(t), { kind: 'show' }, t);
   for (const t of ['eski mesajları gizle', 'eski mesajları katla']) assert.deepEqual(compactIntent(t), { kind: 'hide' }, t);
   assert.deepEqual(compactIntent('otomatik sıkıştırmayı aç'), { kind: 'auto', on: true });
@@ -27,7 +37,15 @@ test('komut tanıma: sıkıştır, durum, geri al, otomatik (Türkçe karakterli
 });
 
 test('komut tanıma: başka işlere ve sıradan sorulara karışmaz', () => {
-  for (const t of ['', 'sıkıştır', 'pdf sıkıştır', 'bu dosyayı sıkıştır', 'videoyu sıkıştır', 'görseli sıkıştır', 'bu sohbeti özetle', 'sohbeti özetle', 'özet çıkar',
+  for (const t of ['', 'sıkıştır', 'pdf sıkıştır', 'bu dosyayı sıkıştır', 'videoyu sıkıştır', 'görseli sıkıştır', 'özet çıkar', 'özetle', 'kaynakları özetle', 'bu pdfi özetle', 'notları özetle', 'sohbeti özetle ve fotosentezi anlat',
+    /* nesnesiz ya da gündelik anlamı başka olan sözler modele gider: kalıcı ayarı açmaz, sıkıştırma başlatmaz, başka özetleri silmez */
+    'kendin kısalt', 'kendin toparla', 'otomatik kısalt', 'otomatik toparla', 'Class, kendin kısalt lütfen', 'mesajları kısalt', 'konuşmayı toparla', 'konuşmayı kısalt', 'geçmişi kısalt',
+    'cevabı kısalt', 'bunu kısalt', 'özeti sil', 'özeti kaldır', 'özetini sil', 'özeti unut', 'özeti kalıcı olarak sil', 'kalıcı olarak kaldır',
+    /* "konuşma / yazışma / muhabbet" kaynaklardaki bir söyleşi, ders kaydı ya da yazışma dökümü de olabilir: sohbet sıkıştırma başlamaz */
+    'konuşmayı özetle', 'bu konuşmayı özetle', 'konuşmanın özetini çıkar', 'bu konuşmanın özetini çıkarır mısın', 'mesajları özetle', 'bağlamı özetle',
+    'yazışmayı özetle', 'bu yazışmayı özetle', 'konuşulanları özetle', 'muhabbeti özetle', 'yazışmanın özetini çıkar', 'muhabbetin özetini çıkar', 'toplantıda konuşulanları özetle', 'whatsapp sohbetini özetle',
+    /* Türkçe olmayan ekler komut sayılmaz */
+    'sohbetin özetini yapır mısın', 'sohbetin özetini versana', 'sohbetin özetini verabilir misin',
     'sohbeti sil', 'sohbeti temizle', 'yeni sohbet', 'zip nasıl sıkıştırılır', 'sohbeti sıkıştırmak ne demek', 'sohbeti sıkıştır ve sonra fotosentezi anlat', 'gazı sıkıştır',
     'bağlam uzunluğu nedir', 'özet', 'sohbeti sıkıştır\nikinci satır', 'veriyi sıkıştırma algoritmaları nelerdir', 'kaynakları sıkıştır', 'notları kısalt', 'metni kısalt',
     'x'.repeat(80)])
@@ -194,7 +212,8 @@ test('bağlama sığdırma: önce eski geçmiş atılır, sonra en uzun mesaj k�
 });
 
 test('otomatik sıkıştırma eşiği ve sonuç satırı', () => {
-  assert.equal(autoDue(30, { on: false }), false); assert.equal(autoDue(19, { on: true }), false); assert.equal(autoDue(20, { on: true }), true); assert.equal(autoDue(8, { on: true, min: 8 }), true);
+  assert.equal(AUTO_MIN, 16, 'kullanıcıya "yaklaşık her 16 mesajda" denir; eşik tek yerde');
+  assert.equal(autoDue(30, { on: false }), false); assert.equal(autoDue(15, { on: true }), false); assert.equal(autoDue(16, { on: true }), true); assert.equal(autoDue(8, { on: true, min: 8 }), true);
   assert.equal(compactStat([U('abc'), A('defgh'), U('x', { cmd: true })], '- özet'), '2 mesaj (8 karakter) → 6 karakterlik özet');
 });
 
@@ -248,11 +267,12 @@ test('pencere: küçük modelde uygulama gevezeliği ve "kaynak eklendi" notu hi
   assert.deepEqual(contextWindow(main.slice(0, 3), 6).pool.map((m) => m.text), ['Merhaba', 'Merhaba! Nasıl yardımcı olabilirim?']);
 });
 
-test('hız notu: yerel modelin son cevabında okunan / yazılan token ve süreleri', () => {
+test('hız notu: yerel modelin son cevabında okuma / yazma süreleri, sade sözlerle', () => {
   assert.equal(speedNote({}), ''); assert.equal(speedNote(), '');
-  assert.equal(speedNote({ promptN: 116, promptMs: 3240, outN: 48, outMs: 6100 }), 'Son cevapta model 116 token okudu (3,2 sn), 48 token yazdı (6,1 sn).');
-  assert.equal(speedNote({ promptN: 1400, promptMs: 70400, cacheN: 0, outN: 0 }), 'Son cevapta model 1400 token okudu (70 sn).');
-  assert.equal(speedNote({ promptN: 20, promptMs: 600, cacheN: 310, outN: 30, outMs: 4000 }), 'Son cevapta model 20 token okudu (0,6 sn), 30 token yazdı (4,0 sn). 310 token önceki sorudan hazırdı, yeniden okunmadı.');
+  assert.equal(speedNote({ promptN: 116, promptMs: 3240, outN: 48, outMs: 6100 }), 'Son cevapta model soruyu 3,2 sn okudu (116 sözcük parçası), cevabı 6,1 sn yazdı (48 sözcük parçası).');
+  assert.equal(speedNote({ promptN: 1400, promptMs: 70400, cacheN: 0, outN: 0 }), 'Son cevapta model soruyu 70 sn okudu (1400 sözcük parçası).');
+  assert.equal(speedNote({ promptN: 20, promptMs: 600, cacheN: 310, outN: 30, outMs: 4000 }), 'Son cevapta model soruyu 0,6 sn okudu (20 sözcük parçası), cevabı 4,0 sn yazdı (30 sözcük parçası). 310 sözcük parçası önceki sorudan hazırdı, yeniden okunmadı.');
+  assert.doesNotMatch(speedNote({ promptN: 5, promptMs: 100, outN: 5, outMs: 100 }), /token/);
 });
 
 test('özet temizliği: birkaç sözcüklük cevap ("Tamam.") özet sayılmaz', () => {
@@ -260,4 +280,162 @@ test('özet temizliği: birkaç sözcüklük cevap ("Tamam.") özet sayılmaz', 
     assert.equal(cleanSummary(t), '', JSON.stringify(t));
   assert.equal(cleanSummary('Kullanıcı fotosentezi sordu.'), '- Kullanıcı fotosentezi sordu.');
   assert.equal(cleanSummary('Özet:\n- Kullanıcı sınav için kısa notlar istiyor.\n- Tamam.'), '- Kullanıcı sınav için kısa notlar istiyor.\n- Tamam.');
+});
+
+test('özet temizliği: madde imli satır içeriktir; başlık biçimleri ("**Özet:**", "İşte …:") atılır', () => {
+  /* geçerli maddeler: önceden "Özet…", "Başka bir…", "Elbette…" ile başladığı için sessizce düşüyordu */
+  const keep = ['Özet 12 Mart sınavı için hazırlandı.', 'Özet istendi ve 5 madde verildi.', 'Aşağıda adı geçen PDF eklendi.', 'Başka bir kaynak daha eklenecek.', 'Elbette sınav tarihi 12 Mart olarak kaldı.'];
+  const out = cleanSummary(keep.map((l) => '- ' + l).join('\n'));
+  for (const l of keep) assert.ok(out.includes('- ' + l), 'kaldı mı: ' + l);
+  /* madde imi olmadan, ortadaki satırlar da kalır */
+  const mid = cleanSummary('Kullanıcı sınava hazırlanıyor.\nElbette sınav tarihi 12 Mart olarak kaldı.\nSıradaki iş quiz hazırlamak.');
+  assert.match(mid, /- Elbette sınav tarihi 12 Mart olarak kaldı\./);
+  /* başlık biçimleri */
+  assert.equal(cleanSummary('**Özet:**\n- Kullanıcı fotosentezi sordu.\n- PDF eklenecek, karar verildi.'), '- Kullanıcı fotosentezi sordu.\n- PDF eklenecek, karar verildi.');
+  assert.equal(cleanSummary('**Konuşma Özeti**\n- Kullanıcı fotosentezi sordu.\n- PDF eklenecek, karar verildi.'), '- Kullanıcı fotosentezi sordu.\n- PDF eklenecek, karar verildi.');
+  assert.equal(cleanSummary('İşte konuşmanın özeti:\n- Kullanıcı fotosentezi sordu.\n- PDF eklenecek, karar verildi.'), '- Kullanıcı fotosentezi sordu.\n- PDF eklenecek, karar verildi.');
+  assert.equal(cleanSummary('İşte özet\n- Kullanıcı fotosentezi sordu.\n- PDF eklenecek, karar verildi.\nBaşka bir sorun olursa söyle.'), '- Kullanıcı fotosentezi sordu.\n- PDF eklenecek, karar verildi.');
+  assert.equal(cleanSummary('Tabii ki!\n1) Kullanıcı fotosentezi sordu.\n2) PDF eklenecek, karar verildi.\nUmarım işine yarar.'), '- Kullanıcı fotosentezi sordu.\n- PDF eklenecek, karar verildi.');
+  assert.equal(cleanSummary('## Özet\n*Özet:*\n- Kullanıcı fotosentezi sordu.\n- PDF eklenecek, karar verildi.'), '- Kullanıcı fotosentezi sordu.\n- PDF eklenecek, karar verildi.');
+});
+
+test('modelsiz özet art arda: önceki özetin en eski maddeleri atılır, aradaki dönem tümden silinmez', () => {
+  const period = (name, n) => Array.from({ length: n }, (_, i) => (i % 2 ? A(`${name} dönemi cevap ${i} burada.`) : U(`${name} dönemi soru ${i} burada.`)));
+  const count = (text, name) => (text.match(new RegExp(name + ' dönemi', 'g')) || []).length;
+  const d1 = digest(period('BİRİNCİ', 8), 600);
+  const d2 = digest(period('İKİNCİ', 8), 600, d1);
+  const d3 = digest(period('ÜÇÜNCÜ', 8), 600, d2);
+  assert.ok(d3.length <= 600, String(d3.length));
+  assert.ok(count(d3, 'ÜÇÜNCÜ') >= 4, 'en yeni dönem ağırlıkta: ' + count(d3, 'ÜÇÜNCÜ'));
+  assert.ok(count(d3, 'İKİNCİ') >= 1, 'aradaki dönem tümden silinmedi: ' + d3);
+  assert.ok(count(d3, 'İKİNCİ') >= count(d3, 'BİRİNCİ'), 'en eski dönem daha yeni dönemden fazla yer tutmaz');
+  /* model özeti kısaysa bütün maddeleri taşınır */
+  const model = '- Kullanıcı sınava hazırlanıyor.\n- Sınav 12 Mart.\n- Quiz hazırlanacak.';
+  const d = digest(period('YENİ', 4), 1000, model);
+  for (const l of model.split('\n')) assert.ok(d.includes(l), l);
+});
+
+test('sistem notunda özetin bittiği yer', () => {
+  assert.equal(summaryEnd(''), 0); assert.equal(summaryEnd('Kurallar. Özet yok.'), 0);
+  const sys = 'Kurallar.' + summaryNote('- Fotosentez konuşuldu.\n- Sınav 12 Mart.') + '\n\nKAYNAK PARÇALARI:\n[1] uzun metin';
+  assert.equal(sys.slice(0, summaryEnd(sys)).endsWith('- Sınav 12 Mart.'), true);
+  const only = 'Kurallar.' + summaryNote('- Tek madde burada.');
+  assert.equal(summaryEnd(only), only.length);
+});
+
+test('bağlama sığdırma, araç turları: soru atılmaz; önce araç sonuçları kırpılır; sistem notunun başı (kurallar + özet) korunur', async () => {
+  const count = (t) => Math.ceil(String(t).length / 3);
+  const head = 'ARAÇLAR: web, not, kaynak. '.repeat(20) + 'Kurallar: uydurma.' + summaryNote('- Kullanıcı çizgi roman hazırlıyor.\n- Sayfa düzeni 6 kare olacak.');
+  const sys = { role: 'system', content: head + '\n\nKAYNAK PARÇALARI:\n' + 'kaynak metni '.repeat(500) }; /* ~7.300 kr */
+  const hist = [{ role: 'user', content: 'eski soru ' + 'x'.repeat(300) }, { role: 'assistant', content: 'eski cevap ' + 'y'.repeat(300) }];
+  const qn = { role: 'user', content: 'Panel sayısı kaç olmalı, kaynaklara ve webe bak?' };
+  const round = (i) => [{ role: 'assistant', content: `ARAÇ {"name":"web","arguments":{"q":"tur ${i}"}}` }, { role: 'user', content: `ARAÇ SONUCU (web) tur ${i}:\n` + 'sonuç bilgisi '.repeat(430) }]; /* ~6.000 kr */
+  for (const [rounds, limit] of [[1, 3164], [2, 3164], [3, 7260], [3, 3164]]) {
+    const msgs = [sys, ...hist, qn, ...Array.from({ length: rounds }, (_, i) => round(i + 1)).flat()];
+    const r = await fitMessages(msgs, { count, limit, turnAt: 3 });
+    const tag = `tur=${rounds} sınır=${limit}`;
+    assert.equal(r.fits, true, tag + ' sığar: ' + r.tokens);
+    assert.ok(r.messages.some((m) => m.content === qn.content), tag + ': soru modele gidiyor');
+    assert.match(r.messages[0].content, /Sayfa düzeni 6 kare olacak\./, tag + ': özet duruyor');
+    assert.match(r.messages[0].content, /^ARAÇLAR: web, not, kaynak\./, tag + ': araç listesi başta');
+    assert.match(r.messages.at(-1).content, new RegExp(`^ARAÇ SONUCU \\(web\\) tur ${rounds}:`), tag + ': son araç sonucu duruyor');
+    assert.ok(!r.messages.some((m) => /^eski (soru|cevap)/.test(m.content)), tag + ': eski geçmiş atıldı');
+    /* roller: çağrı ve sonucu birlikte kalır ya da birlikte gider */
+    const roles = r.messages.slice(r.messages.findIndex((m) => m.content === qn.content) + 1).map((m) => m.role).join(',');
+    assert.match(roles, /^(assistant,user)(,assistant,user)*$/, tag + ': ' + roles);
+  }
+  /* iki araç sonucu varken yük paylaşılır: biri tabana inip öbürü tam kalmaz */
+  const two = await fitMessages([sys, qn, ...round(1), ...round(2)], { count, limit: 3164, turnAt: 1 });
+  const lens = two.messages.filter((m) => /^ARAÇ SONUCU/.test(m.content)).map((m) => m.content.length);
+  assert.equal(lens.length, 2); assert.ok(Math.min(...lens) > 600, 'ikisi de okunur uzunlukta: ' + lens);
+  /* turnAt verilmezse eski davranış: yalnız son mesaj kesin korunur */
+  const plain = await fitMessages([sys, ...hist, qn], { count, limit: 500 });
+  assert.equal(plain.fits, true); assert.equal(plain.messages.at(-1).content, qn.content);
+  /* hiçbir şekilde sığmıyorsa: sistem notunun korunan başı da kırpılır, soru yine kalır */
+  const tiny = await fitMessages([sys, qn, ...round(1)], { count, limit: 260, turnAt: 1 });
+  assert.ok(tiny.messages.some((m) => m.content === qn.content)); assert.match(tiny.messages[0].content, /bağlama sığmayan kısım atlandı\]$/);
+});
+
+test('bağlama sığdırma: kullanıcının sorusu kaynak parçalarından önce kırpılmaz; özetin son sözcüğü kesilmez', async () => {
+  const count = (t) => Math.ceil(String(t).length / 3);
+  const sum = summaryNote('- Kullanıcı hücre zarını çalışıyor.\n- Sınav tarihi 12 Mart.');
+  const head = 'Kurallar: uydurma, kaynağa dayan. '.repeat(8) + sum;
+  const sys = { role: 'system', content: head + '\n\nKAYNAK PARÇALARI:\n' + 'kaynak metni '.repeat(700) }; /* ~9.400 kr */
+  const ask = 'Yapıştırdığım metinde ' + 'hücre zarı seçici geçirgendir ve '.repeat(20) + 'çelişen yeri bul ve yalnız onu iki cümleyle açıkla.'; /* ~700 kr; asıl istek son cümlede */
+  const qn = { role: 'user', content: ask };
+  /* ajan turu (sorunun yeri bildirilir): önce kaynak parçaları kısalır, soru tam gider (2.1.29 ilk hâlinde soru ~235 karaktere iniyordu) */
+  const r = await fitMessages([sys, qn], { count, limit: 3164, turnAt: 1 });
+  assert.equal(r.fits, true); assert.equal(r.messages[1].content, ask, 'soru tam');
+  assert.match(r.messages[0].content, /bağlama sığmayan kısım atlandı\]$/); assert.match(r.messages[0].content, /Sınav tarihi 12 Mart\./);
+  /* araç sonucu varken: önce araç sonucu, sonra kaynak parçaları; soru yine tam */
+  const tool = [sys, qn, { role: 'assistant', content: 'ARAÇ {"name":"web"}' }, { role: 'user', content: 'ARAÇ SONUCU (web):\n' + 'sonuç bilgisi '.repeat(600) }];
+  const t = await fitMessages(tool, { count, limit: 3164, turnAt: 1 });
+  assert.equal(t.fits, true); assert.equal(t.messages[1].content, ask); assert.match(t.messages.at(-1).content, / \[…\]$/);
+  /* çok dar bağlam: kaynak parçalarının tamamı atılır, özet son sözcüğüyle kalır ("12 Mart." → "12" olmaz); soru ancak bundan sonra kırpılır */
+  const limit = Math.ceil(head.length / 3) + 8 + 16 + 20 + 100;
+  const n = await fitMessages([sys, qn], { count, limit, turnAt: 1 });
+  assert.equal(n.fits, true, 'sığar: ' + n.tokens + ' / ' + limit);
+  assert.match(n.messages[0].content, /- Sınav tarihi 12 Mart\.\n\[… bağlama sığmayan kısım atlandı\]$/, 'özetin son sözcüğü duruyor');
+  assert.doesNotMatch(n.messages[0].content, /KAYNAK PARÇALARI/);
+  assert.match(n.messages[1].content, /^Yapıştırdığım metinde .* \[…\]$/s, 'başka yer kalmayınca soru kırpılır');
+  assert.ok(n.clipped < 12, 'aynı not yeniden yeniden kırpılmaz: ' + n.clipped);
+  /* sorunun yeri bildirilmezse (yan çağrılar): son mesaj uzun bir araç sonucu da olabilir, ilk o kırpılır */
+  const side = await fitMessages([sys, { role: 'user', content: 'ARAÇ SONUCU (web):\n' + 'sonuç bilgisi '.repeat(600) }], { count, limit: 3164 });
+  assert.equal(side.fits, true); assert.match(side.messages[1].content, / \[…\]$/);
+});
+
+test('özet temizliği: "siz"li kapanış cümleleri de atılır; içerik satırları kalır', () => {
+  for (const out of ['Başka bir sorunuz var mı?', 'Başka bir sorunuz varsa sorabilirsiniz.', 'Başka bir konuda yardımcı olabilir miyim?', 'Başka bir isteğiniz olursa buradayım.', 'Başka bir sorun olursa söyle.'])
+    assert.equal(cleanSummary(`- Kullanıcı sınav için kısa notlar istiyor.\n- Sınav tarihi 12 Mart olarak belirlendi.\n${out}`), '- Kullanıcı sınav için kısa notlar istiyor.\n- Sınav tarihi 12 Mart olarak belirlendi.', out);
+  for (const keep of ['Başka bir konuya geçilmedi.', 'Başka bir şeye gerek kalmadı.', 'Başka bir kaynak daha eklenecek.'])
+    assert.match(cleanSummary(`- Kullanıcı sınav için kısa notlar istiyor.\n- ${keep}`), new RegExp(keep.replace(/\./g, '\\.')), keep);
+});
+
+test('okuma ilerlemesi: başlık değiştirilebilir (sıkıştırma kendi sözünü kullanır)', () => {
+  assert.equal(readingLabel({ total: 100, cache: 0, processed: 50, elapsedMs: 4000 }, 'eski mesajlar okunuyor'), 'eski mesajlar okunuyor %50 · yaklaşık 4 sn kaldı');
+  assert.equal(readingLabel({}, 'eski mesajlar okunuyor'), 'eski mesajlar okunuyor');
+});
+
+test('sonuç satırı: süzülmüş liste yeniden süzülmez (sayı, özet mesajındaki sayıyla aynı kalır)', () => {
+  const xs = [U('Fotosentez nedir?'), A('Işıkla besin üretimidir.'), U('koyu temaya geç', { cmd: true }), A('Tema koyu.', { via: 'Jarvis' }), U('özet çıkar', { cmd: true }), A('Kaynakların özeti: bitkiler ışıkla besin üretir.', { title: 'Özet' })];
+  const list = summarizable(xs);
+  assert.equal(list.length, 4);
+  /* süzülmüş listede komut balonu ("özet çıkar") cevabından koparsa yeniden süzmek onu gevezelik sayabilir: filtered bunu önler */
+  assert.match(compactStat(list, 'x'.repeat(10), { filtered: true }), /^4 mesaj \(/);
+  assert.match(compactStat(xs, 'x'.repeat(10)), /^4 mesaj \(/);
+  assert.match(compactStat([list[0], list[2]], 'ab', { filtered: true }), /^2 mesaj \(.* → 2 karakterlik özet$/);
+  assert.match(compactStat([list[0], list[2]], 'ab'), /^1 mesaj \(/, 'süzülmemiş çağrıda cevabı olmayan komut balonu sayılmaz');
+});
+
+test('yalın kip: "bunu not al" ve adresli kısa mesaj modele gitmeden tanınır; kendi notu, uzun soru ve YouTube karışmaz', () => {
+  for (const t of ['bunu not al', 'Bunu not al.', 'bunu nota ekle', 'şunu not et', 'bunu nota kaydet', 'bunu notlarıma ekle', 'bunu not alır mısın', 'onu notlara ekle lütfen', 'BUNU NOT AL', 'lütfen bunu not al',
+    'Jarvis, bunu not al', 'bunu not alırmısın', 'bunu not alabilir misin', 'bunu not alsana', 'bunu not olarak kaydeder misin', 'bunu da not al'])
+    assert.deepEqual(leanIntent(t), { kind: 'noteLast', explicit: false }, t);
+  /* cevabı açıkça gösteren cümle: her motorda modele gitmeden çalışır (iyelik ekli, uyandırma sözcüklü, "da"lı yazımlar da) */
+  for (const t of ['son cevabı notlara kaydet', 'cevabı nota kaydeder misin', 'son cevabı not al', 'bu cevabı not olarak kaydet', 'son yanıtı notlara ekle', 'bu mesajı nota kaydet', 'Son cevabı notlara kaydet.',
+    'son cevabını not al', 'Jarvis, son cevabı not al', 'hey class son cevabı notlara ekle', 'şimdi son cevabı not al', 'son cevabı da not al', 'son cevabı lütfen notlara kaydet', 'son yanıtını notlara kaydedebilir misin'])
+    assert.deepEqual(leanIntent(t), { kind: 'noteLast', explicit: true }, t);
+  assert.equal(leanIntent('bunu not olarak kaydeter misin'), null, 'yanlış yazım komut sayılmaz');
+  assert.deepEqual(leanIntent('https://example.com ne anlatıyor'), { kind: 'url', url: 'https://example.com' });
+  /* parantezle biten adres bozulmaz; yalnız eşi olmayan ")" atılır */
+  assert.deepEqual(leanIntent('https://tr.wikipedia.org/wiki/Merkür_(gezegen) ne anlatıyor'), { kind: 'url', url: 'https://tr.wikipedia.org/wiki/Merkür_(gezegen)' });
+  assert.deepEqual(leanIntent('(https://example.com/yazi) ne anlatıyor'), { kind: 'url', url: 'https://example.com/yazi' });
+  assert.deepEqual(leanIntent('https://example.com/a_(b)_c nedir'), { kind: 'url', url: 'https://example.com/a_(b)_c' });
+  assert.deepEqual(leanIntent('https://example.com adresine git'), { kind: 'url', url: 'https://example.com' }, '"git" fiili komut sayılmaz');
+  /* kod / komut sorusu, yerel adres ve gerçek olmayan adres sayfa okuma isteği değildir: modele gider */
+  for (const t of ['curl https://api.github.com ne yapar', 'git clone https://github.com/a/b.git komutu ne yapar', "fetch('https://api.example.com') neden hata veriyor", 'http://localhost:3000 açılmıyor neden',
+    'http ile https://... arasındaki fark nedir', 'http://192.168.1.1 açılmıyor', 'href="https://example.com" ne demek', 'wget https://example.com/a.zip nasıl kullanılır', 'npm install https://github.com/a/b neden olmuyor'])
+    assert.equal(leanIntent(t), null, JSON.stringify(t));
+  assert.equal(trimUrl('https://example.com/a?b=1.'), 'https://example.com/a?b=1');
+  assert.equal(trimUrl('https://example.com/yazi).'), 'https://example.com/yazi');
+  assert.equal(trimUrl('https://tr.wikipedia.org/wiki/Merkür_(gezegen)'), 'https://tr.wikipedia.org/wiki/Merkür_(gezegen)');
+  assert.equal(trimUrl('https://example.com/x_(y)),'), 'https://example.com/x_(y)');
+  assert.equal(trimUrl('https://example.com/liste]'), 'https://example.com/liste');
+  assert.deepEqual(leanIntent('https://example.com'), { kind: 'url', url: 'https://example.com' });
+  assert.deepEqual(leanIntent('bu sayfayı oku: https://example.com/a?b=1.'), { kind: 'url', url: 'https://example.com/a?b=1' });
+  assert.deepEqual(leanIntent('bu linki kaynak olarak ekle https://example.com/yol'), { kind: 'url', url: 'https://example.com/yol' });
+  for (const t of ['', 'https://youtu.be/abc123 kaynak ekle', 'https://www.youtube.com/watch?v=abc123 ne anlatıyor', 'not al: süt al', 'Kira ödemesi 5’inde diye not al', 'bunu aklında tut', 'bunu kopyala',
+    'bunu sesli oku', 'notlarımı özetle', 'bunu not almak ister misin', 'toplantıyı not al', 'bunu nota ekleme', 'merhaba', 'fotosentez nedir', 'bunu not al\nikinci satır',
+    'şu hatayı alıyorum: Failed to load resource https://cdn.x/y.js net::ERR_BLOCKED nasıl çözerim', 'https://example.com adresindeki sitenin tasarımına benzer bir site yapmak için hangi adımları izlemeliyim anlatır mısın'])
+    assert.equal(leanIntent(t), null, JSON.stringify(t));
 });

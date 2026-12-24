@@ -114,7 +114,8 @@ export function parseNoteTodo(text) {
   const s = stripWake(text);
   let m;
   if ((m = /^(?:hızlı\s+)?not\s*(?:al|et|ekle|yaz|düş)?\s*[:,-]\s*([\s\S]+)$/iu.exec(raw)) || (m = /^([\s\S]+?)\s*[,-]?\s*(?:diye\s+)?(?:not\s+(?:al|et|düş)|notlara\s+ekle|nota\s+ekle)$/iu.exec(raw))) {
-    const t = clean(m[1]); return t && !/^(?:bir|bunu|şunu)$/iu.test(t) ? { act: 'note', text: t } : null;
+    /* "bunu / son cevabı not al" içerik değil gösterimdir: yazısı "son cevabı" olan bir not açılmaz (son cevabı kaydetme: compact.js leanIntent) */
+    const t = clean(m[1]); return t && !/^(?:bir|bunu|şunu|onu|(?:(?:bu|son)\s+)?(?:cevab|yanıt|mesaj)(?:ı|ını)(?:\s+d[ae])?)$/u.test(t.toLocaleLowerCase('tr')) ? { act: 'note', text: t } : null;
   }
   if ((m = /^(?:yapılacaklar(?:a|ıma)?|yapılacaklar\s+listesine|yapılacaklar\s+listeme|görevlere|görevlerime|todo)\s*(?:ekle)?\s*[:,-]\s*([\s\S]+)$/iu.exec(raw))
     || (m = /^([\s\S]+?)\s+(?:yapılacaklara|yapılacaklarıma|yapılacaklar\s+listesine|yapılacaklar\s+listeme|görevlerime|görevlere)\s+ekle$/iu.exec(raw))
@@ -299,8 +300,12 @@ export function parseChain(text, parse = parseSmart) {
 
 /** Yazılan cümlenin Jarvis planı: { steps, rest } ya da null.
     Önce bütünü komut olan zincir; yoksa tek komut (not/hatırla içeriği "ve" ile bölünmesin diye); yoksa komut + sohbet kalanı. */
+/* "… ve son cevabı not al" / "… ve bunu not al": kalan kısım bir gösterimdir (son cevabı kaydet), not içeriği değil */
+const REF_NOTE = /^(?:bunu|şunu|onu|(?:(?:bu|son)\s+)?(?:cevab|yanıt|mesaj)(?:ı|ını))(?:\s+d[ae])?\s+(?:lütfen\s+)?(?:not\s+(?:al|et|düş|olarak)|(?:nota|notlara|notlarıma)\s)/u;
 export function planFor(text) {
   const ch = parseChain(text); if (ch && !ch.rest) return ch;
+  /* "koyu temaya geç ve son cevabı not al": bütün cümle "koyu temaya geç ve son cevabı" yazılı tek bir nota dönüşmesin; kalan sohbete (son cevabı kaydetme yoluna) gider */
+  if (ch && REF_NOTE.test(ch.rest.toLocaleLowerCase('tr'))) return ch;
   const one = parseSmart(text); if (one) return { steps: [{ ...one, said: String(text || '').trim() }], rest: '' };
   return ch;
 }
