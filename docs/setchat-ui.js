@@ -3,6 +3,7 @@
    Eski paneldeki her ayar burada: Görünüm, Yapay zekâ motoru, Sohbet, Veri ve yedek, Hakkında ve cihaz. */
 import { SECTIONS, CLASS_VER, ONOFF, strictSetting, numIn, normSet, quickItem, quickSetting } from './setchat.js';
 import { classStorage, hasFiles } from './storage.js';
+import { localModels } from './localonly.js';
 
 let X = null;
 const VIA = 'Ayarlar';
@@ -219,7 +220,7 @@ async function serverFlow(S, sec) {
   if (!isLocalHost()) { showSection(S, sec, 'Bu sayfa internetten açıldı. Yerel sunucu için Class’ı başlatıcıyla (windows.bat / linux.sh / mac.sh) aç; adres localhost olur.'); return true; }
   card.busy('Sunucu yoklanıyor…');
   let st, models;
-  try { const [s, m] = await Promise.all([getJSON('/api/llm/status'), getJSON('/api/llm/models')]); st = s; models = (m.models || []).map((x) => (typeof x === 'string' ? x : x.filename || x.name)).filter(Boolean); }
+  try { const [s, m] = await Promise.all([getJSON('/api/llm/status'), getJSON('/api/llm/models')]); st = s; models = localModels(m.models).map((x) => (typeof x === 'string' ? x : x.filename || x.name)).filter(Boolean); }
   catch (e) { card.busy(''); showSection(S, sec, `Sunucuya ulaşılamadı: ${e?.message || e}. Başlatıcı açık mı?`); return true; }
   card.busy('');
   if (!models.length) { showSection(S, sec, 'Sunucuda dil modeli yok. app/llm-models klasörüne bir .gguf model koy.'); return true; }

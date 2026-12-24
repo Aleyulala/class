@@ -1,4 +1,5 @@
 import { alternateRoles } from '../roles.js';
+import { modelFetch, ownServerLocal } from '../localonly.js';
 export function createHarnesses(options = {}) {
   const bridge = options.bridge || null;
   const fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
@@ -55,8 +56,9 @@ export function createHarnesses(options = {}) {
     offline: false,
     available: async () => !!(await detect()).server,
     complete: async (messages, opts = {}) => {
-      const res = await fetchImpl('/api/llm/chat', {
-        method: 'POST',
+      await ownServerLocal(opts.signal);
+      const res = await modelFetch('/api/llm/chat', {
+        method: 'POST', signal: opts.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: alternateRoles(messages), stream: false, temperature: opts.temperature, max_tokens: opts.maxTokens }),
       });

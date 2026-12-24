@@ -86,7 +86,7 @@ globalThis.window ||= {};
 window.defterHub ||= { server: async () => ({ ok: false }), gen: { apiCaps: () => ({}) } };
 const sse = (events) => new Response(events.map((e) => `data: ${typeof e === 'string' ? e : JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
 const nativeAgent = () => createAgent({
-  CFG: { api: { base: 'https://api.example.test/v1', key: 'test', model: 'reasoner' }, temperature: 0.3, maxTokens: 700 },
+  CFG: { api: { base: 'http://localhost:1234/v1', key: 'test', model: 'reasoner' }, temperature: 0.3, maxTokens: 700 },
   engine: { kind: 'openai' }, sources: () => [], searchMore: () => [], chatTask: async () => ({}), studyMaterial: async () => ({}), saveNote: async () => {}, addSource: async () => {},
 });
 const runAgent = async (agent) => {

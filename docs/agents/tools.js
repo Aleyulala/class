@@ -353,7 +353,7 @@ export function registerCoreTools(tools) {
     const prompt = cleanImagePrompt(briefPrompt(input.prompt, request, subject));
     const hubGen = globalThis.defterHub?.gen;
     const hasApiImage = Boolean(hubGen?.apiCaps?.()?.image);
-    const server = await ctx.harnesses.pick('server', 'api');
+    const server = Boolean(hubGen?.image) && (await ctx.harnesses.pick('server', 'api'));
 
     /* Sağlayıcı yoksa sahte görsel üretilmez. Yalnız açıkça poster istenirse çevrimdışı SVG poster yapılır. */
     /* WebGPU'lu tarayıcı: sunucusuz, cihazda üretim (docs/webimage.js, hubGen.image içinden) */
@@ -363,39 +363,17 @@ export function registerCoreTools(tools) {
       throw Object.assign(new Error('Görsel üretilemedi: bu tarayıcıda WebGPU (ekran kartı erişimi) yok ve bağlı bir görsel modeli de yok, bu yüzden sahte görsel gönderilmedi. Seçenekler: güncel Chrome ya da Edge’de aç (görsel tarayıcının içinde üretilir, kurulum gerekmez); ya da Class’ı PC’de yerel sunucuyla aç; ya da sohbete “sağlayıcı seç” yazıp Gemini anahtarını gir.'), { off: true });
     }
 
-    // Preferred path: defterHub.gen.image handles local auto-start/auto-swap AND OpenAI-compatible API
-    if (hubGen?.image) {
-      const res = await hubGen.image({
-        prompt,
-        neg: input.negative || '',
-        w: Number(input.width) || 512,
-        h: Number(input.height) || 512,
-        steps: Number(input.steps) || 0,
-        cfg: Number(input.cfg) || 0,
-      }, (t, p) => ctx.onPhase?.(t, p), ctx.signal);
-      const img = String(res?.img || '');
-      if (!img) throw new Error('Görsel modeli görsel döndürmedi.');
-      return { type: 'data', mime: 'image/png', filename: 'class-gorsel.png', content: img, dataUrl: img, prompt, size: Math.round(img.length * 0.75) };
-    }
-
-    // Direct server path (e.g. when running outside browser hub)
-    const result = await server.fetchApi('/api/images/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: ctx.signal,
-      body: JSON.stringify({
-        prompt,
-        negative_prompt: input.negative || '',
-        steps: Number(input.steps) || undefined,
-        cfg_scale: Number(input.cfg) || undefined,
-        width: Number(input.width) || 512,
-        height: Number(input.height) || 512,
-      }),
-    });
-    const raw = result?.image || result?.images?.[0] || '';
-    if (!raw) throw new Error('Görsel sunucusu görsel döndürmedi.');
-    const dataUrl = raw.startsWith('data:') ? raw : `data:image/png;base64,${raw}`;
-    return { type: 'data', mime: 'image/png', filename: 'class-gorsel.png', content: dataUrl, dataUrl, prompt, model: result?.model || '', size: Math.round(raw.length * 0.75) };
+    const res = await hubGen.image({
+      prompt,
+      neg: input.negative || '',
+      w: Number(input.width) || 512,
+      h: Number(input.height) || 512,
+      steps: Number(input.steps) || 0,
+      cfg: Number(input.cfg) || 0,
+    }, (t, p) => ctx.onPhase?.(t, p), ctx.signal);
+    const img = String(res?.img || '');
+    if (!img) throw new Error('Görsel modeli görsel döndürmedi.');
+    return { type: 'data', mime: 'image/png', filename: 'class-gorsel.png', content: img, dataUrl: img, prompt, size: Math.round(img.length * 0.75) };
   });
 
   tools.register('image.transcode', async (input) => {

@@ -6,7 +6,8 @@
      Sağlayıcı araçları desteklemezse kendiliğinden metin protokolüne geçer.
    - Çevrimdışı (yerel sunucu, tarayıcıdaki model): metin protokolü — model "ARAÇ {…}" satırıyla araç ister. */
 
-import { cloudErrorMessage, geminiFallback } from './providers.js';
+import { cloudErrorMessage } from './providers.js';
+import { modelFetch } from './localonly.js';
 import { sendFit } from './fitreq.js';
 import { reasoningOf, thinkSplitter, stripThink, dropThinkHead } from './thinkstream.js';
 import { promptProfile, foldTr } from './compact.js';
@@ -36,10 +37,11 @@ export function settle({ text = '', error = null, aborted = false, timedOut = fa
   if (error || /^(?:net|error)$/i.test(finish)) return { incomplete: 'net' };
   return /^(?:length|max_tokens)$/i.test(finish) ? { incomplete: 'length' } : {};
 }
-/* Ayara dokunulmadıysa (telefon 420, bilgisayar 700) çevrimiçi sağlayıcıda sınır geniş: 900'de uzun cevap yarım kalıyor, düşünen modelde cevaba sıra
-   gelmiyordu. Dakikalık hakkı dar ücretsiz sağlayıcılar (Groq, Cerebras…) büyük max_tokens'ı baştan reddeder; bu yüzden listede yoklar. */
-const ROOMY = { gemini: 8192, openai: 4096, openrouter: 2048 };
-export const outLimit = (set, provider = '', floor = 900) => Math.max(Number(set) || 0, floor, [0, 420, 700].includes(Number(set) || 0) ? ROOMY[provider] || 0 : 0);
+/* Ayara dokunulmadıysa (telefon 420, bilgisayar 700) bilgisayardaki sunucuda (server) sınır geniş: 900'de uzun cevap yarım kalıyor, düşünen modelde cevaba
+   sıra gelmiyordu. Tarayıcının içindeki modelde 900 kalır: yavaştır ve bağlamı dardır. */
+export const outLimit = (set, server = false, floor = 900) => Math.max(Number(set) || 0, floor, server && [0, 420, 700].includes(Number(set) || 0) ? 2048 : 0);
+/** Model ayrı bir programda mı (Class sunucusu, Ollama, LM Studio…), tarayıcının içinde mi? */
+export const onServer = (kind) => kind === 'openai' || kind === 'server';
 
 const CONT = /^(?:(?:tamam|peki|evet|olur|hadi|lutfen|ok) )*(?:(?:cevab(?:i|ina)|yazmaya|anlatmaya|(?:kaldigin|kaldigi) yerden|buradan|yarim kaldi) )?(?:devam(?: (?:et|edin|etsene|eder misin|edebilir misin))?|devam(?:i|ini)(?: (?:yaz|getir|anlat|ver|goster|nerede|gelsin)(?:ir misin|ar misin|sana|sene)?)?|geris(?:i|ini)(?: (?:yaz|getir|anlat|ver|nerede)(?:ir misin|ar misin|sana|sene)?)?|surdur|(?:(?:cumleyi|cevabi|yaziyi) )?(?:tamamla|bitir)|yarim kaldi)(?: lutfen)?$/;
 /** "devam et", "devamını yaz", "kaldığın yerden sürdür"… */
@@ -178,12 +180,8 @@ export function createAgent(d) {
   /* ---------- model çağrısı: OpenAI uyumlu, araç çağrılarıyla (akışlı) ---------- */
   async function callNative(messages, tools, { signal, onToken, onThink, onFinish, onAct }) {
     const C = d.CFG; const base = C.api.base.replace(/\/+$/, '');
-    const body = { model: C.api.model || undefined, messages, stream: true, temperature: C.temperature, max_tokens: outLimit(C.maxTokens, C.api.provider), ...(tools.length ? { tools: tools.map(schema), tool_choice: 'auto' } : {}) };
-    const send = (model) => sendFit(`${base}/chat/completions|${model || ''}`, { ...body, model }, (b) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify(b), signal }));
-    /* Class yönlendirici açıksa istek bağlı sağlayıcılar arasında yönlendirilir (yedeğe geçiş, soğuma…; app.js routedResponse) */
-    const routed = d.routed?.() ? await d.routedFetch(body, { signal, tools: tools.length > 0 }) : null;
-    const { res, model: used, fellBack } = routed ? { res: routed.res, model: body.model, fellBack: false } : await geminiFallback(base, body.model, send);
-    if (fellBack) d.toast?.(`${body.model} bu anahtarla kullanılamıyor (HTTP 404); ${used} ile devam edildi. Kalıcı yapmak için sohbete “modeli ${used} yap” yaz.`);
+    const body = { model: C.api.model || undefined, messages, stream: true, temperature: C.temperature, max_tokens: outLimit(C.maxTokens, true), ...(tools.length ? { tools: tools.map(schema), tool_choice: 'auto' } : {}) };
+    const res = await sendFit(`${base}/chat/completions|${body.model || ''}`, body, (b) => modelFetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify(b), signal }, b.model));
     if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status }); }
     let raw = '', usage = null, fault = null, fin = false; const calls = [];
     /* akıl yürüten modeller: düşünce ayrı alanda (reasoning_content / reasoning) ya da <think> içinde gelir; cevaba karışmaz */
@@ -221,7 +219,6 @@ export function createAgent(d) {
     put(sp.done());
     if (fault) throw fault;
     const text = stripThink(raw);
-    if (routed) d.routeDone?.(routed, text, usage);
     return { text, calls: calls.filter((c) => c.name).map((c, k) => ({ id: c.id || `call_${Date.now()}_${k}`, name: c.name, args: parseArgs(c.args) })) };
   }
   const parseArgs = (s) => { if (s && typeof s === 'object') return s; try { return JSON.parse(s || '{}') || {}; } catch { return {}; } };
@@ -283,7 +280,7 @@ export function createAgent(d) {
       const text = stripThink(all); return { text, calls: [], raw: text };
     }
     const f = textFilter(onToken);
-    await d.chatStream(messages, { signal, maxTokens: outLimit(d.CFG.maxTokens, d.engine?.kind === 'openai' ? d.CFG.api?.provider : ''), onToken: (t) => f.push(t), onThink, onFinish, onAct, onProgress, speed: true, turnAt });
+    await d.chatStream(messages, { signal, maxTokens: outLimit(d.CFG.maxTokens, onServer(d.engine?.kind)), onToken: (t) => f.push(t), onThink, onFinish, onAct, onProgress, speed: true, turnAt });
     f.done();
     const full = stripThink(f.text()); const c = findCall(full);
     return { text: c ? c.before : full, calls: c ? [{ id: `txt_${Date.now()}`, name: c.name, args: c.args }] : [], raw: full };
@@ -295,8 +292,7 @@ export function createAgent(d) {
     const lite = isLite();
     const c = lite ? null : await caps(); const tools = lite ? [] : TOOLS.filter((t) => t.avail(c));
     const key = `${d.CFG.api.base}|${d.CFG.api.model}`;
-    /* yönlendiricide kurul / boru hattı birden çok modele sorar: araç çağrısı yazıyla (ARAÇ satırı) yapılır, yanıtlar birleştirilebilsin */
-    let native = d.engine.kind === 'openai' && !nativeOff.has(key) && !d.routeMulti?.();
+    let native = d.engine.kind === 'openai' && !nativeOff.has(key);
     const x = { cites: [...(cites || [])], steps: [], signal };
     const base = messages[0]; const sysBase = base.content;
     const msgs = [...messages]; if (!lite) msgs[0] = { ...base, content: sysText(tools, native) + '\n\n' + sysBase };
@@ -312,7 +308,7 @@ export function createAgent(d) {
         if (native) r = await callNative(msgs, last ? [] : tools, { signal, onToken, ...hooks });
         else r = await callText(last ? [...msgs, { role: 'user', content: 'Araç sınırına ulaşıldı; artık araç kullanmadan kısaca cevap ver.' }] : msgs, { signal, onToken, ...hooks });
       } catch (e) {
-        if (native && !signal?.aborted && !live.text && [400, 404, 422].includes(e.status) && !(e.routed && e.status === 404) && turn === 0 && tools.length) { /* yönlendiricide 404 = model kilidi, araç desteği değil */ nativeOff.add(key); native = false; msgs[0] = { ...base, content: sysText(tools, false) + '\n\n' + sysBase }; live.text = ''; onLive.update(live); continue; }
+        if (native && !signal?.aborted && !live.text && [400, 404, 422].includes(e.status) && turn === 0 && tools.length) { nativeOff.add(key); native = false; msgs[0] = { ...base, content: sysText(tools, false) + '\n\n' + sysBase }; live.text = ''; onLive.update(live); continue; }
         throw e;
       }
       if (signal?.aborted) break;

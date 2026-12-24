@@ -2,7 +2,8 @@
    (göreve göre kategoriler, boyut/durum, indir/kullan, ölçüm, kendi GGUF'unu içe aktar).
    Yalnız gerçekten bilinen bilgi gösterilir: fiyat ve çıkış tarihi yalnız sağlayıcı verirse (ör. OpenRouter),
    yetenek etiketleri yalnız doğrulanınca. Canlı ses adayları kaynaklı doğrulama durumuyla, seçilemez biçimde listelenir. */
-import { isLocalBase, SIDE_NAME } from './providers.js';
+import { SIDE_NAME } from './providers.js';
+import { modelFetch, localModels } from './localonly.js';
 import { fold, numberOf, pickByText, searchWords, hasWords } from './onboard.js';
 import { pctOf, jobText } from './dlqueue.js';
 
@@ -141,7 +142,7 @@ async function serverItems() {
   try {
     const st = await getJSON('/api/llm/status').catch(() => ({}));
     const cur = String(st.settings?.model || '').split(/[\\/]/).pop();
-    const ms = (await getJSON('/api/llm/models')).models || [];
+    const ms = localModels((await getJSON('/api/llm/models')).models);
     return ms.map((m) => { const f = typeof m === 'string' ? m : m.filename || m.name; const name = (m.displayName || f).replace(/\.gguf$/i, ''); return {
       key: 'server:' + f, cat: ['chat'], side: 'local', name, id: f, icon: IC.chip, desc: 'Ajan: bu bilgisayarda yerel sunucuda (llama-server, GGUF) çalışır; GPU kullanabilir.', size: m.size || '',
       badges: ['Ajan', 'Yerel sunucu', 'Yüklü', f.split(/[\\/]/).pop() === cur && st.ready && A().engine.kind === 'server' ? 'Kullanılıyor' : ''].filter(Boolean), featured: false,
@@ -152,10 +153,10 @@ async function serverItems() {
 async function apiItems() {
   const C = A()?.CFG; const base = String(C?.api?.base || '').replace(/\/+$/, ''); if (!base || C?.api?.provider === 'router') return []; /* yönlendiricide model listesi yok: rota sohbetten seçilir */
   const host = (() => { try { return new URL(base).host; } catch { return base; } })();
-  const side = isLocalBase(base) ? 'local' : 'ai'; /* Ollama / LM Studio = ajan, çevrimiçi API = yapay zekâ */
+  const side = 'local';
   try {
-    const j = await getJSON(base + '/models', { headers: C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {} });
-    const rows = (j.data || j.models || []).slice(0, 400);
+    const r = await modelFetch(base + '/models', { headers: C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {} }); if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json(); const rows = localModels(j.data || j.models).slice(0, 400);
     return rows.map((m) => {
       const id = String(m.id || m.name || '').replace(/^models\//, ''); if (!id) return null;
       const pr = m.pricing && Number(m.pricing.prompt) >= 0 ? m.pricing : null;
@@ -185,7 +186,7 @@ async function mediaItems() {
   const out = [];
   await Promise.all(kinds.map(async ([cat, label, url]) => {
     try {
-      const ms = (await getJSON(url)).models || [];
+      const ms = localModels((await getJSON(url)).models);
       ms.slice(0, 20).forEach((m) => { const id = m.id || m.filename || m.name; out.push({ key: `media:${url}:${id}`, cat: [cat], side: 'local', name: m.name || id, id, icon: IC.media, desc: `${label} stüdyosunun yerel modeli. Sohbete yazarak kullanılır (ör. “${{ image: 'bir kedi resmi çiz', audio: 'seslendir: merhaba', music: 'sakin piyano müziği yap', video: 'gün batımı videosu oluştur' }[cat]}”).`, size: m.size || m.tierLabel || '', badges: ['Ajan', label, m.installed === false ? 'Yüklü değil' : 'Yüklü'], act: { label: 'Stüdyoyu aç', run: () => window.defterHub?.open({ image: 'image', audio: label.startsWith('Yazı') ? 'stt' : 'tts', music: 'music', video: 'video' }[cat]) } }); });
     } catch {}
   }));

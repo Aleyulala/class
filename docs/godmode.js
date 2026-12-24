@@ -2,11 +2,9 @@
    Model seçim ekranında yer almaz ve kalıcı bir "motor" değildir: yalnız yazıyla çalışır (chatcmd.js godmodeIntent):
      "godmode: soru" · "tüm modellere sor: soru" · "godmode aç" / "godmode kapat" · "godmode modelleri: gemini, groq, yerel".
    Sahte (mock) yanıt üretmez. Katılanlar yalnız gerçekten bağlı olanlardır:
-     1) açık model (tarayıcıdaki GGUF, yerel sunucu ya da seçili API sağlayıcısı),
-     2) bu tarayıcıda anahtarı kayıtlı çevrimiçi sağlayıcılar (istek doğrudan sağlayıcıya gider; anahtar başka yere gönderilmez),
-     3) yerel sunucuda (serve.cjs) GodMode ağ geçidi çalışıyorsa, onun .env'deki anahtarlarla çalışan sağlayıcıları
-        (anahtarlar sunucuda kalır; tarayıcıya yalnız "anahtar var/yok" bilgisi gelir). */
-import { PROVIDER_PRESETS, isLocalBase } from './providers.js';
+     1) açık model (tarayıcıdaki GGUF, Class sunucusu ya da bilgisayarındaki Ollama / LM Studio),
+     2) Class sunucusunun (serve.cjs) ağ geçidindeki yerel sunucular (Ollama, Colibri). Ağ geçidinin çevrimiçi sağlayıcıları alınmaz. */
+import { PROVIDER_PRESETS } from './providers.js';
 import { explainError } from './errtext.js';
 
 const el = (t, p = {}, ...k) => {
@@ -26,12 +24,12 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JS
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
 const SYSTEM = 'Türkçe, kısa ve doğru yanıt ver. Emin olmadığın yerde bunu açıkça söyle; uydurma kaynak, sayı ya da alıntı verme.';
-const GW_LOCAL = ['ollama', 'colibri']; /* ağ geçidinin yerel sunucuları: anahtar gerekmez ama çalışıp çalışmadığı bilinmez → yalnız adıyla seçilince katılır */
-const NAMES = { engine: 'Açık model', gemini: 'Gemini', openai: 'OpenAI', groq: 'Groq', openrouter: 'OpenRouter', ollama: 'Ollama', lmstudio: 'LM Studio', colibri: 'Colibri' };
+const GW_LOCAL = ['ollama', 'colibri']; /* ağ geçidinin yerel sunucuları: çalışıp çalışmadığı bilinmez → yalnız adıyla seçilince katılır */
+const NAMES = { engine: 'Açık model', ollama: 'Ollama', lmstudio: 'LM Studio', colibri: 'Colibri' };
 
 const state = {
-  sel: Array.isArray(lsGet(STORE_SEL, [])) ? lsGet(STORE_SEL, []) : [],
-  gateway: { online: false, probed: false, providers: [], deepgram: false, at: 0 },
+  sel: [].concat(lsGet(STORE_SEL, [])).filter((id) => NAMES[id]), /* 2.1.32'den kalan çevrimiçi adlar ayıklanır */
+  gateway: { online: false, probed: false, providers: [], at: 0 },
 };
 
 async function probeGateway({ force = false } = {}) {
@@ -44,12 +42,12 @@ async function probeGateway({ force = false } = {}) {
     clearTimeout(tm);
     const data = res.ok && /json/i.test(res.headers.get('content-type') || '') ? await res.json() : null;
     if (data?.ok && Array.isArray(data.providers)) {
-      Object.assign(g, { online: true, probed: true, at: Date.now(), deepgram: !!data.deepgram?.configured,
-        providers: data.providers.filter((p) => p && p.id && p.id !== 'mock').map((p) => ({ id: String(p.id), label: String(p.label || p.id), model: String(p.defaultModel || ''), configured: !!p.configured, local: p.tier === 'local-server' })) });
+      Object.assign(g, { online: true, probed: true, at: Date.now(),
+        providers: data.providers.filter((p) => GW_LOCAL.includes(p?.id) && p.tier === 'local-server').map((p) => ({ id: String(p.id), label: String(p.label || p.id), model: String(p.defaultModel || ''), configured: !!p.configured })) });
       return true;
     }
   } catch {}
-  Object.assign(g, { online: false, probed: true, at: Date.now(), providers: [], deepgram: false });
+  Object.assign(g, { online: false, probed: true, at: Date.now(), providers: [] });
   return false;
 }
 
@@ -60,19 +58,13 @@ function available() {
   const engOk = (eng.kind === 'wllama' && eng.wllama) || eng.kind === 'server' || (eng.kind === 'openai' && api.base);
   const curProv = eng.kind === 'openai' ? api.provider || '' : '';
   if (engOk) {
-    const local = eng.kind !== 'openai' || isLocalBase(api.base);
-    out.push({ id: 'engine', kind: 'engine', provider: curProv, side: local ? 'local' : 'ai',
+    out.push({ id: 'engine', kind: 'engine', provider: curProv,
       label: eng.kind === 'wllama' ? 'Tarayıcıdaki GGUF' : eng.kind === 'server' ? 'Yerel sunucu' : (PROVIDER_PRESETS.find((p) => p.id === curProv)?.name || 'API'),
       model: String(eng.kind === 'openai' ? api.model || '' : eng.label || '').replace(/^(API|Yerel sunucu) · /, '') });
   }
-  for (const p of PROVIDER_PRESETS) {
-    const key = CFG.apiKeys?.[p.id] || '';
-    if (!p.base || !key || isLocalBase(p.base) || p.id === curProv) continue;
-    out.push({ id: p.id, kind: 'api', provider: p.id, side: 'ai', label: p.name, model: p.model, base: p.base, key });
-  }
   for (const g of state.gateway.online ? state.gateway.providers : []) {
     if (!g.configured || out.some((x) => x.provider === g.id)) continue;
-    out.push({ id: g.id, kind: 'gateway', provider: g.id, side: g.local ? 'local' : 'ai', label: `${g.label.replace(/\s*\(.*\)$/, '')} · sunucu`, model: g.model, optIn: g.local });
+    out.push({ id: g.id, kind: 'gateway', provider: g.id, label: `${g.label.replace(/\s*\(.*\)$/, '')} · sunucu`, model: g.model, optIn: true });
   }
   return out;
 }
@@ -113,7 +105,7 @@ async function queryOne(tg, question, { history = [], context = '', signal } = {
 /** Soruyu hedeflere paralel sorar; her yanıt geldikçe onUpdate(panes) çağrılır. Tarayıcıdaki GGUF aynı anda tek iş yapabildiği için sona bırakılır. */
 async function runChatTurn(question, { history = [], context = '', signal, onUpdate, list } = {}) {
   const tgs = list || targets();
-  const panes = tgs.map((t, i) => ({ id: 'p' + (i + 1), target: t.id, provider: t.provider || t.id, providerLabel: t.label, model: t.model, side: t.side, base: t.base || '', status: 'loading', text: '', latencyMs: 0 }));
+  const panes = tgs.map((t, i) => ({ id: 'p' + (i + 1), target: t.id, provider: t.provider || t.id, providerLabel: t.label, model: t.model, status: 'loading', text: '', latencyMs: 0 }));
   const push = () => onUpdate?.(panes.map((x) => ({ ...x })));
   push();
   const run = async (i) => { const r = await queryOne(tgs[i], question, { history, context, signal }); Object.assign(panes[i], r, { model: r.model || panes[i].model }); push(); };
@@ -133,15 +125,6 @@ function paneError(r) {
 async function speakText(text) {
   const snippet = String(text || '').replace(/[*_`#>]/g, '').slice(0, 600).trim();
   if (!snippet) return;
-  if (state.gateway.online && state.gateway.deepgram) {
-    try {
-      const res = await fetch('/api/deepgram/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: snippet }) });
-      if (res.ok && /audio\//.test(res.headers.get('Content-Type') || '')) {
-        const url = URL.createObjectURL(await res.blob()); const a = new Audio(url);
-        a.onended = () => URL.revokeObjectURL(url); a.play().catch(() => {}); return;
-      }
-    } catch {}
-  }
   if ('speechSynthesis' in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(snippet); u.lang = 'tr-TR'; speechSynthesis.speak(u); return; }
   window.defterApp?.toast?.('Seslendirme bu tarayıcıda desteklenmiyor.');
 }
@@ -179,7 +162,6 @@ function renderChatMessage(m, { md, saveNote, toast } = {}) {
       el('div', { className: 'gmPaneCardHead' },
         el('div', { className: 'gmPaneTitle' }, el('b', { textContent: r.providerLabel || r.provider }), r.model ? el('code', { textContent: r.model }) : null),
         el('div', { className: 'gmPaneBadges' },
-          r.side ? el('span', { className: 'gmSideBadge ' + r.side, textContent: r.side === 'local' ? 'Ajan' : 'Yapay zekâ' }) : null,
           fastest && fastest.id === r.id ? el('span', { className: 'gmFastBadge', textContent: 'En hızlı' }) : null,
           r.latencyMs && r.status !== 'loading' ? el('span', { className: 'gmLatBadge', textContent: `${(r.latencyMs / 1000).toFixed(1)} sn` }) : null)),
       body, acts);
@@ -195,13 +177,13 @@ function renderChatMessage(m, { md, saveNote, toast } = {}) {
 /** "godmode" yazınca gösterilen durum metni (markdown) */
 function statusText({ on = false } = {}) {
   const all = available(); const now = targets(); const g = state.gateway;
-  const line = (x) => `- **${x.label}**${x.model ? ` · \`${x.model}\`` : ''} — ${x.side === 'local' ? 'ajan (yerel)' : 'yapay zekâ (çevrimiçi)'}${now.includes(x) ? '' : ' · _bu soruda yok_'}`;
+  const line = (x) => `- **${x.label}**${x.model ? ` · \`${x.model}\`` : ''}${now.includes(x) ? '' : ' · _bu soruda yok_'}`;
   return [
     `**GodMode** aynı soruyu bağlı bütün modellere sorar, yanıtları yan yana gösterir. Şu an: **${on ? 'açık' : 'kapalı'}**${state.sel.length ? ` · seçim: ${state.sel.map(nameOf).join(', ')}` : ' · seçim: bağlı olanların hepsi'}.`,
-    all.length ? `**Bağlı modeller (${now.length} tanesi katılır):**\n${all.map(line).join('\n')}` : '**Bağlı model yok.** Bir model yükle (model düğmesi) ya da sohbete “gemini anahtarımı kaydet” yaz.',
-    now.length === 1 ? '_Karşılaştırma için en az iki model gerekir; ikinci bir sağlayıcının anahtarını kaydet ya da bir yerel model yükle._' : '',
-    `Yerel sunucudaki GodMode ağ geçidi: ${g.online ? `bağlı (${g.providers.filter((p) => p.configured && !p.local).length} anahtarlı sağlayıcı)` : 'bağlı değil'}.`,
-    '**Nasıl kullanılır:** “godmode: soru” ya da “tüm modellere sor: soru” · “godmode aç” (sonraki mesajların hepsi) · “godmode kapat” · “godmode modelleri: gemini, groq, yerel” · “godmode modelleri: hepsi”.',
+    all.length ? `**Bağlı modeller (${now.length} tanesi katılır):**\n${all.map(line).join('\n')}` : '**Bağlı model yok.** “model seç” yazıp bir model seç.',
+    now.length === 1 ? '_Karşılaştırma için en az iki yerel model gerekir (ör. bilgisayarındaki Class sunucusu ve Ollama)._' : '',
+    `Yerel sunucudaki GodMode ağ geçidi: ${g.online ? `bağlı` : 'bağlı değil'}.`,
+    '**Nasıl kullanılır:** “godmode: soru” ya da “tüm modellere sor: soru” · “godmode aç” (sonraki mesajların hepsi) · “godmode kapat” · “godmode modelleri: yerel, ollama” · “godmode modelleri: hepsi”.',
   ].filter(Boolean).join('\n\n');
 }
 
