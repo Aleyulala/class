@@ -47,11 +47,12 @@ import { browserIntent } from './browser.js';
 import { createBrowserChat } from './browser-ui.js';
 import { model3dIntent, model3dInstallIntent, model3dMessages, extractProgram, fileSlug, fmtSize as fmt3dSize } from './agents/model3d.js';
 import { compactIntent, budgets as sumBudgets, summarizable, isChatter, transcriptChunks, summaryPrompt, cleanSummary, digest as sumDigest, summaryNote, lastSumIndex, contextWindow, promptLimit, fitMessages, compactStat, promptProfile, isSmallTalk, isAck, readingLabel, speedNote, autoDue, AUTO_MIN, leanIntent, trimUrl } from './compact.js';
-import { restoreRemoved, sameChat, undoOnce, retryIntent, storable, splitOverflow, windowStart, capHist, saveGap, heavyBytes, CHAT_MAX, HIST_MAX } from './chatsafe.js';
+import { restoreRemoved, sameChat, undoOnce, retryIntent, storable, cutRow, splitOverflow, windowStart, capHist, saveGap, heavyBytes, CHAT_MAX, HIST_MAX } from './chatsafe.js';
 import { attachIntent, attachHelp } from './attachcmd.js';
 import { APP_ACTS, APP_MODEL_OK, APP_MOVES, almostApp, pickByName, flatName, countHits, snippetOf, pickColor } from './appcmd.js';
 import { rulesFor } from './sysrules.js';
 import { homePlace, fromSources, HOME_NONE } from './homecmd.js';
+import { pullLinks, LINK_MARK } from './links.js';
 import { helpNode, helpText, HELP_SAY } from './help.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -265,6 +266,11 @@ function search(query, sources, k = 6) {
 function esc(s) { return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 /* Sohbette uzun kod kutusu kısaltılmış gelir; "Tümünü göster" açar (iç kaydırma yok). Açılanlar sohbet yeniden çizilince de açık kalır. */
 const codeOpen = new Set();
+document.addEventListener('click', async (e) => {
+  const c = e.target.closest?.('.codeCopy'), code = c?.closest('.codeBlock')?.querySelector('pre code'); if (!code) return;
+  const ok = await navigator.clipboard?.writeText(code.textContent).then(() => true, () => false);
+  c.textContent = ok ? 'Kopyalandı' : 'Kopyalanamadı'; setTimeout(() => { c.textContent = 'Kopyala'; }, 1400);
+});
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('.codeMore'); const cb = b?.closest('.codeBlock'); if (!cb) return;
   const open = cb.classList.toggle('open'); const k = cb.dataset.k;
@@ -276,7 +282,8 @@ document.addEventListener('click', (e) => {
 const ITALIC_RX = /(^|[\s(“"'])([_*])(?=\S)([^_*\n]*?\S)\2(?=$|[\s.,;:!?)”"'])/g;
 function md(text) {
   const lines = String(text ?? '').split('\n'); let html = '', list = null, fence = '', codeLines = [];
-  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(ITALIC_RX, '$1<i>$3</i>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[(\d{1,2})\]/g, '<span class="cite-chip" role="button" tabindex="0" data-n="$1" title="Kaynağı göster">$1</span>');
+  const fmt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(ITALIC_RX, '$1<i>$3</i>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[(\d{1,2})\]/g, '<span class="cite-chip" role="button" tabindex="0" data-n="$1" title="Kaynağı göster">$1</span>');
+  const inline = (s) => { const { text: t, links } = pullLinks(s); return links.length ? fmt(t).replace(LINK_MARK, (_, i) => { const x = links[i]; return `<a class="mdA" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.url)}">${x.label ? fmt(x.label) : esc(x.url)}</a>`; }) : fmt(t); };
   let tbl = null; /* markdown tablosu: | a | b | satırları (ikinci satır |---|---| ise ilk satır başlık) */
   const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
   const flushTbl = () => {
@@ -289,7 +296,7 @@ function md(text) {
   const renderCode = (hint, code) => {
     const key = String(hint || '').toLowerCase();
     const lang = LANGUAGES.find((l) => l.id === key || l.label.toLowerCase() === key || l.ext.includes(key)) || detectLanguage('', code);
-    html += codeHtml(code, lang, lang?.label || hint || 'Kod', { fold: true, open: codeOpen.has(codeKey(code)) });
+    html += codeHtml(code, lang, lang?.label || hint || 'Kod', { fold: true, copy: true, open: codeOpen.has(codeKey(code)) });
   };
   for (const raw of lines) {
     const fl = raw.match(/^\s*```([\w+-]*)\s*$/);
@@ -309,6 +316,7 @@ function md(text) {
     flushTbl();
     if ((m = l.match(/^\s*#{1,4}\s+(.*)/))) { close(); html += `<h4>${inline(m[1])}</h4>`; }
     else if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += `<li>${inline(m[1])}</li>`; }
+    else if ((m = l.match(/^\s*>\s?(.*)/))) { if (list !== 'blockquote') { close(); html += '<blockquote>'; list = 'blockquote'; } if (m[1].trim()) html += `<p>${inline(m[1])}</p>`; }
     else if ((m = l.match(/^\s*(\d+)[.)]\s+(.*)/))) { if (list !== 'ol') { close(); html += '<ol>'; list = 'ol'; } html += `<li>${inline(m[2])}</li>`; }
     else if (!l.trim()) close();
     else { close(); html += `<p>${inline(l)}</p>`; }
@@ -792,7 +800,7 @@ function renderChat() {
   if (pane !== 'chat') renderPane();
   $('#panelChat')?.classList.toggle('chEmpty', !thr && !chat.length); /* boş sohbette aranacak mesaj yok: üst arama gizli */
   paintSearch();
-  if (thr) { renderThread(box); markVitrin(); box.scrollTop = box.scrollHeight; updateChatRail(); return; }
+  if (thr) { renderThread(box); markVitrin(); toLast(box); updateChatRail(); return; }
   if (!chat.length) {
     /* boş sohbet: kısa karşılama + tek sıra komut (dokununca sohbete gider). Bütün örnekler yardım kartında (help.js) */
     const w = el('div', { className: 'welcome', innerHTML: '<h3>' + (nb?.general ? 'Ne istersen sor' : 'Kaynaklarınla sohbet et') + '</h3><p>Sorunu yaz ya da ataş düğmesiyle dosya ekle (PDF, Word, metin, görsel).</p><p class="small">Yapabildiklerimi görmek için <span class="nw">“yardım” yaz.</span></p>' });
@@ -811,7 +819,7 @@ function renderChat() {
   }
   paintNoHit(); paintLast(box);
   markVitrin(); /* oynayan ses / videonun kartında yeniden "Oynatılıyor" */
-  box.scrollTop = box.scrollHeight; updateChatRail();
+  toLast(box); updateChatRail();
 }
 /** İşlem düğmeleri hep açık duran mesaj: en alttaki görünür cevap. */
 function paintLast(box = $('#msgs')) {
@@ -834,6 +842,31 @@ const thRoot = (m) => (m.th && byId(m.th) ? m.th : null); /* kökü silinmiş ya
 const thReplies = (id) => chat.filter((x) => x.th === id);
 const thOk = (m) => !m.live && !m.card && !['cmds', 'help', 'topics'].includes(m.kind) && !thRoot(m);
 const whoOf = (m) => (m.role === 'user' ? 'Sen' : 'Class');
+/* Sohbeti kaydıran öğe: çoğu ekranda #msgs; alçak ekranda (yan çevrilmiş telefon, kısa pencere) sohbet tek parça kayar, o zaman panel ya da sütunlar.
+   Önceden her yer #msgs'i kaydırıyordu: alçak ekranda defter en eski mesajdan açılıyor, yeni cevap ekranın altında kalıyordu. */
+function chatScr() {
+  const b = $('#msgs');
+  for (let n = b; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 1) return n; }
+  return b;
+}
+/* cevap akarken kullanıcı yukarıda okuyorsa görünüm en alta çekilmez; alta yakınsa akışı izler */
+const nearEnd = (px = 160, b = chatScr()) => !b || b.scrollHeight - b.scrollTop - b.clientHeight < px;
+let atEnd = true; /* kullanıcı sohbetin sonunda mı: klavye açılınca ya da telefon dönünce de sonda kalsın */
+let scrNow = null, scrH = 0; /* son ölçülen kaydırma alanı: boyu ya da kendisi değiştiyse gelen "scroll" kullanıcıdan değildir */
+const noteEnd = () => { const b = chatScr(); if (scrNow && (b !== scrNow || b.clientHeight !== scrH)) return; atEnd = nearEnd(160, b); };
+function toEnd() { const b = chatScr(); b.scrollTop = b.scrollHeight; atEnd = true; }
+/** Çizim bitince görünecek yer: son mesaj. Ekrandan uzun yardım kartı başından gösterilir (başlık ve konu düğmeleri üstte kalmasın). */
+function toLast(box) {
+  toEnd();
+  const n = byKind(box, 'help'), b = n && chatScr(); if (!n || n.offsetHeight <= b.clientHeight - 8) return;
+  n.scrollIntoView({ block: 'start' }); atEnd = false;
+}
+const byKind = (box, kind) => { const m = chat[chat.length - 1]; return m?.kind === kind && !m.live ? box.querySelector(`.msg[data-mid="${CSS.escape(m.id || '')}"]`) : null; };
+for (const s of ['#msgs', '#panelChat', '#cols']) $(s)?.addEventListener('scroll', noteEnd, { passive: true });
+if (typeof ResizeObserver === 'function') {
+  const ro = new ResizeObserver((es) => { const b = chatScr(), moved = b !== scrNow || b.clientHeight !== scrH; scrNow = b; scrH = b.clientHeight; if (nb && atEnd && moved && es.length) toEnd(); });
+  for (const s of ['#msgs', '#panelChat', '#cols']) if ($(s)) ro.observe($(s));
+}
 const quoteOf = (m) => ({ id: m.id, who: whoOf(m), text: snip(m.text || m.atts?.map((a) => a.name).join(', ')) });
 /* yeni düşen mesajı o anki konuya bağla: iş sürüyorsa işin başladığı konu, yoksa açık konu */
 function thTag() {
@@ -843,7 +876,7 @@ function thTag() {
 function openThread(id, { focus = false } = {}) {
   const m = byId(id); if (!m) return false;
   thTag(); thr = m.id; replyTo = quoteOf(m); paintReplyBar(); if (pane !== 'chat') setPane('chat');
-  renderChat(); setTab('chat'); $('#msgs').scrollTop = 0; $('#msgs .tpNav')?.scrollIntoView({ block: 'start' });
+  renderChat(); setTab('chat'); atEnd = false; chatScr().scrollTop = 0; $('#msgs .tpNav')?.scrollIntoView({ block: 'start' });
   if (focus) $('#q').focus({ preventScroll: true });
   return true;
 }
@@ -1039,8 +1072,8 @@ function moreMenuItems() {
     '-',
     { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
     { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
-    { label: 'En üste çık', icon: 'up', run: () => { setPane('chat'); $('#msgs').scrollTo({ top: 0, behavior: 'smooth' }); } },
-    { label: 'En alta in', icon: 'down', run: () => { setPane('chat'); $('#msgs').scrollTo({ top: $('#msgs').scrollHeight, behavior: 'smooth' }); } },
+    { label: 'En üste çık', icon: 'up', run: () => { setPane('chat'); chatScr().scrollTo({ top: 0, behavior: 'smooth' }); } },
+    { label: 'En alta in', icon: 'down', run: () => { setPane('chat'); const s = chatScr(); s.scrollTo({ top: s.scrollHeight, behavior: 'smooth' }); } },
     ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
   ];
 }
@@ -1347,11 +1380,9 @@ function msgMenu(anchor, m, i) {
   showMenu(anchor, items);
 }
 /* yeniden çizimde görünüm en alta fırlamasın (sabitle, sil, geri al) */
-const keepScroll = (fn) => { const b = $('#msgs'), y = b.scrollTop; fn(); b.scrollTop = y; };
-/* cevap akarken kullanıcı yukarıda okuyorsa görünüm en alta çekilmez; alta yakınsa akışı izler */
-const nearEnd = (b) => !b || b.scrollHeight - b.scrollTop - b.clientHeight < 160;
+const keepScroll = (fn) => { const b = chatScr(), y = b.scrollTop; fn(); b.scrollTop = y; noteEnd(); };
 /* cevap bitince / araç adımı değişince liste yeniden çizilir: kullanıcı yukarıda okuyorsa yerinde kalır, alta yakınsa sona iner */
-const renderStay = () => (nearEnd($('#msgs')) ? renderChat() : keepScroll(renderChat));
+const renderStay = () => (nearEnd() ? renderChat() : keepScroll(renderChat));
 /* Mesajı sil: onay sorulmaz; silinen mesaj (ve konu yanıtları) birkaç saniye "Geri al" ile eski yerine döner. */
 /** Mesajı (konuysa yanıtlarıyla) siler. Dönen: geri alan işlev; hem bildirimdeki düğme hem sohbete yazılan "geri al" onu kullanır.
     cmd: silme yazılı komutla geldi; işlem geçmişine Jarvis yürütücüsü yazar (yoksa buradan yazılır). */
@@ -1554,12 +1585,22 @@ function closePlus(focus = false) {
   plusPop.hidden = true; plusBtn.setAttribute('aria-expanded', 'false'); plusBtn.classList.remove('on');
   if (focus) plusBtn.focus({ preventScroll: true });
 }
+/* Ana sayfada balon aşağı açılır: alt çubuğun altında kalan seçenek olmasın. Önce sayfa balon sığacak kadar kaydırılır, yine sığmıyorsa balon içinde kayar. */
+function fitPlus() {
+  if (!plusPop.closest('#homeBox')) return;
+  const bar = $('.mobC')?.getBoundingClientRect(), vv = window.visualViewport, bot = Math.min(bar?.height ? bar.top : innerHeight, vv ? vv.height + vv.offsetTop : innerHeight) - 8;
+  let r = plusPop.getBoundingClientRect(); const home = $('#home'), top = home.getBoundingClientRect().top;
+  if (r.bottom > bot) { const room = plusBtn.getBoundingClientRect().top - Math.max(top, 0) - 8; if (room > 0) home.scrollBy({ top: Math.min(r.bottom - bot, room) }); r = plusPop.getBoundingClientRect(); }
+  if (r.bottom > bot) plusPop.style.maxHeight = Math.floor(Math.max(120, bot - r.top) * (plusPop.offsetHeight / (r.height || 1))) + 'px'; /* yazı büyütülmüşse kutunun kendi ölçeği */
+}
 function openPlus() {
   closeRx(); closeMenu();
   plusPop.hidden = false; plusBtn.setAttribute('aria-expanded', 'true'); plusBtn.classList.add('on');
-  /* dar ekranda balon sağa taşmasın */
+  /* dar ekranda balon sağa taşmasın (açılış hareketi ölçümü küçültmesin diye ölçerken durur) */
+  plusPop.style.maxHeight = ''; plusPop.style.animation = 'none';
   plusPop.style.removeProperty('--px'); const r = plusPop.getBoundingClientRect(); const over = r.right - (innerWidth - 8);
   if (over > 0) plusPop.style.setProperty('--px', -Math.ceil(over) + 'px');
+  fitPlus(); plusPop.style.animation = '';
   if (!matchMedia('(pointer: coarse)').matches) plusItems()[0]?.focus({ preventScroll: true });
 }
 if (plusBtn && plusPop) {
@@ -1577,7 +1618,7 @@ if (plusBtn && plusPop) {
     else if (e.key === 'Tab') closePlus();
   }, true);
 }
-function setRx(m, e) { m.rx = m.rx === e ? '' : e; if (!m.rx) delete m.rx; const y = $('#msgs').scrollTop; renderChat(); $('#msgs').scrollTop = y; persistChat(); }
+function setRx(m, e) { m.rx = m.rx === e ? '' : e; if (!m.rx) delete m.rx; keepScroll(renderChat); persistChat(); }
 
 /* Yanıtla (XML: bttNativeReply): ana akışta mesajın konusunu açar ve yazma kutusuna geçer;
    konunun içinde köke Yanıtla → konuya yanıt, bir yanıta Yanıtla → alıntılı yanıt (yine aynı konuda) */
@@ -1763,18 +1804,19 @@ async function openHist() {
 }
 /* Sohbet kaydı (chatsafe.js). Açık sohbet artık son 60 mesajla kesilmez: CHAT_MAX mesaja dek hepsi saklanır; aşılınca en eski bölüm silinmez,
    Konular'a "Eski bölüm" olarak taşınır. Yazılmakta olan cevabın o ana dek gelen kısmı da saklanır: sayfa kapanırsa soru ve yarım cevap kalır. */
+const chatRows = () => { const rows = storable(chat), cut = busy ? cutRow(rows) : null; return cut ? [...rows, cut] : rows; };
 async function persistChat() {
   try {
     if (!nb) return;
     /* eski bölümü Konular’a taşıma aksarsa açık sohbetin kaydı yine de yapılır (taşıma bir sonraki kayıtta yeniden denenir) */
     if (!busy && !thr && chat.length > CHAT_MAX) {
       const id = nb.id;
-      await DB.set('chat:' + id, storable(chat)); /* önce olduğu gibi kaydedilir: taşıma sürerken defter değişirse turun son hâli kaybolmasın */
+      await DB.set('chat:' + id, chatRows()); /* önce olduğu gibi kaydedilir: taşıma sürerken defter değişirse turun son hâli kaybolmasın */
       try { await spillOld(); } catch (e) { console.warn('Eski bölüm taşınamadı:', e); }
       if (nb?.id !== id) return; /* defter bu arada değişti: kaydı yukarıda yapıldı (taşınanları spillOld o kayıttan çıkardı) */
     }
     if (!nb) return;
-    await DB.set('chat:' + nb.id, storable(chat)); await touchNb();
+    await DB.set('chat:' + nb.id, chatRows()); await touchNb();
   } catch (e) { console.warn('Sohbet kaydedilemedi:', e); toast('Sohbet cihaza kaydedilemedi; depolama dolu ya da kısıtlı olabilir.'); }
 }
 /* cevap akarken ara kayıt: en çok 3 saniyede bir (her sözcükte yazmak telefonu yorar). Sohbette görsel / ses / video varsa her kayıt onları da
@@ -2142,7 +2184,7 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
     chat.push(reply); renderChat(); persistChat(); /* soru hemen kaydedilir: sayfa kapanırsa kaybolmaz */
     const node = () => { const n = $(`#msgs .msg[data-mid="${reply.id}"]`); return n?.querySelector('.mBd') || n || el('div'); };
     const sub = (s) => $(`#msgs .msg[data-mid="${reply.id}"] ${s}`);
-    const paint = () => { const b = $('#msgs'), near = nearEnd(b); node().innerHTML = md(reply.text); if (b && near) b.scrollTop = b.scrollHeight; };
+    const paint = () => { const near = nearEnd(); node().innerHTML = md(reply.text); if (near) toEnd(); };
     const paintNote = () => { const n = sub('.mWait'); if (n) { n.innerHTML = reply.note ? md(reply.note) : ''; n.hidden = !reply.note; } };
     const setSec = (s) => { const n = sub('.mLiveSec'); if (n) n.textContent = `${s} sn`; };
     ticker = setInterval(() => {
@@ -2278,7 +2320,8 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   const ctl = beginTask('asistan'); if (!ctl) return null;
   ctxSay(cites.length ? `${cites.length} kaynak parçası kullanılıyor` : '');
   chat.push({ id: uid(), at: Date.now(), role: 'user', text: question, ...(rq ? { reply: rq } : {}), ...(atts?.length ? { atts } : {}) });
-  thTag(); persistChat(); /* soru hemen kaydedilir: sayfa kapanırsa kaybolmaz. Konu açıksa etiketi kayıttan önce verilir: soru yeniden açılışta konusunun içinde durur */
+  thTag(); renderChat(); /* gönderince görünüm soruya iner (yukarıda okurken ya da uzun bir cevabın konusundayken soru ekranın altında kalıyordu) */
+  persistChat(); /* soru hemen kaydedilir: sayfa kapanırsa kaybolmaz. Konu açıksa etiketi kayıttan önce verilir: soru yeniden açılışta konusunun içinde durur */
   const node = (m) => $(`#msgs .msg[data-mid="${m.id}"] .mBd`);
   const sub = (m, s) => $(`#msgs .msg[data-mid="${m.id}"] ${s}`);
   /* Bekçi (thinkstream.js): saniye sayacı işin başından beri sayar; düşünen modelde "akıl yürütüyor (N karakter)" görünür;
@@ -2290,16 +2333,16 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
   const act = () => { lastAct = Date.now(); };
   const paintNote = (m) => {
     const n = sub(m, '.mWait'); if (!n) return;
-    const box = $('#msgs'), near = box && box.scrollHeight - box.scrollTop - box.clientHeight < 240; /* kullanıcı yukarıda okuyorsa kaydırma */
+    const near = nearEnd(240); /* kullanıcı yukarıda okuyorsa kaydırma */
     n.innerHTML = m.note ? md(m.note) : ''; n.hidden = !m.note;
-    if (m.note && near) box.scrollTop = box.scrollHeight;
+    if (m.note && near) toEnd();
   };
   const paintThink = (m) => { if (m.text) return; const n = node(m); if (!n) return; let th = n.querySelector('.agThink'); if (!th) { n.innerHTML = '<span class="agThink"></span>'; th = n.firstChild; } th.textContent = thinkLabel({ chars: thinkN }); };
   const onLive = {
     start: () => { const m = { id: uid(), role: 'assistant', text: '', live: true, at: Date.now() }; chat.push(m); renderStay(); paintThink(m); liveEmit(m, 'start'); cur = m; act(); got = false; hinted = false; reading = false; thinkN = 0; finish = ''; return m; },
     /* yerel model soruyu okurken: gerçek ilerleme ("Model soruyu okuyor… %N · yaklaşık M sn kaldı"); "gecikiyor" notu gerekmez */
     progress: (m, p) => { act(); reading = true; if (m.note) { delete m.note; paintNote(m); } if (m.text || thinkN) return; const n = node(m); if (!n) return; let th = n.querySelector('.agThink'); if (!th) { n.innerHTML = '<span class="agThink"></span>'; th = n.firstChild; } th.textContent = readingLabel(p); },
-    update: (m) => { act(); got = true; if (m.note) { delete m.note; paintNote(m); } const n = node(m); if (n) { const b = $('#msgs'), near = nearEnd(b); n.innerHTML = md(m.text); if (near) b.scrollTop = b.scrollHeight; } liveEmit(m, 'update'); persistSoon(); },
+    update: (m) => { act(); got = true; if (m.note) { delete m.note; paintNote(m); } const n = node(m); if (n) { const near = nearEnd(); n.innerHTML = md(m.text); if (near) toEnd(); } liveEmit(m, 'update'); persistSoon(); },
     close: (m) => { cur = null; toolsRan = true; delete m.live; delete m.note; liveEmit(m, 'close'); if (!m.text.trim()) { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); } renderStay(); },
     think: (m, t) => { act(); got = true; thinkN += String(t || '').length; if (m.note) { delete m.note; paintNote(m); } paintThink(m); },
     finish: (_m, f) => { finish = f || finish; },
@@ -4231,7 +4274,7 @@ async function sciAsk(t, mode = 'fast') {
   return chatTask({ cmd: t, via: 'Bilimsel araştırma', label: `${SCI_MODES[mode].label} araştırma`, run: async (set, signal) => {
     const m = chat[chat.length - 1];
     m.kind = 'research'; m.text = ''; m.sci = { mode, question: t, steps: [], papers: [], phase: 'plan' };
-    const paint = () => { const n = $(`#msgs .msg[data-mid="${m.id}"] .mBd`); if (n) { n.replaceChildren(researchNode(m, sciDeps)); const b = $('#msgs'); if (b && b.scrollHeight - b.scrollTop - b.clientHeight < 160) b.scrollTop = b.scrollHeight; } };
+    const paint = () => { const n = $(`#msgs .msg[data-mid="${m.id}"] .mBd`); if (n) { n.replaceChildren(researchNode(m, sciDeps)); if (nearEnd()) toEnd(); } };
     let raf = 0; const later = () => { bumpActivity(); if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (m.live) paint(); }); };
     paint();
     const stream = hasModel ? async (msgs, o) => { let txt = ''; await chatStream(msgs, { signal: o.signal, maxTokens: Math.max(700, CFG.maxTokens || 0), onToken: (x) => { txt += x; m.text = txt; later(); }, onUsage: (u) => usage.add({ ...u, kind: 'araştırma', label: engine.label || CFG.engine }) }); return txt; } : null;
@@ -6686,7 +6729,7 @@ async function addSourceExt(title, text, kind, lang, extra) { if (!nb) throw new
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { mediaApi: () => (CFG.api.provider === ROUTER_ID ? routeMediaApi() : null), router: { on: () => routerOn(), state: () => RS, cfg: () => RT() }, pickProvider: () => { if (!nb) return false; providerCard(); return true; }, modelPickCard, onboard: { start: (o) => startOnboarding(o), alive: () => onbAlive(), answer: (t) => onbAnswer(t) }, askInstall, onModelLoad: (f) => { dlSubs.add(f); return () => dlSubs.delete(f); }, downloads: { add: (id, o) => downloadPreset(id, o), use: (id) => usePreset(id), cancel: (jid) => DLQ.cancel(jid), get: (jid) => DLQ.get(jid), list: () => DLQ.list(), on: (f) => DLQ.on(f), whenDone: (jid) => DLQ.whenDone(jid), cached: (force) => cachedModelMap(force), presetCached: (id) => presetCached(PRESETS.find((x) => x.id === id)), job: presetJob, webImage: { add: (o) => downloadWebImage(o), use: () => useWebImage(), cached: () => webImgCached(), job: WEBIMG_JOB } }, noteText,
+window.defterApp = { chatBox: () => chatScr(), mediaApi: () => (CFG.api.provider === ROUTER_ID ? routeMediaApi() : null), router: { on: () => routerOn(), state: () => RS, cfg: () => RT() }, pickProvider: () => { if (!nb) return false; providerCard(); return true; }, modelPickCard, onboard: { start: (o) => startOnboarding(o), alive: () => onbAlive(), answer: (t) => onbAnswer(t) }, askInstall, onModelLoad: (f) => { dlSubs.add(f); return () => dlSubs.delete(f); }, downloads: { add: (id, o) => downloadPreset(id, o), use: (id) => usePreset(id), cancel: (jid) => DLQ.cancel(jid), get: (jid) => DLQ.get(jid), list: () => DLQ.list(), on: (f) => DLQ.on(f), whenDone: (jid) => DLQ.whenDone(jid), cached: (force) => cachedModelMap(force), presetCached: (id) => presetCached(PRESETS.find((x) => x.id === id)), job: presetJob, webImage: { add: (o) => downloadWebImage(o), use: () => useWebImage(), cached: () => webImgCached(), job: WEBIMG_JOB } }, noteText,
   /* Model seçimindeki "Bağla / Geç": anahtar yoksa güvenli anahtar kartı, varsa doğrudan geçiş (sonuç sohbete yazılır) */
   connectProvider: (id) => {
     const p = presetOf(id); if (!nb || !p) return false;

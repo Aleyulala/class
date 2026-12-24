@@ -28,6 +28,13 @@ export function storable(list) {
   }
   return out;
 }
+/** Cevap (ya da iş) sürerken yapılan kayıtta son satır karşılıksız bir soruysa arkasına konan satır. Tur bitince kayıt yeniden yazılır ve bu satır
+    kalmaz; sayfa arada kapanırsa defter açılınca "Yeniden dene" düğmesiyle görünür (önceden soru sessizce cevapsız kalıyordu). */
+export function cutRow(rows) {
+  const q = rows?.[rows.length - 1];
+  if (!q || q.role !== 'user' || !(q.text || q.atts?.length)) return null;
+  return { id: `${q.id}-cut`, role: 'assistant', err: true, cut: true, at: q.at, ...(q.th ? { th: q.th } : {}), text: q.cmd ? 'İş bitmeden sayfa kapandı.' : 'Cevap gelmeden sayfa kapandı.' };
+}
 
 /** Saklama sınırı aşıldıysa en eski bölümü ayırır. Dönen: { keep, moved, before }.
     - En son özet mesajı (sum) açık sohbette kalır: model eski bölümü ondan hatırlar.

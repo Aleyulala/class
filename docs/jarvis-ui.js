@@ -167,7 +167,7 @@ async function run(c, { voice = false, by = '' } = {}) {
     case 'models': { window.defterModels?.open?.('chat'); const ok = !!window.defterModels?.isOpen?.(); return { text: ok ? 'Modeller açıldı.' : 'Modeller açılamadı.', quiet: ok, ok, undo: ok ? () => window.defterModels?.close?.() : null }; }
     case 'sources': app?.setTab?.('sources'); return { text: 'Kaynaklar.', quiet: true };
     case 'chat': app?.setTab?.('chat'); return { text: 'Sohbet.', quiet: true };
-    case 'top': case 'bottom': { const m = app?.current?.() ? $('#msgs') : $('#home'); const sc = m?.closest('.scroll, .chatScroll') || m; (sc || document.scrollingElement)?.scrollTo?.({ top: c.act === 'top' ? 0 : 1e9, behavior: 'smooth' }); return { text: '', quiet: true }; }
+    case 'top': case 'bottom': { const m = app?.current?.() ? app.chatBox?.() || $('#msgs') : $('#home'); const sc = m?.closest('.scroll, .chatScroll') || m; (sc || document.scrollingElement)?.scrollTo?.({ top: c.act === 'top' ? 0 : 1e9, behavior: 'smooth' }); return { text: '', quiet: true }; }
     case 'fullscreen': try { await document.documentElement.requestFullscreen(); } catch { return { text: 'Tarayıcı tam ekrana izin vermedi.', ok: false }; } return { text: '', quiet: true, undo: () => document.fullscreenElement && document.exitFullscreen() };
     case 'exitFullscreen': try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* yok say */ } return { text: '', quiet: true };
     case 'note': case 'todoAdd': case 'todoList': case 'todoDone': case 'todoDel': case 'todoClear': case 'todoPlan': return (await app?.todoOp?.(c)) || { text: 'Not defteri hazır değil.' };

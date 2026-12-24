@@ -25,7 +25,8 @@ export function createBrowserChat(X) {
   const shotName = (u) => `sayfa-${hostOf(u).replace(/[^a-z0-9.-]+/gi, '-').slice(0, 40)}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`;
 
   /* değişiklikten ÖNCE çağrılır: kişi sohbetin altındaysa, değişiklikten sonra yine alta kaydırır */
-  const stick = () => { const b = document.querySelector('#msgs'); const near = b && b.scrollHeight - b.scrollTop - b.clientHeight < 240; return () => { if (near) b.scrollTop = b.scrollHeight; }; };
+  const box = () => window.defterApp?.chatBox?.() || document.querySelector('#msgs'); /* sohbeti kaydıran öğe (alçak ekranda panelin kendisi) */
+  const stick = () => { const b = box(); const near = b && b.scrollHeight - b.scrollTop - b.clientHeight < 240; return () => { if (near) b.scrollTop = b.scrollHeight; }; };
   async function api(path, body, signal) {
     const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : { signal });
     if (r.status === 404) throw new Error('Yerel sunucu tarayıcı ajanını tanımıyor (eski sürüm). Class’ı güncelleyip yeniden başlat.');
@@ -177,7 +178,7 @@ export function createBrowserChat(X) {
   /* canlı görev kartını yeniden çiz; okuyan kişi aşağıdaysa (ya da izin soruluyorsa) sohbet aşağı kayar */
   function repaint(m) {
     const n = document.querySelector(`#msgs .msg[data-mid="${m.id}"] .mBd`); if (!n) return;
-    const b = document.querySelector('#msgs'); const near = b && b.scrollHeight - b.scrollTop - b.clientHeight < 240;
+    const b = box(); const near = b && b.scrollHeight - b.scrollTop - b.clientHeight < 240;
     n.replaceChildren(taskNode(m));
     if (b && (near || m.abTask?.confirm)) b.scrollTop = b.scrollHeight;
   }

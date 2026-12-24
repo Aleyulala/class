@@ -803,6 +803,7 @@ dialog.ct .ctSend svg{width:14px;height:14px}
    ===================================================================== */
 /* --- arayüz boyutu ve hareket tercihleri --- */
 .uiZoom :is(.top,#home,#cols,.tabs,.mobM){zoom:var(--uiZoom,1)}
+:root.uiZoom .menu button{font-size:calc(15px * var(--uiZoom,1))}:root.uiZoom .menu .ml small{font-size:calc(12px * var(--uiZoom,1))} /* menüde kutuya zoom verilmez: yeri ekrana göre hesaplanır */
 .noMotion *,.noMotion *::before,.noMotion *::after{animation:none!important;transition:none!important}
 .noMotion .rv{opacity:1!important;transform:none!important}
 /* --- güvenli alanlar (iPhone çentik, kurulu uygulama) ve dinamik yükseklik --- */
@@ -1990,8 +1991,8 @@ dialog.fs.pvDlg>.dlg.pvBody{max-width:none;padding:10px 16px 20px!important;disp
 .pvCode{margin:0;min-width:0;flex:1;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 .pvTextV:not(.pvNoWrap) .pvGut{display:none}
 .pvNoWrap .pvPre,.pvNoWrap .pvCode{white-space:pre;overflow-wrap:normal}
-:root[data-theme="light"] .pvCode .tkStr{color:#0a6b2c}:root[data-theme="light"] .pvCode .tkKey{color:#6d28d9}:root[data-theme="light"] .pvCode .tkNum{color:#b45309}:root[data-theme="light"] .pvCode .tkFn{color:#0369a1}
-@media (prefers-color-scheme:light){:root:not([data-theme]) .pvCode .tkStr{color:#0a6b2c}:root:not([data-theme]) .pvCode .tkKey{color:#6d28d9}:root:not([data-theme]) .pvCode .tkNum{color:#b45309}:root:not([data-theme]) .pvCode .tkFn{color:#0369a1}}
+:root[data-theme="light"] :is(.pvCode,.codeBlock) .tkStr{color:#0a6b2c}:root[data-theme="light"] :is(.pvCode,.codeBlock) .tkKey{color:#6d28d9}:root[data-theme="light"] :is(.pvCode,.codeBlock) .tkNum{color:#b45309}:root[data-theme="light"] :is(.pvCode,.codeBlock) .tkFn{color:#0369a1}
+@media (prefers-color-scheme:light){:root:not([data-theme]) :is(.pvCode,.codeBlock) .tkStr{color:#0a6b2c}:root:not([data-theme]) :is(.pvCode,.codeBlock) .tkKey{color:#6d28d9}:root:not([data-theme]) :is(.pvCode,.codeBlock) .tkNum{color:#b45309}:root:not([data-theme]) :is(.pvCode,.codeBlock) .tkFn{color:#0369a1}}
 .pvTableW{overflow:auto;max-height:60dvh;border-radius:10px}
 .pvTable{border-collapse:collapse;font-size:12.5px;min-width:100%}
 .pvTable th,.pvTable td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:pre-wrap;max-width:420px}
@@ -3360,3 +3361,32 @@ a.abUrl:hover{color:var(--ac);text-decoration:underline}
 #panelChat.chFew .chHead{display:none}
 /* telefonda kutunun alt satırındaki bildirim iki satıra kadar okunur */
 @media (max-width:640px){#composer .cmpNote.inFoot{padding:0 0 0 8px;gap:5px;font-size:11.5px}#composer .cmpNote.inFoot .cnT{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25}}
+
+/* ---- v2.1.32 inceleme düzeltmeleri ---- */
+/* cevaptaki bağlantı ve alıntı */
+.mdA{color:var(--ac);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.mdA:hover{text-decoration-thickness:2px}.mdA:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:3px}
+.mBd blockquote{margin:8px 0;padding:2px 0 2px 12px;border-inline-start:3px solid var(--line);color:var(--mu)}
+.mBd blockquote p{margin:4px 0}
+.codeCopy{min-height:28px;margin:0;padding:3px 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--tx);font:inherit;font-size:12px;cursor:pointer}
+.codeCopy:hover{background:var(--btnh)}.codeCopy:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+@media (pointer:coarse){.codeCopy{min-height:36px;padding:4px 12px}}
+/* menüde üzerine gelinen öğe soluklaşmaz */
+@media (hover:hover){:root .menu button:not(:disabled):hover{background:var(--p3);color:var(--tx)}:root .menu button.danger:not(:disabled):hover{color:var(--er)}}
+/* açık temada kod kutusunun dil adı */
+:root[data-theme="light"] .codeHead b{color:var(--tx)}
+@media (prefers-color-scheme:light){:root:not([data-theme]) .codeHead b{color:var(--tx)}}
+/* büyük yazıda Tartışma Konuları başlığı: sayı düğmenin altında kalmaz */
+.pnTb{flex-wrap:wrap}
+.pnTitle{flex:0 1 auto;flex-wrap:wrap;row-gap:2px}
+.msSideB{white-space:nowrap}
+/* + balonu sığmazsa kendi içinde kayar */
+#homeBox .plusPop[style*="max-height"]{overflow-y:auto;overscroll-behavior:contain}
+#homeBox .plusPop[style*="max-height"]::after{display:none}
+/* uzun başlıklı cevapta "Yarım kaldı" saatin üstüne binmez */
+.chBody .msgs .msg.c:not(.me) .mNm{flex:none}
+.chBody .msgs .msg.c:not(.me) .mTi{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* tepki balonu dar ekranda tek satır */
+@media (max-width:400px) and (pointer:coarse){.rxBub{flex-wrap:nowrap}.rxBub .rxOpt{width:calc((100vw - 44px) / 8);max-width:44px}}
+/* bilgisayarda tepki verilmiş eski mesajda da üzerine gelince Kopyala / Yanıtla çıkar */
+@media (hover:hover) and (pointer:fine){#msgs:not(.inTopic)>.msg.c.hasRx:not(.lastA):is(:hover,:focus-within)>.acts :is(.rxBtn,.ghost){display:inline-flex}}

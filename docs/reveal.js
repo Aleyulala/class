@@ -15,7 +15,7 @@ function scan(root = document) {
   let i = 0; for (const s of SEL) root.querySelectorAll(s).forEach((n) => arm(n, i++));
 }
 if ('IntersectionObserver' in window && !reduce) {
-  io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); if (e.target.dataset.mid) seen.add(e.target.dataset.mid); } }, { threshold: 0.08, rootMargin: '0px 0px -6% 0px' });
+  io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); if (e.target.dataset.mid) seen.add(e.target.dataset.mid); } }, { threshold: 0, rootMargin: '0px 0px -6% 0px' } /* oran değil, ucunun görünmesi yeter: çok uzun mesajın %8'i ekrana hiç sığmaz ve görünmez kalırdı */);
 }
 scan();
 /* sonradan eklenenler: defter kartları, mesajlar, çıktılar */
