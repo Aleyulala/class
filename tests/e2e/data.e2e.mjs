@@ -268,6 +268,11 @@ test('iki sekme: soru, defter adı ve hafıza birbirini ezmez; silinen defter ge
     await p1.bringToFront(); await p1.locator('#msgs > .msg.me', { hasText: 'birinci sekmenin sorusu' }).locator('.mMore').click(); await p1.getByRole('menuitem', { name: /^Mesajı sil/ }).click(); await p1.waitForTimeout(500);
     await ask(p2, 'saat kaç'); await ask(p1, 'saat kaç'); assert.ok(!(await stored()).includes('birinci sekmenin sorusu')); await p2.waitForFunction(() => !document.querySelector('#msgs').innerText.includes('birinci sekmenin sorusu'), null, { timeout: 5000 });
   });
+  await t.test('sohbet dışı bir iş sürerken öbür sekmede silinen mesaj, iş bitince geri gelmez', async () => {
+    await ask(p1, 'silinecek soru'); await see(p2, 'silinecek soru'); await p1.evaluate(() => { void window.defterApp.chatTask({ via: 'Stüdyo', label: 'Deneme işi', run: () => new Promise((r) => { window.__bitir = () => r({ drop: true }); }) }); });
+    await p2.bringToFront(); await p2.locator('#msgs > .msg.me', { hasText: 'silinecek soru' }).locator('.mMore').click(); await p2.getByRole('menuitem', { name: /^Mesajı sil/ }).click(); await until(async () => !(await stored()).includes('silinecek soru'), 'silme'); await p1.waitForTimeout(400);
+    await p1.bringToFront(); await p1.evaluate(() => window.__bitir()); await p1.waitForFunction(() => document.querySelector('#stop').hidden); await p1.waitForTimeout(400); await ask(p1, 'saat kaç'); assert.ok(!(await stored()).includes('silinecek soru')); assert.doesNotMatch(await p1.innerText('#msgs'), /silinecek soru/);
+  });
   await t.test('cevap bir sekmede sürerken öbüründe sorulan soru kaybolmaz', async () => {
     let go = () => {}; await p1.context().route(API, async (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS }); if (/bekleyen soru/.test(JSON.parse(r.request().postData()).messages.at(-1).content)) await new Promise((x) => { go = x; }); return r.fulfill(reply('Kısa cevap.')).catch(() => {}); });
     await p1.bringToFront(); await p1.fill('#q', 'bekleyen soru'); await p1.press('#q', 'Enter'); await p1.waitForTimeout(500);

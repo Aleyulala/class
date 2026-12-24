@@ -204,7 +204,7 @@ export function mergeMsgs(a, b) {
     olmayan mesaj burada silinmiştir, kayıttan da çıkar. drop: öbür sekme yazdığını bildirdi; base'te olup kayıtta olmayan mesaj orada silinmiştir. */
 export function mergeTabs(mem, db, base, drop = false) {
   const D = new Map(db.map((m) => [msgKey(m), m])), a = drop ? mem.filter((m) => D.has(msgKey(m)) || !base.has(msgKey(m))) : mem, mine = new Set(a.map(msgKey));
-  return weave(a, db.filter((m) => mine.has(msgKey(m)) || (!m.cut && !base.has(msgKey(m))))).map((m) => fuller(m, D.get(msgKey(m))));
+  const out = weave(a, db.filter((m) => mine.has(msgKey(m)) || (!m.cut && !base.has(msgKey(m))))); return drop ? out.map((m) => fuller(m, D.get(msgKey(m)))) : out;
 }
 /* yapılacaklar, hafıza, mini ajanlar, kısayollar: aynı kimlikte yedekteki hâli; aynı yazı başka kimlikle ikinci kez gelmez */
 const nameOf = (x) => String(x.text ?? x.name ?? '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim(), itemKey = (x) => x.id ?? 'ad:' + nameOf(x);
