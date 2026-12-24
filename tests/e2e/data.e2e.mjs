@@ -212,6 +212,19 @@ test('veritabanı bağlantısı koparsa kendiliğinden yeniden kurulur; soru, no
   assert.deepEqual(await page.evaluate(async () => (await window.defterApp.db.all('notes')).map((n) => n.text)), ['Malazgirt 1071']); assert.ok(!(await page.evaluate(() => window.__notes)).some((x) => /kaydedilemedi|depolama/i.test(x))); assert.deepEqual(errs, []);
 });
 
+test('cevap akarken sayfadan çıkılırsa o ana dek yazılan kısım kayıtta kalır; gerçek kopmada neden kaydedilir', opt, async (t) => {
+  const { page, errs, mk, cur, send } = await open(t, { model: () => reply('Kısa cevap.') }); await mk('Tarih'); const id = (await cur()).id, rec = async () => (await kv(page, 'chat:' + id)) || [];
+  /* parçaları testin verdiği, istenince kopan akış */
+  await page.evaluate(() => { const f = window.fetch; window.fetch = (u, o) => (/generativelanguage/.test(String(u?.url || u)) ? Promise.resolve(new Response(new ReadableStream({ start(c) { window.__sse = c; } }), { status: 200, headers: { 'content-type': 'text/event-stream' } })) : f(u, o)); });
+  const flow = async (q, x) => { await page.evaluate(() => { window.__sse = null; }); await send(q); await page.waitForFunction(() => window.__sse); await page.evaluate((y) => window.__sse.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: y } }] })}\n\n`)), x); await until(async () => (await rec()).some((m) => m.text.includes(x.trim())), 'ara kayıt', 9000); };
+  await flow('Osmanlı ne zaman kuruldu?', 'Osmanlı 1299 yılında ');
+  /* tarayıcı sayfadan çıkarken önce isteği keser (tur hatayla biter), sonra sayfayı gizler */
+  await page.evaluate(async () => { window.__sse.error(new TypeError('network error')); for (let i = 0; i < 50 && !document.querySelector('#stop').hidden; i++) await new Promise((r) => setTimeout(r, 2)); window.dispatchEvent(new PageTransitionEvent('pagehide')); });
+  await page.waitForTimeout(600); assert.deepEqual((await rec()).map((m) => [m.text.trim(), !!m.err]), [['Osmanlı ne zaman kuruldu?', false], ['Osmanlı 1299 yılında', false]]);
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await flow('Fatih ne zaman doğdu?', 'Fatih 1432 '); await page.evaluate(() => window.__sse.error(new TypeError('network error'))); await until(async () => (await rec()).at(-1).err, 'hatanın kaydı', 5000); assert.ok((await rec()).some((m) => m.text === 'Fatih ne zaman doğdu?')); assert.deepEqual(errs, []);
+});
+
 test('depolama dolunca: her yolda aynı Türkçe neden; “kaydedildi” denmez; yer açılınca sohbet kendiliğinden kaydedilir', opt, async (t) => {
   const { page, errs, mk, cur, nbs, notes, say, send, asked, text, lastMsg, go } = await open(t, { model: () => reply('Kısa cevap.') });
   await mk('Boş'); const bos = (await cur()).id; await mk('Tarih'); const id = (await cur()).id; await say('hatırla: ders salı', { wait: 'msg' });
@@ -261,6 +274,17 @@ test('iki sekme: soru, defter adı ve hafıza birbirini ezmez; silinen defter ge
     await p2.bringToFront(); await p2.fill('#q', 'arada sorulan soru'); await p2.press('#q', 'Enter'); await p2.waitForFunction(() => document.querySelector('#msgs').innerText.includes('arada sorulan soru') && document.querySelector('#stop').hidden); await p2.waitForTimeout(400); go();
     await p1.waitForFunction(() => document.querySelector('#stop').hidden); await until(async () => { const s = await stored(); return s.includes('bekleyen soru') && s.includes('arada sorulan soru') && s.filter((x) => x === 'Kısa cevap.').length >= 3; }, 'iki soru ve cevapları');
     await see(p1, 'arada sorulan soru'); await see(p2, 'bekleyen soru'); assert.ok(!(await stored()).some((x) => /sayfa kapandı/.test(x)));
+  });
+  await t.test('cevap sürerken öbür sekmede yeni sohbet başlatılırsa soru ve cevabı kaybolmaz; eskiler Konular’da', async () => {
+    let go = () => {}; await p1.context().route(API, async (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS }); if (/uzun süren soru/.test(JSON.parse(r.request().postData()).messages.at(-1).content)) await new Promise((x) => { go = x; }); return r.fulfill(reply('Uzun sürenin cevabı.')).catch(() => {}); });
+    await p1.bringToFront(); await p1.fill('#q', 'uzun süren soru'); await p1.press('#q', 'Enter'); await until(async () => (await stored()).includes('uzun süren soru'), 'soru kaydı');
+    await p2.bringToFront(); await p2.evaluate(() => { document.querySelector('#clearChat').onclick(); }); await until(async () => !(await stored()).includes('arada sorulan soru'), 'yeni sohbet'); await p1.waitForTimeout(300); go();
+    await p1.waitForFunction(() => document.querySelector('#stop').hidden); await until(async () => (await stored()).includes('Uzun sürenin cevabı.'), 'cevabın kaydı'); assert.deepEqual(await stored(), ['uzun süren soru', 'Uzun sürenin cevabı.']);
+    await p1.bringToFront(); await see(p1, 'uzun süren soru'); await see(p1, 'Uzun sürenin cevabı.'); assert.match(JSON.stringify(await kv(p1, 'chats:' + id)), /arada sorulan soru/);
+  });
+  await t.test('“Yeni sohbet” tam o anda öbür sekmenin yazdığı mesajı silmez', async () => {
+    await p1.evaluate((x) => { const P = IDBObjectStore.prototype, get = P.get; P.get = function (k) { if (k === 'chats:' + x) { P.get = get; window.defterApp.db.edit([['kv', 'chat:' + x]], ([c]) => ({ puts: [{ s: 'kv', row: { key: 'chat:' + x, value: [...c.value, { id: 'oteki1', role: 'user', at: Date.now(), text: 'tam o anda yazılan' }] } }] })); } return get.call(this, k); }; document.querySelector('#clearChat').onclick(); }, id);
+    await until(async () => !(await stored()).includes('uzun süren soru'), 'yeni sohbet'); assert.deepEqual(await stored(), ['tam o anda yazılan']); await ask(p1, 'saat kaç'); assert.equal((await stored())[0], 'tam o anda yazılan');
   });
   await t.test('öbür sekmede silinen defter burada yazınca geri gelmez', async () => {
     await p2.bringToFront(); await p2.click('#backBtn'); await p2.waitForFunction(() => !window.defterApp.current()); await p2.locator('.pxCard', { hasText: 'Biyoloji' }).first().locator('.pxMore').click(); await p2.getByRole('menuitem', { name: /^Sil/ }).click(); await until(async () => !(await titles(p2)).length, 'silme');
