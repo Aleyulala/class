@@ -103,7 +103,11 @@
   /* ---------- Blogger: eski yorumlar (yalnız okunur) ve depo yokken Google'ın kendi yazma kutusu ---------- */
   const akis = () => { const l = D.querySelector('link[rel="alternate"][type="application/atom+xml"][href*="/comments/default"]'); try { const u = new URL(l.href); return /^\/feeds\/\d+\/comments\/default$/.test(u.pathname) ? u.pathname : ''; } catch { return ''; } };
   const cerceve = () => { const e = D.querySelector('[data-thread*="blogger.com/comment"]'), u = e?.getAttribute('data-thread') || D.getElementById('comment-editor-src')?.href || ''; try { const x = new URL(u, location.href); return x.protocol === 'https:' && /(^|\.)blogger\.com$/.test(x.hostname) ? x.href.replace(/&parentID=\d+/g, '') : ''; } catch { return ''; } };
-  function htmlMetin(s) { const d = new DOMParser().parseFromString(String(s ?? ''), 'text/html'); for (const b of d.querySelectorAll('br')) b.replaceWith('\n'); for (const b of d.querySelectorAll('p,div,li')) b.append('\n'); for (const b of d.querySelectorAll('script,style')) b.remove(); return temizMetin(d.body.textContent); }
+  function htmlMetin(s) { /* HTML yalnız okunur, sayfaya konmaz */
+    const d = new DOMParser().parseFromString(String(s ?? ''), 'text/html'), w = d.createTreeWalker(d.body, 4); for (const b of d.querySelectorAll('script,style,template')) b.remove(); while (w.nextNode()) w.currentNode.data = w.currentNode.data.replace(/[ \t\r\n]+/g, ' ');
+    for (const b of d.querySelectorAll('a[href^="http"]')) { const u = b.getAttribute('href'); if (!b.textContent.includes('://')) b.append(' ' + u + ' '); } for (const b of d.querySelectorAll('br')) b.replaceWith('\n'); for (const b of d.querySelectorAll('p,div,li,blockquote')) b.append('\n');
+    return temizMetin(d.body.textContent.replace(/ *\n */g, '\n').replace(/ {2,}/g, ' '));
+  }
   async function eskiler() {
     const p = akis(); if (!p) return [];
     const r = await fetch(p + '?alt=json&max-results=200', { credentials: 'omit' }); if (!r.ok) throw new Error('akis');
@@ -158,7 +162,7 @@
   const kap = ic ? h('div', { className: 'pu pp pp-ic' }, panel) : h('dialog', { className: 'pu pp', 'aria-labelledby': 'pp-ad' }, panel); kap.lang = 'tr';
   const fab = h('button', { type: 'button', className: 'pu pu-ib pp-fab', 'aria-label': opt.ad || 'Sohbet', title: opt.ad || 'Sohbet', hidden: true, click: () => ac() }, ikon('chat'));
   const stil = h('link', { rel: 'stylesheet', href: BASE + 'plusui-1.css' }), stilHazir = new Promise((r) => { stil.onload = stil.onerror = r; setTimeout(r, 5000); });
-  root.append(stil, h('style', { textContent: `:host{all:initial}[hidden]{display:none!important}
+  root.append(stil, h('style', { textContent: `:host{all:initial!important;display:contents!important}[hidden]{display:none!important}
 .pp{font-size:16px;line-height:1.5;color:var(--pu-tx);-webkit-text-size-adjust:100%;text-align:start}
 dialog.pp{position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;overflow:hidden}dialog.pp::backdrop{background:rgb(0 0 0/.55)}
 dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dvh) - 10px));animation:pp-gel .24s cubic-bezier(.2,.8,.2,1)}@keyframes pp-gel{from{transform:translateY(36px);opacity:0}}
@@ -282,8 +286,8 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dv
     if (!ic) { tasma = K.style.overflow; K.style.overflow = 'hidden'; kap.showModal(); sigdir(); (fine() ? (kutu.hidden ? panel : yaziK) : panel).focus({ preventScroll: true }); }
     fab.hidden = true; boy(); if (!sunucu.length && !eskiL.length) dibe(); saatler(); await tazele(!!(sunucu.length || eskiL.length)); dibe();
   }
-  function kapat() { if (!ic && kap.open) kap.close(); }
-  function kapandi() { acik = false; clearTimeout(saat); K.style.overflow = tasma; if (!fabYok) renk(fab); if (!cer.hidden) { cer.replaceChildren(); cer.hidden = true; liste.hidden = false; geri.hidden = true; } fab.hidden = fabYok; }
+  function kapat() { if (ic || !acik) return; if (kap.open) kap.close(); kapandi(); }
+  function kapandi() { if (!acik || kap.open) return; acik = false; clearTimeout(saat); K.style.overflow = tasma; if (!fabYok) renk(fab); if (!cer.hidden) { cer.replaceChildren(); cer.hidden = true; liste.hidden = false; geri.hidden = true; } fab.hidden = fabYok; }
   const vv = W.visualViewport, sigdir = () => { if (!vv || !acik || vv.scale > 1.05) return; const k = Math.max(0, W.innerHeight - vv.height - vv.offsetTop); kap.style.setProperty('--pk', (k > 60 ? k : 0) + 'px'); kap.style.setProperty('--pv', vv.height + 'px'); };
   if (!ic) {
     kap.addEventListener('close', kapandi); kap.addEventListener('click', (e) => { if (e.target === kap) kapat(); }); vv?.addEventListener('resize', sigdir); vv?.addEventListener('scroll', sigdir);
