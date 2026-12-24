@@ -3,7 +3,7 @@
      sorulduğunda o anki kare modele gider (ve cevapta küçük resim olarak görünür). Kapatınca akış hemen durur.
    - Kare değişmediyse yeniden kodlanmaz (değişim algılama 48×27 gri kare üzerinden), böylece soru anında gider.
    - Telefon tarayıcılarının çoğunda ekran paylaşımı yoktur; kamera çalışır. Bu açıkça söylenir. */
-import { timeText, dateText, fmtNum, fmtDuration, frameDiff, toGray, memAdd, memFind, memoryPrompt, describe } from './jarvis.js';
+import { timeText, dateText, fmtNum, fmtDuration, frameDiff, toGray, memAdd, memMatch, memoryPrompt, describe, GATES } from './jarvis.js';
 import { APP_ACTS } from './appcmd.js';
 import { helpText, HELP_SAY } from './help.js';
 import { undoOnce } from './chatsafe.js';
@@ -160,9 +160,9 @@ async function run(c, { voice = false, by = '' } = {}) {
     case 'calc': return { text: `${fmtNum(c.value)}` };
     case 'timer': { const { id, text } = startTimer(c.seconds, c.label); return { text, ok: timers.has(id), undo: () => { clearTimeout(timers.get(id)); timers.delete(id); } }; }
     case 'timerOff': { const n = timers.size; for (const t of timers.values()) clearTimeout(t); timers.clear(); return { text: n ? `${n} zamanlayıcı iptal edildi.` : 'Kurulu zamanlayıcı yoktu.' }; }
-    case 'home': { const here = !app?.current?.(); app?.goHome?.(); return { text: here ? 'Zaten ana sayfadasın.' : 'Ana sayfa.', quiet: true }; }
-    case 'newNb': await app?.createNb?.(); return { text: 'Yeni defter açıldı.', quiet: true };
-    case 'newChat': await app?.newChat?.(); return { text: 'Yeni sohbet açıldı.', quiet: true };
+    case 'home': { const here = !app?.current?.(); app?.goHome?.(); const ok = !app?.current?.(); return { text: here ? 'Zaten ana sayfadasın.' : ok ? 'Ana sayfa.' : 'Ana sayfaya dönülemedi: bir iş sürüyor.', quiet: ok, ok }; }
+    case 'newNb': { const was = app?.current?.()?.id || ''; await app?.createNb?.(); const ok = !!app?.current?.() && app.current().id !== was; return { text: ok ? 'Yeni defter açıldı.' : 'Yeni defter açılamadı.', quiet: ok, ok }; }
+    case 'newChat': { await app?.newChat?.(); const ok = !!app?.current?.(); return { text: ok ? 'Yeni sohbet açıldı.' : 'Yeni sohbet için önce bir defter aç.', quiet: ok, ok }; }
     case 'settings': { const card = await app?.settingsChat?.(); const ok = !!card; return { text: ok ? 'Ayarlar sohbette açıldı.' : 'Ayarlar açılamadı.', quiet: ok, ok, undo: ok ? () => card.drop?.() : null }; }
     case 'models': { window.defterModels?.open?.('chat'); const ok = !!window.defterModels?.isOpen?.(); return { text: ok ? 'Modeller açıldı.' : 'Modeller açılamadı.', quiet: ok, ok, undo: ok ? () => window.defterModels?.close?.() : null }; }
     case 'sources': app?.setTab?.('sources'); return { text: 'Kaynaklar.', quiet: true };
@@ -179,7 +179,8 @@ async function run(c, { voice = false, by = '' } = {}) {
     }
     case 'memList': { const l = await memLoad(); return { text: l.length ? `**Hatırladıklarım** (${l.length} bilgi; yalnız bu cihazda):\n${l.map((x, i) => `${i + 1}. ${x.text}`).join('\n')}\n\nSilmek için “unut: …”, hepsini silmek için “hafızanı temizle” yaz.` : 'Hafızam boş. “hatırla: …” diye yazarsan aklımda tutarım.' }; }
     case 'memDel': {
-      const l = await memLoad(); const it = memFind(l, c.ref);
+      const l = await memLoad(), hits = memMatch(l, c.ref, c.alt), it = hits[0];
+      if (hits.length > 1) return { text: `Buna uyan ${hits.length} bilgi var; hangisini unutayım? Numarasını yaz (ör. “unut: ${l.indexOf(it) + 1}”):\n${hits.map((x) => `- ${l.indexOf(x) + 1} · ${x.text}`).join('\n')}`, ok: false };
       if (!it) return { text: `“${c.ref === -1 ? 'son bilgi' : c.ref}” hafızamda yok. Hatırladıklarımı görmek için “neleri hatırlıyorsun” yaz.`, ok: false };
       const at = l.indexOf(it); await memSave(l.filter((x) => x.id !== it.id));
       return { text: `Unuttum: “${it.text}”.`, undo: async () => { const n = (await memLoad()).slice(); n.splice(Math.min(at, n.length), 0, it); await memSave(n); } };
@@ -221,7 +222,8 @@ async function run(c, { voice = false, by = '' } = {}) {
 
 /* ---------- plan: adımları sırayla yap, her adımı kontrol et, geçmişe yaz ----------
    onStep(rows): her durum değişiminde çağrılır (sohbetteki canlı plan kartı için).
-   Satır durumu: wait (bekliyor) · run (yapılıyor) · ok (yapıldı, kontrol edildi) · err (yapılamadı) · skip ("dur" dendi). */
+   Satır durumu: wait (bekliyor) · run (yapılıyor) · ok (yapıldı, kontrol edildi) · err (yapılamadı) · skip ("dur" dendi ya da gidilecek yer açılamadı: why 'yer').
+   Defter / sohbet değiştiren adım (GATES) olmazsa kalanlar yapılmaz: "Biyoloji 2 defterini aç ve son notu sil" yazılıp o defter yoksa, açık olan defterin notu silinmez. */
 async function runPlan(steps, { voice = false, said = '', by = '', onStep } = {}) {
   let my = epoch;
   const rows = steps.map((c) => ({ act: c.act, label: describe(c), st: 'wait', note: '', heard: c.heard || '' }));
@@ -236,6 +238,7 @@ async function runPlan(steps, { voice = false, said = '', by = '', onStep } = {}
     const ok = out.ok !== false;
     Object.assign(rows[i], { st: ok ? 'ok' : 'err', note: out.text || '', say: out.say || '', quiet: !!out.quiet, extra: out.extra || null });
     recs.push({ act: steps[i].act, label: rows[i].label, ok, undo: undoOnce(out.undo) });
+    if (!ok && GATES.has(steps[i].act)) { for (const r of rows.slice(i + 1)) Object.assign(r, { st: 'skip', why: 'yer' }); onStep?.(rows); break; }
     onStep?.(rows);
   }
   if (!steps.every((c) => c.act === 'log' || c.act === 'undo')) keep({ said, by, steps: recs });

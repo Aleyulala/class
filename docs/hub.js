@@ -225,7 +225,7 @@ export async function genImage({ prompt, neg = '', model, w = 512, h = 512, step
     return { img, text: prompt };
   } catch (e) {
     /* sunucuda yerel model ve bulut anahtarı yok: Ayarlar'daki API anahtarıyla tarayıcıdan üret */
-    if (e?.code === 'NO_IMAGE_PROVIDER' && apiCaps().image && !signal?.aborted) { over = true; set(`${apiWho()} görsel üretiyor… (sunucuda görsel modeli yok)`); return { img: await apiImage(prompt, signal), text: prompt }; }
+    if (e?.code === 'NO_IMAGE_PROVIDER' && apiCaps().image && !signal?.aborted && A()?.cloudOk?.('image') !== false) { over = true; set(`${apiWho()} görsel üretiyor… (sunucuda görsel modeli yok)`); return { img: await apiImage(prompt, signal), text: prompt }; }
     throw e;
   } finally { over = true; clearInterval(poll); }
 }
