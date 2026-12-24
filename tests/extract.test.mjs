@@ -60,7 +60,7 @@ test('Markdown tablosu ve çok geniş tablo', () => {
   const md = ['| Ad | Not |', '|----|:---:|', ...satirlar(150, (i) => `| Kişi ${i} | ${i} |`)].join('\n');
   assert.ok(chunkText(md).every((c) => c.startsWith('| Ad | Not |\n|----|:---:|\n| Kişi')));
   const genis = [satirlar(120, (i) => `Sütun adı ${i}`).join('\t'), ...satirlar(20, (r) => satirlar(120, (i) => r * i).join('\t'))].join('\n');
-  assert.ok(chunkText(genis).every((c) => c.length <= 1510));
+  assert.ok(chunkText(genis).every((c) => c.length <= 1500), 'küçük modelin sınırına sığar');
   assert.ok(chunkText(satirlar(400, (i) => `Ali ${i},5`).join('\n')).at(-1).startsWith('Ali '), '"Ali 12,5" tablo değildir');
 });
 test('kod dili verilince kod bölücü çalışır', () => { assert.ok(chunkText('function a() {}\nfunction b() {}', 900, 'javascript').length >= 1); });

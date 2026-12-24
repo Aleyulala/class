@@ -361,7 +361,7 @@ async function readPdf(file) {
       out += tc.items.map((it) => it.str + (it.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+\n/g, '\n') + '\n\n';
     }
   } catch (e) { throw new Error(pdfWhy(e)); } finally { task?.destroy().catch(() => {}); }
-  if (pdfScanned(out)) throw new Error('taranmış PDF: sayfalar resim, içinde okunacak yazı yok. Sayfanın görüntüsünü sohbete ekleyip sorabilirsin.');
+  if (pdfScanned(out)) throw new Error('taranmış PDF: sayfaları resim, içinde okunacak yazı yok. Yazısı seçilebilen sürümünü ekle.');
   return out;
 }
 /* Yerel sunucu Whisper: ses/video → yazı (gerekirse konuşma motorunu başlatır) */

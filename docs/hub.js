@@ -198,7 +198,7 @@ async function directPage(u, signal, limit) {
   }
   let name = ''; try { name = decodeURIComponent(new URL(url).pathname.split('/').pop()); } catch {}
   try { return { title: name || u, text: await A().readFile(new File([u8], name || 'sayfa', { type: type.split(';')[0].trim() })) }; }
-  catch (e) { throw new Error('Bu adres eklenemedi: ' + (e?.message || e)); }
+  catch (e) { throw new Error('Bu adres okunamadı: ' + (e?.message || e)); }
 }
 async function firstModel(url, what, ok = (m) => m.installed !== false, signal) { const ms = (await J(url, { signal })).models || []; const m = ms.find(ok); if (!m) throw new Error(`${what} modeli yok — Stüdyo › Modeller’den indir.`); return m; }
 
