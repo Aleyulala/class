@@ -14,9 +14,18 @@ export function applyFit(body, k) {
   return o;
 }
 
+/* Yalnız sağlayıcının hata cümlesi okunur: gövdedeki "code": 400 ya da istek kimliği cevap sınırı sanılmasın */
+function errText(raw) {
+  const s = String(raw || ''); let j; try { j = JSON.parse(s); } catch { return s; }
+  const o = Array.isArray(j) ? j[0] : j, m = o?.error?.message ?? (typeof o?.error === 'string' ? o.error : null) ?? o?.message ?? o?.detail;
+  return m == null ? '' : typeof m === 'string' ? m : JSON.stringify(m);
+}
+/* Cümledeki sınır: istenenden küçük, 256 ve üstü en büyük sayı. Model adının parçası olan sayı (llama-3.1-405b, 20241022) ve HTTP kodu sayılmaz. */
+const limitIn = (s, n) => Math.max(0, ...(s.match(/(?<![\w.\-/])\d[\d.,_]*(?![\w\-/])/g) || []).map((x) => +x.replace(/[.,_]/g, '')).filter((x) => x >= 256 && x < n && x !== 400 && x !== 422));
+
 /** Red cevabından yeni bir şey öğrenir. body: ayarları değiştirilmemiş ilk gövde, k: bilinenler → yeni bilinenler ya da null (düzeltilecek bir şey yok). */
 export function learnFit(body, text, k = null) {
-  const s = String(text || ''), sent = applyFit(body, k), out = { ...(k || {}), drop: [...(k?.drop || [])] }, drop = (f) => { out.drop.push(f); return out; };
+  const s = errText(text), sent = applyFit(body, k), out = { ...(k || {}), drop: [...(k?.drop || [])] }, drop = (f) => { out.drop.push(f); return out; };
   if (sent.max_tokens != null && (/max_tokens['"`]?\s+is not supported/i.test(s) || /use\s+['"`]?max_completion_tokens/i.test(s))) { out.mct = true; return out; }
   if (sent.temperature != null && /temperature/i.test(s)) return drop('temperature');
   if (sent.tool_choice != null && /tool_choice/i.test(s)) return drop('tool_choice');
@@ -24,7 +33,7 @@ export function learnFit(body, text, k = null) {
   const n = sent.max_completion_tokens ?? sent.max_tokens;
   if (n != null && /max_(?:completion_|output_|new_)?tokens|maxOutputTokens|completion tokens|output tokens/i.test(s)) {
     /* "This model supports at most 4096 completion tokens": yazdığı sınıra iner; sayı yoksa ayar hiç gönderilmez (sağlayıcı kendi sınırını kullanır) */
-    const cap = Math.max(0, ...(s.match(/\d[\d.,_]*/g) || []).map((x) => +x.replace(/[.,_]/g, '')).filter((x) => x >= 16 && x < n));
+    const cap = limitIn(s, n);
     if (cap) { out.cap = cap; return out; }
     return drop('max_tokens');
   }

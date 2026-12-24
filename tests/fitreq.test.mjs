@@ -20,6 +20,16 @@ test('uzunluk sınırı: yazılan sayıya iner; sayı yoksa ayar gönderilmez', 
   const k = learnFit(body, "'max_tokens' or 'max_completion_tokens' is too large"); assert.ok(!('max_tokens' in applyFit(body, k)));
   const m = learnFit(body, 'max_completion_tokens is too large, at most 2048', { drop: [], mct: true }); assert.equal(applyFit(body, m).max_completion_tokens, 2048);
 });
+test('sınır yalnız hata cümlesinden okunur: HTTP kodu, model adı ve istek kimliği sınır sanılmaz', () => {
+  const raw = (message, x = {}) => JSON.stringify({ error: { message, type: 'invalid_request_error', code: 400, ...x }, request_id: 1987 });
+  for (const m of ['max_tokens is too large', 'Error code: 400 - max_tokens is too large for llama-3.1-405b-instruct', '`max_tokens` is above the limit of model gpt-4o-2024-08-06', 'max_tokens: at most 64 allowed here']) {
+    const k = learnFit(body, raw(m)); assert.equal(k.cap, undefined, m); assert.ok(!('max_tokens' in applyFit(body, k)), m);
+  }
+  assert.equal(learnFit(body, raw('max_tokens is too large: 4096. This model supports at most 2048 completion tokens, whereas you provided 4096.')).cap, 2048);
+  assert.equal(learnFit(body, JSON.stringify([{ error: { code: 400, message: 'maxOutputTokens must be at most 1,024.' } }])).cap, 1024);
+  assert.equal(learnFit(body, raw('Invalid model', { param: 'max_tokens temperature' })), null, 'cümlede geçmeyen ayara dokunulmaz');
+  assert.equal(learnFit(body, 'max_tokens must be <= 2048').cap, 2048);
+});
 test('başka ayarlar: tool_choice ve response_format atılır, araç listesi kalır', () => {
   const b = { ...body, tools: [{}], tool_choice: 'auto', response_format: { type: 'json_object' } };
   assert.deepEqual(learnFit(b, 'tool_choice is not supported by this model').drop, ['tool_choice']); assert.deepEqual(learnFit(b, "'response_format' of type 'json_object' is not supported").drop, ['response_format']); assert.ok(applyFit(b, { drop: ['tool_choice'] }).tools);
