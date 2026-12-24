@@ -4,6 +4,7 @@
 import { SECTIONS, CLASS_VER, ONOFF, strictSetting, numIn, normSet, quickItem, quickSetting } from './setchat.js';
 import { classStorage, hasFiles } from './storage.js';
 import { localModels } from './localonly.js';
+import { ownLabel } from './providers.js';
 
 let X = null;
 const VIA = 'Ayarlar';
@@ -240,7 +241,7 @@ async function startServer(S, sec, model, st) {
       await getJSON('/api/llm/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, contextSize: C.ctx }) });
       for (let i = 0; i < 150; i++) { const t = await getJSON('/api/llm/status'); if (t.ready) break; if (t.error) throw new Error(t.error); await new Promise((r) => setTimeout(r, 1200)); }
     }
-    C.engine = 'server'; X.saveCfg(); X.setEngine('server', 'Yerel sunucu · ' + model, C.ctx);
+    C.engine = 'server'; X.saveCfg(); X.setEngine('server', ownLabel(model), C.ctx);
     S.changes.push(`Yerel sunucu: ${model}`); card.busy(''); showSection(S, sec, 'Hazır. Sohbet artık yerel sunucuyla çalışır.');
   } catch (e) { card.busy(''); showSection(S, sec, `Başlatılamadı: ${e?.message || e}`); }
 }

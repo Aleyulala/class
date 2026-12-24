@@ -1,3 +1,5 @@
+import { plainModel } from './providers.js';
+
 export const estimateTokens = (text) => {
   const s = String(text || '').trim();
   if (!s) return 0;
@@ -126,7 +128,7 @@ export function mountRamPanel(root, { getEngine, perf, onOpenModel, watch } = {}
   paintPerf({});
   const unsubPerf = perf?.subscribe?.(paintPerf);
   host.querySelector('#ramModel').onclick = () => onOpenModel?.();
-  const paintEngine = () => { const e = getEngine?.() || {}; engineLine.textContent = e.kind === 'none' || !e.kind ? 'Seçilmedi' : String(e.label || e.kind).replace(/^(API|Yerel sunucu) · /, ''); };
+  const paintEngine = () => { const e = getEngine?.() || {}; engineLine.textContent = e.kind === 'none' || !e.kind ? 'Seçilmedi' : plainModel(e.label || e.kind); };
   watch?.(paintEngine); paintEngine();
   let busy = false;
   const measure = async () => {

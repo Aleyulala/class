@@ -4,7 +4,7 @@
    Sahte (mock) yanıt üretmez. Katılanlar yalnız gerçekten bağlı olanlardır:
      1) açık model (tarayıcıdaki GGUF, Class sunucusu ya da bilgisayarındaki Ollama / LM Studio),
      2) Class sunucusunun (serve.cjs) ağ geçidindeki yerel sunucular (Ollama, Colibri). Ağ geçidinin çevrimiçi sağlayıcıları alınmaz. */
-import { PROVIDER_PRESETS } from './providers.js';
+import { serverId, serverName, plainModel } from './providers.js';
 import { explainError } from './errtext.js';
 
 const el = (t, p = {}, ...k) => {
@@ -56,11 +56,11 @@ function available() {
   const app = window.defterApp || {}; const eng = app.engine || {}; const CFG = app.CFG || {}; const api = CFG.api || {};
   const out = [];
   const engOk = (eng.kind === 'wllama' && eng.wllama) || eng.kind === 'server' || (eng.kind === 'openai' && api.base);
-  const curProv = eng.kind === 'openai' ? api.provider || '' : '';
+  const curProv = eng.kind === 'openai' ? serverId(api) : '';
   if (engOk) {
     out.push({ id: 'engine', kind: 'engine', provider: curProv,
-      label: eng.kind === 'wllama' ? 'Tarayıcıdaki GGUF' : eng.kind === 'server' ? 'Yerel sunucu' : (PROVIDER_PRESETS.find((p) => p.id === curProv)?.name || 'API'),
-      model: String(eng.kind === 'openai' ? api.model || '' : eng.label || '').replace(/^(API|Yerel sunucu) · /, '') });
+      label: eng.kind === 'wllama' ? 'Tarayıcıdaki GGUF' : eng.kind === 'server' ? 'Class sunucusu' : serverName(api),
+      model: eng.kind === 'openai' ? String(api.model || '') : plainModel(eng.label) });
   }
   for (const g of state.gateway.online ? state.gateway.providers : []) {
     if (!g.configured || out.some((x) => x.provider === g.id)) continue;
