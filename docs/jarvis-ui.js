@@ -102,9 +102,9 @@ function beep() {
 }
 
 /* ---------- hafıza: kullanıcının "hatırla" dediği bilgiler (kv deposunda "jarvis:memory"; yedeğe dahil, yalnız bu cihazda) ---------- */
-let mem = null;
-async function memLoad() { if (mem) return mem; const db = A()?.db; if (!db) return []; mem = (await db.get('jarvis:memory').catch(() => null)) || []; return mem; }
-async function memSave(list) { mem = list; await A()?.db?.set('jarvis:memory', list); }
+let mem = null; /* yalnız modele giden metin için (memoryText); işler her seferinde kayıttan okur: yedek ya da öbür sekme değiştirmiş olabilir */
+async function memLoad() { const db = A()?.db; if (!db) return mem || []; mem = (await db.get('jarvis:memory')) || []; return mem; }
+async function memSave(list) { await A()?.db?.set('jarvis:memory', list); mem = list; }
 (function warm(k = 0) { if (A()?.db) memLoad().catch(() => {}); else if (k < 150) setTimeout(() => warm(k + 1), 100); })();
 
 /* ---------- işlem geçmişi ve geri alma (bu oturumda) ---------- */

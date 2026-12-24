@@ -14,6 +14,7 @@ import { alternateRoles, isLocalBase } from './roles.js';
 import { cloudErrorMessage, geminiFallback, isGeminiBase, engineSide, SIDE_NAME, GEMINI_IMAGE_MODEL, PROVIDER_PRESETS } from './providers.js';
 import { parseSettingCommand, findSecret, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, parseSideSwitch, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName, slideIntent, godmodeIntent } from './chatcmd.js';
 import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
+import { STORES, same, msgKey, mergeTabs, readBackup, mergeBackup, undoMerge, backupSay } from './storage.js';
 import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml, codeKey } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
@@ -191,37 +192,71 @@ function showMenu(anchor, items, { align = 'right', title, body } = {}) {
 
 /* ---------------- Depolama (IndexedDB) ---------------- */
 const DB = (() => {
-  let p;
-  const open = () => (p ||= new Promise((res, rej) => {
-    try {
-      const r = indexedDB.open('defter', 3);
-      r.onupgradeneeded = () => { const d = r.result; for (const n of ['sources', 'notes', 'notebooks', 'outputs']) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: 'id' }); if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv', { keyPath: 'key' }); };
-      r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); p = null; }; res(d); };
-      r.onerror = () => rej(r.error || new Error('Veritabanı açılamadı'));
-      r.onblocked = () => rej(new Error('Veritabanı başka bir sekmede açık; o sekmeyi kapatıp tekrar dene.'));
-    } catch (e) { rej(e); }
-  }));
-  const tx = async (s, mode, fn) => {
-    const d = await open();
-    return new Promise((res, rej) => {
-      let t; try { t = d.transaction(s, mode); } catch (e) { return rej(e); }
-      let out; try { out = fn(t.objectStore(s)); } catch (e) { try { t.abort(); } catch {} return rej(e); }
-      t.oncomplete = () => res(out && 'result' in out ? out.result : undefined);
-      t.onerror = () => rej(t.error || new Error('Veritabanı işlemi başarısız'));
-      t.onabort = () => rej(t.error || new Error('Veritabanı işlemi iptal edildi (depolama dolu olabilir)'));
+  let p = null, wrote = 0, bc = null; try { bc = new BroadcastChannel('class-db'); } catch { /* eski tarayıcı: sekmeler yalnız yazarken birleşir */ }
+  const open = () => {
+    if (p) return p;
+    const me = new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open('defter', 3);
+        r.onupgradeneeded = () => { const d = r.result; for (const n of ['sources', 'notes', 'notebooks', 'outputs']) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n, { keyPath: 'id' }); if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv', { keyPath: 'key' }); };
+        /* tarayıcı bağlantıyı kendiliğinden kapatabilir (arka planda kalan telefon sekmesi): sıradaki iş yenisini açar */
+        r.onsuccess = () => { const d = r.result, gone = () => { if (p === me) p = null; }; d.onversionchange = () => { d.close(); gone(); }; d.onclose = gone; res(d); };
+        r.onerror = () => rej(r.error || new Error('Veritabanı açılamadı'));
+        r.onblocked = () => rej(new Error('Veritabanı başka bir sekmede açık; o sekmeyi kapatıp tekrar dene.'));
+      } catch (e) { rej(e); }
     });
+    p = me; me.catch(() => { if (p === me) p = null; }); return me;
   };
+  const run = (d, s, mode, fn) => new Promise((res, rej) => {
+    const t = d.transaction(s, mode); let out, bad = null;
+    const fail = (e) => { bad = e; try { t.abort(); } catch { rej(e); } };
+    t.oncomplete = () => res(out && 'result' in out ? out.result : undefined);
+    t.onerror = t.onabort = (e) => rej(bad || t.error || e.target?.error || new Error('Veritabanına yazılamadı.'));
+    try { out = fn(t, fail); } catch (e) { fail(e); }
+  });
+  /* bağlantı koptuysa iş bir kez yeni bağlantıyla yinelenir; hata buradan Türkçe nedeniyle çıkar (db: true) */
+  const LOST = /^(?:InvalidState|Abort|Unknown)Error$/;
+  const tx = async (s, mode, fn) => {
+    for (let k = 0; ; k++) {
+      const me = open();
+      try { return await run(await me, s, mode, fn); } catch (e) {
+        if (k || !LOST.test(e?.name)) throw Object.assign(new Error(dbErr(e)), { name: e?.name && e.name !== 'AbortError' ? e.name : 'Error', db: true });
+        if (p === me) p = null; me.then((d) => d.close()).catch(() => {});
+      }
+    }
+  };
+  const rw = async (s, fn, ch) => { wrote++; try { await tx(s, 'readwrite', fn); } finally { wrote++; } const c = ch(); if (c.length) try { bc?.postMessage(c); } catch { /* yok say */ } };
+  const on = (s, fn) => (t) => fn(t.objectStore(s));
   return {
-    all: (s) => tx(s, 'readonly', (st) => st.getAll()),
-    put: (s, v) => tx(s, 'readwrite', (st) => st.put(v)),
-    del: (s, k) => tx(s, 'readwrite', (st) => st.delete(k)),
-    keys: (s) => tx(s, 'readonly', (st) => st.getAllKeys()),
-    clear: (s) => tx(s, 'readwrite', (st) => st.clear()),
-    get: async (k) => { const r = await tx('kv', 'readonly', (st) => st.get(k)); return r ? r.value : undefined; },
-    set: (k, value) => tx('kv', 'readwrite', (st) => st.put({ key: k, value })),
+    all: (s) => tx([s], 'readonly', on(s, (st) => st.getAll())),
+    put: (s, v) => rw([s], on(s, (st) => st.put(v)), () => [[s, v.id ?? v.key]]),
+    del: async (s, k) => { await rw([s], on(s, (st) => st.delete(k)), () => [[s, k]]); flushSoon(300); /* yer açıldı */ },
+    keys: (s) => tx([s], 'readonly', on(s, (st) => st.getAllKeys())),
+    clear: (s) => rw([s], on(s, (st) => st.clear()), () => [[s]]),
+    get: async (k) => { const r = await tx(['kv'], 'readonly', on('kv', (st) => st.get(k))); return r ? r.value : undefined; },
+    set: async (k, value) => { await rw(['kv'], on('kv', (st) => st.put({ key: k, value })), () => [['kv', k]]); if (k === 'chat:' + chatRec.id && Array.isArray(value)) chatRec.has = new Set(value.map(msgKey)); },
+    /** Tek işlemde oku-değiştir-yaz: at = [[depo, anahtar] | [depo]], fn(okunanlar) → { puts: [{ s, row }], dels: [{ s, k }] } ya da null. Ya hepsi yazılır ya hiçbiri.
+        fn yinelenebilir (bağlantı koparsa bir daha çağrılır). quiet: öbür sekmelere haber verilmez. */
+    edit: (at, fn, { quiet = false } = {}) => {
+      let ch = [];
+      return rw([...new Set(at.map(([s]) => s))], (t, fail) => {
+        const got = []; let left = at.length;
+        at.forEach(([s, k], i) => {
+          const st = t.objectStore(s), r = k === undefined ? st.getAll() : st.get(k);
+          r.onsuccess = () => {
+            got[i] = r.result; if (--left) return;
+            try { const { puts = [], dels = [] } = fn(got) || {}; ch = []; for (const d of dels) { t.objectStore(d.s).delete(d.k); ch.push([d.s, d.k]); } for (const x of puts) { t.objectStore(x.s).put(x.row); ch.push([x.s, x.row.id ?? x.row.key]); } } catch (e) { fail(e); }
+          };
+        });
+      }, () => (quiet ? [] : ch));
+    },
+    writes: () => wrote, /* okuma sırasında bu sekme de yazdıysa okunan eskidir */
+    hear: (fn) => { if (bc) bc.onmessage = (e) => fn(e.data || []); },
     close: async () => { const d = await p; p = null; try { d?.close(); } catch {} },
   };
 })();
+/* düğmelerden gelen kayıt hatası da sessiz kalmaz: nedeni aynı sade cümleyle söylenir */
+addEventListener('unhandledrejection', (e) => { if (e.reason?.db) { e.preventDefault(); toast(e.reason.message); } });
 
 const usage = createUsage(DB);
 const perf = createPerf();
@@ -626,10 +661,12 @@ const budgetChars = (reserve = 0) => Math.max(1500, Math.round((ctxNow() - 900) 
 let srcUndo = [], srcQuery = '', srcQueryNb = null;
 const srcJobs = new Map(); /* okunan / kaydedilen dosyalar: id → { nbId, name, state: busy|ok|err, msg } */
 function dbErr(e) {
+  if (e?.db) return e.message;
   const n = e?.name || '', m = String(e?.message || e || '');
   if (n === 'QuotaExceededError' || /quota|depolama dolu/i.test(m)) return 'Tarayıcı depolama alanı dolu. Kullanmadığın kaynakları ya da not defterlerini silip tekrar dene.';
   if (n === 'InvalidStateError' || /başka bir sekmede|closing|closed/i.test(m)) return 'Veritabanına şu an yazılamıyor (sayfa başka sekmede güncelleniyor ya da tarayıcı depolamayı kısıtlıyor). Sayfayı yenileyip tekrar dene.';
-  return m || 'Veritabanına yazılamadı.';
+  if (!m || /^(?!Error$)\w+(?:Error|Exception)$/.test(n)) return 'Cihazdaki kayda ulaşılamadı. Sayfayı yenileyip tekrar dene.'; /* tarayıcının İngilizce cümlesi gösterilmez */
+  return m;
 }
 async function saveSrc(s) { try { await DB.put('sources', s); } catch (e) { throw new Error(dbErr(e)); } }
 /* Seçim değişikliği: hepsi yazılamazsa geri alınır */
@@ -1715,7 +1752,7 @@ async function privStrip(p, sub) {
   } catch { /* okunamayan dosya olduğu gibi kalır; görsel modele zaten yalnız doğrulanmışsa gider */ } finally { delete p.strip; }
 }
 const pendingReady = async () => { const xs = pending.map((p) => p.strip).filter(Boolean); if (xs.length) await Promise.all(xs); };
-async function saveNote(title, text, icon) { const n = { id: uid(), nbId: nb.id, title, text, addedAt: Date.now(), ...(icon ? { icon } : {}) }; notes.push(n); await DB.put('notes', n); renderNotes(); touchNb(); toast('Nota kaydedildi'); return n; }
+async function saveNote(title, text, icon) { const n = { id: uid(), nbId: nb.id, title, text, addedAt: Date.now(), ...(icon ? { icon } : {}) }; await DB.put('notes', n); if (nb?.id === n.nbId) { notes.push(n); renderNotes(); } touchNb(n.nbId); toast('Nota kaydedildi'); return n; }
 /* Bildirim sohbet kutusunun içinde görünür (yer tutucu yazının yerinde); kutu görünmüyorsa açılır bildirim (notify.js) */
 const ERR_RX = /(hata|başarısız|açılamadı|yüklenemedi|indirilemedi|bulunamadı|yapılamadı|kaydedilemedi|okunamadı|eklenemedi|olmadı)/i;
 function toast(t) { t = String(t ?? '').trim(); if (t) notify(t, { kind: ERR_RX.test(t) ? 'err' : 'info' }); }
@@ -1778,7 +1815,12 @@ async function saveHist(id, h) {
 async function updateHistN() { if (pane !== 'chat') renderPane(); const b = $('#histN'); if (!b || !nb) return; const n = (await loadHist(nb.id)).length; b.textContent = n; b.hidden = !n; }
 async function newChat() {
   if (busy || !nb) return; if (!chat.some((m) => !m.live)) { setTab('chat'); $('#q').focus(); return; }
-  const note = await archiveCurrent(); releaseBlobUrls(); closeVitrin(); chat = []; chatGen++; cancelReply(); clearChatFilter(); foldOld = true; await DB.set('chat:' + nb.id, []); renderChat(); updateHistN(); setTab('chat');
+  /* önce kayıt: yazılamazsa açık sohbet olduğu gibi durur. Öbür sekmede yazılmış mesajlar da Konular’a gider */
+  const id = nb.id; let note, old;
+  try { const c = await DB.get('chat:' + id); if (nb?.id !== id || busy) return; if (c) takeChat(c); old = new Set(chat); note = await archiveCurrent(); await DB.set('chat:' + id, []); }
+  catch (e) { throw Object.assign(new Error(`Yeni sohbet başlatılamadı; bu sohbet duruyor. ${dbErr(e)}`), { db: true }); }
+  unsaved.delete(id); if (nb?.id !== id) return; chatRec.rows = null;
+  releaseBlobUrls(); closeVitrin(); chat = chat.filter((m) => !old.has(m)); chatGen++; cancelReply(); clearChatFilter(); foldOld = true; renderChat(); updateHistN(); setTab('chat');
   if (note) notify(`Yeni sohbet başladı. Öncekine Konular’dan dönebilirsin. ${note}`, { timeout: 12000 }); else toast('Yeni sohbet başladı. Öncekine Konular’dan dönebilirsin.');
 }
 let HD = null, histGone = [];
@@ -1837,19 +1879,43 @@ async function openHist() {
 /* Sohbet kaydı (chatsafe.js). Açık sohbet artık son 60 mesajla kesilmez: CHAT_MAX mesaja dek hepsi saklanır; aşılınca en eski bölüm silinmez,
    Konular'a "Eski bölüm" olarak taşınır. Yazılmakta olan cevabın o ana dek gelen kısmı da saklanır: sayfa kapanırsa soru ve yarım cevap kalır. */
 const chatRows = () => { const rows = storable(chat), cut = busy ? cutRow(rows) : null; return cut ? [...rows, cut] : rows; };
+/* Açık sohbetin kaydı. has: bu sekmenin kayıtta en son gördüğü mesajlar; heard: öbür sekme sonradan yazdı; rows: cihaza yazılamayan son hâli. */
+let chatRec = { id: '', has: new Set(), heard: false, rows: null };
+const unsaved = new Map(); /* defter → chatRec: yazılamayan sohbetler bellekte durur, yer açılınca kendiliğinden yazılır */
+let flushT = 0;
+function flushSoon(ms = 10000) { if (!unsaved.size) return; clearTimeout(flushT); flushT = setTimeout(flushUnsaved, ms); }
+async function flushUnsaved() {
+  for (const [id, R] of [...unsaved]) if (nb?.id === id) await persistChat(); else await writeChat(R, R.rows).catch(() => {});
+  flushSoon();
+}
+/* defter açılırken: kayıttaki sohbet; yazılamamış hâli duruyorsa onunla birleşir */
+function openRec(id, db) { const u = unsaved.get(id); chatRec = u || { id, has: new Set(db.map(msgKey)), heard: false, rows: null }; return u ? mergeTabs(u.rows, db, u.has) : db; }
+/* Tek işlemde okur, birleştirir, yazar: öbür sekmenin bu arada yazdığı mesaj ezilmez; silinmiş defter geri gelmez. Cevap sürerken yapılan ara kayıt
+   öbür sekmelere duyurulmaz. */
+async function writeChat(R, rows) {
+  let more = false;
+  await DB.edit([['kv', 'chat:' + R.id], ['notebooks', R.id]], ([c, n]) => {
+    if (!n) { more = true; return null; }
+    const out = Array.isArray(c?.value) ? mergeTabs(rows, c.value, R.has, R.heard) : rows; more = out.length !== rows.length || out.some((m, i) => m !== rows[i]);
+    return { puts: [{ s: 'kv', row: { key: 'chat:' + R.id, value: out } }, { s: 'notebooks', row: { ...n, updatedAt: Date.now() } }] };
+  }, { quiet: busy });
+  R.has = new Set(rows.map(msgKey)); R.rows = null; R.warned = 0; unsaved.delete(R.id);
+  if (more && nb?.id === R.id) { heardOf.add('kv'); hearSoon(); } /* kayıtta ekranda olmayan bir şey var */
+}
 async function persistChat() {
+  if (!nb) return; const R = chatRec, n = nb, rows = chatRows(); n.updatedAt = Date.now();
   try {
-    if (!nb) return;
-    /* eski bölümü Konular’a taşıma aksarsa açık sohbetin kaydı yine de yapılır (taşıma bir sonraki kayıtta yeniden denenir) */
-    if (!busy && !thr && chat.length > CHAT_MAX) {
-      const id = nb.id;
-      await DB.set('chat:' + id, chatRows()); /* önce olduğu gibi kaydedilir: taşıma sürerken defter değişirse turun son hâli kaybolmasın */
+    await writeChat(R, rows);
+    /* eski bölümü Konular’a taşıma aksarsa açık sohbetin kaydı yine de yapılmıştır (taşıma bir sonraki kayıtta yeniden denenir). Defter bu arada
+       değişirse taşınanları spillOld o kayıttan çıkarır */
+    if (nb === n && !busy && !thr && chat.length > CHAT_MAX) {
       try { await spillOld(); } catch (e) { console.warn('Eski bölüm taşınamadı:', e); }
-      if (nb?.id !== id) return; /* defter bu arada değişti: kaydı yukarıda yapıldı (taşınanları spillOld o kayıttan çıkardı) */
+      if (nb === n) await writeChat(R, chatRows());
     }
-    if (!nb) return;
-    await DB.set('chat:' + nb.id, chatRows()); await touchNb();
-  } catch (e) { console.warn('Sohbet kaydedilemedi:', e); toast('Sohbet cihaza kaydedilemedi; depolama dolu ya da kısıtlı olabilir.'); }
+  } catch (e) {
+    console.warn('Sohbet kaydedilemedi:', e); R.rows = rows; unsaved.set(R.id, R); flushSoon();
+    if (Date.now() - (R.warned || 0) > 60000) { R.warned = Date.now(); toast(`Sohbet henüz kaydedilemedi. ${dbErr(e)}`); }
+  }
 }
 /* cevap akarken ara kayıt: en çok 3 saniyede bir (her sözcükte yazmak telefonu yorar). Sohbette görsel / ses / video varsa her kayıt onları da
    yeniden yazar: aralık medyanın boyuyla uzar (chatsafe.js saveGap). Sayfa gizlenirken ve tur bitince kayıt her durumda yapılır. */
@@ -2589,7 +2655,7 @@ async function addSource(title, text, kind, lang, extra = {}) {
   if (nb?.id === at) { sources.push(s); renderSources(); touchNb(); }
   else { /* iş sürerken başka yere geçildi: kaynak yine başladığı deftere yazıldı */
     const n = notebooks.find((x) => x.id === at); if (!n) { DB.del('sources', s.id).catch(() => {}); return null; } /* defter bu arada silindi */
-    n.updatedAt = Date.now(); DB.put('notebooks', n).catch(() => {});
+    touchNb(at);
     if (!extra?.silent) notify(`${qt(title, 60)}, “${n.title}” defterine eklendi.`, { kind: 'ok', action: { label: 'Aç', run: () => openNb(at) } });
   }
   if (!extra?.silent && !chatSrcDepth) queueSrcSync(s);
@@ -3547,7 +3613,7 @@ const setCtx = () => ({ ctxAuto, setCtxSize, stepCard, userSaid, el, toast, CFG,
     Ana sayfada yazı kutusu yoktur: buraya oradaki küçük düğmeyle (plus.js) girilir, her şey sohbetin kendi kutusuna yazılır. */
 async function generalNb() {
   let n = notebooks.find((x) => x.general);
-  if (!n) { n = { id: uid(), title: 'Genel sohbet', icon: '💬', general: true, createdAt: Date.now(), updatedAt: Date.now() }; notebooks.push(n); await DB.put('notebooks', n); }
+  if (!n) { n = { id: uid(), title: 'Genel sohbet', icon: '💬', general: true, createdAt: Date.now(), updatedAt: Date.now() }; notebooks.push(n); try { await DB.put('notebooks', n); } catch (e) { notebooks = notebooks.filter((x) => x !== n); throw e; } }
   return n;
 }
 /** Kullanıcının defterleri, son kullanılan önce: "son defter" ve "Son Açılan" Genel sohbet'i saymaz. */
@@ -3589,20 +3655,28 @@ function persCmd(which, intent, said) {
    Liste kv deposunda "todo:<defter>" olarak durur; Notlar'da da "Yapılacaklar" notu olarak görünür (her değişiklikte güncellenir).
    Sohbetteki kart canlıdır: kutucuğa dokununca işaretlenir; eski kartlar o anki listeyi gösterir. */
 let todos = [], todosFor = '';
-async function loadTodos() { if (!nb) return []; if (todosFor !== nb.id) { todos = (await DB.get('todo:' + nb.id).catch(() => null)) || []; todosFor = nb.id; } return todos; }
-async function saveTodos(list) {
-  if (!nb) return; todos = list; todosFor = nb.id; await DB.set('todo:' + nb.id, list);
-  const body = list.length ? todoMarkdown(list) : '_Liste boş._';
-  let n = notes.find((x) => x.nbId === nb.id && x.todo);
-  if (n) { n.text = body; n.addedAt = Date.now(); await DB.put('notes', n); } else if (list.length) { n = { id: uid(), nbId: nb.id, title: 'Yapılacaklar', text: body, addedAt: Date.now(), todo: true }; notes.push(n); await DB.put('notes', n); }
-  renderNotes(); renderChat();
+/* her seferinde kayıttan okunur: yedek, öbür sekme ya da arkada biten bir plan listeyi değiştirmiş olabilir. Okunamazsa hata verir; boş liste sanılıp üstüne yazılmaz */
+async function loadTodos(id = nb?.id) { if (!id) return []; const l = (await DB.get('todo:' + id)) || []; if (nb?.id === id) { todos = l; todosFor = id; } return l; }
+/** Listeyi (ya da eldeki listeyi değiştiren işlevi) o defterin kaydına yazar; "Yapılacaklar" notu aynı işlemde yenilenir. Defter silinmişse yazmaz, false döner. */
+async function saveTodos(next, id = nb?.id) {
+  if (!id) return false; let list = null, note = null;
+  await DB.edit([['kv', 'todo:' + id], ['notebooks', id], ['notes']], ([t, b, all]) => {
+    list = note = null; if (!b) return null;
+    list = typeof next === 'function' ? next(Array.isArray(t?.value) ? t.value : []) : next;
+    const old = all.find((x) => x.nbId === id && x.todo), body = list.length ? todoMarkdown(list) : '_Liste boş._';
+    note = old ? { ...old, text: body, addedAt: Date.now() } : list.length ? { id: uid(), nbId: id, title: 'Yapılacaklar', text: body, addedAt: Date.now(), todo: true } : null;
+    return { puts: [{ s: 'kv', row: { key: 'todo:' + id, value: list } }, ...(note ? [{ s: 'notes', row: note }] : [])] };
+  });
+  if (!list) return false;
+  if (nb?.id === id) { todos = list; todosFor = id; const n = note && notes.find((x) => x.id === note.id); if (n) Object.assign(n, note); else if (note) notes.push(note); renderNotes(); renderChat(); }
+  return true;
 }
 function todoNode(m) {
   const live = nb && todosFor === nb.id; const list = live ? todos : m.todo || [];
   const head = el('div'); head.innerHTML = md(m.text || '');
   if (!list.length) return el('div', { className: 'todoMsg' }, head, el('p', { className: 'muted', textContent: 'Liste boş. “… yapılacaklara ekle” yaz ya da söyle.' }));
   return el('div', { className: 'todoMsg' }, head, el('ul', { className: 'todoList' }, ...list.map((x, i) => el('li', { className: x.done ? 'done' : '' },
-    el('label', {}, el('input', { type: 'checkbox', checked: x.done, disabled: !live, onchange: async (e) => { const l = todos.map((y) => (y.id === x.id ? { ...y, done: e.target.checked } : y)); await saveTodos(l); } }),
+    el('label', {}, el('input', { type: 'checkbox', checked: x.done, disabled: !live, onchange: async (e) => { const b = e.target, on = b.checked; try { await saveTodos((l) => l.map((y) => (y.id === x.id ? { ...y, done: on } : y))); } catch (er) { b.checked = !on; throw er; } } }),
       el('span', { className: 'todoN', textContent: `${i + 1}.` }), el('span', { textContent: x.text }))))),
     ...(live ? [] : [el('small', { className: 'muted', textContent: 'Bu kart eski; güncel liste için “yapılacaklar” yaz.' })]));
 }
@@ -3612,7 +3686,40 @@ function stay(kept) {
   const n = notebooks.find((x) => x.id === kept);
   throw Object.assign(new Error(n ? `bu iş “${qt(n.title, 40)}” defterinde yapılmıştı; önce o defteri aç` : 'o defter silinmiş'), { later: !!n });
 }
-const todoCardMsg = (text) => ({ text, extra: { kind: 'todo', todo: todos.map((x) => ({ ...x })) } });
+const todoCardMsg = (text, list = todos) => ({ text, extra: { kind: 'todo', todo: list.map((x) => ({ ...x })) } });
+/** "… için plan yap": adımları model yazar; istendiği defterin listesine eklenir. Beklerken görünür ve Durdur çalışır. Başka sayfaya geçilirse çevrimiçi istek
+    arkada sürer: sonuç yine o defterin listesine ve sohbetine yazılır, bulunulan yerde yalnız haber verilir. */
+async function planOp(c, here, later) {
+  const no = (text) => ({ text, ok: false }), AWAY = 'Sayfa değiştirildi';
+  if (needModel()) return no('Plan çıkarmak için bir model gerekiyor (yerel GGUF ya da çevrimiçi). Maddeleri kendin de “… yapılacaklara ekle” diye ekleyebilirsin.');
+  const ctl = beginTask('plan'); if (!ctl) return no('Yanıt sürüyor; önce Durdur’a bas.');
+  const name = qt(nb.title, 40), req = new AbortController(), t0 = Date.now(); let r = null, err = null, steps = [];
+  const ask = { id: uid(), at: t0, role: 'user', cmd: true, text: c.said || `${c.goal} için plan yap` }, row = { id: uid(), role: 'assistant', via: 'Jarvis', at: t0, text: 'Plan hazırlanıyor…', live: 'task' };
+  if (!c.multi) { chat.push(ask, row); renderChat(); } /* çok adımlı işte ilerlemeyi plan kartı gösterir */
+  const tick = setInterval(() => { const n = $(`#msgs .msg[data-mid="${row.id}"] .mLiveSec`); if (n) n.textContent = `${Math.round((Date.now() - t0) / 1000)} sn`; }, 1000);
+  /* geçici iki satır kalkar; kalıcısını (soru + sonuç) çağıran yazar */
+  const end = () => { clearInterval(tick); if (chat.includes(row)) chat = chat.filter((m) => m !== ask && m !== row); if (activeTasks.has(ctl)) endTask(ctl); };
+  ctl.signal.addEventListener('abort', () => {
+    const why = ctl.signal.reason; if (why !== AWAY || engine.kind === 'wllama' || c.multi) { req.abort(why); return; }
+    end(); toast(`Plan arkada hazırlanıyor; “${name}” defterine eklenecek.`);
+  });
+  try {
+    const out = await complete([{ role: 'system', content: 'Kullanıcının hedefini 3-7 kısa, somut, yapılabilir adıma böl. Her satıra bir adım yaz, numaralandır. Açıklama, giriş ya da kapanış cümlesi yazma. Türkçe.' }, { role: 'user', content: c.goal }], { maxTokens: 300, temperature: 0.3, signal: req.signal });
+    if (!req.signal.aborted) steps = planSteps(out);
+    if (steps.length && !(await saveTodos((l) => (r = todoAdd(l, steps.join('\n'))).list, here))) return { text: '', quiet: true }; /* defter bu arada silinmiş */
+  } catch (e) { err = e; r = null; } finally { end(); }
+  if (!r) {
+    const x = err && !err.db ? explainError(err, engineCtx(err)) : { title: err?.message || '' };
+    const why = req.signal.aborted ? 'Plan durduruldu; listeye bir şey eklenmedi.' : err ? `Plan hazırlanamadı: ${x.title.replace(/[.\s]+$/, '')}.${x.fix ? ` ${x.fix}` : ''}` : 'Model kullanılabilir bir plan yazmadı; hedefi biraz daha açık yazıp yeniden dene.';
+    if (nb?.id === here && req.signal.reason !== AWAY) return no(why);
+    toast(`“${name}”: ${why}`); return { text: '', ok: false }; /* başka defterin sohbetine yazılmaz */
+  }
+  const ids = new Set(r.added.map((x) => x.id)), back = (l) => l.filter((x) => !ids.has(x.id));
+  const card = todoCardMsg(ids.size ? `**${c.goal}** için ${ids.size} adım yapılacaklara eklendi (model yazdı; gözden geçir):` : 'Planın adımları zaten listede:', r.list);
+  if (nb?.id === here) return { ...card, undo: ids.size ? later(back) : null };
+  await DB.edit([['kv', 'chat:' + here], ['notebooks', here]], ([k, n]) => (n ? { puts: [{ s: 'kv', row: { key: 'chat:' + here, value: [...(k?.value || []), ask, { id: uid(), role: 'assistant', via: 'Jarvis', at: Date.now(), text: card.text, ...card.extra }] } }] } : null)).catch(() => {}); /* liste yazıldı; sohbet satırı yazılamasa da iş olmuştur */
+  return { text: ids.size ? `“${name}” yapılacaklarına ${ids.size} adım eklendi.` : `“${name}”: planın adımları zaten listede.`, quiet: true, undo: ids.size ? async () => { if (!(await saveTodos(back, here))) throw new Error('o defter silinmiş'); } : null };
+}
 async function todoOp(c) {
   if (!nb) return { text: 'Not ve yapılacaklar için önce bir not defteri aç.', ok: false };
   const here = nb.id;
@@ -3622,7 +3729,7 @@ async function todoOp(c) {
   }
   const list = await loadTodos();
   /* geri alma yalnız aynı defterde ve ilgili maddeye dokunur (sonradan elle yapılan değişiklikler korunur) */
-  const later = (fn) => async () => { stay(here); await loadTodos(); await saveTodos(fn(todos)); };
+  const later = (fn) => async () => { stay(here); await saveTodos(fn, here); };
   if (c.act === 'todoAdd') {
     const r = todoAdd(list, c.text); await saveTodos(r.list); const ids = new Set(r.added.map((x) => x.id));
     return { ...todoCardMsg(r.added.length ? `Yapılacaklara eklendi: ${r.added.map((x) => `**${x.text}**`).join(', ')} · ${todoSummary(r.list)}.` : 'Bu madde zaten listede.'),
@@ -3641,13 +3748,7 @@ async function todoOp(c) {
     const n = list.length; const gone = c.done ? list.filter((x) => x.done) : list.slice(); await saveTodos(c.done ? list.filter((x) => !x.done) : []);
     return { ...todoCardMsg(c.done ? `${n - todos.length} tamamlanan madde silindi · ${todoSummary(todos)}.` : n ? `Liste temizlendi (${n} madde). Geri getirmek için “geri al” yaz.` : 'Liste zaten boştu.'), undo: gone.length ? later((l) => [...gone.filter((x) => !l.some((y) => y.id === x.id)), ...l]) : null };
   }
-  if (c.act === 'todoPlan') {
-    if (needModel()) return { text: 'Plan çıkarmak için bir model gerekiyor (yerel GGUF ya da çevrimiçi). Maddeleri kendin de “… yapılacaklara ekle” diye ekleyebilirsin.', ok: false };
-    const out = await complete([{ role: 'system', content: 'Kullanıcının hedefini 3-7 kısa, somut, yapılabilir adıma böl. Her satıra bir adım yaz, numaralandır. Açıklama, giriş ya da kapanış cümlesi yazma. Türkçe.' }, { role: 'user', content: c.goal }], { maxTokens: 300, temperature: 0.3 });
-    const steps = planSteps(out); if (!steps.length) return { text: 'Model kullanılabilir bir plan yazmadı; hedefi biraz daha açık yazıp yeniden dene.', ok: false };
-    const r = todoAdd(list, steps.join('\n')); await saveTodos(r.list); const ids = new Set(r.added.map((x) => x.id));
-    return { ...todoCardMsg(`**${c.goal}** için ${r.added.length} adım yapılacaklara eklendi (model yazdı; gözden geçir):`), undo: r.added.length ? later((l) => l.filter((x) => !ids.has(x.id))) : null };
-  }
+  if (c.act === 'todoPlan') return planOp(c, here, later);
   return null;
 }
 /* ---------- Uygulama komutları: defter, kaynak, not, sohbet, görünüm (ayrıştırıcı: appcmd.js) ----------
@@ -6123,7 +6224,11 @@ document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => setT
 /* ---------------- Not defterleri (ana ekran) ---------------- */
 const ICONS = ['📘', '🔬', '📚', '🧪', '🌍', '💡', '📊', '🎓'];
 const home = { filter: 'all', sort: 'recent', query: '', more: false, shown: 0 };
-async function touchNb() { if (!nb) return; nb.updatedAt = Date.now(); try { await DB.put('notebooks', nb); } catch { /* yalnız zaman damgası; kaynak kaydını etkilemez */ } }
+async function touchNb(id = nb?.id) {
+  const n = notebooks.find((x) => x.id === id), at = Date.now(); if (!n) return; n.updatedAt = at;
+  /* yalnız zaman damgası: başka sekmede değişen adı ezmez, silinmiş defteri geri getirmez */
+  try { await DB.edit([['notebooks', id]], ([r]) => (r ? { puts: [{ s: 'notebooks', row: { ...r, updatedAt: at } }] } : null), { quiet: true }); } catch { /* yok say */ }
+}
 function fmtDate(t) { return new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }); }
 const SORTS = { recent: 'Son kullanılan', name: 'Ada göre (A–Z)', created: 'Oluşturulma tarihi' };
 const FILTERS = { all: 'Tümü', pinned: 'Sabitlenenler' };
@@ -6295,7 +6400,7 @@ function renderHomeSide(counts = {}) {
 async function createNb(opt) {
   const o = opt && typeof opt === 'object' ? opt : {};
   const n = { id: uid(), title: o.title || 'Adsız not defteri', icon: ICONS[notebooks.length % ICONS.length], createdAt: Date.now(), updatedAt: Date.now() };
-  notebooks.push(n); await DB.put('notebooks', n); await openNb(n.id); if (!o.quiet) $('#srcDlg').showModal();
+  await DB.put('notebooks', n); notebooks.push(n); await openNb(n.id); if (!o.quiet) $('#srcDlg').showModal();
 }
 async function renameNb(n) {
   const t = prompt('Not defteri başlığı', n.title); if (t === null) return;
@@ -6326,7 +6431,7 @@ async function openNb(id) {
   const token = ++nbOpenToken; closeMenu();
   const rows = await Promise.all([DB.all('sources').then((a) => a.filter((x) => x.nbId === id).sort((a, b) => a.addedAt - b.addedAt)), DB.all('notes').then((a) => a.filter((x) => x.nbId === id)), DB.all('outputs').then((a) => a.filter((x) => x.nbId === id)), DB.get('chat:' + id).then((c) => c || [])]);
   if (token !== nbOpenToken || busy) return;
-  releaseBlobUrls(); closeVitrin(); nb = n; [sources, notes, outputs, chat] = rows; chatGen++;
+  releaseBlobUrls(); closeVitrin(); nb = n; [sources, notes, outputs, chat] = rows; chat = openRec(id, chat); chatGen++;
   setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — CLASS`;
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
   resetBox(); clearChatFilter(); foldOld = true;
@@ -6357,7 +6462,7 @@ function goHome(force = false) {
 $('#backBtn').onclick = () => goHome();
 $('#homeLink').onclick = (e) => { e.preventDefault(); goHome(); };
 $('#newPill').onclick = createNb; $('#newNbBtn').onclick = createNb;
-$('#nbTitle').onchange = async (e) => { if (!nb) return; nb.title = e.target.value.trim() || 'Adsız not defteri'; e.target.value = nb.title; document.title = `${nb.title} — Class`; await touchNb(); };
+$('#nbTitle').onchange = async (e) => { if (!nb) return; nb.title = e.target.value.trim() || 'Adsız not defteri'; e.target.value = nb.title; document.title = `${nb.title} — Class`; nb.updatedAt = Date.now(); await DB.put('notebooks', nb); };
 $('#nbTitle').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
 function applyRoute() { const m = location.hash.match(/^#nb-(.+)$/); return m ? openNb(m[1]) : goHome(); }
 window.addEventListener('popstate', () => whenIdle(applyRoute));
@@ -6692,23 +6797,99 @@ $('#ckOk').onclick = () => $('#cookieDlg').close();
 
 /* kabuk (shell.js) için köprü */
 /* yedek JSON'dur: sohbet eklerinin dosyaları ('att:') yedeğe girmez (JSON'da dosya taşınamaz) */
-async function exportAll() { const o = { app: 'Class', version: 1, at: new Date().toISOString(), settings: safeSettings(CFG) }; for (const s of ['notebooks', 'sources', 'notes', 'outputs', 'kv']) o[s] = (await DB.all(s)).filter((r) => s !== 'kv' || !String(r.key).startsWith('att:')); return o; }
-async function importAll(o) {
-  if (!o || o.app !== 'Class') throw new Error('Bu bir Class yedeği değil.');
-  if (busy) throw new Error('İşlem sürüyor; önce Durdur’a basıp yedeği geri yükle.');
-  const stores = ['notebooks', 'sources', 'notes', 'outputs', 'kv'];
-  for (const s of stores) await DB.clear(s);
-  /* yedek JSON'dur: içindeki dosyalar (Blob) boş nesne olarak gelir; bunlar atılır ki sohbet ve çıktılar açılabilsin */
-  const dropBlobs = (x, d = 0) => { if (!x || typeof x !== 'object' || d > 8) return; for (const k of Object.keys(x)) { const v = x[k]; if (/blob$/i.test(k) && !(v instanceof Blob)) delete x[k]; else dropBlobs(v, d + 1); } };
-  let n = 0; for (const s of stores) for (const v of o[s] || []) { dropBlobs(v); await DB.put(s, v); n++; }
-  miniList = { id: '', list: [] }; todosFor = ''; scCache = null;
-  if (o.settings && typeof o.settings === 'object') { /* ayarlar: anahtarlar yedekte yok; bu cihazdakiler korunur */
-    const keys = { apiKeys: CFG.apiKeys, keyPool: CFG.keyPool }; const old = CFG.api || {};
-    const s = safeSettings(o.settings); Object.assign(CFG, s, keys);
-    CFG.api = { ...CFG_DEF.api, ...(s.api || old) }; CFG.api.key = (CFG.api.provider && CFG.apiKeys?.[CFG.api.provider]) || (CFG.api.provider === old.provider ? old.key : '') || '';
-    CFG.media = { ...CFG_DEF.media, ...(CFG.media || {}) }; saveCfg();
+async function exportAll() {
+  if (nb) await persistChat(); /* ekrandaki son hâl de yedeğe girsin */
+  const o = { app: 'Class', version: 1, at: new Date().toISOString(), settings: safeSettings(CFG) };
+  for (const s of STORES) o[s] = (await DB.all(s)).filter((r) => s !== 'kv' || !String(r.key).startsWith('att:'));
+  for (const [id, R] of unsaved) { const r = o.kv.find((x) => x.key === 'chat:' + id); if (r) r.value = mergeTabs(R.rows, r.value || [], R.has); else o.kv.push({ key: 'chat:' + id, value: R.rows }); }
+  return o;
+}
+/* Kayıt bu ekranın dışında değişti: yedek yüklendi, geri alındı ya da öbür sekme yazdı. Nesneler yerinde tazelenir (süren iş elindeki kaydı yitirmez);
+   kutudaki yazı, kartlar ve kaydırma durur. */
+const refit = (o, r) => { for (const k of Object.keys(o)) if (!(k in r)) delete o[k]; return Object.assign(o, r); };
+function adopt(cur, rows) {
+  const by = new Map(cur.map((x) => [x.id, x])); let ch = rows.length !== cur.length;
+  const out = rows.map((r, i) => { const o = by.get(r.id); if (!o || cur[i] !== o) ch = true; if (!o) return r; if (!same(o, r)) { ch = true; refit(o, r); } return o; });
+  return ch ? out : cur;
+}
+function takeChat(db, drop = chatRec.heard) {
+  const D = new Map(db.map((m) => [msgKey(m), m])), was = chat, had = new Set(was), next = mergeTabs(was, db, chatRec.has, drop); let ch = next.length !== was.length;
+  chat = next.map((m, i) => {
+    if (m !== was[i]) ch = true; if (!had.has(m)) { thSeen.add(m); return m; }
+    const r = D.get(msgKey(m)); if (r && !m.live && !m.card && !chatRec.rows && !same(m, r)) { ch = true; refit(m, r); }
+    return m;
+  });
+  chatRec.has = new Set(D.keys()); chatRec.heard = false; return ch;
+}
+/** only: öbür sekmenin değiştirdiği depolar (boş: hepsi) */
+async function reloadOpen(only = null) {
+  todosFor = ''; miniList = { id: '', list: [] }; scCache = null; if (!only) usage.reload(); await window.defterJarvis?.memory?.().catch(() => {});
+  for (let k = 0; ; k++) {
+    const w = DB.writes(), n = nb, id = n?.id, big = id && (!only || ['sources', 'notes', 'outputs'].some((s) => only.has(s)));
+    const [N, S, T, O, C] = await Promise.all([DB.all('notebooks'), ...['sources', 'notes', 'outputs'].map((s) => (big ? DB.all(s) : null)), id ? DB.get('chat:' + id) : null]);
+    if (only && busy) { only.forEach((s) => heardOf.add(s)); hearSoon(); return; }
+    if (nb !== n || (k < 8 && DB.writes() !== w)) { await new Promise((r) => setTimeout(r, 60)); continue; } /* okurken burada da yazıldı ya da başka deftere geçildi: baştan */
+    notebooks = adopt(notebooks, N);
+    if (!nb) { renderHome(); return; }
+    if (!notebooks.includes(nb)) { goHome(true); if (only) toast('Bu defter başka sekmede silinmiş.'); return; }
+    if (big) {
+      const mine = (l) => l.filter((x) => x.nbId === id), [s, t, o] = [sources, notes, outputs];
+      sources = adopt(s, mine(S).sort((x, y) => x.addedAt - y.addedAt)); notes = adopt(t, mine(T)); outputs = adopt(o, mine(O));
+      if (sources !== s) renderSources(); if (notes !== t) renderNotes(); if (outputs !== o) renderOutputs();
+    }
+    if (C && takeChat(C, !only || chatRec.heard)) renderStay();
+    const ti = $('#nbTitle'); if (document.activeElement !== ti) ti.value = nb.title; document.title = `${nb.title} — CLASS`;
+    updateHistN(); await loadTodos(); if (nb === n && chat.some((m) => m.kind === 'todo')) keepScroll(renderChat);
+    return;
   }
-  notebooks = await DB.all('notebooks'); goHome(true); return n;
+}
+/* Öbür sekmeden haber: iş bitince ve sekme görünürken tazelenir */
+const heardOf = new Set(); let hearT = 0;
+function hearSoon(ms = 200) {
+  clearTimeout(hearT); hearT = setTimeout(async () => {
+    if (!heardOf.size || document.hidden) return; if (busy) return hearSoon(500);
+    const s = new Set(heardOf); heardOf.clear(); try { await reloadOpen(s); } catch (e) { console.warn('Tazelenemedi:', e); }
+  }, ms);
+}
+DB.hear((ch) => {
+  for (const [s, k] of ch) { if (s === 'kv' && /^(?:usage$|lastModel$|att:)/.test(k)) continue; if (s === 'kv' && k === 'chat:' + chatRec.id) chatRec.heard = true; heardOf.add(s); }
+  hearSoon();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) hearSoon(0); });
+/* yedekteki ayarlar; anahtarlar yedekte yok, bu cihazdakiler korunur. Dönen: bu ayarları eski hâline çeviren işlev (hiçbiri değişmediyse null) */
+function useSettings(from) {
+  const snap = () => JSON.parse(JSON.stringify(safeSettings(CFG))), was = snap(), old = CFG.api || {};
+  const put = (s) => {
+    const keys = { apiKeys: CFG.apiKeys, keyPool: CFG.keyPool }, cur = CFG.api || {}; Object.assign(CFG, s, keys);
+    CFG.api = { ...CFG_DEF.api, ...(s.api || cur) }; const p = CFG.api.provider;
+    CFG.api.key = (p && CFG.apiKeys?.[p]) || (p === cur.provider ? cur.key : p === old.provider ? old.key : '') || '';
+    CFG.media = { ...CFG_DEF.media, ...(CFG.media || {}) }; saveCfg();
+  };
+  put(safeSettings(from)); const now = snap(); if (same(was, now)) return null;
+  return () => { /* yüklemeden sonra elle değiştirilen ayar durur */
+    const cur = snap(), back = {}; for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (!same(was[k], now[k]) && same(cur[k], now[k])) { if (k in was) back[k] = was[k]; else delete CFG[k]; }
+    put(back);
+  };
+}
+/** Yedeği yükler: hiçbir şey silinmez, birleşir (storage.js). Önce dosyanın tamamı denetlenir, sonra tek işlemde yazılır: ya hepsi gelir ya hiçbiri. "geri al"
+    yüklemeden önceki hâle döndürür; yüklemeden sonra eklenenler durur. x: yedek dosyasının metni ya da nesnesi. Dönen: sonucu söyleyen cümle. */
+async function importAll(x) {
+  const bak = readBackup(x);
+  if (busy) throw new Error('İşlem sürüyor; önce Durdur’a basıp yedeği geri yükle.');
+  await persistChat(); /* ekrandaki son hâl de birleşmeye girsin */
+  const from = nb?.id, all = STORES.map((s) => [s]), now = (rows) => Object.fromEntries(STORES.map((s, i) => [s, rows[i]])), ctl = beginTask('yedek'); let r, back = null;
+  try {
+    await DB.edit(all, (rows) => { r = mergeBackup(now(rows), bak, { todoText: todoMarkdown }); return { puts: r.log.map((e) => ({ s: e.s, row: e.after })) }; });
+    if (bak.settings) back = useSettings(bak.settings);
+  } finally { endTask(ctl); }
+  await reloadOpen().catch((e) => { console.warn('Tazelenemedi:', e); goHome(true); }); r.stat.cfg = !!back; const text = backupSay(r.stat); if (!r.log.length && !back) return text;
+  window.defterJarvis?.record?.({ said: 'yedeği yükle', label: 'Yedeği yükle', undo: async () => {
+    if (busy) throw Object.assign(new Error('yanıt sürüyor'), { later: true });
+    let u; const was = nb; await persistChat(); await DB.edit(all, (rows) => (u = undoMerge(now(rows), r.log))); back?.(); await reloadOpen();
+    if (was && !nb && notebooks.some((x) => x.id === from)) await openNb(from); /* açık defter yedekle gelmişti: yüklemenin yapıldığı yere dönülür */
+    if (u.kept.length) toast(`İçinde sonradan çalıştığın için duruyor: ${u.kept.join(', ')}.`);
+  } });
+  return `${text} Vazgeçersen “geri al” yaz.`;
 }
 async function complete(messages, opts = {}) { await unparkChat(); if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; opts.onText?.(t); }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
 /* Sesli sohbet köprüsü: söylenen cümle sohbet kutusuna yazılmış gibi işlenir (araçlar/ajanlar dahil); son cevap döner */
