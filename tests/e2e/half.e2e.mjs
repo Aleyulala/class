@@ -109,6 +109,10 @@ for (const agent of [true, false]) test(`Yarım kalan cevap (${agent ? 'asistan 
     P.st.next = [{ text: uzun(60, 'Bölüm') + ' ve kapıyı', end: 'length' }, { text: 'açtı.' }];
     await A.ask('Bir öykü daha yaz'); await A.ask('devam et');
     assert.match(P.st.bodies.at(-1).messages.at(-1).content, /^devam et[\s\S]*ve kapıyı/);
+    /* araya uygulama komutu girse de yarım cevap sürer */
+    P.st.next = [{ text: uzun(8, 'Sayfa') + ' ve pencereyi', end: 'length' }, { text: 'kapattı.' }];
+    await A.ask('Son bir öykü yaz'); await page.evaluate(() => { window.defterApp.say('koyu temaya geç', '', { role: 'user', cmd: true }); window.defterApp.say('Görünüm: Koyu', 'Jarvis'); }); await A.ask('devam et');
+    assert.match(P.st.bodies.at(-1).messages.at(-1).content, /^devam et[\s\S]*ve pencereyi/);
   });
 
   await t.test('bitiş işareti gelmeden kapanan akış yarım sayılır; akış içindeki hata kendi nedeniyle görünür', async () => {
@@ -168,6 +172,11 @@ test('Stüdyo: durdurulan, boş ve yarım cevap not olmaz; modelsiz özet nedeni
   });
   await t.test('bağlantı koparsa: yarım durur, nota yazılmaz', async () => { const m = await job({ text: '- Ribozom: protein', end: 'drop' }); assert.match(m.text, /Ribozom: protein/); assert.deepEqual(await A.notes(), []); });
   await t.test('tamamlanan cevap nota yazılır', async () => { await job({ text: '- Mitokondri: enerji üretir.' }); const n = await A.notes(); assert.equal(n.length, 1); assert.match(n[0], /enerji üretir/); });
+  await t.test('"özet çıkar": uzunluktan kesilen özet bitmiş gibi verilmez, nota yazılmaz; istek geniş sınırla gider', async () => {
+    P.st.next = [{ text: '- Mitokondri ATP', end: 'length' }]; const n = P.st.bodies.length, k = (await A.notes()).length;
+    await A.type('özet çıkar'); await A.okay(); await until(() => P.st.bodies.length > n); await wait(300); await A.idle(); await wait(500);
+    const m = await A.last(); assert.equal(m.stop, 'Yarım kaldı'); assert.match(m.text, /nota yazılmadı/); assert.equal((await A.notes()).length, k); assert.equal(P.st.bodies[n].max_tokens, 4096);
+  });
   await t.test('"özet çıkar": model hata verirse nedeni yazar; uydurma özet çıkmaz, nota bir şey yazılmaz', async () => {
     P.st.next = [{ status: 429 }, { status: 429 }]; const n = P.st.bodies.length, k = (await A.notes()).length;
     await A.type('özet çıkar'); await A.okay(); await until(() => P.st.bodies.length > n); await wait(300); await A.idle(); await wait(500);
@@ -224,6 +233,14 @@ test('"Yeniden üret": yeni cevap gelene kadar eskisi durur; ekler korunur ve mo
     P.st.next = [{ text: 'Üçüncü anlatım.' }]; await A.ask('yeniden üret');
     assert.match(JSON.stringify(P.st.bodies.at(-1).messages).replace(/\\n/g, '\n'), FILES, 'yazılan "yeniden üret"');
     assert.match((await A.last()).text, /Üçüncü anlatım/); assert.equal(await page.locator('#msgs > .msg.me').count(), 1, 'soru bir kez durur'); assert.match(await page.locator('#msgs > .msg.me').innerText(), /manzara\.png[\s\S]*liste\.txt/, 'ekler soruda kalır');
+  });
+
+  await t.test('model yüklü değilken (tarayıcı modeli, yenilemeden sonra) eski cevap durur, model seçimi açılır', async () => {
+    const n = P.st.bodies.length, me = await page.locator('#msgs > .msg.me').count(), son = (await A.stored()).at(-1).text;
+    await page.evaluate(() => { window.defterApp.engine.kind = 'none'; });
+    await msgDo(page, page.locator('#msgs > .msg:not(.me)').last(), 'Yeniden üret'); await wait(700);
+    assert.equal(P.st.bodies.length, n); assert.equal(await page.locator('#msgs > .msg.me').count(), me); assert.match(await page.evaluate(() => document.querySelector('#msgs').innerText), new RegExp(son.slice(0, 15)));
+    assert.match(await page.evaluate(() => document.body.innerText), /[Mm]odel seç/);
   });
   assert.deepEqual(A.errs, []);
 });

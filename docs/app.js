@@ -1547,6 +1547,7 @@ const swapMsg = (m, x) => { for (const k of Object.keys(m)) delete m[k]; return 
 async function regen(m) {
   if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return null; }
   const p = askedOf(m); if (!p) return null;
+  if (!p.cmd) { await unparkChat(); if (!gmReady() && needModel()) return null; } /* yenilemeden sonra tarayıcı modeli yüklü olmayabilir */
   const gen = chatGen, kept = nb?.id, fileCtx = p.cmd ? '' : await fileCtxOf(p);
   if (busy || gen !== chatGen || !chat.includes(m)) return null;
   const had = new Set(chat); regenOf = { gen, text: p.text, had, off: new Set(chat.slice(chat.indexOf(p))) };
@@ -2490,13 +2491,15 @@ function buildChatMessages(question, { voice, fileCtx, raw = question } = {}) {
   /* raw: kullanıcının yazdığı söz (alıntı ön eki olmadan). Asistan soruyla bitirdiyse ("… anlatayım mı?") "olur / evet anlat" bir cevaptır:
      kaynaklar asistanın sorusuyla aranır. Yoksa selamlaşma / teşekkür gibi kısa sözlere kaynak parçası eklenmez: "Merhaba" için binlerce
      karakter okutmak cevabı geciktirir, model de "kaynaklarda yok" der. */
-  const prevA = pool.length && pool[pool.length - 1].role !== 'user' ? pool[pool.length - 1] : null, lastA = String(prevA?.text || '').trim();
-  /* "devam et": cevap yarım kaldıysa (ya da soruyla bitmediyse) kaldığı yerden sürer; kaynaklar ilk soruyla yeniden aranır, atıf numaraları kaymaz */
-  const go = !!lastA && isContinue(raw) && (!!halfOf(prevA) || !/\?$/.test(lastA)), cont = go ? resumeParts(lastA, P.clip, engine.kind === 'wllama') : null;
+  const lastA = pool.length && pool[pool.length - 1].role !== 'user' ? String(pool[pool.length - 1].text || '').trim() : '';
+  /* "devam et": cevap yarım kaldıysa (ya da soruyla bitmediyse) kaldığı yerden sürer; kaynaklar ilk soruyla yeniden aranır, atıf numaraları kaymaz.
+     Araya giren uygulama komutları ("koyu temaya geç") sayılmaz. */
+  const talk = isContinue(raw) ? pool.filter((m, i) => !isChatter(m, pool[i + 1])) : [], prevA = talk[talk.length - 1];
+  const go = !!prevA && prevA.role !== 'user' && !!String(prevA.text || '').trim() && (!!halfOf(prevA) || !/\?\s*$/.test(prevA.text)), cont = go ? resumeParts(prevA.text, P.clip, engine.kind === 'wllama') : null;
   const ack = !go && /\?$/.test(lastA) && isAck(raw);
   const on = isSmallTalk(raw) && !ack && !go ? [] : enabledSources();
-  const query = go ? [...pool].reverse().find((m) => m.role === 'user' && !isContinue(m.text))?.text || question : ack ? `${lastA.slice(-300)} ${question}` : question;
-  if (cont) question += resumeNote(cont.tail);
+  const query = go ? [...talk].reverse().find((m) => m.role === 'user' && !isContinue(m.text))?.text || question : ack ? `${lastA.slice(-300)} ${question}` : question;
+  if (cont) question += resumeNote(cont.tail, !!halfOf(prevA));
   const hint = P.imageHint ? IMAGE_TOOL_HINT : ''; /* küçük modelde görsel isteğini sohbet kutusundaki komut ayrıştırıcısı yakalar */
   /* geçmişte eklenen dosyaların adı da hatırlansın ("o dosyada…") */
   const hist = pool.map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: cont && m === prevA ? cont.hist : ((m.role === 'user' && m.atts?.length ? `[Ekler: ${m.atts.map((a) => a.name).join(', ')}] ` : '') + (m.text || '')).slice(0, m.kind === 'slides' && !P.lite ? P.clip * 3 : P.clip) })); /* çalışma kartı bütün gider: “6. soruyu açıkla” son soruyu da bulsun */
@@ -4806,7 +4809,7 @@ function redo(t) {
   if (naturalCmd(t)) return;
   const st = STUDIO.find((x) => x.label === t); if (st) return studio(st);
   const ty = Object.keys(TYPES).find((k) => TYPES[k].label === t); if (ty) return makeRich(ty);
-  ask(t);
+  return ask(t);
 }
 /* ajanların kapsamadığı stüdyo işleri için açık emirler: "… çiz", "… videosu üret", "web'de … ara" */
 /* Doğal stüdyo emirleri, araç adları, model/sistem ve stüdyo komutlarının tabloları: agents/route.js (Node'da derlemle sınanır). */
@@ -7054,7 +7057,7 @@ async function importAll(x) {
   } });
   return `${text} Vazgeçersen “geri al” yaz.`;
 }
-async function complete(messages, opts = {}) { await unparkChat(); if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, onToken: (x) => { t += x; opts.onText?.(t); }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
+async function complete(messages, opts = {}) { await unparkChat(); if (needModel()) throw new Error('Önce bir model ya da motor seçin.'); let t = ''; await chatStream(messages, { ...opts, maxTokens: opts.maxTokens || (engine.kind === 'openai' ? outMax() : undefined), onToken: (x) => { t += x; opts.onText?.(t); }, onUsage: opts.onUsage || ((u) => usage.add({ ...u, kind: 'ajan', label: engine.label || CFG.engine })) }); return t; }
 /* Sesli sohbet köprüsü: söylenen cümle sohbet kutusuna yazılmış gibi işlenir (araçlar/ajanlar dahil); son cevap döner */
 async function submitText(t, { voice } = {}) {
   if (pane !== 'chat') setPane('chat');
