@@ -50,7 +50,8 @@ export function createUsage(DB) {
     return data;
   };
   const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
-  return { get, add, reset, subscribe };
+  const reload = async () => { cache = null; emit(await get()); }; /* kayıt dışarıdan değişti (yedek yüklendi) */
+  return { get, add, reset, subscribe, reload };
 }
 
 export function mountUsageHome(root, usage, { onOpenModel, toast } = {}) {
