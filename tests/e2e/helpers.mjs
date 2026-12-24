@@ -28,14 +28,23 @@ export async function appContext(browser, { phone = false } = {}) {
   await ctx.addInitScript(() => { localStorage.setItem('defter_cookie_ok_v1', '1'); localStorage.setItem('defter-install-no', String(Date.now())); localStorage.setItem('class-setup-done', '"25"'); });
   return ctx;
 }
-/** Üstteki ⋮ (Daha fazla) menüsünü açıp adı `label` ile başlayan öğeye dokunur. */
+const rxOf = (label) => new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+/** Üstteki ⋮ (Daha fazla) menüsünü açıp adı `label` ile başlayan öğeye dokunur; öğe "Diğer…" altındaysa oraya girer. */
 export async function pickMenu(page, label) {
   if (!(await page.locator('.menu [role="menuitem"]').count())) await page.click('#moreBtn');
-  await page.getByRole('menuitem', { name: new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().click();
+  const it = () => page.getByRole('menuitem', { name: rxOf(label) });
+  if (!(await it().count()) && (await page.getByRole('menuitem', { name: /^Diğer…/ }).count())) await page.getByRole('menuitem', { name: /^Diğer…/ }).click();
+  await it().first().click();
 }
-/** ⋮ menüsündeki öğelerin adları (ilk satır), kapalı olanlar "[kapalı] " ile. Menüyü açıp kapatır. */
-export async function menuLabels(page) {
+const labelsNow = (page) => page.$$eval('.menu [role="menuitem"]', (a) => a.map((b) => (b.disabled ? '[kapalı] ' : '') + b.querySelector('.ml').firstChild.textContent.trim()));
+/** ⋮ menüsündeki öğelerin adları (ilk satır), kapalı olanlar "[kapalı] " ile; ardından "Diğer…" altındakiler. first: yalnız ilk menü. Menüyü açıp kapatır. */
+export async function menuLabels(page, { first = false } = {}) {
   await page.click('#moreBtn'); await page.waitForSelector('.menu [role="menuitem"]');
-  const r = await page.$$eval('.menu [role="menuitem"]', (a) => a.map((b) => (b.disabled ? '[kapalı] ' : '') + b.querySelector('.ml').firstChild.textContent.trim()));
+  const r = await labelsNow(page);
+  if (!first) { await page.getByRole('menuitem', { name: /^Diğer…/ }).click(); await page.waitForSelector('.menu [role="menuitem"]'); r.push(...(await labelsNow(page)).filter((x) => x !== 'Geri')); }
   await page.evaluate(() => window.defterApp.closeMenu()); return r;
+}
+/** Mesajın kendi ⋮ menüsünden bir işlem yapar (msg: mesajın locator'ı). */
+export async function msgDo(page, msg, label) {
+  await msg.locator('.mMore').click(); await page.getByRole('menuitem', { name: rxOf(label) }).first().click();
 }

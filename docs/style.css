@@ -3341,3 +3341,22 @@ a.abUrl:hover{color:var(--ac);text-decoration:underline}
 .hpNote{flex:1 0 100%;color:var(--mu);font-size:12.5px;line-height:1.45}
 @media (pointer:coarse){.hpTab,.hpBtn{min-height:40px}}
 @media (prefers-reduced-motion:reduce){.hpTab,.hpBtn{transition:none}}
+
+/* Sade sohbet: mesajın altındaki işlem düğmeleri yalnız son cevapta (.lastA) hep açık. Öteki mesajlarda yer kaplamaz: bilgisayarda üzerine
+   gelince ya da odaklanınca ⋮ düğmesinin solunda belirir, dokunmatikte ⋮ menüsündedir. Verilmiş tepki hep görünür. Konu görünümü aynı kalır. */
+#msgs:not(.inTopic)>.msg.c:not(.lastA)>.acts{display:none}
+#msgs:not(.inTopic)>.msg.c.hasRx:not(.lastA)>.acts{display:flex}
+#msgs:not(.inTopic)>.msg.c.hasRx:not(.lastA)>.acts :is(.rxBtn,.ghost){display:none}
+@media (hover:hover) and (pointer:fine){
+  #msgs:not(.inTopic)>.msg.c:not(.lastA,.hasRx){position:relative}
+  #msgs:not(.inTopic)>.msg.c:not(.lastA,.hasRx)>.acts{display:flex;opacity:0;pointer-events:none;transition:opacity .12s}
+  #msgs:not(.inTopic)>.msg.c:not(.lastA,.hasRx):is(:hover,:focus-within)>.acts,#msgs:not(.inTopic)>.msg.c:not(.lastA,.hasRx)>.acts:has([aria-expanded="true"]){opacity:1;pointer-events:auto}
+  #msgs:not(.inTopic)>.msg.c:not(.lastA,.hasRx,.me)>.acts{position:absolute;top:4px;inset-inline-end:44px;margin:0;flex-wrap:nowrap;border-radius:10px;background:var(--p)}
+  /* senin mesajın: alt satırda rozetin solunda durur, satırı kaydırmaz */
+  #msgs:not(.inTopic)>.msg.c.me:not(.lastA,.hasRx)>.mHd{order:3}
+}
+@media (prefers-reduced-motion:reduce){#msgs>.msg.c>.acts{transition:none!important}}
+/* az mesajlı sohbette "Mesajlarda ara" gizli (yazıyla: "sohbette … ara") */
+#panelChat.chFew .chHead{display:none}
+/* telefonda kutunun alt satırındaki bildirim iki satıra kadar okunur */
+@media (max-width:640px){#composer .cmpNote.inFoot .cnT{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.25}}

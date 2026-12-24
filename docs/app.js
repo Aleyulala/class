@@ -790,6 +790,7 @@ function renderChat() {
   box.classList.toggle('inTopic', !!thr); $('#panelChat')?.classList.toggle('inTopic', !!thr); /* konuda üst arama + şerit gizli (XML: bttTopSearchBar) */
   if (pane !== 'chat') renderPane();
   $('#panelChat')?.classList.toggle('chEmpty', !thr && !chat.length); /* boş sohbette aranacak mesaj yok: üst arama gizli */
+  paintSearch();
   if (thr) { renderThread(box); markVitrin(); box.scrollTop = box.scrollHeight; updateChatRail(); return; }
   if (!chat.length) {
     /* boş sohbet: kısa karşılama + tek sıra komut (dokununca sohbete gider). Bütün örnekler yardım kartında (help.js) */
@@ -807,10 +808,19 @@ function renderChat() {
       el('span', { className: 'foldN', textContent: `${n} eski mesaj` }), el('span', { className: 'foldGo', textContent: folded ? 'Göster' : 'Gizle' }));
     if (folded) box.prepend(row); else box.querySelector(`.msg[data-mid="${CSS.escape(chat[foldAt].id || '')}"]`)?.before(row);
   }
-  paintNoHit();
+  paintNoHit(); paintLast(box);
   markVitrin(); /* oynayan ses / videonun kartında yeniden "Oynatılıyor" */
   box.scrollTop = box.scrollHeight; updateChatRail();
 }
+/** İşlem düğmeleri hep açık duran mesaj: en alttaki görünür cevap. */
+function paintLast(box = $('#msgs')) {
+  const all = [...box.querySelectorAll(':scope > .msg:not(.me):not([hidden])')], last = all.reverse().find((n) => n.querySelector(':scope > .acts'));
+  for (const n of box.querySelectorAll(':scope > .msg.lastA')) if (n !== last) n.classList.remove('lastA');
+  last?.classList.add('lastA');
+}
+/** Az mesajlı sohbette "Mesajlarda ara" gizlidir (yazıyla: "sohbette … ara"); arama açıkken hep görünür. */
+const FEW = 8;
+function paintSearch() { $('#panelChat')?.classList.toggle('chFew', !chatF.q && !$('#chSearch')?.value && document.activeElement?.id !== 'chSearch' && chat.length <= FEW); }
 /* ---------- Konu görünümü (Blogger şablonu: #cmHolder.btt-in-topic-view, #bttTopicPageNav, .btt-topic-replies-divider) ----------
    Sohbette bir mesaja dokununca o mesaj ve yanıtları listelenir; yazma kutusu o konuya yanıt yazar (cevap da konuya gelir).
    Konudaki mesajlar m.th = kök mesajın kimliği taşır; ana akışta görünmez, kökün altında "N Yanıt · Son yanıt @…" çubuğu durur.
@@ -966,7 +976,7 @@ const nq = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').repla
 function chatVisible(m) { if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; return true; }
 /* Sohbet / Son Aktiviteler / Tartışma Konuları seçimi üstteki ⋮ menüsünde; menü her açılışta durumu okur (sabit ray yok) */
 function updateChatRail() { const pc = $('#panelChat'); if (pc) pc.dataset.pane = pane; }
-function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } paintNoHit(); updateChatRail(); }
+function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } paintNoHit(); paintLast(); paintSearch(); updateChatRail(); }
 /* arama doluyken hiçbir mesaj uymuyorsa boş ekran yerine tek satır: ne arandığı ve aramayı temizleme düğmesi */
 function paintNoHit() {
   const box = $('#msgs'); box.querySelector(':scope > .chNone')?.remove();
@@ -975,12 +985,13 @@ function paintNoHit() {
   box.append(el('div', { className: 'chNone', role: 'status' }, el('span', { textContent: `“${chatF.q}” için sonuç yok.` }), el('button', { type: 'button', className: 'btn sm', textContent: 'Aramayı temizle', onclick: () => { clearChatFilter(); renderChat(); } })));
 }
 /* Arama süzgeci yeni mesaj gönderilince, sohbet ya da defter değişince kendiliğinden temizlenir (yoksa yeni mesaj ve cevabı görünmez, başka defter boş görünür). */
-function clearChatFilter() { const inp = $('#chSearch'); const had = !!chatF.q || !!inp?.value; chatF.q = ''; if (inp) inp.value = ''; return had; }
+function clearChatFilter() { const inp = $('#chSearch'); const had = !!chatF.q || !!inp?.value; chatF.q = ''; if (inp) inp.value = ''; paintSearch(); return had; }
 /* ---------- ⋮ menüsü: Geri al + Jarvis işleri (tek dokunuşla; sonuç sohbete yazılır, yazı kutusundaki taslak korunur) ---------- */
 Object.assign(IC, {
   hist: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'),
   brain: svg('<path d="M9 4a3 3 0 0 0-3 3v.2A3 3 0 0 0 4 10a3 3 0 0 0 1 2.2A3 3 0 0 0 6 17a3 3 0 0 0 3 3V4z"/><path d="M15 4a3 3 0 0 1 3 3v.2a3 3 0 0 1 2 2.8 3 3 0 0 1-1 2.2 3 3 0 0 1-1 4.8 3 3 0 0 1-3 3V4z"/>'),
   todo: svg('<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/>'),
+  link: svg('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
   timerOff: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4M9 2h6M4 4l16 16"/>'),
   help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.9.7c0 1.8-2.4 2.3-2.4 3.8M12 17.5h.01"/>'),
   up: svg('<path d="M12 19V5M5 12l7-7 7 7"/>'), down: svg('<path d="M12 5v14M19 12l-7 7-7-7"/>'),
@@ -998,7 +1009,7 @@ function undoInfo() {
   return e ? `“${e.said.length > 60 ? e.said.slice(0, 58) + '…' : e.said}”` : null;
 }
 const paintUndo = () => {}; /* eski çağrılar için: Geri al artık menü açılınca hesaplanır */
-/** ⋮ menüsünün sohbet bölümü: görünüm seçimi, Geri al, Jarvis işleri, kaydırma */
+/** Üstteki ⋮ menüsü: sık kullanılanlar. Ötekiler "Diğer…" altında; hepsi yazıyla da yapılır (help.js). */
 function chatMenuItems() {
   const J = window.defterJarvis; const tm = J?.timers?.() || 0; const u = undoInfo();
   const n = chat.filter((m) => !m.card).length;
@@ -1007,16 +1018,32 @@ function chatMenuItems() {
     { label: 'Son Aktiviteler', sub: 'Tüm mesajlar, en yeniden eskiye', icon: 'act', check: pane === 'act', run: () => setPane('act') },
     { label: 'Tartışma Konuları', sub: 'Konular ve önceki sohbetler', icon: 'topics', check: pane === 'top', run: () => setPane('top') },
     '-',
+    { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet Tartışma Konuları’na taşınır', run: () => paneNewChat() },
     { label: 'Geri al', sub: u || 'Geri alınacak iş yok', icon: 'undo', disabled: !u, run: () => railCmd('geri al') },
-    { label: 'Son işlemler', sub: 'Bu oturumda Jarvis’in yaptıkları', icon: 'hist', run: () => railCmd('ne yaptın') },
-    { label: 'Hafıza', sub: '“hatırla: …” dediklerin', icon: 'brain', run: () => railCmd('neleri hatırlıyorsun') },
-    { label: 'Yapılacaklar', sub: 'Bu defterin listesi', icon: 'todo', run: () => railCmd('yapılacaklar') },
     ...(tm ? [{ label: 'Zamanlayıcıları iptal et', sub: `${tm} zamanlayıcı kurulu`, icon: 'timerOff', run: () => railCmd('zamanlayıcıyı iptal et') }] : []),
-    { label: 'En üste çık', icon: 'up', run: () => { setPane('chat'); $('#msgs').scrollTo({ top: 0, behavior: 'smooth' }); } },
-    { label: 'En alta in', icon: 'down', run: () => { setPane('chat'); $('#msgs').scrollTo({ top: $('#msgs').scrollHeight, behavior: 'smooth' }); } },
-    { label: 'Neler yapabilirim?', sub: 'Jarvis komutlarının listesi', icon: 'help', run: () => railCmd('neler yapabilirsin') },
+    { label: 'Neler yapabilirim?', sub: 'Örnek komutlar', icon: 'help', run: () => railCmd('neler yapabilirsin') },
+    '-',
+    { icon: 'share', label: 'Sohbeti indir (.md)', run: () => $('#expChat').click() },
+    { icon: 'more', label: 'Diğer…', sub: 'Yapılacaklar, hafıza, son işlemler, başlık', run: () => showMenu($('#moreBtn'), moreMenuItems(), { title: 'Diğer' }) },
+    '-', { icon: 'trash', label: 'Not defterini sil', danger: true, run: () => nb && deleteNb(nb) },
   ];
 }
+function moreMenuItems() {
+  return [
+    { icon: 'back', label: 'Geri', run: () => openMore() },
+    '-',
+    { label: 'Yapılacaklar', sub: 'Bu defterin listesi', icon: 'todo', run: () => railCmd('yapılacaklar') },
+    { label: 'Hafıza', sub: '“hatırla: …” dediklerin', icon: 'brain', run: () => railCmd('neleri hatırlıyorsun') },
+    { label: 'Son işlemler', sub: 'Bu oturumda yaptıklarım', icon: 'hist', run: () => railCmd('ne yaptın') },
+    '-',
+    { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
+    { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
+    { label: 'En üste çık', icon: 'up', run: () => { setPane('chat'); $('#msgs').scrollTo({ top: 0, behavior: 'smooth' }); } },
+    { label: 'En alta in', icon: 'down', run: () => { setPane('chat'); $('#msgs').scrollTo({ top: $('#msgs').scrollHeight, behavior: 'smooth' }); } },
+    ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
+  ];
+}
+const openMore = () => showMenu($('#moreBtn'), chatMenuItems(), { title: 'Daha fazla' });
 
 /* ---------- Son Aktiviteler / Tartışma Konuları (XML: #bttPanelActivity, #bttPanelTopics, .btt-panel-card) ----------
    Şablondaki gibi bütün "sayfalar" (bu defterin açık sohbeti + önceki sohbetleri) tek panelde:
@@ -1169,6 +1196,7 @@ $('#chSearch').addEventListener('input', (e) => {
   /* sıkıştırılmış sohbette katlanan mesajlar ekranda yoktur: arama başlarken hepsi çizilir, arama bitince yeniden katlanır */
   if (was !== !!chatF.q && !thr && foldOld && foldPoint().at > 0) renderChat(); else applyChatFilter();
 });
+$('#chSearch').addEventListener('blur', () => setTimeout(paintSearch, 150)); /* boş bırakılıp çıkılırsa az mesajlı sohbette yeniden gizlenir */
 const RX = ['👍', '❤️', '🔥', '😂', '🎉', '🚀', '👀', '💯'];
 const fmtSize = (b) => (b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB');
 const snip = (t, n = 90) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
@@ -1281,9 +1309,14 @@ function msgHead(m, me, i) {
   return el('div', { className: 'mHd' }, el('span', { className: 'mAv ' + (me ? 'u' : 'a'), textContent: me ? 'S' : 'C', 'aria-hidden': 'true' }),
     el('div', { className: 'mWho' }, nm, el('time', { className: 'mTi', textContent: msgClock(m.at), title: msgWhen(m.at), dateTime: m.at ? new Date(m.at).toISOString() : '' }),
       ...(m.route?.text ? [el('span', { className: 'mRoute' + (m.route.fell ? ' fell' : ''), title: m.route.title || '', textContent: (m.route.fell ? '↪ ' : '') + m.route.text })] : [])),
-    ...(me ? [] : [badge]), more);
+    ...(me || m.via === 'Class' ? [] : [badge]), more); /* ad zaten "Class": rozet ikinci kez yazılmaz */
 }
-/* Mesaj işlemleri: sabitle, sesli oku, düzenle, yeniden üret, sil */
+/* Mesaj işlemleri: hepsi ⋮ menüsünde. Son cevabın altında ayrıca düğme olarak durur (msgNode). */
+/** Yanıtla, tepki, kopyala, nota kaydet: süren, hatalı ve boş mesajda yoktur. */
+const canAct = (m) => !m.live && !m.err && !m.card && !!(m.text || m.atts?.length);
+const msgUrl = (m) => location.href.split('#')[0] + '#msg-' + m.id;
+const copyText = (t, done = 'Kopyalandı.') => navigator.clipboard?.writeText(t).then(() => toast(done)).catch(() => toast('Pano izni yok; metni seçip kopyalayabilirsin.'));
+const noteMsg = (m) => saveNote(m.title || (chat[chat.indexOf(m) - 1]?.text || 'Not').slice(0, 60), m.text);
 let speakingId = null;
 function speak(m) {
   if (!('speechSynthesis' in window)) { toast('Bu tarayıcı sesli okumayı desteklemiyor.'); return; }
@@ -1293,7 +1326,14 @@ function speak(m) {
 }
 function msgMenu(anchor, m, i) {
   const me = m.role === 'user', last = i === chat.length - 1 || (i === chat.length - 2 && chat[chat.length - 1].role !== 'user');
-  const items = [{ icon: 'star', label: m.pin ? 'Sabitlemeyi kaldır' : 'Sabitle', run: () => { m.pin = !m.pin; if (!m.pin) delete m.pin; keepScroll(renderChat); persistChat(); } }];
+  const items = [];
+  if (canAct(m)) {
+    items.push({ icon: 'reply', label: 'Yanıtla', run: () => startReply(m) });
+    if (m.text) items.push({ icon: 'copy', label: 'Kopyala', run: () => copyText(m.text) });
+    if (!me) items.push({ icon: 'pin', label: 'Nota kaydet', run: () => noteMsg(m) });
+  }
+  items.push({ icon: 'star', label: m.pin ? 'Sabitlemeyi kaldır' : 'Sabitle', run: () => { m.pin = !m.pin; if (!m.pin) delete m.pin; keepScroll(renderChat); persistChat(); } });
+  if (canAct(m)) items.push({ icon: 'smile', label: m.rx ? 'Tepkiyi değiştir' : 'Tepki ekle', run: () => openRx(anchor, m) }, { icon: 'link', label: 'Bağlantıyı kopyala', run: () => copyText(msgUrl(m), 'Mesaj bağlantısı kopyalandı.') });
   if (m.text && !m.live) items.push({ icon: 'speak', label: speakingId === m.id ? 'Okumayı durdur' : 'Sesli oku', run: () => speak(m) });
   if (me && m.text) items.push({ icon: 'edit', label: 'Düzenle', sub: 'Metni yazma alanına al', run: () => { $('#q').value = m.text; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); setTab('chat'); } });
   /* özet mesajında yok: özeti silip yeniden yazdırmak, sınırın dışında kalan eski mesajların tek kaydını kaybettirebilir ("sıkıştırmayı geri al" açıkça sorar).
@@ -1442,8 +1482,9 @@ function msgNode(m, i) {
       openThread(m.id);
     });
   }
-  if (m.live || m.err || !m.text && !m.atts?.length) return d;
-  /* XML: .btt-cm-rx-wrap — seçili tepki rozeti + tepki ekle, sağda Yanıtla */
+  if (!canAct(m)) return d;
+  /* Son cevabın altında hep açık; öteki mesajlarda bilgisayarda üzerine gelince görünür, dokunmatikte yalnız ⋮ menüsündedir (style.css .lastA) */
+  if (m.rx) d.classList.add('hasRx');
   const rxWrap = el('span', { className: 'rxWrap' });
   if (m.rx) rxWrap.append(el('button', { type: 'button', className: 'rxPill', title: 'Tepkiyi kaldır', ariaLabel: 'Tepkiyi kaldır', onclick: () => setRx(m, m.rx) }, el('span', { className: 'rxEmo', textContent: m.rx }), el('span', { className: 'rxCount', textContent: '1' })));
   const trig = el('button', { type: 'button', className: 'rxBtn', title: 'Tepki Ekle', ariaLabel: 'Tepki ekle', innerHTML: IC.smile, ariaExpanded: 'false' });
@@ -1451,11 +1492,11 @@ function msgNode(m, i) {
   rxWrap.append(trig);
   const reply = el('button', { type: 'button', className: 'rxBtn ghost', title: 'Yanıtla', ariaLabel: 'Yanıtla', innerHTML: IC.reply, onclick: () => startReply(m) });
   const lnk = el('button', { type: 'button', className: 'rxBtn ghost', title: 'Mesaj bağlantısını kopyala', ariaLabel: 'Mesaj bağlantısını kopyala', innerHTML: LK });
-  lnk.onclick = () => { navigator.clipboard?.writeText(location.href.split('#')[0] + '#msg-' + m.id).then(() => { lnk.innerHTML = IC.check; setTimeout(() => (lnk.innerHTML = LK), 1200); }).catch(() => {}); };
+  lnk.onclick = () => { navigator.clipboard?.writeText(msgUrl(m)).then(() => { lnk.innerHTML = IC.check; setTimeout(() => (lnk.innerHTML = LK), 1200); }).catch(() => {}); };
   const acts = el('div', { className: 'acts' }, rxWrap, lnk, reply);
   if (m.role !== 'user') {
     const save = el('button', { className: 'rxBtn ghost', title: 'Nota kaydet', ariaLabel: 'Nota kaydet', innerHTML: IC.pin });
-    save.onclick = () => saveNote(m.title || (chat[i - 1]?.text || 'Not').slice(0, 60), m.text);
+    save.onclick = () => noteMsg(m);
     const copy = el('button', { className: 'rxBtn ghost', title: 'Kopyala', ariaLabel: 'Kopyala', innerHTML: IC.copy });
     copy.onclick = () => { navigator.clipboard?.writeText(m.text).then(() => { copy.innerHTML = IC.check; setTimeout(() => (copy.innerHTML = IC.copy), 1200); }).catch(() => {}); };
     acts.append(save, copy);
@@ -6308,17 +6349,7 @@ $('#searchClose').onclick = () => { $('#searchBar').hidden = true; $('#nbSearch'
 $('#nbSearch').oninput = (e) => { home.query = e.target.value.trim(); home.more = false; home.shown = 0; renderHome(); };
 $('#nbSearch').onkeydown = (e) => { if (e.key === 'Escape') $('#searchClose').click(); };
 /* Ayarlar düğmesi (dişli) kaldırıldı: ayarlar sohbette adım adım açılır ("ayarlar" yaz ya da komut şeridinden) → settingsChat */
-$('#moreBtn').onclick = () => showMenu($('#moreBtn'), [
-  ...chatMenuItems(),
-  '-',
-  { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet Tartışma Konuları’na taşınır', run: () => paneNewChat() },
-  { icon: 'share', label: 'Sohbeti indir (.md)', run: () => $('#expChat').click() },
-  { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
-  '-',
-  { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
-  ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
-  '-', { icon: 'trash', label: 'Not defterini sil', danger: true, run: () => nb && deleteNb(nb) },
-], { title: 'Daha fazla' });
+$('#moreBtn').onclick = openMore;
 $('#shareBtn').onclick = () => $('#expChat').click();
 
 // kaynak ekle penceresi
