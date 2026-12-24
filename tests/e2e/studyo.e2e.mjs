@@ -21,7 +21,9 @@ const QUIZ = { title: 'Hücre Quiz', questions: [
   ['Bitki hücresinde bulunup hayvan hücresinde bulunmayan yapı hangisidir?', ['Mitokondri', 'Ribozom', 'Hücre zarı', 'Kloroplast'], 3, 'Kloroplast yalnız fotosentez yapan canlıların hücrelerinde bulunur.'],
 ].map(([q, options, answer, explanation]) => ({ q, options, answer, explanation })) };
 const POD = { title: 'Hücre sohbeti', turns: Array.from({ length: 6 }, (_, i) => ({ speaker: i % 2 ? 'Can' : 'Ayşe', text: `Hücre hakkında ${i + 1}. söz: mitokondri enerji üretir.` })) };
-const richFor = (b) => sse(JSON.stringify(/podcast metni/.test(b.messages.at(-1).content) ? POD : QUIZ));
+/* istemin istediği sayıda (10), olağan uzunlukta bilgi kartı */
+const CARDS = { title: 'Hücre kartları', cards: ['Mitokondri', 'Ribozom', 'Golgi aygıtı', 'Lizozom', 'Çekirdek', 'Hücre zarı', 'Koful', 'Sentrozom', 'Endoplazmik retikulum', 'Kloroplast'].map((x, i) => ({ front: `${x} hücrede hangi görevi üstlenir, nerede bulunur?`, back: `${x} hücrenin ${i + 1}. sırada anlattığımız yapısıdır; kendine özgü bir görevi vardır ve hücrenin düzenli çalışması için gereklidir.` })) };
+const richFor = (b) => { const p = b.messages.at(-1).content; return sse(JSON.stringify(/podcast metni/.test(p) ? POD : /flashcard/.test(p) ? CARDS : QUIZ)); };
 
 const outs = (page) => page.evaluate(async () => { const id = window.defterApp.current()?.id; return (await window.defterApp.db.all('outputs')).filter((o) => o.nbId === id).sort((a, b) => a.createdAt - b.createdAt).map((o) => ({ id: o.id, type: o.type, title: o.title, n: (o.data.questions || o.data.turns || []).length })); });
 const rec = (page, store) => page.evaluate(async (s) => (await window.defterApp.db.all(s)).filter((x) => !x.todo).sort((a, b) => (a.addedAt || a.createdAt) - (b.addedAt || b.createdAt)).map((x) => JSON.parse(JSON.stringify(x))), store);
@@ -155,6 +157,17 @@ test('S8: yarım gelen quiz kurtarılır; kota, anahtar ve cevapsızlık tek ist
     assert.equal(await page.evaluate(() => window.defterApp.busy?.() ?? false), false);
     await page.context().unroute('https://generativelanguage.googleapis.com/**', undefined).catch(() => {});
   });
+  await t.test('telefon kilitliyken geçen süre bekleme sayılmaz: istek boşuna kesilmez', async () => {
+    const n = (await outs(page)).length;
+    await page.evaluate((all) => { /* 5 sn sonra gelen cevap; 1. saniyede ekran kapanır, 4. saniyede açılır (sınır 3 sn) */
+      const f = window.fetch; window.__f = f; let hid = false; Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid });
+      const turn = (v) => { hid = v; document.dispatchEvent(new Event('visibilitychange')); };
+      window.fetch = (u, o) => { if (!/generativelanguage/.test(String(u?.url || u))) return f(u, o); setTimeout(() => turn(true), 1000); setTimeout(() => turn(false), 4000); return new Promise((r) => setTimeout(() => r(new Response(all, { headers: { 'content-type': 'text/event-stream' } })), 5000)); };
+    }, body(full));
+    await send('quiz hazırla'); await page.waitForTimeout(250); await send('tamam');
+    await page.waitForFunction((k) => document.querySelectorAll('#msgs .sld').length > k, await page.locator('#msgs .sld').count(), { timeout: 15000 });
+    assert.equal((await outs(page)).length, n + 1); await page.evaluate(() => { window.fetch = window.__f; delete document.hidden; });
+  });
   await t.test('yarıda susan akış: gelen tam sorularla quiz hazırlanır', async () => {
     const n = (await outs(page)).length;
     await page.evaluate((part) => { const f = window.fetch; window.__f = f; window.fetch = (u, o) => (/generativelanguage/.test(String(u?.url || u)) ? Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(part)); } }), { headers: { 'content-type': 'text/event-stream' } })) : f(u, o)); }, chunk({ choices: [{ index: 0, delta: { content: full.slice(0, full.indexOf('Üretilen proteinleri')) } }] }));
@@ -206,6 +219,10 @@ test('S9: çalışma kartının içeriği modele, kopyaya ve nota gider; kart a�
     await make(A, 'sesli özet hazırla'); const n = bodies.length;
     await page.locator('#msgs .sld').last().locator('button:has-text("Dinle")').click(); assert.equal(await shown(), 'Hücre sohbeti'); await page.waitForFunction(() => window.__said[0]?.includes('1. söz')); await A.closeDlgs();
     await page.evaluate(() => { window.__said = []; }); await A.send('sesli özeti dinle'); await page.waitForFunction(() => window.__said[0]?.includes('1. söz'), null, { timeout: 4000 }); await A.closeDlgs(); assert.equal(bodies.length, n);
+  });
+  await t.test('uzun çıktı da bütün gider: 10. kart modele giden geçmişte', async () => {
+    await make(A, 'bilgi kartları hazırla'); const n = bodies.length; await A.send('10. kartı açıkla'); await asked(n + 1);
+    const hist = bodies.at(-1).messages.filter((m) => m.role === 'assistant').map((m) => m.content).join('\n'); assert.ok(hist.includes(CARDS.cards[9].back), 'son kartın arkası geçmişte');
   });
   await t.test('o türde çıktı yoksa bugünkü gibi hazırlamayı sorar', async () => { const k = (await outs(page)).length; await A.send('zihin haritasını aç'); await page.waitForTimeout(300); assert.equal(await shown(), ''); assert.match((await lastMsg()).text, /Zihin haritası/); assert.equal((await outs(page)).length, k); });
   assert.deepEqual(A.errs, []);

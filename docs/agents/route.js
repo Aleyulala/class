@@ -1,6 +1,6 @@
 /* Sohbet yönlendiricisinin saf parçaları (DOM'suz; Node'da derlemle sınanır: tests/route.test.mjs).
    app.js › routeCmd bu tabloları ve eşleştiricileri kullanır; sıra routeCmd'deki sırayla aynıdır:
-   bilimsel araştırma → kaynak bul → araç (zihin haritası, quiz…) → model/sistem → stüdyo aç → yazıya dök → adres ekle
+   hazır çıktıyı aç ("quizi göster") → bilimsel araştırma → kaynak bul → araç (zihin haritası, quiz…) → model/sistem → stüdyo aç → yazıya dök → adres ekle
    → fotoğraf düzenle → ajanlar (agents/core.js › match) → doğal stüdyo emirleri → sohbet. */
 import { model3dIntent, model3dInstallIntent } from './model3d.js';
 import { trRestore, foldTr } from './trfix.js';
@@ -199,13 +199,13 @@ export function classify(text, ctx = {}) {
   if (!t) return 'chat';
   if (!files.length && ksysPasted(t)) return 'tool:sistem'; /* yapıştırılan uzun "bilgi sistemi" istemi (400 karakteri aşsa da) */
   if (t.length > 400) return 'chat';
+  if (!files.length) { const out = outputOpen(t); if (out) return 'open:' + out; }
   if (/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*\S/i.test(t)) return 'task';
   const sci = files.length ? null : ctx.sciMode && ctx.sciMode !== 'off' ? ctx.sciMode : sciIntent(t);
   if (sci) return 'sci:' + sci;
   if (!files.length && srcFindIntent(t)) return 'srcfind';
   if (!files.length && model3dInstallIntent(t)) return 'model3d:install';
   if (!files.length && model3dIntent(t)) return 'model3d';
-  if (!files.length) { const out = outputOpen(t); if (out) return 'open:' + out; }
   if (!files.length) { const tool = toolMatch(t); if (tool) return 'tool:' + tool; }
   const imgs = files.filter((f) => f.img || /^image\//.test(f.type || ''));
   const src = sourceIntent(t, files); if (src) return 'source:' + src.kind;

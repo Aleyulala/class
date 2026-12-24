@@ -4,6 +4,7 @@
 
 import { readDoc, toWav16k, DOC_RX, MEDIA_RX } from './extract.js';
 import { TYPES, parseJson, normalize, outline, enough, demo } from './rich.js';
+import { outputOpen } from './agents/route.js';
 import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
 import { open as openVitrin, close as closeVitrin, mark as markVitrin } from './vitrin.js';
@@ -18,7 +19,7 @@ import { LANGUAGES, detectLanguage, chunkCode, codeHtml, codeKey } from './code.
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
 import { parseJarvis, planFor, describe, WIPES, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
-import { trRestore, toolMatch, hubMatch, studioOpen, outputOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent, srcFindIntent, reachIntent } from './agents/route.js';
+import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent, srcFindIntent, reachIntent } from './agents/route.js';
 import { syncNote } from './srcadd.js';
 import { ksysPasted, ksysTarget, ksysMessages, ksysAudit } from './agents/ksys.js';
 import { explainError, errorMarkdown, errorKind } from './errtext.js';
@@ -796,7 +797,7 @@ function openNote(n) {
   if (!dlg.open) dlg.showModal();
 }
 function noteToChat(n) { chat.push({ id: uid(), role: 'assistant', text: `**${n.icon || '📝'} ${n.title}**\n\n${n.text}`, at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
-function outToChat(o) { chat.push({ id: uid(), role: 'assistant', ...richMsg(o), at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
+function outToChat(o) { chat.push({ id: uid(), role: 'assistant', kind: 'slides', outId: o.id, text: `${TYPES[o.type].emoji} ${o.title} (${TYPES[o.type].label})`, at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
 let foldOld = true; /* sıkıştırılmış sohbette özetten önceki mesajlar katlı mı (yalnız görünüm; "Sohbeti sıkıştır" bölümü) */
 const longHint = new Set(); /* "sohbet uzadı" ipucu defter başına bir kez */
 /* katlamanın başladığı yer: özetten önceki son iki içerik mesajı (soru + cevap) görünür kalır; önceki bir özet varsa ondan öncesi katlıdır */
@@ -1482,11 +1483,17 @@ function slidesFor(o) {
   if (o.type === 'podcast') return d.turns.map((t) => ({ k: t.speaker, t: t.text }));
   return d.branches.map((b) => ({ k: 'Dal', t: b.title, list: b.children }));
 }
+/* Kart mesajının yazısı burada tamamlanır (yeni, eski ve ajanın eklediği kartlarda yalnız başlık var). Ekranda görünmez, kart çizilir; kopya, not, sohbet
+   dosyası ve modele giden geçmiş bunu okur: “3. soruyu açıkla” çalışsın. */
+function cardText(m, o) {
+  const full = [`${TYPES[o.type].emoji} ${o.title} (${TYPES[o.type].label})`, outline(o.type, o.data)].filter(Boolean).join('\n\n');
+  if ((m.text || '').length < full.length) m.text = full; m.title ||= o.title;
+}
 const sldAt = new Map(); /* mesaj → açık duran kart: yeniden çizilince (yeni mesaj) başa dönmesin */
 function slidesNode(m) {
   const o = outputs.find((x) => x.id === m.outId); const wrap = el('div', { className: 'sld' });
   if (!o) { wrap.append(el('div', { className: 'sldGone', textContent: 'Bu çıktı silinmiş.' })); return wrap; }
-  { const full = richMsg(o); if ((m.text || '').length < full.text.length) m.text = full.text; m.title ||= full.title; } /* eski kartlarda ve ajanın yazdıklarında yalnız başlık var */
+  cardText(m, o);
   const T = TYPES[o.type]; const sl = slidesFor(o);
   wrap.append(el('div', { className: 'sldHd' }, el('span', { className: 'tIc', innerHTML: SIC[o.type] || '' }), el('b', { textContent: o.title }), el('small', { textContent: `${T.label} · ${sl.length} slayt` }),
     el('button', { type: 'button', className: 'btn sm sldGo', textContent: o.type === 'podcast' ? 'Dinle' : 'Aç', title: o.type === 'podcast' ? 'Baştan dinle' : 'Tam ekranda aç', onclick: () => openOutput(o, o.type === 'podcast') })));
@@ -4531,13 +4538,6 @@ function redo(t) {
 }
 /* ajanların kapsamadığı stüdyo işleri için açık emirler: "… çiz", "… videosu üret", "web'de … ara" */
 /* Doğal stüdyo emirleri, araç adları, model/sistem ve stüdyo komutlarının tabloları: agents/route.js (Node'da derlemle sınanır). */
-/** “quizi göster / aç”, “sesli özeti dinle”: bu defterde o türde çıktı varsa sonuncusu açılır (modele gitmez, yenisi üretilmez); yoksa hazırlamayı sorar */
-function openLast(t) {
-  const type = outputOpen(t); if (!type) return false;
-  const o = outputs.filter((x) => x.type === type).sort((a, b) => a.createdAt - b.createdAt).pop();
-  if (!o) return want(TYPES[type].label, () => { clearQ(); makeRich(type, t); });
-  clearQ(); openOutput(o, type === 'podcast'); return true;
-}
 function toolCmd(t) {
   const id = toolMatch(t); if (!id) return false;
   const nm = TYPES[id]?.label || STUDIO.find((x) => x.id === id)?.label || 'Araç';
@@ -4675,6 +4675,7 @@ function routeCmd(t) {
   if (!pending.length && ksysPasted(t)) return want('Bilgi sistemi', () => { clearQ(); studio(STUDIO.find((x) => x.id === 'sistem'), t); });
   if (t.length > 400) return false;
   t = trRestore(t); /* "gorsel ciz", "ozet cikar" gibi Türkçe karaktersiz komut sözcükleri onarılır (agents/trfix.js) */
+  if (!pending.length && openLast(t)) return true; /* hazır çıktı: “quizi göster” */
   const gm = t.match(/^(?:görev|kodlama görevi|yeni görev)\s*[:：]\s*([\s\S]+)$/i);
   if (gm && window.defterTasks) { q.value = ''; q.style.height = 'auto'; window.defterTasks.open({ description: gm[1].trim() }); return true; }
   /* bilimsel araştırma: sohbet kutusunda Bilim/Derin kipi açıksa ya da cümle makale/literatür istiyorsa */
@@ -4682,7 +4683,6 @@ function routeCmd(t) {
   if (sci) return want('Bilimsel araştırma ajanı', () => { clearQ(); sciAsk(t, sci).catch((e) => { if (!nb || /Başka bir işlem/.test(e?.message)) toast(e?.message || 'Araştırma başlatılamadı.'); }); });
   const sf = pending.length ? null : srcFindIntent(t);
   if (sf) return want('Kaynak', () => { clearQ(); findSources(sf.topic, t); });
-  if (!pending.length && openLast(t)) return true;
   if (!pending.length && model3dInstallIntent(t)) return want('3D model', () => { clearQ(); install3D(t); });
   const m3 = pending.length ? null : model3dIntent(t);
   if (m3) return want('3D model', () => { clearQ(); make3D(m3.subject, t); });
@@ -6474,14 +6474,16 @@ function showGen(on, text = '') { $('#genBar').hidden = !on; $('#genText').textC
 $('#genStop').addEventListener('click', stopActive);
 $('#genStop').addEventListener('pointerdown', stopActive);
 
-/* Araçlar (Sesli özet, Quiz…) çıktısını üretir; çıktı kaydedilir, sohbete konmaz (çağıran koyar) */
 /* Çalışma çıktısı isteği de sohbetteki bekçiyle korunur (thinkstream.js): cevap gelmezse ya da yarıda susarsa istek durur, nedeni yazılır (hata: late) */
 async function richAsk(messages, { signal, onToken, onWait, ...opts }) {
   const kind = ['openai', 'server', 'wllama'].includes(engine.kind) ? engine.kind : 'openai', lim = idleLimits(kind, window.CLASS_IDLE);
   const ctl = new AbortController(), off = () => ctl.abort(), t0 = Date.now(); let seen = t0, got = false, wrote = false, think = 0, read = '', late = '';
   const act = () => { seen = Date.now(); };
+  /* telefon kilitliyken ya da uygulama arkadayken geçen süre bekleme sayılmaz: dönünce baştan sayılır */
+  let gone = document.hidden; const away = () => { if (document.hidden) gone = true; }; document.addEventListener('visibilitychange', away);
   if (signal?.aborted) off(); signal?.addEventListener('abort', off, { once: true });
   const tick = setInterval(() => {
+    if (gone) { act(); gone = document.hidden; }
     const idle = Math.floor((Date.now() - seen) / 1000), st = idleState({ idle, got, limits: lim });
     if (st === 'timeout') { late = timeoutText({ kind, secs: idle, got, thinkChars: wrote ? 0 : think }); off(); }
     else if (!wrote) onWait(read || `${Math.round((Date.now() - t0) / 1000)} sn${st === 'hint' ? ' · model henüz yanıt vermedi' : ''}`);
@@ -6491,7 +6493,7 @@ async function richAsk(messages, { signal, onToken, onWait, ...opts }) {
       onThink: (t) => { act(); got = true; read = ''; think += String(t).length; }, onToken: (t) => { act(); got = wrote = true; onToken(t); } }), ctl.signal);
     if (ctl.signal.aborted) throw new DOMException('İptal edildi', 'AbortError');
   } catch (e) { throw late && !signal?.aborted ? Object.assign(new Error(late), { late: true }) : e; }
-  finally { clearInterval(tick); signal?.removeEventListener('abort', off); }
+  finally { clearInterval(tick); document.removeEventListener('visibilitychange', away); signal?.removeEventListener('abort', off); }
 }
 /* Başka biçimle yeniden denemek yalnız biçim yüzünden düşen istekte işe yarar; anahtar, kota, izin ve bağlantı hatası aynı sonucu verir */
 const richRetry = (e) => !e.late && (e.routed ? !!e.tried?.some((x) => x.kind === 'next') : !['key', 'quota', 'credit', 'perm', 'region', 'network', 'aborted'].includes(errorKind(e)));
@@ -6501,6 +6503,7 @@ function richErr(type, e) {
   if (!m.text && errInto(m, e || new Error('Model cevap vermedi')).kind === 'plain') m.text += '\n\nYeniden dene; sürerse başka bir model seç (“model seç” yaz).';
   return Object.assign(new Error(m.text.replace(/^\*\*/, `**${TYPES[type].label} hazırlanamadı: `)), { told: true, errDetail: m.errDetail });
 }
+/* Araçlar (Sesli özet, Quiz…) çıktısını üretir; çıktı kaydedilir, sohbete konmaz (çağıran koyar) */
 async function richCore(type, signal, prog = () => {}) {
   const on = enabledSources(); const T = TYPES[type]; if (!on.length) throw new Error('Önce en az bir kaynak ekle ve seç.');
   let data;
@@ -6528,8 +6531,7 @@ async function richCore(type, signal, prog = () => {}) {
   const out = { id: uid(), nbId: nb.id, type, title: '', data: normalize(type, data), createdAt: Date.now() }; out.title = out.data.title;
   outputs.push(out); await DB.put('outputs', out); touchNb(); renderOutputs(); return out;
 }
-/* text ekranda görünmez (kart çizilir); kopya, not, sohbet dosyası ve modele giden geçmiş onu okur: “3. soruyu açıkla” çalışsın */
-const richMsg = (out) => ({ kind: 'slides', outId: out.id, title: out.title, text: [`${TYPES[out.type].emoji} ${out.title} (${TYPES[out.type].label})`, outline(out.type, out.data)].filter(Boolean).join('\n\n') });
+const richMsg = (out) => ({ kind: 'slides', outId: out.id, text: `${TYPES[out.type].emoji} ${out.title} (${TYPES[out.type].label})` });
 async function makeRich(type, said) {
   if (busy || needModel()) return;
   const on = enabledSources(); const T = TYPES[type];
@@ -6618,6 +6620,13 @@ function openOutput(o, play = false) {
   vwCleanup?.(); const r = renderOutput(o, actions); actions.prepend(el('button', { className: 'btn sm', type: 'button', textContent: 'Sohbette göster', onclick: () => { dlg.close(); outToChat(o); } })); $('#vwBody').append(r.node); vwCleanup = r.cleanup || null;
   if (!dlg.open) dlg.showModal();
   if (play) r.play?.();
+}
+/** “quizi göster / aç”, “sesli özeti dinle”: bu defterde o türde çıktı varsa sonuncusu açılır (modele gitmez, yenisi üretilmez); yoksa hazırlamayı sorar */
+function openLast(t) {
+  const type = outputOpen(t); if (!type) return false;
+  const o = outputs.filter((x) => x.type === type).sort((a, b) => a.createdAt - b.createdAt).pop();
+  if (!o) return want(TYPES[type].label, () => { clearQ(); makeRich(type, t); });
+  clearQ(); openOutput(o, type === 'podcast'); return true;
 }
 $('#vwClose').onclick = () => $('#vwDlg').close();
 $('#vwDlg').addEventListener('close', () => { vwCleanup?.(); vwCleanup = null; });
