@@ -44,7 +44,8 @@ export function findChats(list, q, { max = 50 } = {}) {
   const words = foldTr(line(q)).split(' ').filter(Boolean); if (!words.length) return [];
   const has = (t) => { const f = foldTr(t); return words.every((w) => f.includes(w)); }, hit = [];
   for (const c of list || []) {
-    const inT = has(c.title || ''), m = inT ? null : (c.msgs || []).find((x) => x?.text && !x.live && !x.card && has(x.text)); if (!inT && !m) continue;
+    /* uygulamaya verilen komutlar ("sohbetlerde mercimek ara") ve cevapları aranmaz: her arama bir sonrakinde kendini bulmasın */
+    const inT = has(c.title || ''), m = inT ? null : (c.msgs || []).find((x) => x?.text && !x.live && !x.card && !x.cmd && x.via !== 'Jarvis' && has(x.text)); if (!inT && !m) continue;
     let snip = '';
     if (m) { const t = plain(m.text), k = foldTr(t).indexOf(words[0]), from = Math.max(0, k - 24); snip = (from ? '…' : '') + t.slice(from, from + 90).trim() + (from + 90 < t.length ? '…' : ''); }
     hit.push({ id: c.id, title: c.title, at: c.at, n: c.n, ...(m ? { snip, mid: m.id } : {}), inT });

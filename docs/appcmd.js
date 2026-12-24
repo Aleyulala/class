@@ -8,6 +8,7 @@
    - Cümle baştan sona kalıba uymalı ve kısa olmalı; çok satırlı metin yalnız "kaynak ekle: …" içindir.
    - Soru komut değildir ("defter nasıl silinir", "bu defteri sileyim mi", "son notu silebilir miyim?"); rica komuttur ("defteri siler misin", "silmek istiyorum").
    - Eşleştirme Türkçe karaktersiz yapılır ("hucre kaynagini kaldir"); adlar yazıldığı gibi (büyük harf, Türkçe karakter) döner.
+   - Yeni ad istenen yerde soru sözü ad sayılmaz ("defterin adı ne olsun" modele gider): newName. Tırnak içindeki her söz addır.
    - Adı kayıtla eşleştirmek ayrı iştir (pickByName): tam → başta → içinde; birden çok aday varsa çağıran sorar. */
 
 const FOLD = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', â: 'a', î: 'i', û: 'u' };
@@ -56,6 +57,13 @@ function nameOf(s) {
   if (!t || t.length > 80 || !/[\p{L}\p{N}]/u.test(t) || STOP.has(foldKeep(t))) return '';
   return t;
 }
+/* "defterin adı ne olsun", "sohbetin adını sen koy", "adını daha kısa yap": ad değil, fikir istenir. "Nasıl Yapılır" gibi soru sözüyle başlayan ad geçerlidir. */
+const NOT_NAME = /^(?:(?:sence|acaba|peki)\s+)?(?:ne|neler|nasil|hangi|hangisi|kim|kac|sen|siz|kendin|boyle|soyle|oyle|sence)$|^(?:(?:daha|biraz)\s+\S+(?:\s+\S+)?)$/;
+const newName = (n, raw) => (n && NOT_NAME.test(foldKeep(n)) && !new RegExp(`["“”'‘’«»]${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["“”'‘’«»]`).test(raw) ? '' : n);
+/* sohbet adı yerinde geçen ama ad olmayan sözler: "sesli sohbeti aç", "genel sohbeti aç", "dünkü sohbeti aç" */
+const NOT_CHAT = /^(?:sesli|yazili|goruntulu|canli|cevrimici|genel|grup|toplu|gizli|ozel|eski|en\s+eski|gecmis|dunku|bugunku|gecen|gecenki|evvelki|az\s+onceki|mevcut|simdiki|su\s+an|su\s+anki|su\s+an\s+acik|kisa|uzun|guzel|hos|arkadasca|samimi|tek|ilk|biraz|bir\s+az|bana|bize|benimle|seninle|onunla|kendi|hem|ve|ile)$|^(?:bir|bu|su|o)\s|\sbir$|^\d{1,3}\s*\.?$/;
+const chatName = (n) => (n && NOT_CHAT.test(foldKeep(n)) ? '' : n);
+
 /* (ön)(ad)(son) — ad ham metinden aynı yerden kesilir */
 const P3 = (pre, suf) => new RegExp(`^(${pre})(.+?)(${suf})$`);
 const take = (rx, f, raw) => { const m = rx.exec(f); if (!m) return null; const a = m[1].length; return nameOf(raw.slice(a, a + m[2].length)); };
@@ -72,9 +80,14 @@ const NB = '(?:not\\s+)?defter';
 /* başka anlamı olan defterler: "yevmiye defteri oluştur" bir ödev cümlesidir */
 const BOOK = /^(?:yevmiye|buyuk|envanter|kebir|karar|kasa|stok|veresiye|cek|senet|hatira|ani|siparis|teslim|imza|yoklama)$/;
 const NAMED = '(?:\\s+(?:adli|adindaki|isimli|adinda|baslikli))?';
+/* sohbetler: "bu / açık / şu anki" açık sohbettir; "eski / önceki / tüm" listenin bütünü */
+const THIS = '(?:(?:bu|su|acik|acik\\s+olan|simdiki|mevcut|su\\s*an(?:ki|\\s+acik(?:\\s+olan)?))\\s+)';
+const PAST = '(?:(?:tum|butun|eski|onceki|gecmis|diger|kayitli)\\s+)*';
+const TITLE = '(?:ad|ism|baslig)(?:i|ini)';
 
 /* ---------- kalıplar ---------- */
 const LISTS = [
+  ['chatList', new RegExp(`^${PAST}sohbetler(?:im|imi|i)?(?:\\s+(?:goster|listele|ac|say|getir|neler))?$|^sohbet\\s+(?:gecmisi|gecmisim|listesi)(?:ni|mi)?(?:\\s+(?:goster|ac|listele))?$|^(?:sohbet\\s+)?gecmisi(?:mi)?\\s+(?:goster|ac|listele)$|^hangi\\s+${PAST}sohbetler(?:im)?\\s+var$|^kac\\s+(?:(?:tane|adet)\\s+)?${PAST}sohbet(?:im)?\\s+var$|^(?:eski|en\\s+eski|ilk|dunku|bugunku|gecen\\s+(?:haftaki|gunku|ayki)|gecenki|evvelsi\\s+gunku)\\s+sohbet(?:i|e|imi|ime|leri)\\s+(?:ac|goster|don|gec|git|getir|bul)$`)],
   ['nbList', /^(?:(?:tum|butun)\s+)?(?:not\s+)?defterler(?:im)?(?:i(?:\s+(?:goster|listele|say))?|\s+(?:neler|listesi))?$|^(?:not\s+)?defter\s+listesi(?:ni\s+(?:goster|ac))?$|^hangi\s+defterler(?:im)?\s+var$|^kac\s+defter(?:im)?\s+var$/],
   ['srcList', /^(?:(?:tum\s+)?kaynaklar|kaynaklarim|kaynak\s+listesi(?:ni\s+(?:goster|ac))?|kaynaklar(?:im)?\s+neler|kaynaklari(?:mi)?\s+(?:listele|say)|kaynaklarimi\s+goster|hangi\s+kaynaklar(?:im)?\s+var|kac\s+kaynak(?:im)?\s+var)$/],
   ['noteList', /^(?:(?:tum\s+)?notlar(?:im)?|not\s+listesi(?:ni\s+(?:goster|ac))?|notlar(?:im)?\s+neler|notlar(?:im)?i\s+(?:goster|listele|say|ac)|hangi\s+notlar(?:im)?\s+var|kac\s+not(?:um)?\s+var)$/],
@@ -134,10 +147,36 @@ const RX = {
   noteOpenN: /^(\d{1,3})\s*\.?\s*(?:numarali\s+)?notu(?:nu)?\s+(?:ac|goster|oku)$/,
   noteOpen: P3('', `${NAMED}\\s+notunu\\s+(?:ac|goster|oku)`),
 
+  /* sohbetlerin kendisi (v2.1.33): aç, adlandır, sil, hepsinde ara, adıyla yeni sohbet */
+  genOpen: /^genel\s+sohbet(?:i|e)?(?:\s+(?:ac|gec|git|don|goster))?$/,
+  genDel: /^genel\s+sohbet(?:i|ini)\s+(?:sil|kaldir)$/,
+  chatOpenLast: /^(?:(?:en\s+)?son|(?:bir\s+)?onceki|az\s+onceki|evvelki)\s+sohbet(?:i|e|ime|imi|imize|imizi)\s+(?:geri\s+)?(?:ac|don|gec|git|getir|goster)$/,
+  chatOpen: P3('', `${NAMED}\\s+sohbet(?:ini|ine|imi|ime)\\s+(?:(?:geri|tekrar|yeniden)\\s+)?(?:ac|don|gec|git|goster|getir)`),
+  chatOpenMk: P3('', `${NAMED}\\s+sohbeti?\\s+(?:ac|baslat|olustur)`),
+  chatNewC: P3('yeni\\s+(?:bir\\s+)?sohbet(?:\\s+(?:ac|baslat|olustur))?\\s*:\\s*', ''),
+  chatNew: P3('', '\\s+(?:adinda|adli|isimli|adiyla|ismiyle|baslikli|konulu|hakkinda|icin|ile\\s+ilgili)\\s+(?:yeni\\s+)?(?:bir\\s+)?(?:yeni\\s+)?sohbet\\s+(?:ac|baslat|olustur)'),
+  chatNew2: P3('yeni\\s+(?:bir\\s+)?sohbet\\s+(?:ac|baslat|olustur)\\s*,?\\s*(?:adi|ismi)(?:ni)?\\s+', '\\s+(?:olsun|yap|koy)'),
+  chatRenameTo: P5('', `\\s+sohbetinin\\s+${TITLE}\\s+`, '\\s+(?:yap|olsun|koy|olarak\\s+(?:degistir|ayarla))'),
+  chatRename: P3(`(?:${THIS}?sohbet(?:in|imin)|${THIS}konusmanin)\\s+${TITLE}\\s+`, '\\s+(?:yap|olsun|koy|olarak\\s+(?:degistir|ayarla))'),
+  chatRename2: P3(`(?:${THIS}?sohbete|${THIS}konusmaya)\\s+`, '\\s+(?:adini|ismini|basligini)\\s+(?:ver|koy|tak)'),
+  chatRename3: P3(`(?:${THIS}?sohbeti|${THIS}konusmayi)\\s+`, '\\s+(?:olarak\\s+(?:yeniden\\s+)?(?:adlandir|isimlendir)|(?:adiyla|ismiyle|basligiyla)\\s+(?:kaydet|sakla|adlandir))'),
+  chatRenameC: P3(`${THIS}?sohbet(?:i\\s+yeniden\\s+adlandir|(?:in)?\\s+(?:yeni\\s+)?(?:adi|ismi|basligi))\\s*:\\s*`, ''),
+  chatRenameAsk: new RegExp(`^${THIS}?sohbet(?:(?:in|imin)?\\s+(?:adini|ismini|basligini)\\s+(?:degistir|duzenle)|e\\s+(?:(?:yeni|bir|yeni\\s+bir)\\s+)?(?:ad|isim|baslik)\\s+(?:ver|koy)|i\\s+(?:yeniden\\s+)?(?:adlandir|isimlendir))$`),
+  chatRenameAskName: P3('', '\\s+sohbetinin\\s+(?:adini|ismini|basligini)\\s+(?:degistir|duzenle)'),
+  chatDelCur: new RegExp(`^(?:${THIS}?(?:sohbet(?:i|imi)|konusmayi|yazismayi)|bu\\s+sohbetini)\\s+(?:sil|kaldir)$`),
+  chatDelPick: /^(?:(?:(?:en\s+)?son|onceki|eski|en\s+eski|ilk|bir|(?:eski|onceki|diger|baska)\s+bir|baska|diger|\d{1,3}\s*\.?|dunku)\s+sohbet(?:i|imi|ini)|sohbet)\s+(?:sil|kaldir)$/,
+  chatDel: P3('', `${NAMED}\\s+sohbet(?:ini|imi|i)\\s+(?:sil|kaldir)`),
+  chatFind: P3(`(?:${PAST}sohbetler(?:im)?(?:de|(?:in|imin)?\\s+(?:icinde|arasinda))|sohbet\\s+gecmisi(?:nde|mde))\\s+`, '\\s+(?:ara|(?:gecen\\s+(?:yer|sohbet|mesaj)(?:i|leri|lari)?\\s+)?(?:bul|ara)|gecen\\s+(?:yer|sohbet|mesaj)(?:i|leri|lari)\\s+goster)'),
+  chatFindC: P3(`(?:${PAST}sohbetler(?:im)?de\\s+ara|sohbet\\s+ara)\\s*:\\s*`, ''),
+  chatFindGo: P3('', '\\s+(?:gecen|hakkindaki|konulu|konusundaki|ile\\s+ilgili|hakkinda(?:\\s+konustugumuz)?|konustugumuz)\\s+(?:eski\\s+|onceki\\s+)?sohbet(?:i|leri|ler)\\s+(?:bul|ac|goster|getir|ara)'),
+  chatFindAsk: P3('', '\\s+hangi\\s+sohbet(?:te|imde|lerde|lerimde)\\s+(?:geciyor(?:du)?|gecti|gecmisti|konusmustuk|konustuk|konusuldu|yaziyor(?:du)?|var(?:di)?)'),
+  chatFindBox: new RegExp(`^${PAST}sohbetler(?:im)?de\\s+ara$|^sohbet\\s+(?:ara|bul)$`),
   chatExport: /^(?:(?:bu\s+)?sohbeti|konusmayi|yazismayi|mesajlari)\s+(?:(md|markdown|dosya|metin|txt|pdf|word|docx)\s+olarak\s+)?(?:indir|disa\s+aktar|disari\s+aktar|kaydet|yedekle)$/,
-  chatSearch: P3('(?:sohbette|mesajlarda|konusmada|sohbetin?\\s+icinde)\\s+', '\\s+ara'),
-  chatSearchC: P3('(?:sohbette|mesajlarda)\\s+ara\\s*:\\s*', ''),
-  chatSearch2: P3('(?:sohbette|mesajlarda)\\s+', '\\s+gecen\\s+(?:mesajlari|yerleri)\\s+(?:bul|goster)'),
+  chatExportName: P3('', `${NAMED}\\s+sohbet(?:ini|imi)\\s+(?:(?:md|markdown|dosya|metin|txt)\\s+olarak\\s+)?(?:indir|disa\\s+aktar|disari\\s+aktar)`),
+  chatSearch: P3('(?:(?:bu\\s+)?(?:sohbette|konusmada)|mesajlarda|(?:bu\\s+)?sohbetin?\\s+icinde)\\s+', '\\s+ara'),
+  chatSearchC: P3('(?:(?:bu\\s+)?sohbette|mesajlarda)\\s+ara\\s*:\\s*', ''),
+  chatSearch2: P3('(?:(?:bu\\s+)?sohbette|mesajlarda)\\s+', '\\s+gecen\\s+(?:mesajlari|yerleri)\\s+(?:bul|goster)'),
+  chatSearchAsk: /^(?:(?:bu\s+)?(?:sohbette|konusmada)|mesajlarda|(?:bu\s+)?sohbetin?\s+icinde)\s+ara$/,
   chatSearchOff: /^(?:(?:sohbet\s+)?aramasini\s+(?:temizle|kapat|bitir)|aramayi\s+(?:temizle|kapat|bitir))$/,
   paneAct: /^son\s+aktiviteler(?:i\s+(?:ac|goster))?$/,
   paneTop: /^tartisma\s+konulari(?:ni\s+(?:ac|goster))?$/,
@@ -147,8 +186,8 @@ const RX = {
   delLast: /^son\s+(mesaji|cevabi|yaniti|mesajimi|sorumu)\s+sil$/,
   editLast: /^son\s+(?:mesajimi|mesaji|sorumu)\s+duzenle$/,
   chat: /^sohbete\s+(?:don|geri\s+don|gec)$/,
-  newChat: /^(?:(?:bu\s+)?sohbeti\s+sil|konusmayi\s+(?:temizle|sil|sifirla))$/,
-  chatDelAll: /^(?:(?:tum|butun)\s+sohbetleri\s+sil|gecmisi\s+(?:temizle|sil)|sohbet\s+gecmisini\s+(?:temizle|sil)|eski\s+sohbetleri\s+sil)$/,
+  newChat: /^(?:bu\s+)?konusmayi\s+(?:temizle|sifirla)$|^(?:bir\s+)?sohbet\s+(?:ac|baslat|olustur)$/,
+  chatDelAll: new RegExp(`^(?:${PAST}(?:sohbetleri(?:mi)?|sohbetler(?:in|imin)\\s+(?:hepsini|tumunu|tamamini)|konusmalari(?:mi)?)\\s+(?:sil|temizle|kaldir)|gecmisi(?:mi)?\\s+(?:temizle|sil)|sohbet\\s+gecmisi(?:ni|mi)\\s+(?:temizle|sil))$`),
 
   dataSearch: P3('(?:(?:tum|butun)\\s+)?(?:defterlerde(?:\\s+ve\\s+notlarda)?|defterlerimde|tum\\s+verilerde)\\s+', '\\s+(?:ara|bul)'), /* öbür defterleri model göremez: "bul" da aramadır */
   dataSearch2: P3('her\\s+yerde\\s+', '\\s+ara'),
@@ -196,6 +235,7 @@ export function parseApp(text) {
   /* liste soruları soru işaretiyle de komuttur */
   for (const [act, rx] of LISTS) if (rx.test(f)) return { act };
   if (RX.nbPinned.test(f)) return { act: 'nbList', pinned: true };
+  { const q = take(RX.chatFindAsk, f, raw); if (q) return { act: 'chatFind', q }; }
   const imp = imperative(raw, f); raw = imp.raw; f = imp.f;
   if (imp.polite) { for (const [act, rx] of LISTS) if (rx.test(f)) return { act }; }
   else if (asked || QUESTION.test(bare(f))) return null;
@@ -206,8 +246,8 @@ export function parseApp(text) {
   if (RX.home.test(f)) return { act: 'home' };
   if ((m = RX.nbSort.exec(f))) return { act: 'nbSort', by: m[1] ? 'name' : m[2] ? 'created' : 'recent' };
   if (RX.nbRenameAsk.test(f)) return { act: 'nbRename' };
-  if ((n = take2(RX.nbRenameTo, f, raw))) return n[0] ? { act: 'nbRename', name: n[0], to: n[1] } : null;
-  for (const k of ['nbRenameC', 'nbRename', 'nbRename2']) if ((n = take(RX[k], f, raw)) !== null) return n ? { act: 'nbRename', to: n } : null;
+  if ((n = take2(RX.nbRenameTo, f, raw))) return n[0] && newName(n[1], raw) ? { act: 'nbRename', name: n[0], to: n[1] } : null;
+  for (const k of ['nbRenameC', 'nbRename', 'nbRename2']) if ((n = take(RX[k], f, raw)) !== null) return newName(n, raw) ? { act: 'nbRename', to: n } : null;
   for (const k of ['nbCreateC', 'nbCreate']) if ((n = take(RX[k], f, raw)) !== null) return n ? { act: 'nbCreate', name: n } : null;
   if (RX.nbPinOn.test(f)) return { act: 'nbPin', on: true };
   if (RX.nbPinOff.test(f)) return { act: 'nbPin', on: false };
@@ -230,7 +270,7 @@ export function parseApp(text) {
   if ((m = RX.srcOnlyN.exec(f))) return { act: 'srcOnly', n: Number(m[1]) };
   if ((m = RX.srcN.exec(f))) { const no = Number(m[1]); return m[2] ? { act: 'srcDel', n: no } : m[3] ? { act: 'srcOpen', n: no } : { act: 'srcToggle', on: !m[4], n: no }; }
   for (const k of ['srcSearchC', 'srcSearch']) if ((n = take(RX[k], f, raw)) !== null) return n ? { act: 'srcSearch', q: n } : null;
-  for (const k of ['srcRename', 'srcRename2']) if ((n = take2(RX[k], f, raw))) return n[0] ? { act: 'srcRename', name: n[0], to: n[1] } : null;
+  for (const k of ['srcRename', 'srcRename2']) if ((n = take2(RX[k], f, raw))) return n[0] && newName(n[1], raw) ? { act: 'srcRename', name: n[0], to: n[1] } : null;
   for (const k of ['srcOnly', 'srcOnly2']) if ((n = take(RX[k], f, raw)) !== null) return n ? { act: 'srcOnly', name: n } : null;
   if ((n = take(RX.srcDel, f, raw)) !== null) return n ? { act: 'srcDel', name: n } : null;
   if ((n = take(RX.srcOff, f, raw)) !== null) return n ? { act: 'srcToggle', on: false, name: n } : null;
@@ -252,6 +292,25 @@ export function parseApp(text) {
   /* ----- sohbet ----- */
   if ((m = RX.chatExport.exec(f))) return { act: 'chatExport', ...(m[1] && /pdf|word|docx/.test(m[1]) ? { fmt: m[1] } : {}) };
   if (RX.chatSearchOff.test(f)) return { act: 'chatSearch', q: '' };
+  if (RX.chatSearchAsk.test(f)) return { act: 'chatSearch', ask: true };
+  if (RX.newChat.test(f)) return { act: 'newChat' };
+  if (RX.genOpen.test(f)) return { act: 'nbOpen', general: true };
+  if (RX.genDel.test(f)) return { act: 'cant', what: 'genDel' };
+  if (RX.chatDelAll.test(f)) return { act: 'cant', what: 'chatDelAll' };
+  if (RX.chatOpenLast.test(f)) return { act: 'chatOpen', recent: true };
+  if (RX.chatFindBox.test(f)) return { act: 'chatFind', q: '' };
+  /* cur: açık sohbet. Adı ya da "bu" sözü geçmeyen silme sorulur (pick); yalnız cur taşıyan komut açık sohbeti siler */
+  if (RX.chatDelCur.test(f)) return { act: 'chatDel', cur: true };
+  if (RX.chatDelPick.test(f)) return { act: 'chatDel', pick: true };
+  if (RX.chatRenameAsk.test(f)) return { act: 'chatRename' };
+  if ((n = take2(RX.chatRenameTo, f, raw))) return n[0] && newName(n[1], raw) ? { act: 'chatRename', name: n[0], to: n[1] } : null;
+  for (const k of ['chatRenameC', 'chatRename', 'chatRename2', 'chatRename3']) if ((n = take(RX[k], f, raw)) !== null) return newName(n, raw) ? { act: 'chatRename', to: n } : null;
+  if ((n = take(RX.chatRenameAskName, f, raw)) !== null) return chatName(n) ? { act: 'chatRename', name: n } : null;
+  for (const k of ['chatFindC', 'chatFind']) if ((n = take(RX[k], f, raw)) !== null) return n ? { act: 'chatFind', q: n } : null;
+  if ((n = take(RX.chatFindGo, f, raw)) !== null) return chatName(n) ? { act: 'chatFind', q: n, ...(/\s(?:ac|getir)$/.test(f) ? { go: true } : {}) } : null;
+  if ((n = take(RX.chatNewC, f, raw)) !== null) return n && isTitle(n) ? { act: 'chatNew', name: n } : null;
+  for (const k of ['chatNew2', 'chatNew']) if ((n = take(RX[k], f, raw)) !== null) return chatName(n) && newName(n, raw) ? { act: 'chatNew', name: n } : null;
+  for (const [k, act] of [['chatExportName', 'chatExport'], ['chatDel', 'chatDel'], ['chatOpen', 'chatOpen'], ['chatOpenMk', 'chatOpen']]) if ((n = take(RX[k], f, raw)) !== null) return chatName(n) ? { act, name: n, ...(k === 'chatOpenMk' ? { make: true } : {}) } : null;
   for (const k of ['chatSearchC', 'chatSearch2', 'chatSearch']) if ((n = take(RX[k], f, raw)) !== null) return n ? { act: 'chatSearch', q: n } : null;
   if (RX.paneAct.test(f)) return { act: 'pane', pane: 'act' };
   if (RX.paneTop.test(f)) return { act: 'pane', pane: 'top' };
@@ -261,8 +320,6 @@ export function parseApp(text) {
   if ((m = RX.delLast.exec(f))) return { act: 'delLast', ...(/mesajimi|sorumu/.test(m[1]) ? { mine: true } : {}) };
   if (RX.editLast.test(f)) return { act: 'editLast' };
   if (RX.chat.test(f)) return { act: 'chat' };
-  if (RX.newChat.test(f)) return { act: 'newChat' };
-  if (RX.chatDelAll.test(f)) return { act: 'cant', what: 'chatDelAll' };
 
   /* ----- arama ----- */
   for (const k of ['dataSearchC', 'dataSearch', 'dataSearch2']) if ((n = take(RX[k], f, raw)) !== null) return n ? { act: 'dataSearch', q: n } : null;
@@ -284,6 +341,12 @@ export function parseApp(text) {
   if (RX.tasks.test(f)) return { act: 'open', what: 'tasks' };
   if (RX.usage.test(f)) return { act: 'usage' };
   return null;
+}
+
+/** "yeni sohbet: …" sonrası bir ad mı ("Fizik ödevi"), yoksa sorulacak bir istek mi ("bana şiir yaz", "fotosentez nedir")? */
+export function isTitle(t) {
+  const f = foldKeep(t).trim(), w = f.split(/\s+/);
+  return !!f && w.length <= 5 && !/\?\s*$/.test(t) && !QUESTION.test(f) && !/(?:^|\s)(?:anlat|acikla|yaz|ozetle|listele|hesapla|cevir|oner|bul|yap|hazirla|ver|goster|soyle|cikar|karsilastir|olustur|et|kim|ne|neler|hangi|hangisi|kac)$/.test(f) && !/^(?:bana|bize|ne|kim|hangi|kac)\s/.test(f);
 }
 
 /** Kısa cümlenin sade emir hâli: seslenme, "lütfen" ve rica kipi atılmış, küçük harf, Türkçe karaktersiz ("Yedek alır mısın?" → "yedek al").
@@ -313,18 +376,19 @@ export function almostApp(text) {
 
 /** appOp'un yaptığı işler (Jarvis yürütücüsü bunlara bakıp işi uygulamaya devreder). */
 export const APP_ACTS = new Set(['nbOpen', 'nbList', 'nbRename', 'nbCreate', 'nbPin', 'nbDelete', 'nbSort', 'srcAdd', 'srcAddText', 'srcBib', 'srcAll', 'srcOnly', 'srcRename', 'srcSearch', 'srcDel', 'srcToggle', 'srcOpen', 'srcList',
-  'noteList', 'noteNew', 'noteExport', 'noteDel', 'noteOpen', 'chatExport', 'chatSearch', 'pane', 'pins', 'pinLast', 'regen', 'delLast', 'editLast', 'dataSearch', 'zoom', 'themeSys', 'themeFlip', 'accent', 'open', 'usage', 'cant']);
+  'noteList', 'noteNew', 'noteExport', 'noteDel', 'noteOpen', 'chatList', 'chatOpen', 'chatNew', 'chatRename', 'chatDel', 'chatFind', 'chatExport', 'chatSearch', 'pane', 'pins', 'pinLast', 'regen', 'delLast', 'editLast', 'dataSearch', 'zoom', 'themeSys', 'themeFlip', 'accent', 'open', 'usage', 'cant']);
 /** Modelin (app_control aracı) çalıştırabildikleri: yalnız listeleme, arama, görünüm ve kaynak seçimi. Defter değiştiren, silen,
     indiren, pencere açan ve sohbete dokunan işler kullanıcıya bırakılır. */
 export const APP_MODEL_OK = new Set(['nbList', 'srcList', 'noteList', 'pins', 'srcSearch', 'dataSearch', 'srcAll', 'srcOnly', 'srcToggle', 'zoom', 'themeSys', 'themeFlip', 'accent', 'usage']);
-/** Defteri / görünümü değiştiren işler: çok adımlı planda sonuç kartı iş bitince yazılır. */
+/** Defteri / görünümü değiştiren işler: çok adımlı planda sonuç kartı iş bitince yazılır. (Açık sohbeti değiştirenler burada değildir: defter aynı kalır,
+    ardından gelen "2. notu sil"in numarası yine baştan bağlanır; planın kartı için jarvis.js GATES'e bakılır.) */
 export const APP_MOVES = new Set(['nbOpen', 'nbCreate', 'nbDelete']);
 
 const cut = (t, n = 48) => { t = String(t ?? ''); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 /** Plan kartı ve işlem geçmişi için kısa ad. */
 export function describeApp(c) {
   switch (c?.act) {
-    case 'nbOpen': return c.recent ? 'Son defteri aç' : `Defteri aç: ${cut(c.name)}`;
+    case 'nbOpen': return c.general ? 'Genel sohbeti aç' : c.recent ? 'Son defteri aç' : `Defteri aç: ${cut(c.name)}`;
     case 'nbList': return c.pinned ? 'Sabitlenen defterleri göster' : 'Defterleri listele';
     case 'nbRename': return c.to ? `${c.name ? `“${cut(c.name, 24)}” defterinin` : 'Defterin'} adını “${cut(c.to, 32)}” yap` : 'Defter adını düzenle';
     case 'nbCreate': return `Yeni defter: ${cut(c.name)}`;
@@ -347,8 +411,14 @@ export function describeApp(c) {
     case 'noteExport': return 'Notları indir';
     case 'noteDel': return c.last ? 'Son notu sil' : c.n ? `${c.n}. notu sil` : c.name ? `Notu sil: ${cut(c.name)}` : 'Not sil';
     case 'noteOpen': return c.last ? 'Son notu aç' : c.n ? `${c.n}. notu aç` : `Notu aç: ${cut(c.name)}`;
-    case 'chatExport': return 'Sohbeti indir';
-    case 'chatSearch': return c.q ? `Sohbette ara: ${cut(c.q)}` : 'Sohbet aramasını kapat';
+    case 'chatList': return 'Sohbetleri göster';
+    case 'chatOpen': return c.recent ? 'Önceki sohbete dön' : c.name ? `Sohbeti aç: ${cut(c.name)}` : 'Sohbeti aç';
+    case 'chatNew': return `Yeni sohbet: ${cut(c.name)}`;
+    case 'chatRename': return c.to ? `${c.name ? `“${cut(c.name, 24)}” sohbetinin` : 'Sohbetin'} adını “${cut(c.to, 32)}” yap` : 'Sohbetin adını değiştir';
+    case 'chatDel': return c.cur ? 'Bu sohbeti sil' : c.name ? `Sohbeti sil: ${cut(c.name)}` : 'Sohbet sil';
+    case 'chatFind': return c.q ? `Sohbetlerde ara: ${cut(c.q)}` : 'Sohbetlerde ara';
+    case 'chatExport': return c.name ? `Sohbeti indir: ${cut(c.name)}` : 'Sohbeti indir';
+    case 'chatSearch': return c.ask ? 'Bu sohbette ara' : c.q ? `Sohbette ara: ${cut(c.q)}` : 'Sohbet aramasını kapat';
     case 'pane': return c.pane === 'act' ? 'Son Aktiviteler’i aç' : 'Tartışma Konuları’nı aç';
     case 'pins': return 'Sabitlenen mesajları göster';
     case 'pinLast': return c.on ? 'Son cevabı sabitle' : 'Son cevabın sabitlemesini kaldır';

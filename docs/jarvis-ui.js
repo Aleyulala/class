@@ -112,9 +112,11 @@ const history = []; /* { at, said, by, steps: [{ act, label, ok, undo }], tried,
 const canUndo = (h) => !h.skip && h.steps.some((x) => x.ok && x.undo && !x.undo.done);
 const wasUndone = (h) => { const u = h.steps.filter((x) => x.ok && x.undo); return u.length > 0 && u.every((x) => x.undo.done); };
 function keep(e) { history.push({ at: Date.now(), ...e, said: String(e.said || '').slice(0, 140) }); if (history.length > 30) history.shift(); }
+/* Sohbetin kendisiyle ilgili işler: geri alınınca yalnız bildirim çıkar. Yazılsaydı "geri al" sözü, geri gelen sohbetin içine düşerdi. */
+const CHATTY = new Set(['chatOpen', 'chatNew', 'chatRename', 'chatDel']);
 /** Jarvis dışında yapılan geri alınabilir iş (tek cümleyle ayar, mesaj silme, nota kaydetme): "geri al" yazınca daha eski bir iş değil bu geri gelir.
     Dönen işlev bildirimdeki "Geri al" düğmesinindir; ikisi aynı işi iki kez geri almaz (undoOnce). */
-function record({ said = '', label = '', undo = null, by = '' }) { const u = undoOnce(undo); keep({ said, by, steps: [{ act: 'app', label, ok: true, undo: u }] }); return u; }
+function record({ said = '', label = '', undo = null, by = '', act = 'app' }) { const u = undoOnce(undo); keep({ said, by, steps: [{ act, label, ok: true, undo: u }] }); return u; }
 const hhmm = (t) => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 let epoch = 0; /* "dur" her seferinde artırır; süren plan kalan adımları atlar */
 
@@ -197,13 +199,13 @@ async function run(c, { voice = false, by = '' } = {}) {
         if (!e) return { text: cant.length ? `Geri alınamadı: ${cant.join(', ')}. Ondan önce geri alınacak bir iş yok.` : 'Geri alınacak bir işim yok. Gezinme, saat, hesap gibi işler zaten geri alınmaz.', ok: false };
         /* model yalnız kendi yaptığı son işi geri alır; araya kullanıcının işi girdiyse ona dokunmaz */
         if (by === 'model' && e.by !== 'model') return { text: 'Son iş kullanıcının kendi işi; onu yalnız kullanıcı “geri al” yazarak geri alabilir.', ok: false };
-        const done = [], no = []; let later = false;
+        const done = [], no = []; let later = false, quiet = false;
         for (const x of [...e.steps].reverse()) {
           if (!x.ok || x.undo?.done) continue;
           if (!x.undo) { no.push(x.label); continue; }
-          try { await x.undo(); done.push(x.label); } catch (er) { later ||= !!er?.later; no.push(`${x.label} (${er?.message || er})`); }
+          try { await x.undo(); done.push(x.label); quiet ||= CHATTY.has(x.act); } catch (er) { later ||= !!er?.later; no.push(`${x.label} (${er?.message || er})`); }
         }
-        if (done.length) { if (!later) e.skip = true; return { text: `Geri aldım (“${e.said}”): ${done.join(', ')}.${no.length ? ` Geri alınamayanlar: ${no.join(', ')}.` : ''}${cant.length ? ` Şunu geri alamadım, atladım: ${cant.join(', ')}.` : ''}`, ok: true }; }
+        if (done.length) { if (!later) e.skip = true; return { text: `Geri aldım (“${e.said}”): ${done.join(', ')}.${no.length ? ` Geri alınamayanlar: ${no.join(', ')}.` : ''}${cant.length ? ` Şunu geri alamadım, atladım: ${cant.join(', ')}.` : ''}`, ok: true, quiet }; }
         /* hiçbiri olmadı: iş harcanmaz. later: engel geçici (başka defter açık, yanıt sürüyor) */
         if (later) return { text: `Geri alamadım: ${no.join(', ')}. Sonra yeniden “geri al” yaz.`, ok: false };
         if (!e.tried) { e.tried = true; return { text: `Geri alamadım: ${no.join(', ')}. Bir daha “geri al” yazarsan bundan önceki işe geçerim.`, ok: false }; }

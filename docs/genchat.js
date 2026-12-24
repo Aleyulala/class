@@ -71,8 +71,8 @@ function apply() {
 let wasOver = null;
 /** Ekran türü değişti (döndürme, pencere düzeni): üstte açılan liste kapalı başlar, yanda duran son hâlini korur. */
 function fit() { const o = over(); if (o !== wasOver) { wasOver = o; open = o ? false : pref(); } apply(); }
-function show() {
-  if (!G()?.on()) return; if (open) { if (!over()) find.focus(); return; }
+function show({ focus = true } = {}) {
+  if (!G()?.on()) return; if (open) { if (!over() && focus) find.focus(); return; }
   open = true; if (over()) document.activeElement?.blur?.(); else try { localStorage.setItem(PREF, '1'); } catch { /* yok say */ }
   apply(); paint(true); if (over()) $('#gsNew').focus({ preventScroll: true, focusVisible: false });
 }
@@ -118,7 +118,7 @@ function edit(host, x) {
   let done = false;
   const end = async (ok) => {
     if (done) return; done = true; const t = inp.value.trim(); inp.replaceWith(host); drawnKey = '';
-    if (ok && t && t !== was) try { const undo = await G().rename(x.id, t); if (undo) window.defterJarvis?.record?.({ said: `sohbetin adını “${t}” yap`, label: 'Sohbetin adını değiştir', undo }); } catch (e) { say(e); }
+    if (ok && t && t !== was) try { const undo = await G().rename(x.id, t); if (undo) window.defterJarvis?.record?.({ said: `sohbetin adını “${t}” yap`, label: 'Sohbetin adını değiştir', undo, act: 'chatRename' }); } catch (e) { say(e); }
     paint(true);
   };
   inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); end(false); } };
@@ -169,7 +169,13 @@ function paint(force = false) {
   const k = JSON.stringify([c.title, c.n > 0, c.at && new Date(c.at).toDateString(), g.list().map((x) => [x.id, x.title]), new Date().toDateString()]);
   if (force || (k !== drawnKey && !hits)) { drawnKey = k; draw(); }
 }
-window.defterGen = { show, toggle, isOpen: () => open && over(), back: () => { if (!open || !over() || !G()?.on()) return false; toggle(); return true; } };
+/* yazıyla istenince (app.js appOp): ad kutusunu açar; listeyi aranan sözle açar */
+const rename = () => { if (G()?.on()) edit(name, G().cur()); };
+function search(t) {
+  if (!G()?.on()) return; if (!open) show();
+  find.value = t; if (t) seek(); else { clearFind(); paint(true); find.focus({ preventScroll: true }); }
+}
+window.defterGen = { show, toggle, rename, search, isOpen: () => open && over(), back: () => { if (!open || !over() || !G()?.on()) return false; toggle(); return true; } };
 
 function boot() {
   build(); document.addEventListener('class-gen', () => paint()); addEventListener('resize', () => { if (G()?.on()) paint(); });

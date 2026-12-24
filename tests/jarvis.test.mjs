@@ -234,4 +234,14 @@ test('hafıza: "unut" yazıldığı gibi arar; kısaltılmış ek başka bilgiyi
   assert.deepEqual(textMatch(L, 9), []); assert.deepEqual(textMatch(L, ''), []); assert.deepEqual(textMatch([], 'x'), []);
   assert.deepEqual(textMatch([{ text: 'süt al' }], 'üt'), [], 'sözcüğün ortasından eşleşmez');
 });
-test('defter ya da sohbet değiştiren adımlar tek listede', () => assert.deepEqual([...GATES].sort(), ['home', 'nbCreate', 'nbOpen', 'newChat', 'newNb']));
+test('"yeni sohbet: …": ad verildiyse o adla açılır, istek yazıldıysa istek yeni sohbette sorulur; sohbeti silmenin ardından gelen söz önce sorulur', () => {
+  const acts = (x) => { const p = planFor(x); return p && [p.steps.map((c) => c.act).join('+'), p.rest]; };
+  assert.deepEqual(acts('yeni sohbet: Fizik ödevi'), ['chatNew', '']);
+  assert.deepEqual(acts('yeni sohbet: bana deniz üstüne kısa bir şiir yaz'), ['newChat', 'bana deniz üstüne kısa bir şiir yaz']); assert.deepEqual(acts('yeni sohbet: fotosentez nedir?'), ['newChat', 'fotosentez nedir?']);
+  assert.deepEqual(acts('yeni sohbet: ' + 'uzun metin '.repeat(200) + '\nikinci satır')[0], 'newChat');
+  assert.deepEqual(acts('bu sohbeti sil ve koyu temaya geç'), ['chatDel+theme', '']);
+  assert.equal(planFor('bu sohbeti sil ama emin değilim'), null, 'komut değil');
+  for (const x of ['bu sohbeti sil, ama emin değilim', 'Fizik sohbetini sil, sonra geri gelir mi?']) { const p = planFor(x); assert.ok(p.rest && p.steps.some((c) => WIPES.has(c.act)), x); }
+  for (const x of ['sesli konuşalım', 'seninle sesli konuşalım', 'sesli sohbet', 'sesli sohbeti aç', 'sesli sohbeti ac', 'sesli sohbet edelim']) assert.equal(acts(x)?.[0], 'voiceOn', x);
+});
+test('defter ya da sohbet değiştiren adımlar tek listede', () => assert.deepEqual([...GATES].sort(), ['chatDel', 'chatNew', 'chatOpen', 'home', 'nbCreate', 'nbOpen', 'newChat', 'newNb']));

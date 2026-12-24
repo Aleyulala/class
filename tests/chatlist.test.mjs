@@ -49,6 +49,8 @@ test('findChats: Türkçe harf farkı önemsiz; önce adında, sonra mesajında 
   assert.equal(r[0].mid, undefined); assert.equal(r[1].mid, 'a2'); assert.match(r[1].snip, /^Mercimek çorbası hızlı olur; tarif burada\./, 'işaretler ve adres görünmez'); assert.ok(r[1].snip.length < 100);
   assert.ok(!('msgs' in r[0]), 'bütün mesajlar ekrana taşınmaz');
   assert.deepEqual(findChats(list, 'mercimek ivme'), [], 'sözcüklerin hepsi aynı mesajda ya da adda geçmeli'); assert.deepEqual(findChats(list, '  '), []);
+  /* komut ve cevabı aranmaz: "sohbetlerde ıspanak ara" yazmak o sohbeti sonuç yapmaz */
+  assert.deepEqual(findChats([{ id: 'k', title: 'Fizik', at: 1, n: 3, msgs: [u('k1', 'hız'), { id: 'k2', role: 'user', cmd: true, text: 'sohbetlerde ıspanak ara' }, { id: 'k3', role: 'assistant', via: 'Jarvis', text: '“ıspanak” hiçbir sohbette geçmiyor.' }] }], 'ıspanak'), []);
   assert.equal(findChats(Array.from({ length: 80 }, (_, i) => ({ id: 's' + i, title: 'Not ' + i, at: i, msgs: [] })), 'not').length, 50);
 });
 

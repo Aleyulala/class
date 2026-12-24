@@ -3,7 +3,7 @@
    "dur", "koyu temaya geç", "5 dakika sonra hatırlat", "12 çarpı 7" gibi işler beklemeden yapılır.
    Yalnız kısa ve kalıba tam uyan cümleler komut sayılır; geri kalan her şey sohbete (modele / ajanlara) gider. */
 
-import { parseApp, describeApp, plainOrder } from './appcmd.js';
+import { parseApp, describeApp, plainOrder, isTitle } from './appcmd.js';
 
 const norm = (t) => String(t || '').toLocaleLowerCase('tr').replace(/[’'`]/g, "'").replace(/[.!?…]+\s*$/u, '').replace(/\s+/g, ' ').trim();
 /** "Jarvis, …", "hey class …", "lütfen …" öneklerini ve "lütfen", "rica etsem" eklerini atar. */
@@ -76,8 +76,9 @@ export function fmtDuration(sec) {
 
 /* ---------- komutlar ---------- */
 const OPEN = '(?:aç|göster|getir|git|geç|gir)';
-/* Başka deftere ya da sohbete geçiren adımlar. Biri olmazsa planın kalanı yapılmaz: yanlış defterde iş yapılmasın, yanlış yere soru sorulmasın. */
-export const GATES = new Set(['home', 'newNb', 'newChat', 'nbOpen', 'nbCreate']);
+/* Başka deftere ya da sohbete geçiren (ya da açık sohbeti silen) adımlar. Biri olmazsa planın kalanı yapılmaz: yanlış defterde iş yapılmasın, yanlış yere soru
+   sorulmasın. Bu adımlardan biri varsa plan kartı iş bitince, o anda açık olan sohbete yazılır. */
+export const GATES = new Set(['home', 'newNb', 'newChat', 'nbOpen', 'nbCreate', 'chatOpen', 'chatNew', 'chatDel']);
 const RULES = [
   ['stop', /^(?:dur|durdur|sus|kes|yeter|stop|sessiz\s+ol|konuşmayı\s+kes|iptal\s+et|bırak)$/u],
   ['help', /^(?:neler\s+yapabilirsin|ne\s+yapabilirsin|komutlar(?:ı\s+(?:göster|say))?|hangi\s+komutlar\s+var|yardım(?:\s+et)?)$/u],
@@ -88,7 +89,7 @@ const RULES = [
   ['camOff', /^kamera(?:yı)?\s+(?:kapat|durdur|bırak)$/u],
   ['camOn', /^kamera(?:yı)?\s+(?:aç(?:ar\s+mısın|abilir\s+misin|sana|ılsın)?|başlat|izle)$|^kameraya\s+bak$/u],
   ['voiceOff', /^(?:sesli\s+(?:sohbeti?|konuşmayı|modu)|mikrofonu)\s+(?:kapat|bitir|durdur)$/u],
-  ['voiceOn', /^(?:sesli\s+(?:sohbeti?|konuşmayı|modu)|mikrofonu)\s+(?:aç|başlat)$|^(?:benimle\s+)?konuşalım$/u],
+  ['voiceOn', /^(?:sesli\s+(?:sohbeti?|konuşmayı|modu)|mikrofonu)\s+(?:aç|başlat)$|^(?:(?:benimle|seninle|sesli)\s+){0,2}konuşalım$|^sesli\s+sohbet(?:\s+(?:edelim|yapalım|et|başlat|aç))?$|^seninle\s+(?:sesli\s+)?konuşmak\s+istiyorum$/u],
   ['readLast', /^(?:son\s+)?(?:cevabı|yanıtı|mesajı)\s+(?:sesli\s+)?(?:oku|seslendir|söyle)$|^(?:bunu|onu)\s+sesli\s+oku$/u],
   ['copyLast', /^(?:son\s+)?(?:cevabı|yanıtı|mesajı)\s+kopyala$|^(?:bunu|onu)\s+kopyala$/u],
   ['time', /^(?:saat\s+kaç|saati\s+söyle|şu\s+an\s+saat\s+kaç|saat\s+kaç\s+oldu)$/u],
@@ -296,8 +297,8 @@ export function parseSmart(text) {
 const SEP = /(\s*[,;]\s*(?:ve\s+|sonra\s+|ardından\s+|bir\s+de\s+)?|\s+(?:ve\s+sonra|ve\s+ardından|ve\s+de|daha\s+sonra|sonra\s+da|ardından|sonra|ayrıca|bir\s+de|ve)\s+)/iu;
 const NO_REST = new Set(['help', 'todoList', 'calc', 'memList', 'log', 'undo', 'home']); /* home: ana sayfada sohbet yok, kalan söz gidecek yer bulamaz */
 /** Veri silen işler (hepsi "geri al" ile döner ya da kartla sorulur). */
-export const WIPES = new Set(['srcDel', 'noteDel', 'delLast', 'nbDelete', 'todoDel', 'todoClear', 'memDel', 'memClear']);
-const NOUNS = new Set(['nbList', 'srcList', 'noteList', 'pins', 'srcBib', 'noteNew', 'pane', 'themeSys', 'accent', 'open', 'usage', 'settings', 'models']);
+export const WIPES = new Set(['srcDel', 'noteDel', 'delLast', 'chatDel', 'nbDelete', 'todoDel', 'todoClear', 'memDel', 'memClear']);
+const NOUNS = new Set(['nbList', 'nbOpen', 'srcList', 'noteList', 'chatList', 'pins', 'srcBib', 'noteNew', 'pane', 'themeSys', 'accent', 'open', 'usage', 'settings', 'models']);
 const ORDER = /(?:^|\s)(?:ac|kapat|goster|listele|say|getir|git|gec|gir|cik|don|olustur|cikar|hazirla|yap|ver|yaz|ekle|al|kullan|uydur|birak|bagla|degistir|sec|olsun|gonder|bildir)$/;
 /* emir içermeyen, yalnız ad olan komut mu? */
 const bareNoun = (c) => NOUNS.has(c.act) && !ORDER.test(plainOrder(c.said || '', 120));
@@ -336,7 +337,10 @@ export function parseChain(text, parse = parseSmart) {
     Önce bütünü komut olan zincir; yoksa tek komut (not/hatırla içeriği "ve" ile bölünmesin diye); yoksa komut + sohbet kalanı. */
 /* "… ve son cevabı not al" / "… ve bunu not al": kalan kısım bir gösterimdir (son cevabı kaydet), not içeriği değil */
 const REF_NOTE = /^(?:bunu|şunu|onu|(?:(?:bu|son)\s+)?(?:cevab|yanıt|mesaj)(?:ı|ını))(?:\s+d[ae])?\s+(?:lütfen\s+)?(?:not\s+(?:al|et|düş|olarak)|(?:nota|notlara|notlarıma)\s)/u;
+/* "yeni sohbet: bana şiir yaz": ad değil istektir; yeni sohbet açılır, istek orada sorulur ("yeni sohbet: Fizik" ise addır, appcmd.js chatNew) */
+const NEW_ASK = /^\s*(?:lütfen\s+)?yeni\s+(?:bir\s+)?sohbet(?:\s+(?:aç|başlat|oluştur))?\s*:\s*([\s\S]+)$/iu;
 export function planFor(text) {
+  { const m = NEW_ASK.exec(String(text || '')); if (m && m[1].trim() && !isTitle(m[1])) return { steps: [{ act: 'newChat', said: String(text).slice(0, String(text).indexOf(':')).trim() }], rest: m[1].trim() }; }
   const ch = parseChain(text); if (ch && !ch.rest) return ch;
   /* "koyu temaya geç ve son cevabı not al": bütün cümle "koyu temaya geç ve son cevabı" yazılı tek bir nota dönüşmesin; kalan sohbete (son cevabı kaydetme yoluna) gider */
   if (ch && REF_NOTE.test(ch.rest.toLocaleLowerCase('tr'))) return ch;

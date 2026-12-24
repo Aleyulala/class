@@ -125,6 +125,73 @@ test('Genel sohbet: sohbet listesi, ad, silme, arama', opt, async (t) => {
   assert.deepEqual(A.errs, []); assert.deepEqual(A.dialogs, [], 'tarayıcı penceresiyle soru sorulmaz');
 });
 
+test('Genel sohbet: sohbet işleri yazıyla', opt, async (t) => {
+  let n = 0; const A = await gen(t, { model: () => reply(`Cevap ${++n}: ${n === 2 ? 'Mercimeği yıkayıp haşla.' : 'tamam.'}`) }); const { page } = A;
+  await A.ask('hız ile ivme farkı nedir?'); await A.fresh(); await A.ask('akşama hangi çorba?'); await A.fresh(); await A.ask('haftalık program yaz');
+  await page.evaluate(async (f) => { await window.defterApp.addSource('Fotosentez', f, 'Metin', '', { silent: true }); await window.defterApp.saveNote('Not 1', 'metin'); }, FOTO);
+  /* telefonda liste sohbetin üstüne açılır: yazmadan önce kapatılır */
+  const shut = async () => { if (phone && (await vis(page, '#genSide'))) { await page.evaluate(() => window.defterGen.back()); await wait(page, 320); } };
+  const yaz = async (x, note) => { await shut(); const r = await A.say(x, note ? { note } : {}); await wait(page, 320); return r; };
+  const adlar = async () => (await A.db('chats')).map((x) => x.title).sort((a, b) => a.localeCompare(b, 'tr'));
+  const sakin = async (ad, say) => { assert.equal(await A.title(), ad); assert.equal(await A.count(), say, 'sohbete komut yazılmadı'); assert.deepEqual([(await A.srcs()).length, (await A.notes()).length, (await A.nbs()).length], [1, 1, 1], 'dosya, not, defter duruyor'); };
+  const HIZ = 'hız ile ivme farkı nedir?', CORBA = 'akşama hangi çorba?', PLAN = 'haftalık program yaz';
+
+  await t.test('“sohbetlerim” listeyi açar', async () => {
+    await yaz('sohbetlerim', /2 eski sohbetin var/); assert.equal(await vis(page, '#genSide'), true); assert.deepEqual(await A.rows(), ['Bugün', '• ' + PLAN, CORBA, HIZ]); await sakin(PLAN, 2);
+  });
+  await t.test('açma: adıyla, “önceki sohbete dön” ve “geri al” ile', async () => {
+    await yaz('çorba sohbetini aç', /“akşama hangi çorba\?” sohbeti açıldı/); await sakin(CORBA, 2); await yaz('önceki sohbete dön', /haftalık program yaz” sohbeti açıldı/); await sakin(PLAN, 2);
+    await yaz('hız sohbetini aç', /sohbeti açıldı/); await yaz('geri al', /Geri aldım/); assert.equal(await A.title(), PLAN); assert.deepEqual(await adlar(), [CORBA, HIZ]);
+    await yaz('hız ile ivme sohbetini aç'); await yaz('hız sohbetini aç', /zaten açık/); await sakin(HIZ, 2); await yaz('önceki sohbete dön'); assert.equal(await A.title(), PLAN);
+  });
+  await t.test('ad: yazıyla verilir, geri alınır; ad yazılmadıysa yerinde kutu açılır', async () => {
+    await yaz('bu sohbetin adını Planlarım yap', /adı “Planlarım” oldu/); await sakin('Planlarım', 2); await yaz('geri al', /Geri aldım/); assert.equal(await A.title(), PLAN);
+    await yaz('çorba sohbetinin adını Yemek yap', /adı “Yemek” oldu/); assert.deepEqual(await adlar(), [HIZ, 'Yemek']); await yaz('geri al'); assert.deepEqual(await adlar(), [CORBA, HIZ]);
+    await yaz('sohbetin adını değiştir', /Yeni adı yukarıya yaz/); await wait(page, 500); assert.equal(await page.evaluate(() => document.activeElement?.matches('#genTop .pu-in')), true, 'ad kutusu açık ve odakta'); await page.keyboard.type('Ders planı'); await page.keyboard.press('Enter'); await wait(page); await sakin('Ders planı', 2);
+  });
+  await t.test('arama: hepsinde ve bu sohbette', async () => {
+    await yaz('sohbetlerde mercimeği ara', /1 sohbette geçiyor/); await wait(page, 300); assert.equal(await vis(page, '#genSide'), true); assert.equal(await page.inputValue('.gsFind input'), 'mercimeği'); assert.deepEqual(await A.rows(), [CORBA]); await page.fill('.gsFind input', ''); await wait(page, 300);
+    await yaz('mercimeği geçen sohbeti aç', /akşama hangi çorba\?” sohbeti açıldı/); await sakin(CORBA, 2); await yaz('sohbetlerde zebra ara', /hiçbir sohbette geçmiyor/); await page.fill('.gsFind input', ''); await wait(page, 300);
+    await yaz('bu sohbette mercimeği ara', /1 mesaj gösteriliyor/); assert.equal(await page.locator('#msgs > .msg:visible').count(), 1); await yaz('aramayı kapat'); assert.equal(await page.locator('#msgs > .msg:visible').count(), 2);
+    await yaz('bu sohbette ara', /Aranacak sözü yaz/); assert.equal(await page.evaluate(() => document.activeElement?.id), 'chSearch'); await page.evaluate(() => document.activeElement.blur()); await wait(page, 250);
+  });
+  await t.test('silme: açık sohbet; bildirim adını söyler, “geri al” yeniden açar', async () => {
+    const once = await A.text(); await yaz('bu sohbeti sil', /“akşama hangi çorba\?” sohbeti silindi/); await sakin('Yeni sohbet', 0); assert.deepEqual(await adlar(), ['Ders planı', HIZ]);
+    await yaz('bu sohbeti sil', /zaten boş/); assert.deepEqual(await adlar(), ['Ders planı', HIZ], 'boş sohbette başka bir şey silinmez');
+    await yaz('geri al', /Geri aldım/); await sakin(CORBA, 2); assert.equal(await A.text(), once); assert.deepEqual(await adlar(), ['Ders planı', HIZ], 'iki kez listelenmez');
+  });
+  await t.test('silme: adıyla; açık sohbete dokunulmaz, “geri al” listeye döndürür', async () => {
+    await yaz('hız sohbetini sil', /“hız ile ivme farkı nedir\?” sohbeti silindi/); await sakin(CORBA, 2); assert.deepEqual(await adlar(), ['Ders planı']); await yaz('geri al', /Geri aldım/); assert.deepEqual(await adlar(), ['Ders planı', HIZ]); assert.equal(await A.title(), CORBA);
+  });
+  await t.test('silme: hangisi olduğu belli değilse sorar; hiçbir şey silinmez', async () => {
+    await yaz('eski bir sohbeti sil'); let m = await A.lastMsg(); assert.match(m.text, /Hangi sohbeti sileyim\? Henüz bir şey silinmedi/); assert.deepEqual(m.picks, [CORBA, 'Ders planı', HIZ]); assert.deepEqual(await adlar(), ['Ders planı', HIZ]);
+    await A.pick(HIZ); await wait(page, 300); assert.deepEqual(await adlar(), ['Ders planı']); assert.equal(await A.title(), CORBA); await yaz('geri al'); assert.deepEqual(await adlar(), ['Ders planı', HIZ]);
+    for (const [x, rx] of [['genel sohbeti sil', /Genel sohbetin kendisi silinmez/], ['tüm sohbetleri sil', /topluca silmiyorum/], ['zebra sohbetini sil', /“zebra” adında bir sohbet bulamadım/], ['sohbetleri sil', /topluca silmiyorum/]]) { await yaz(x); m = await A.lastMsg(); assert.match(m.text, rx, x); assert.deepEqual(await adlar(), ['Ders planı', HIZ], x); assert.equal(await A.title(), CORBA, x); }
+  });
+  await t.test('aynı ada benzeyen sohbetler: tam adı tutan silinir; aynı adlılarda sorulur', async () => {
+    await yaz('bu sohbetin adını Fizik yap'); await yaz('hız sohbetinin adını Fizik 2 yap'); assert.deepEqual(await adlar(), ['Ders planı', 'Fizik 2']);
+    await yaz('Fizik sohbetini sil', /“Fizik” sohbeti silindi/); assert.equal(await A.title(), 'Yeni sohbet', 'açık olan “Fizik” silindi'); assert.deepEqual(await adlar(), ['Ders planı', 'Fizik 2'], '“Fizik 2” duruyor'); await yaz('geri al'); assert.equal(await A.title(), 'Fizik');
+    await yaz('Fizik 2 sohbetinin adını Fizik yap'); await yaz('Fizik sohbetini sil'); const m = await A.lastMsg(); assert.match(m.text, /“Fizik” adında 2 sohbet var/); assert.equal(m.picks.length, 2); assert.ok(m.picks.some((x) => /açık olan/.test(x)), m.picks.join()); assert.deepEqual(await adlar(), ['Ders planı', 'Fizik']); assert.equal(await A.title(), 'Fizik');
+  });
+  await t.test('yeni sohbet: adıyla açılır; istek yazıldıysa istek yeni sohbette sorulur', async () => {
+    const k = A.bodies.length; await yaz('yeni sohbet: Kimya ödevi', /“Kimya ödevi” sohbeti açıldı/); await sakin('Kimya ödevi', 0); assert.equal(A.bodies.length, k); await yaz('geri al'); assert.equal(await A.title(), 'Fizik');
+    await yaz('Kimya ödevi adında yeni sohbet aç'); await A.ask('asit nedir?'); await sakin('Kimya ödevi', 2); await yaz('Tarih sohbeti aç', /“Tarih” sohbeti açıldı/); await sakin('Tarih', 0); await yaz('Kimya ödevi sohbeti aç', /“Kimya ödevi” sohbeti açıldı/); await sakin('Kimya ödevi', 2);
+    const j = A.bodies.length; await shut(); await A.say('yeni sohbet: fotosentez nedir?', { wait: 'msg' }); await page.waitForFunction(() => document.querySelectorAll('#msgs > .msg').length === 2 && !document.querySelector('#msgs > .msg.live'), null, { timeout: 15000 }); await wait(page); assert.equal(A.bodies.length, j + 1); assert.equal(await A.title(), 'fotosentez nedir?'); assert.match(String(A.bodies.at(-1).messages.at(-1).content), /fotosentez nedir\?/); assert.ok(!/yeni sohbet/.test(JSON.stringify(A.bodies.at(-1))));
+  });
+  await t.test('indirme: açık olan ve adıyla', async () => {
+    for (const [x, ad] of [['bu sohbeti indir', /^fotosentez-nedir\.md$|^fotosentez nedir/], ['Kimya sohbetini indir', /^[Kk]imya.odevi\.md$|^Kimya ödevi\.md$/]]) { await shut(); await page.fill('#q', x); const [d] = await Promise.all([page.waitForEvent('download'), page.press('#q', 'Enter')]); assert.match(d.suggestedFilename(), ad); await wait(page); } await sakin('fotosentez nedir?', 2);
+  });
+  await t.test('iki iş bir cümlede: sonuç yeni sohbette görünür, geri alınınca silinen sohbet yeniden açılır', async () => {
+    const h = await adlar(); await yaz('bu sohbeti sil ve açık temaya geç'); assert.match(await A.text(), /2 işin hepsi yapıldı/); assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light'); assert.deepEqual(await adlar(), h); await yaz('geri al'); assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark'); assert.equal(await A.title(), 'fotosentez nedir?');
+  });
+  await t.test('sıradan defterde: liste kartı ve dokunulabilir arama sonuçları', async () => {
+    const k = A.bodies.length; await A.mk('Biyoloji'); await A.closeDlgs(); await wait(page); if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat')); await A.ask('hücre nedir?'); await yaz('yeni sohbet'); await A.ask('ribozom nedir?');
+    await yaz('sohbetlerim'); assert.match((await A.lastMsg()).text, /Konular · 1 eski sohbet/); await yaz('sohbetlerde hücre ara'); const m = await A.lastMsg(); assert.match(m.text, /1 sohbette geçiyor/); assert.deepEqual(m.picks, ['hücre nedir?']); await A.pick('hücre nedir?'); await wait(page, 300); assert.match(await A.text(), /hücre nedir\?/); assert.ok(!/ribozom nedir/.test(await A.text())); assert.equal(A.bodies.length, k + 2);
+    await yaz('genel sohbeti aç'); await wait(page, 300); assert.equal(await vis(page, '#genTop'), true); assert.equal(await A.title(), 'fotosentez nedir?');
+  });
+  assert.equal(A.bodies.length, 7, 'komutların hiçbiri modele gitmedi'); assert.deepEqual(A.errs, []); assert.deepEqual(A.dialogs, []);
+});
+
 test('Genel sohbet: dosyalar, menüler, geri tuşu', opt, async (t) => {
   const A = await gen(t, { model: () => reply('Toplantı perşembe.') }); const { page } = A;
 

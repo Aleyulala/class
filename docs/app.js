@@ -1107,15 +1107,15 @@ function fillBox(t) {
   helpFill = t; q.value = t; q.dispatchEvent(new Event('input')); q.focus(); q.setSelectionRange(t.length, t.length);
 }
 const helpCard = () => helpNode({ el, md, fill: fillBox });
+const topicsMsg = (h) => ({ topics: h.map((x) => ({ id: x.id, title: x.title, at: x.at, n: x.n })),
+  text: h.length ? `**Konular** · ${h.length} eski sohbet. Dokununca o sohbet açılır; açık sohbet Konular’a taşınır.` : '**Konular** · henüz eski sohbet yok. **Yeni sohbet** ile başlayınca açık sohbet buraya taşınır.' });
 /** Sohbete kart düşür: "cmds" → yardım kartı (help.js) | "topics" → konular şeridi; cmd: kullanıcının yazdığı (ya da dokunduğu) */
 async function postSlide(kind, cmd) {
   if (!nb) { toast('Önce bir not defteri aç.'); return ''; }
+  if (kind === 'topics' && nb.general) { const r = await appOp({ act: 'chatList' }); toast(r.text); return r.text; } /* Genel sohbette kart düşmez, soldaki liste açılır */
   let text, extra = {};
-  if (kind === 'topics') {
-    const h = await loadHist(nb.id);
-    extra = { topics: h.map((x) => ({ id: x.id, title: x.title, at: x.at, n: x.n })) };
-    text = h.length ? `**Konular** · ${h.length} eski sohbet. Dokununca o sohbet açılır; açık sohbet Konular’a taşınır.` : '**Konular** · henüz eski sohbet yok. **Yeni sohbet** ile başlayınca açık sohbet buraya taşınır.';
-  } else text = helpText();
+  if (kind === 'topics') ({ text, topics: extra.topics } = topicsMsg(await loadHist(nb.id)));
+  else text = helpText();
   chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: cmd || (kind === 'topics' ? 'konular' : 'komutlar') });
   chat.push({ id: uid(), role: 'assistant', via: kind === 'topics' ? 'Konular' : 'Komutlar', at: Date.now(), kind: kind === 'topics' ? kind : 'help', text, ...extra });
   renderChat(); persistChat(); setTab('chat');
@@ -2080,18 +2080,19 @@ async function removeChat(id = '') {
     const r = await emptyChat({ keep: false, fail: 'Sohbet silinemedi' }); if (!r?.rows.length) return null;
     it = { id: uid(), title: chatTitle(r.rows), at: r.rows[r.rows.length - 1].at || Date.now(), n: r.rows.length, msgs: r.rows };
   }
-  return undoOnce(async () => {
+  const put = undoOnce(async () => {
     /* önce listeye konur (hiçbir şey kaybolmaz); silindiğinde açıktıysa ve yerinde hâlâ yeni bir konuşma yoksa yeniden açılır */
     await histLock(async () => { const a = await loadHist(nbId); if (a.some((x) => x.id === it.id)) return; a.splice(Math.min(k, a.length), 0, it); await DB.set(histKey(nbId), a); });
     if (nb?.id !== nbId) return;
     if (!id && !busy && chat.every((m) => m.card || m.cmd || m.via === 'Jarvis')) await openTopic(it, { drop: true }); else updateHistN();
   });
+  put.title = it.title; return put;
 }
 /** Sohbeti siler, "Geri al" düğmeli bildirim gösterir. cmd: yazılı komutla geldi (işlem geçmişine onu çalıştıran yazar). */
 async function dropChat(id = '', { cmd = false } = {}) {
   const put = await removeChat(id); if (!put) return null;
-  if (!cmd) window.defterJarvis?.record?.({ said: 'sohbeti sil', label: 'Sohbeti sil', undo: put });
-  notify('Sohbet silindi.', { action: { label: 'Geri al', run: () => put().catch((e) => toast('Geri konamadı: ' + (e?.message || e))) } });
+  if (!cmd) window.defterJarvis?.record?.({ said: 'sohbeti sil', label: 'Sohbeti sil', undo: put, act: 'chatDel' });
+  notify(`“${qt(put.title, 40)}” sohbeti silindi.`, { action: { label: 'Geri al', run: () => put().catch((e) => toast('Geri konamadı: ' + (e?.message || e))) } });
   return put;
 }
 const openChat = () => { const rows = storable(chat); return { id: '', title: chatNm || (rows.length ? chatTitle(rows) : ''), at: rows[rows.length - 1]?.at || 0, n: rows.length, msgs: rows }; };
@@ -2103,9 +2104,11 @@ async function searchChats(q) {
 }
 const chatMd = (msgs, title) => `# ${title}\n\n` + msgs.map((m) => (m.role === 'user' ? `${m.reply ? `> @${m.reply.who}: ${m.reply.text}\n\n` : ''}**Sen:** ${m.text}${m.atts?.length ? `\n\n📎 ${m.atts.map((a) => a.name).join(', ')}` : ''}` : `**Class:**\n\n${m.text}`) + (m.rx ? `\n\n${m.rx}` : '')).join('\n\n---\n\n') + '\n';
 async function saveChatMd(id = '') {
-  const x = id ? (await loadHist(nb.id)).find((h) => h.id === id) : openChat(); if (!x?.msgs?.length) { toast('Bu sohbet boş; indirilecek bir şey yok.'); return; }
-  download(`${fileSlug(x.title).slice(0, 60) || 'sohbet'}.md`, chatMd(x.msgs, x.title));
+  const x = id ? (await loadHist(nb.id)).find((h) => h.id === id) : openChat(); if (!x?.msgs?.length) { toast('Bu sohbet boş; indirilecek bir şey yok.'); return ''; }
+  const f = `${fileSlug(x.title).slice(0, 60) || 'sohbet'}.md`; download(f, chatMd(x.msgs, x.title)); return f;
 }
+/** Listeden seçilen sohbete geçer; mid: aranan sözün geçtiği mesaj gösterilir. Dönen: geçildi mi. */
+async function goChat(it) { if (it.id && !(await openTopic(it))) return false; if (thr) closeThread(); setPane('chat'); setTab('chat'); if (it.mid) flashMsg(it.mid); return true; }
 /** Genel sohbetin ekranına haber: sohbet, liste, model ya da görünüm değişti. Aynı karedeki değişiklikler tek haber olur. */
 function genTell() { if (genTell.t || !nb?.general) return; genTell.t = requestAnimationFrame(() => { genTell.t = 0; document.dispatchEvent(new Event('class-gen')); }); }
 async function openHist() {
@@ -4132,6 +4135,18 @@ const srcRef = (c, opt) => {
   const r = byNo('src', c.n, sources); if (r.hit) return r;
   return { miss: { text: r.gone ? `Listedeki ${c.n}. kaynak artık yok. Güncel numaralar için “kaynaklarım” yaz.` : sources.length ? `${c.n}. kaynak yok; bu defterde ${sources.length} kaynak var.` : opt.empty, ok: false } };
 };
+/* Sohbetler: açık sohbet de adaylar arasındadır; kimliği '' olduğundan düğmesi "cur" taşır. Adıyla silinmek istenen sohbet açık olansa o silinir,
+   adı ona benzeyen eski bir sohbet değil. */
+const chatHint = (x) => (x.id ? stampOf(x.at) : 'açık olan');
+const chatDo = (act, extra, said) => (x) => ({ label: qt(x.title, 34), title: x.title, hint: chatHint(x), do: { act, ...(x.id ? { id: x.id } : { cur: true }), name: x.title, at: x.at, ...(x.mid ? { mid: x.mid } : {}), ...extra }, said: said(`“${qt(x.title, 60)}”`) });
+const chatPick = chatDo('chatOpen', {}, (x) => `${x} sohbetini aç`);
+const chatNamed = (go) => ({ one: 'sohbet', have: go ? 'Hangisi olduğuna dokun:' : 'Sohbetlerin burada; dokununca açılır:', empty: 'Henüz eski sohbetin yok.', recent: (a, b) => b.at - a.at, pick: go || chatPick, first: !go });
+/** Dönen: { hit } (açık sohbetse kimliği '') ya da { miss }. */
+async function chatRef(c, go) {
+  const cur = openChat(), h = await loadHist(nb.id); if (c.cur) return { hit: cur };
+  if (c.id) { const x = h.find((y) => y.id === c.id) || h.find((y) => y.title === c.name && y.at === c.at); return x ? { hit: x } : { miss: { text: 'Bu sohbet artık listede yok (açılmış ya da silinmiş olabilir).', ok: false } }; }
+  return named([...(cur.n ? [cur] : []), ...h], c, chatNamed(go));
+}
 /* "Yapılacaklar" notu listenin aynasıdır (her değişiklikte yenilenir): numaralamaya, "son not"a ve silmeye girmez */
 const noteOrder = () => notes.filter((n) => !n.todo).sort((a, b) => a.addedAt - b.addedAt);
 const notePick = (n) => ({ label: qt(n.title, 34), note: n.id, title: n.title, hint: noteHint(n) });
@@ -4178,8 +4193,17 @@ async function appOp(c, { voice = false } = {}) {
     case 'nbOpen': {
       if (busy) return tell('Yanıt sürüyor; önce Durdur’a bas.', { ok: false });
       let n;
-      if (c.recent) { n = ownNbs().find((x) => x.id !== nb?.id); if (!n) return tell(ownNbs().length ? 'Başka not defterin yok.' : 'Henüz not defterin yok. Açmak için “yeni defter” yaz.', { ok: false }); }
-      else { const r = named(notebooks, c, nbNamed()); if (r.miss) return r.miss; n = r.hit; }
+      if (c.general) n = await generalNb();
+      else if (c.recent) { n = ownNbs().find((x) => x.id !== nb?.id); if (!n) return tell(ownNbs().length ? 'Başka not defterin yok.' : 'Henüz not defterin yok. Açmak için “yeni defter” yaz.', { ok: false }); }
+      else {
+        const r = named(notebooks, c, nbNamed());
+        if (r.miss) { /* o adda defter yoksa açmayı da önerir */
+          const t = qt(c.name || '', 60), T = t.charAt(0).toLocaleUpperCase('tr') + t.slice(1);
+          if (t && !notebooks.some((x) => flatName(x.title) === flatName(t))) (r.miss.extra ??= { kind: 'picks', picks: [] }).picks.unshift({ label: `Yeni defter: ${qt(T, 24)}`, title: `“${T}” adında yeni defter aç`, do: { act: 'nbCreate', name: T }, said: `“${T}” adında defter oluştur` });
+          return r.miss;
+        }
+        n = r.hit;
+      }
       if (nb?.id === n.id) return hush(`“${n.title}” zaten açık.`);
       const from = nb?.id || '';
       await openNb(n.id);
@@ -4356,16 +4380,97 @@ async function appOp(c, { voice = false } = {}) {
       return tell(`Not silindi: **${qt(n.title, 70)}**. Geri getirmek için “geri al” yaz.`, { ok: !notes.includes(n),
         undo: async () => { stay(kept); if (notes.some((x) => x.id === n.id)) return; await DB.put('notes', n); notes.splice(Math.min(at, notes.length), 0, n); renderNotes(); } });
     }
-    /* ----- sohbet ----- */
+    /* ----- sohbetler -----
+       Başarılı iş yalnız bildirimle söylenir (hush): sohbete yazılsaydı yeni açılan ya da silinen sohbetin yerine "bu sohbeti sil" adlı yeni bir sohbet doğardı. */
+    case 'chatList': {
+      if (!nb) return needNb('Sohbetleri görmek');
+      const h = await loadHist(nb.id);
+      if (!nb.general) { const t = topicsMsg(h); return tell(t.text, { extra: { kind: 'topics', topics: t.topics, via: 'Konular' } }); }
+      window.defterGen?.show({ focus: false });
+      return hush(!h.length ? 'Henüz eski sohbetin yok; “yeni sohbet” yazınca bu sohbet listeye geçer.' : `${h.length} eski sohbetin var${voice ? `: ${nameList(h, 4)}` : '; dokununca açılır'}.`);
+    }
+    case 'chatOpen': {
+      if (!nb) return needNb('Sohbet açmak');
+      if (busy) return tell('Yanıt sürüyor; önce Durdur’a bas.', { ok: false });
+      const kept = nb.id, was = openChat(); let it;
+      if (c.recent) { it = (await loadHist(nb.id))[0]; if (!it) return tell('Dönülecek başka sohbet yok.', { ok: false }); }
+      else {
+        const r = await chatRef(c); it = r.hit;
+        if (r.miss) { if (c.make && !r.miss.extra?.picks.some((p) => p.do && flatName(p.title).includes(flatName(c.name)))) return appOp({ act: 'chatNew', name: c.name }, { voice }); return r.miss; }
+      }
+      if (!it.id) { if (c.mid) await goChat({ mid: c.mid }); return hush(c.mid ? '' : `“${qt(it.title || 'Bu sohbet', 50)}” zaten açık.`); }
+      if (!(await goChat({ id: it.id, title: it.title, at: it.at, mid: c.mid }))) return hush('Sohbet açılamadı.', { ok: false });
+      const back = was.n ? (await loadHist(kept))[0] : null; /* az önce açık olan sohbet listenin başına geçti */
+      return hush(`“${qt(it.title, 50)}” sohbeti açıldı.`, { undo: async () => {
+        stay(kept); if (busy) throw Object.assign(new Error('yanıt sürüyor; bitince yeniden yaz'), { later: true });
+        if (!was.n) return newChat(); if (!back || !(await openTopic(back))) throw new Error('önceki sohbet artık listede yok');
+      } });
+    }
+    case 'chatNew': {
+      if (!nb) return needNb('Yeni sohbet');
+      if (busy) return tell('Yanıt sürüyor; önce Durdur’a bas.', { ok: false });
+      const kept = nb.id, was = openChat(), name = cleanName(c.name); let note = '';
+      if (was.n) { const r = await emptyChat(); if (!r) return tell('Yeni sohbet açılamadı; yeniden dene.', { ok: false }); note = r.note; }
+      const back = was.n ? (await loadHist(kept))[0] : null, prev = was.n ? '' : chatNm;
+      await renameChat('', name); setTab('chat');
+      return hush(`“${name}” sohbeti açıldı; yazmaya başla.${note ? ' ' + note : ''}`, { ok: chatNm === name && !openChat().n, undo: async () => {
+        stay(kept); if (busy) throw Object.assign(new Error('yanıt sürüyor; bitince yeniden yaz'), { later: true });
+        if (openChat().n) throw new Error('yeni sohbette artık mesaj var; önceki sohbete listeden dönebilirsin');
+        chatNm = prev; if (back) await openTopic(back, { drop: true }); else { await persistChat(); genTell(); }
+      } });
+    }
+    case 'chatRename': {
+      if (!nb) return needNb('Sohbete ad vermek');
+      if (!c.to) {
+        if (c.name) return tell(`Yeni adı da yaz: “${qt(c.name, 40)} sohbetinin adını … yap”.`, { ok: false });
+        if (voice || !nb.general || !window.defterGen?.rename) return tell('Yeni adı da yaz: “bu sohbetin adını … yap”.', { ok: false });
+        setTimeout(() => window.defterGen.rename(), 0); /* gönderme bitsin; ad kutusu odağı kaybedince kapanır */
+        return hush('Yeni adı yukarıya yaz, Enter’a bas.');
+      }
+      const go = chatDo('chatRename', { to: c.to }, (x) => `${x} sohbetinin adını “${qt(c.to, 40)}” yap`);
+      const r = c.name || c.id || c.cur ? await chatRef(c, go) : { hit: openChat() }; if (r.miss) return r.miss;
+      const to = cleanName(c.to), prev = r.hit.title; if (to === prev) return hush('Sohbetin adı zaten bu.');
+      const undo = await renameChat(r.hit.id, to);
+      return hush(`Sohbetin adı “${to}” oldu.`, { ok: !!undo, undo });
+    }
+    case 'chatDel': {
+      if (!nb) return needNb('Sohbet silmek');
+      if (busy) return tell('Yanıt sürüyor; önce Durdur’a bas.', { ok: false });
+      const go = chatDo('chatDel', {}, (x) => `${x} sohbetini sil`);
+      if (c.pick) {
+        const cur = openChat(), all = [...(cur.n ? [cur] : []), ...(await loadHist(nb.id))]; if (!all.length) return tell('Silinecek sohbet yok.', { ok: false });
+        return tell('Hangi sohbeti sileyim? Henüz bir şey silinmedi. Dokun ya da “… sohbetini sil” yaz.', { ok: false, extra: { kind: 'picks', picks: picksOf(all, go) } });
+      }
+      const r = await chatRef(c, go); if (r.miss) return r.miss;
+      /* kimliği olmayan yalnız açık sohbettir; boş kimlikle başka yoldan gelinmez */
+      if (!r.hit.id && !r.hit.n) return hush('Bu sohbet zaten boş.');
+      const put = await dropChat(r.hit.id, { cmd: true }); if (!put) return tell('Sohbet silinemedi; yeniden dene.', { ok: false });
+      return hush(voice ? `“${qt(put.title, 40)}” sohbeti silindi. Geri getirmek için “geri al” de.` : '', { undo: put }); /* yazıda bildirim dropChat'ten gelir */
+    }
+    case 'chatFind': {
+      if (!nb) return needNb('Sohbetlerde aramak');
+      if (!c.q) { if (nb.general) { window.defterGen?.search(''); return hush('Aranacak sözü yaz.'); } return tell('Ne arayayım? “sohbetlerde … ara” yaz.', { ok: false }); }
+      const hits = await searchChats(c.q), none = `“${qt(c.q, 40)}” hiçbir sohbette geçmiyor.`;
+      if (c.go && hits.length === 1) return appOp({ act: 'chatOpen', ...(hits[0].id ? { id: hits[0].id } : { cur: true }), name: hits[0].title, at: hits[0].at, mid: hits[0].mid }, { voice });
+      if (nb.general) { window.defterGen?.search(c.q); return hush(hits.length ? `“${qt(c.q, 40)}” ${hits.length} sohbette geçiyor${voice ? `: ${nameList(hits, 4)}` : '; dokununca açılır'}.` : none); }
+      if (!hits.length) return tell(none);
+      return tell(`**“${qt(c.q, 40)}”** ${hits.length} sohbette geçiyor. Dokununca o yer açılır:\n${hits.slice(0, 8).map((x, i) => `${i + 1}. **${qt(x.title, 50)}**${x.snip ? ` — _${x.snip.replace(/[*_`]/g, '')}_` : ''}`).join('\n')}`, { extra: { kind: 'picks', picks: picksOf(hits, chatPick) } });
+    }
     case 'chatExport': {
       if (!nb) return needNb('Sohbeti indirmek');
+      if (c.name || c.id) {
+        const r = await chatRef(c, chatDo('chatExport', {}, (x) => `${x} sohbetini indir`)); if (r.miss) return r.miss;
+        const f = await saveChatMd(r.hit.id); return hush(f ? `Sohbet indirildi: ${f}` : 'Bu sohbet boş; indirilecek bir şey yok.', { ok: !!f });
+      }
       const n = chat.filter((m) => !m.card && m.text).length; if (!n) return tell('Bu sohbette indirilecek mesaj yok.', { ok: false });
+      if (nb.general && !c.fmt) { const f = await saveChatMd(); return hush(`Sohbet indirildi: ${f} (${n} mesaj).`, { ok: !!f }); }
       $('#expChat').click();
       return c.fmt ? tell(`Sohbet düz yazı (.md) olarak indirildi: defter-sohbet.md. ${c.fmt.toUpperCase()} biçimi henüz yok; dosyayı açıp “Yazdır → PDF olarak kaydet” ile PDF yapabilirsin.`) : hush(`Sohbet indirildi: defter-sohbet.md (${n} mesaj).`);
     }
     case 'chatSearch': {
       if (!nb) return needNb('Sohbette aramak');
       const inp = $('#chSearch'); if (!inp) return tell('Arama kutusu bulunamadı.', { ok: false });
+      if (c.ask) { setTimeout(openChatSearch, 0); return hush('Aranacak sözü yaz.'); }
       inp.value = c.q || ''; inp.dispatchEvent(new Event('input'));
       if (!c.q) return hush('Sohbet araması kapatıldı.');
       const n = [...$('#msgs').children].filter((x) => x.classList.contains('msg') && !x.hidden).length;
@@ -4469,7 +4574,8 @@ async function appOp(c, { voice = false } = {}) {
     case 'cant': {
       const T = { srcDelAll: 'Kaynakların hepsini tek komutla silmiyorum; yanlışlıkla veri kaybolmasın. Tek tek kaldırabilirsin: “… kaynağını kaldır”. Silmeden sohbet dışı bırakmak için: “tüm kaynakların seçimini kaldır”.',
         noteDelAll: 'Notların hepsini tek komutla silmiyorum; yanlışlıkla veri kaybolmasın. Tek tek: “son notu sil”, “2. notu sil”. Önce saklamak için: “notları indir”.',
-        chatDelAll: 'Eski sohbetleri topluca silmiyorum. Açık sohbeti arşive taşımak için “yeni sohbet”, eski sohbetleri tek tek silmek için “konular” yazıp “Düzenle”ye dokun. Cihazdaki her şeyi silmek istersen: “ayarlar” → Veri → “Tüm verileri sil”.' }[c.what];
+        genDel: 'Genel sohbetin kendisi silinmez. Açık olan sohbeti silmek için “bu sohbeti sil”, başka biri için “… sohbetini sil” yaz.',
+        chatDelAll: nb?.general ? 'Sohbetleri topluca silmiyorum; yanlışlıkla veri kaybolmasın. Tek tek: “bu sohbeti sil”, “… sohbetini sil” ya da sohbet listesinde ⋮ → Sil. Cihazdaki her şeyi silmek istersen: “ayarlar” → Veri → “Tüm verileri sil”.' : 'Eski sohbetleri topluca silmiyorum. Açık sohbeti arşive taşımak için “yeni sohbet”, eski sohbetleri tek tek silmek için “konular” yazıp “Düzenle”ye dokun. Cihazdaki her şeyi silmek istersen: “ayarlar” → Veri → “Tüm verileri sil”.' }[c.what];
       return tell(T || 'Bunu yapamıyorum.', { ok: false });
     }
     default: return null;
@@ -7302,7 +7408,7 @@ window.defterApp = { cloudOk, chatBox: () => chatScr(), mediaApi: () => (CFG.api
   /* room: kart ya da cevap sohbette görünecek (defter açık değilse Genel sohbet açılır). general: ana sayfadaki "Genel sohbet" düğmesi */
   /* gen: Genel sohbetin ekranı (genchat.js) — sohbet listesi, adı, araması, silmesi */
   gen: { on: () => !!nb?.general, busy: () => busy, cur: () => { const { msgs, ...x } = openChat(); void msgs; return x; }, list: () => (histLite.nb === nb?.id ? histLite.rows : []), files: () => sources.length, model: () => modelNow,
-    open: async (it) => { if (it.id && !(await openTopic(it))) return false; if (thr) closeThread(); setPane('chat'); setTab('chat'); if (it.mid) flashMsg(it.mid); return true; },
+    open: goChat,
     rename: renameChat, remove: dropChat, search: searchChats, save: saveChatMd, find: openChatSearch, more: openMore, fill: fillBox },
   room: cardRoom, general: async () => { const n = await generalNb(); await openNb(n.id); if (nb?.id === n.id && !matchMedia('(pointer: coarse)').matches) q.focus({ preventScroll: true }); },
   chatTask, chatFiles, newChat, compact: { run: (o) => compactChat(o), intent: compactIntent, summary: () => ctxSummary(), folded: () => foldOld && lastSumIndex(chat) > 0, lastFit: () => lastFit, lastRun: () => lastRun }, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, appOp, openNote: (id) => { const n = notes.find((x) => x.id === id); if (n) openNote(n); return !!n; }, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, settingsChat, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
