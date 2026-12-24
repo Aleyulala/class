@@ -58,6 +58,7 @@ import { APP_ACTS, APP_MODEL_OK, APP_MOVES, almostApp, pickByName, flatName, cou
 import { rulesFor } from './sysrules.js';
 import { homePlace } from './homecmd.js';
 import { pullLinks, LINK_MARK } from './links.js';
+import { createLists, isItem, indentOf } from './mdlist.js';
 import { helpNode, helpText, HELP_SAY } from './help.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -328,7 +329,7 @@ document.addEventListener('click', (e) => {
 /* eğik yazı: _metin_ ya da *metin* (sözcük içindeki alt çizgi — dosya_adi — eğik sayılmaz) */
 const ITALIC_RX = /(^|[\s(“"'])([_*])(?=\S)([^_*\n]*?\S)\2(?=$|[\s.,;:!?)”"'])/g;
 function md(text) {
-  const lines = String(text ?? '').split('\n'); let html = '', list = null, fence = '', codeLines = [];
+  const lines = String(text ?? '').split('\n'); let html = '', quote = false, fence = null, fenceIn = 0, codeLines = []; /* fence: açık kod kutusunun dili (adı yazılmamışsa ''), kutu yoksa null */
   const fmt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(ITALIC_RX, '$1<i>$3</i>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[(\d{1,2})\]/g, '<span class="cite-chip" role="button" tabindex="0" data-n="$1" title="Kaynağı göster">$1</span>');
   const inline = (s) => { const { text: t, links } = pullLinks(s); return links.length ? fmt(t).replace(LINK_MARK, (_, i) => { const x = links[i]; return `<a class="mdA" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.url)}">${x.label ? fmt(x.label) : esc(x.url)}</a>`; }) : fmt(t); };
   let tbl = null; /* markdown tablosu: | a | b | satırları (ikinci satır |---|---| ise ilk satır başlık) */
@@ -339,7 +340,8 @@ function md(text) {
       `<tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
     tbl = null;
   };
-  const close = () => { if (list) { html += `</${list}>`; list = null; } flushTbl(); };
+  const lists = createLists(inline), endQuote = () => { if (quote) { html += '</blockquote>'; quote = false; } };
+  const close = () => { endQuote(); flushTbl(); html += lists.close(); };
   const renderCode = (hint, code) => {
     const key = String(hint || '').toLowerCase();
     const lang = LANGUAGES.find((l) => l.id === key || l.label.toLowerCase() === key || l.ext.includes(key)) || detectLanguage('', code);
@@ -348,28 +350,28 @@ function md(text) {
   for (const raw of lines) {
     const fl = raw.match(/^\s*```([\w+-]*)\s*$/);
     if (fl) {
-      if (fence) { renderCode(fence, codeLines.join('\n')); fence = ''; codeLines = []; }
-      else { close(); fence = fl[1] || ''; codeLines = []; }
+      if (fence !== null) { renderCode(fence, codeLines.join('\n')); fence = null; codeLines = []; }
+      else { endQuote(); flushTbl(); fenceIn = indentOf(raw); html += lists.into(fenceIn); fence = fl[1] || ''; codeLines = []; }
       continue;
     }
-    if (fence) { codeLines.push(raw.replace(/\r$/, '')); continue; }
+    if (fence !== null) { const c = raw.replace(/\r$/, ''); codeLines.push(fenceIn ? c.slice(Math.min(fenceIn, c.length - c.trimStart().length)) : c); continue; } /* listedeki kod: maddenin girintisi koda karışmaz */
     const l = raw.trimEnd(); let m;
     if (/^\s*\|.*\|\s*$/.test(l)) {
-      if (list) { html += `</${list}>`; list = null; }
       if (/^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{0,}:?\s*\|?\s*$/.test(l) && tbl && tbl.rows.length === 1) { tbl.hasHead = true; continue; }
+      if (!tbl) { endQuote(); html += lists.into(indentOf(l)); }
       (tbl ||= { rows: [], hasHead: false }).rows.push(cells(l)); continue;
     }
     if (tbl && !l.trim()) continue; /* tablo satırları arasındaki boş satır tabloyu bölmez */
     flushTbl();
     if ((m = l.match(/^\s*#{1,4}\s+(.*)/))) { close(); html += `<h4>${inline(m[1])}</h4>`; }
-    else if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += `<li>${inline(m[1])}</li>`; }
-    else if ((m = l.match(/^\s*>\s?(.*)/))) { if (list !== 'blockquote') { close(); html += '<blockquote>'; list = 'blockquote'; } if (m[1].trim()) html += `<p>${inline(m[1])}</p>`; }
-    else if ((m = l.match(/^\s*(\d+)[.)]\s+(.*)/))) { if (list !== 'ol') { close(); html += '<ol>'; list = 'ol'; } html += `<li>${inline(m[2])}</li>`; }
-    else if (!l.trim()) close();
-    else { close(); html += `<p>${inline(l)}</p>`; }
+    else if (/^\s*([-*_])(?:\s*\1){2,}$/.test(l)) { close(); html += '<hr>'; }
+    else if (isItem(l)) { endQuote(); html += lists.item(l); }
+    else if ((m = l.match(/^\s*>\s?(.*)/))) { if (!quote) { html += lists.into(indentOf(l)) + '<blockquote>'; quote = true; } if (m[1].trim()) html += `<p>${inline(m[1])}</p>`; }
+    else if (!l.trim()) { endQuote(); lists.blank(); }
+    else { endQuote(); html += lists.into(indentOf(l)); html += lists.open ? lists.text(l.trim()) : `<p>${inline(l)}</p>`; }
   }
+  if (fence !== null) renderCode(fence, codeLines.join('\n')); /* cevap akarken kod kutusu daha kapanmadı: maddenin içinde kalsın */
   close();
-  if (fence) renderCode(fence, codeLines.join('\n'));
   return html;
 }
 
