@@ -69,7 +69,7 @@ test('Genel sohbet’ten iş yaptırma', opt, async (t) => {
   const where = async () => { await page.waitForSelector('.ccStep .ccOpt'); const c = await A.card(); assert.equal(c.title, 'Hangi defterde?'); return c; };
 
   await t.test('hiç defter yokken: yeni defter kutucuğu durur, düğme yine sohbeti açar', async () => {
-    assert.ok(await page.locator('#nbGrid .nbNew').isVisible()); assert.match(await page.textContent('#nbEmpty'), /Henüz not defterin yok/);
+    assert.ok(await page.locator('#nbGrid .nbNew').isVisible()); assert.match(await page.textContent('#nbGrid .nbNew'), /İlk defterini aç/);
     await general(page); await A.say('koyu temaya geç', { note: /Koyu temaya|Zaten koyu/ }); await goHome(page);
     assert.ok(await page.locator('#nbGrid .nbNew').isVisible(), 'yalnız Genel sohbet varken de “Yeni not defteri” kutucuğu durur');
   });

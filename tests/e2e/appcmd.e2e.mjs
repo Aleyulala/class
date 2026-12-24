@@ -195,9 +195,10 @@ test('Defter, kaynak, not, sohbet ve görünüm işleri sohbetten yapılır', { 
     await say('tema rengini mavi yap', { note: /Tema rengi: Mavi/ }); assert.equal(await color(), '#4285f4');
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ac').trim()), '#4285f4');
     await say('tema rengi', { wait: 'msg' });
-    const m = await lastMsg(); assert.match(m.text, /Tema rengi · şu an: Mavi/); assert.equal(m.picks.length, 17);
+    const m = await lastMsg(); assert.match(m.text, /Tema rengi · şu an: Mavi/); assert.equal(m.picks.length, 18); assert.equal(m.picks[0], 'Varsayılan (mavi)');
     await A.pick('Yeşil'); await page.waitForFunction(() => JSON.parse(localStorage.getItem('class-theme-color') ?? 'null') === '#1e8e3e', null, { timeout: 8000 });
     await say('tema rengini eflatun yap', { wait: 'msg' }); assert.match((await lastMsg()).text, /“eflatun” adında bir tema rengi yok/); assert.equal(await color(), '#1e8e3e');
+    await say('tema rengini varsayılan yap', { note: /Tema rengi: Varsayılan/ }); assert.equal(await color(), '');
     await say('iletişimi aç', { note: /İletişim açıldı/ }); assert.ok(await page.locator('dialog[open]').count() >= 1, 'iletişim penceresi açık'); await closeDlgs();
     await say('arama aç', { note: /Arama açıldı/ }); assert.ok(await page.locator('dialog[open]').count() >= 1, 'arama penceresi açık'); await closeDlgs();
   });
