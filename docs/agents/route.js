@@ -3,7 +3,7 @@
    bilimsel araştırma → kaynak bul → araç (zihin haritası, quiz…) → model/sistem → stüdyo aç → yazıya dök → adres ekle
    → fotoğraf düzenle → ajanlar (agents/core.js › match) → doğal stüdyo emirleri → sohbet. */
 import { model3dIntent, model3dInstallIntent } from './model3d.js';
-import { trRestore } from './trfix.js';
+import { trRestore, foldTr } from './trfix.js';
 import { editRequest, imageRequest, videoRequest } from './intent.js';
 import { sciIntent } from '../scholar.js';
 import { chatOptions as wbChatOptions } from '../wayback.js';
@@ -90,6 +90,23 @@ export function hubMatch(t) {
 export const STUDIO_NAMES = [[/^torrent/i, 'convert:torrent'], [/^(?:görsel|resim)/i, 'image'], [/^ses|^seslendirme/i, 'tts'], [/^yazıya\s+dök|^whisper|^transkripsiyon/i, 'stt'], [/^müzik/i, 'music'], [/^video/i, 'video'], [/^dönüştür/i, 'convert'], [/^web/i, 'web'], [/^model/i, 'models'], [/^sistem/i, 'system']];
 export const STUDIO_OPEN = /^((?:görsel|resim|ses|seslendirme|yazıya\s+dökme?|whisper|transkripsiyon|müzik|video|dönüştür(?:me|ücü)?|torrent|web|model(?:ler)?|sistem))\s+(?:stüdyosu(?:nu)?|ayarları(?:nı)?|paneli(?:ni)?|sayfası(?:nı)?)(?:\s+(?:aç|göster|getir))?\s*[.!]*$/i;
 export const studioOpen = (t) => { const o = t.match(STUDIO_OPEN); return o ? STUDIO_NAMES.find(([rx]) => rx.test(o[1]))?.[1] || null : null; };
+/* ---------- Hazır çalışma çıktısını açma: "quizi göster", "bilgi kartlarını aç", "sesli özeti dinle" ----------
+   Belirtme eki ("quizi") bitmiş bir çıktıyı gösterir. Eksiz sözde ("quiz aç", "podcast dinle") yalnız üretme emrine benzemeyen fiiller sayılır:
+   "quiz göster / getir" yeni quiz ister. Sözün bütünü uymalıdır: "quizi açıkla", "quizin cevaplarını göster" modele gider. */
+const OUT_NAMES = [
+  ['quiz', "(?:quiz|kuiz|test)(?:ler)?'?i(?:mi|ni)?|kisa sinavi(?:mi|ni)?", 'quiz|kuiz|kisa sinav'],
+  ['cards', "(?:bilgi|ezber|calisma) kart(?:lar)?i(?:mi|ni)|kartlari(?:mi|ni)?|flash ?card(?:lar)?'?i(?:mi|ni)?", '(?:bilgi|ezber|calisma) kartlari|flash ?card(?:lar)?'],
+  ['map', 'zihin haritasini|zihin haritalarini|zihin haritami', 'zihin haritasi'],
+  ['infographic', 'gorsel ozeti(?:mi|ni)?|infografigi(?:mi|ni)?|bilgi grafigini', 'gorsel ozet|infografik|bilgi grafigi'],
+  ['podcast', "sesli ozeti(?:mi|ni)?|podcast'?i(?:mi|ni)?", 'sesli ozet|podcast'],
+];
+const OUT_ASK = '(?:[aei]?r mi(?:sin|siniz)|y?[ae]bilir mi(?:sin|siniz|yim|yiz)|s[ae]n[ae]|y?[ae]lim|y?[ae]yim|m[ae]k istiyorum)?';
+const OUT_RX = OUT_NAMES.map(([id, acc, bare]) => { const rx = (n, v) => new RegExp(`^(?:(?:lutfen|hadi|bana|simdi) )*(?:(?:en )?son |(?:az |biraz )?onceki |demin(?:ki)? |hazirladigin |yaptigin )?(?:${n}) (?:(?:bana|tekrar|yeniden|bir daha|simdi|lutfen) )*(?:${v})${OUT_ASK}(?: lutfen)?$`); return [id, rx(acc, 'ac|goster|getir|baslat|dinle|dinlet|cal|oynat'), rx(bare, 'ac|dinle|cal|oynat')]; });
+/** 'quiz' | 'cards' | 'map' | 'infographic' | 'podcast' ya da null */
+export function outputOpen(text) {
+  const t = foldTr(text).replace(/[’‘`]/g, "'").replace(/[.!?…]+\s*$/, '').replace(/\s+/g, ' ').trim(); if (!t || t.length > 80) return null;
+  return OUT_RX.find(([, a, b]) => a.test(t) || b.test(t))?.[0] || null;
+}
 export const STT_BARE = /^(?:bir\s+)?(?:(?:sesi|sesimi|videoyu|kaydı|dosyayı|ses dosyasını)\s+)?(?:yazıya\s+dök|transkripsiyon(?:\s+yap)?)(?:[ae]r\s*m[ıi]s[ıi]n|[üu]n|sene)?\s*[.!]*$/i;
 export const URL_ADD = /(https?:\/\/[^\s<>"']+)/i;
 export const URL_VERB = /(?:^|\s)(?:kaynak(?:\s+olarak)?\s+ekle|kaynağa\s+ekle|ekle|içe\s+aktar|oku|kaydet)\s*[.!]*$/i;
@@ -188,6 +205,7 @@ export function classify(text, ctx = {}) {
   if (!files.length && srcFindIntent(t)) return 'srcfind';
   if (!files.length && model3dInstallIntent(t)) return 'model3d:install';
   if (!files.length && model3dIntent(t)) return 'model3d';
+  if (!files.length) { const out = outputOpen(t); if (out) return 'open:' + out; }
   if (!files.length) { const tool = toolMatch(t); if (tool) return 'tool:' + tool; }
   const imgs = files.filter((f) => f.img || /^image\//.test(f.type || ''));
   const src = sourceIntent(t, files); if (src) return 'source:' + src.kind;

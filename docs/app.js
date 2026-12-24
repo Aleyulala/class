@@ -3,7 +3,7 @@
 // Veriler bu cihazda saklanır; yalnızca seçtiğin motora/sunucuya gönderilir.
 
 import { readDoc, toWav16k, DOC_RX, MEDIA_RX } from './extract.js';
-import { TYPES, parseJson, normalize, demo } from './rich.js';
+import { TYPES, parseJson, normalize, outline, enough, demo } from './rich.js';
 import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
 import { open as openVitrin, close as closeVitrin, mark as markVitrin } from './vitrin.js';
@@ -18,10 +18,10 @@ import { LANGUAGES, detectLanguage, chunkCode, codeHtml, codeKey } from './code.
 import { createStopGuard, raceAbort } from './stop.js';
 import { editRequest } from './agents/intent.js';
 import { parseJarvis, planFor, describe, WIPES, pickMmproj, screenNote, todoAdd, todoFind, todoMarkdown, todoSummary, planSteps } from './jarvis.js';
-import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent, srcFindIntent, reachIntent } from './agents/route.js';
+import { trRestore, toolMatch, hubMatch, studioOpen, outputOpen, natMatch, STT_BARE, URL_ADD, URL_VERB, CONV_RX, torrentIntent, waybackIntent, sourceIntent, srcFindIntent, reachIntent } from './agents/route.js';
 import { syncNote } from './srcadd.js';
 import { ksysPasted, ksysTarget, ksysMessages, ksysAudit } from './agents/ksys.js';
-import { explainError, errorMarkdown } from './errtext.js';
+import { explainError, errorMarkdown, errorKind } from './errtext.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 import { srcClass, srcUrl, srcLink, srcMeta, srcMatch } from './srcmeta.js';
 import { notify, notifyStatus, refreshNotes, noteText } from './notify.js';
@@ -6448,6 +6448,32 @@ $('#genStop').addEventListener('click', stopActive);
 $('#genStop').addEventListener('pointerdown', stopActive);
 
 /* Araçlar (Sesli özet, Quiz…) çıktısını üretir; çıktı kaydedilir, sohbete konmaz (çağıran koyar) */
+/* Çalışma çıktısı isteği de sohbetteki bekçiyle korunur (thinkstream.js): cevap gelmezse ya da yarıda susarsa istek durur, nedeni yazılır (hata: late) */
+async function richAsk(messages, { signal, onToken, onWait, ...opts }) {
+  const kind = ['openai', 'server', 'wllama'].includes(engine.kind) ? engine.kind : 'openai', lim = idleLimits(kind, window.CLASS_IDLE);
+  const ctl = new AbortController(), off = () => ctl.abort(), t0 = Date.now(); let seen = t0, got = false, wrote = false, think = 0, read = '', late = '';
+  const act = () => { seen = Date.now(); };
+  if (signal?.aborted) off(); signal?.addEventListener('abort', off, { once: true });
+  const tick = setInterval(() => {
+    const idle = Math.floor((Date.now() - seen) / 1000), st = idleState({ idle, got, limits: lim });
+    if (st === 'timeout') { late = timeoutText({ kind, secs: idle, got, thinkChars: wrote ? 0 : think }); off(); }
+    else if (!wrote) onWait(read || `${Math.round((Date.now() - t0) / 1000)} sn${st === 'hint' ? ' · model henüz yanıt vermedi' : ''}`);
+  }, 1000);
+  try {
+    await raceAbort(chatStream(messages, { ...opts, signal: ctl.signal, onAct: act, onProgress: (p) => { act(); read = readingLabel(p, 'kaynaklar okunuyor'); },
+      onThink: (t) => { act(); got = true; read = ''; think += String(t).length; }, onToken: (t) => { act(); got = wrote = true; onToken(t); } }), ctl.signal);
+    if (ctl.signal.aborted) throw new DOMException('İptal edildi', 'AbortError');
+  } catch (e) { throw late && !signal?.aborted ? Object.assign(new Error(late), { late: true }) : e; }
+  finally { clearInterval(tick); signal?.removeEventListener('abort', off); }
+}
+/* Başka biçimle yeniden denemek yalnız biçim yüzünden düşen istekte işe yarar; anahtar, kota, izin ve bağlantı hatası aynı sonucu verir */
+const richRetry = (e) => !e.late && (e.routed ? !!e.tried?.some((x) => x.kind === 'next') : !['key', 'quota', 'credit', 'perm', 'region', 'network', 'aborted'].includes(errorKind(e)));
+/* İleti sohbete olduğu gibi yazılır (makeRich ve araç yolu chatTask): ne oldu, ne yapmalı. Ham hata "Teknik ayrıntı"da durur. */
+function richErr(type, e) {
+  const m = { text: e?.late ? e.message : '' };
+  if (!m.text && errInto(m, e || new Error('Model cevap vermedi')).kind === 'plain') m.text += '\n\nYeniden dene; sürerse başka bir model seç (“model seç” yaz).';
+  return Object.assign(new Error(m.text.replace(/^\*\*/, `**${TYPES[type].label} hazırlanamadı: `)), { told: true, errDetail: m.errDetail });
+}
 async function richCore(type, signal, prog = () => {}) {
   const on = enabledSources(); const T = TYPES[type]; if (!on.length) throw new Error('Önce en az bir kaynak ekle ve seç.');
   let data;
@@ -6457,12 +6483,20 @@ async function richCore(type, signal, prog = () => {}) {
     const body = on.map((s) => `### ${s.title}\n${s.text.slice(0, per)}`).join('\n\n');
     const messages = [{ role: 'system', content: `Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca verilen kaynaklara dayan, Türkçe yaz, uydurma. Yalnızca geçerli JSON döndür.\n\nKAYNAKLAR:\n${body}` }, { role: 'user', content: T.prompt }];
     let last = null;
+    let best = null, max = T.max;
     for (const rf of [{ type: 'json_schema', json_schema: { name: type, schema: T.schema, strict: true } }, { type: 'json_object' }, undefined]) {
-      let text = '';
-      try { await chatStream(messages, { maxTokens: T.max, temperature: 0.4, signal, responseFormat: rf, onToken: (t) => { text += t; prog(`${T.label} hazırlanıyor… ${text.length} karakter`); } }); data = parseJson(text); break; }
-      catch (e) { if (signal?.aborted) throw e; last = e; data = null; }
+      let text = '', fin = '', bad = null;
+      try { await richAsk(messages, { maxTokens: max, temperature: 0.4, signal, responseFormat: rf, onFinish: (f) => { fin = f; }, onWait: (t) => prog(`${T.label} hazırlanıyor… ${t}`), onToken: (t) => { text += t; prog(`${T.label} hazırlanıyor… ${text.length} karakter`); } }); }
+      catch (e) { if (signal?.aborted) throw e; bad = e; }
+      /* yarıda kesilen cevaptan tamamlanan öğeler alınır; uzunluk sınırı yüzünden pek azı geldiyse daha geniş sınırla bir daha istenir */
+      const cut = /length|max_tokens/i.test(fin);
+      try { data = parseJson(text, type); } catch (e) { data = null; last = bad || e; }
+      if (data && (bad || !cut || enough(type, data))) break;
+      if (data) { best = data; data = null; }
+      if (bad && !richRetry(bad)) break;
+      if (cut) max = T.max * (remoteApi() ? 4 : 2);
     }
-    if (!data) throw last || new Error('Çıktı alınamadı');
+    data ||= best; if (!data) throw richErr(type, last);
   }
   const out = { id: uid(), nbId: nb.id, type, title: '', data: normalize(type, data), createdAt: Date.now() }; out.title = out.data.title;
   outputs.push(out); await DB.put('outputs', out); touchNb(); renderOutputs(); return out;
@@ -6481,8 +6515,9 @@ async function makeRich(type, said) {
     studioFollow(out);
   } catch (e) {
     const cancelled = ctl.signal.aborted;
-    const msg = cancelled ? 'Üretim durduruldu.' : `${T.label} üretilemedi: ${e.message || e}. Tekrar dene ya da daha büyük bir model seç.`;
-    toast(msg); chat.push({ id: uid(), role: 'assistant', err: !cancelled, text: msg, at: Date.now() }); renderChat(); persistChat();
+    const msg = cancelled ? 'Üretim durduruldu.' : e.told ? e.message : `**${T.label} hazırlanamadı.** ${dbErr(e)}`;
+    notify(cancelled ? msg : `${T.label} hazırlanamadı.`, { kind: cancelled ? 'info' : 'err' });
+    chat.push({ id: uid(), role: 'assistant', err: !cancelled, text: msg, ...(!cancelled && e.errDetail ? { errDetail: e.errDetail } : {}), at: Date.now() }); renderChat(); persistChat();
   }
   finally { endTask(ctl); showGen(false); }
 }
