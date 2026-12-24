@@ -7,6 +7,7 @@
    - Çevrimdışı (yerel sunucu, tarayıcıdaki model): metin protokolü — model "ARAÇ {…}" satırıyla araç ister. */
 
 import { cloudErrorMessage, geminiFallback } from './providers.js';
+import { sendFit } from './fitreq.js';
 import { reasoningOf, thinkSplitter, stripThink, dropThinkHead } from './thinkstream.js';
 import { promptProfile, foldTr } from './compact.js';
 
@@ -178,7 +179,7 @@ export function createAgent(d) {
   async function callNative(messages, tools, { signal, onToken, onThink, onFinish, onAct }) {
     const C = d.CFG; const base = C.api.base.replace(/\/+$/, '');
     const body = { model: C.api.model || undefined, messages, stream: true, temperature: C.temperature, max_tokens: outLimit(C.maxTokens, C.api.provider), ...(tools.length ? { tools: tools.map(schema), tool_choice: 'auto' } : {}) };
-    const send = (model) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify({ ...body, model }), signal });
+    const send = (model) => sendFit(`${base}/chat/completions|${model || ''}`, { ...body, model }, (b) => fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify(b), signal }));
     /* Class yönlendirici açıksa istek bağlı sağlayıcılar arasında yönlendirilir (yedeğe geçiş, soğuma…; app.js routedResponse) */
     const routed = d.routed?.() ? await d.routedFetch(body, { signal, tools: tools.length > 0 }) : null;
     const { res, model: used, fellBack } = routed ? { res: routed.res, model: body.model, fellBack: false } : await geminiFallback(base, body.model, send);

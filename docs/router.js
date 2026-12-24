@@ -18,6 +18,7 @@
    - Tasarruf: geçmişi ve uzun çıktıları kısaltma (hafif / güçlü) + kısa yanıt kipi. Tahmini token farkı kaydedilir. */
 import { fold } from './onboard.js';
 import { estimateTokens } from './usage.js';
+import { sendFit } from './fitreq.js';
 
 export const ROUTER_ID = 'router';
 export const ROUTER_BASE = 'class://router';
@@ -412,7 +413,8 @@ export async function tryTargets({ targets, body, resolve, fetchImpl = fetch, st
       const t0 = now();
       let res;
       try {
-        res = await fetchImpl(r.base.replace(/\/+$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(k ? { Authorization: 'Bearer ' + k } : {}) }, body: JSON.stringify({ ...(prep ? prep(t, body) : body), model: t.model || body.model || undefined }), signal });
+        const url = r.base.replace(/\/+$/, '') + '/chat/completions', model = t.model || body.model || undefined;
+        res = await sendFit(`${url}|${model || ''}`, { ...(prep ? prep(t, body) : body), model }, (b) => fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(k ? { Authorization: 'Bearer ' + k } : {}) }, body: JSON.stringify(b), signal }));
       } catch (e) {
         if (e?.name === 'AbortError' || signal?.aborted) throw e;
         const kind = recordFailure(state, { provider: t.provider, model: t.model, conn: c, status: 0, now: now(), msg: e?.message });

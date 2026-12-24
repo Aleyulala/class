@@ -15,6 +15,7 @@ import { parseSettingCommand, findSecret, keyIn, redactSecrets, YES_RX, NO_RX, A
 import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
 import { STORES, same, msgKey, mergeTabs, readBackup, mergeBackup, undoMerge, backupSay } from './storage.js';
 import { createSearch } from './srcsearch.js';
+import { sendFit } from './fitreq.js';
 import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml, codeKey } from './code.js';
 import { createStopGuard, raceAbort } from './stop.js';
@@ -438,7 +439,7 @@ if (CFG.engine === 'godmode') { CFG.engine = CFG_DEF.engine; saveCfg(); }
 if (CFG.router?.prev?.api?.key) { delete CFG.router.prev.api.key; saveCfg(); }
 /* OpenAI uyumlu akış (yerel sunucu /api/llm/chat, LM Studio, Ollama, OpenRouter…): SSE "data:" satırları */
 async function streamSSE(url, headers, body, { signal, onToken, base, onThink, onFinish, onAct }) {
-  const send = (model) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(model === body.model ? body : { ...body, model }), signal });
+  const send = (model) => sendFit(`${url}|${model || ''}`, model === body.model ? body : { ...body, model }, (b) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(b), signal }));
   /* Gemini 2.5 yeni anahtarlara kapalı (404): bir kez yedek modelle dene, kullanıcıya söyle */
   const { res, model: used, fellBack } = await geminiFallback(base, body.model, send);
   if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status, model: body.model, ...(fellBack ? { fallback: used } : {}) }); }
