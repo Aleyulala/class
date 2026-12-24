@@ -391,36 +391,6 @@ const AY = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'A
 export const timeText = (d = new Date()) => `Saat ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}.`;
 export const dateText = (d = new Date()) => `Bugün ${d.getDate()} ${AY[d.getMonth()]} ${d.getFullYear()}, ${GUN[d.getDay()]}.`;
 
-export const HELP = [
-  'Modeli beklemeden, anında yaptıklarım (yaz ya da söyle; başına “Jarvis” demen gerekmez):',
-  '- **Dur / sus**: süren işi ve konuşmayı keser',
-  '- **Ekranımı izle** / **ekran paylaşımını kapat**: ekranı canlı izlerim; sorduğunda o anki ekrana bakarak cevaplarım',
-  '- **Kamerayı aç** / **kamerayı kapat**',
-  '- **Sesli sohbeti aç / kapat**, **cevabı sesli oku**, **cevabı kopyala**',
-  '- **Koyu temaya geç**, **açık temaya geç**, **tam ekran**',
-  '- **Ayarları aç**, **modelleri aç**, **kaynakları aç**, **ana sayfaya dön**, **yeni defter**, **yeni sohbet**',
-  '- **5 dakika sonra çayı hatırlat**, **30 saniyelik zamanlayıcı kur**',
-  '- **not al: …** (hızlı not, Notlar’a düşer), **… yapılacaklara ekle**, **yapılacaklar**, **2. madde bitti**, **tamamlananları sil**',
-  '- **… için plan yap**: model hedefi adımlara böler, adımlar yapılacaklara eklenir',
-  '- **Saat kaç**, **bugün günlerden ne**, **12 çarpı 7 kaç**',
-  '- **en üste çık** / **en alta in**, bir adres + **aç**',
-  '- **hatırla: …** (aklımda tutarım, sohbette kullanırım), **neleri hatırlıyorsun**, **unut: …**, **hafızanı temizle**',
-  '- **geri al**: son yaptığım işi geri alır · **ne yaptın**: bu oturumda yaptıklarım · **zamanlayıcıyı iptal et**',
-  '- **sohbeti sıkıştır**: uzayan sohbeti kısa bir özete indirir (model öncesini unutmaz; mesajlar silinmez) · **sohbet özeti** · **sıkıştırmayı geri al**',
-  '',
-  '**Defter:** **defterlerimi göster** · **Biyoloji defterini aç** · **Tarih adında defter oluştur** · **defterin adını Fizik yap** · **defteri sabitle** · **defteri sil** (önce sorarım) · **defterleri ada göre sırala**',
-  '**Kaynak:** **kaynak ekle** · **kaynak ekle: …metin…** · **kaynaklarım neler** · **Hücre kaynağını aç / kaldır / kapat** · **yalnız Hücre kaynağını kullan** · **tüm kaynakları seç** · **kaynaklarda mitokondri ara** · **kaynakça**',
-  '**Not:** **notlarımı göster** · **yeni not** · **son notu sil** · **2. notu aç** · **notları indir**',
-  '**Sohbet:** **sohbeti indir** · **sohbette fotosentez ara** · **son mesajı sabitle** · **sabitlenenler** · **yeniden üret** · **son mesajı sil** · **son mesajımı düzenle** · **defterlerde sınav ara**',
-  '**Görünüm:** **yazıları büyüt / küçült** · **cihazın temasını kullan** · **temayı değiştir** · **tema rengini mavi yap**',
-  '**Pencereler:** **iletişimi aç** · **arama aç** · **stüdyoları aç** · **dosya ekle**',
-  '',
-  'Birkaç işi tek cümlede söyleyebilirsin: “koyu temaya geç, 10 dakika sonra mola hatırlat ve ayarları aç”. Adımları sohbette tek tek gösterir, her birini kontrol ederim.',
-  'Türkçe karakter olmadan ya da küçük yazım hatasıyla yazsan da anlarım (“ayarlari ac”); öyle anladığımı da söylerim.',
-  'Komutun ardından bir soru da yazabilirsin (“koyu temaya geç ve bana fotosentezi anlat”): komutu hemen yaparım, soru sohbete gider.',
-  'Bunların dışındaki her şey (soru, görsel, araştırma, dosya…) sohbete ve ajanlara gider; ajanlar yine önce onay sorar. Model bağlıysa serbest cümlelerle de (“gözüm yoruldu, ekranı karart”) bu komutları model benim yerime çalıştırır.',
-].join('\n');
-
 /* ---------- ekran izleme: değişim algılama ---------- */
 /** Küçük gri tonlu iki kare arasındaki ortalama fark (0-1). Ekran değişmediyse yeniden incelenmez. */
 export function frameDiff(a, b) {

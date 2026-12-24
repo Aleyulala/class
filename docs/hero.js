@@ -84,8 +84,8 @@ function build() {
     else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); viewer(); }
   });
 
-  const ntf = $('#ntf', home);
-  if (ntf && ntf.parentElement === home) ntf.after(w); else home.prepend(w);
+  const at = $('#homeBox', home) || $('#ntf', home); /* slayt yazı kutusundan sonra gelir */
+  if (at && at.parentElement === home) at.after(w); else home.prepend(w);
   show(0, 1);
 }
 window.defterHero = { slides: SLIDES };

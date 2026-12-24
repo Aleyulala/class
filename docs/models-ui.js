@@ -458,4 +458,9 @@ async function pick(text) {
 window.defterModels = { open, close, isOpen, inChat, answer, pick, reload: load, device: () => ({ ...DEV }), fits };
 /* Sohbet kutusundaki "Model" düğmesi bu ekranı açar (alttaki "API sağlayıcısı ekle" sohbette sağlayıcı kartını açar).
    settings.js düğmeye sonradan kendi işleyicisini bağladığı için tıklama belge düzeyinde, yakalama aşamasında alınır. */
-document.addEventListener('click', (e) => { if (e.target?.closest?.('#tuneBtn')) { e.preventDefault(); e.stopPropagation(); open(); } }, true);
+document.addEventListener('click', async (e) => {
+  if (!e.target?.closest?.('#tuneBtn')) return;
+  e.preventDefault(); e.stopPropagation();
+  if (!A()?.current?.()) await A()?.room?.(); /* ana sayfada: kart Genel sohbet'te açılır */
+  open();
+}, true);

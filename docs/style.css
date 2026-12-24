@@ -3310,3 +3310,34 @@ a.abUrl:hover{color:var(--ac);text-decoration:underline}
 .histItem.gone .t b{text-decoration:line-through}
 /* v2.1.31 seçenek satırında renk noktası (tema rengi listesi) */
 #panelChat .mSlide button.pkHex::before{content:"";flex:none;width:12px;height:12px;box-sizing:border-box;border-radius:50%;background:var(--pk);border:1px solid color-mix(in srgb,var(--tx) 28%,transparent)}
+
+/* ---- v2.1.32 Sohbet kutusu ana sayfada da aynıdır: tek kutu (#composer), defter açılınca sohbetin altına taşınır (app.js boxTo) ---- */
+.hBox{display:flex;flex-direction:column;min-width:0;margin:0 0 14px}
+.hBox:empty{min-height:102px} /* açılışta kutu yerine konana dek sayfa zıplamasın */
+:root #homeBox #composer.composer{width:100%;max-width:none;margin:0;box-sizing:border-box;background:var(--cmpBg)!important;border:1px solid var(--line);border-radius:var(--hgRL)!important;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 20px -8px rgba(0,0,0,.14);transition:border-color .15s,box-shadow .15s}
+:root #homeBox #composer.composer:focus-within{border-color:color-mix(in srgb,var(--hgSel) 45%,var(--line))}
+:root #homeBox #composer .sendBtn:hover,:root #homeBox #composer .cmpChip:hover{transform:none;box-shadow:none}
+#homeBox .srcBadge{display:none} /* ana sayfada kaynak yoktur */
+#homeBox .attList{margin:0 0 10px}
+#homeBox .vcBar{margin:0 0 10px}
+#home.dropOn #composer{outline:2px dashed var(--ac);outline-offset:3px}
+/* + balonu ana sayfada aşağı açılır (kutu sayfanın üstünde) */
+#homeBox .plusPop{top:calc(100% + 10px);bottom:auto;transform-origin:18px 0}
+#homeBox .plusPop::after{top:-6px;bottom:auto;border:1px solid var(--line);border-right:0;border-bottom:0}
+@media (prefers-reduced-motion:reduce){:root #homeBox #composer.composer{transition:none}}
+
+/* Yardım kartı (help.js): konu seçilir, örneğe dokununca yazı kutusuna gelir */
+.hpCard{display:flex;flex-direction:column;gap:12px;min-width:0}
+.hpHead p{margin:0}
+.hpHead p+p{margin-top:4px;color:var(--mu)}
+.hpTabs,.hpEx{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.hpTabs{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.hpTab,.hpBtn{min-height:34px;max-width:100%;box-sizing:border-box;margin:0;padding:5px 12px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--mu);font:inherit;font-size:13.5px;line-height:1.35;text-align:left;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+.hpTab:hover{color:var(--tx);background:var(--hgFill)}
+.hpTab[aria-pressed="true"]{background:var(--hgSel);color:var(--hgSelFg)}
+.hpBtn{border-color:var(--line);border-radius:12px;color:var(--tx);font-weight:500;overflow-wrap:anywhere}
+.hpBtn:hover{border-color:var(--hgSel);background:var(--hgFill)}
+.hpTab:focus-visible,.hpBtn:focus-visible{outline:2px solid var(--hgSel);outline-offset:2px}
+.hpNote{flex:1 0 100%;color:var(--mu);font-size:12.5px;line-height:1.45}
+@media (pointer:coarse){.hpTab,.hpBtn{min-height:40px}}
+@media (prefers-reduced-motion:reduce){.hpTab,.hpBtn{transition:none}}

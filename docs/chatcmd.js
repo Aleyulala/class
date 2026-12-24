@@ -163,6 +163,7 @@ const SLIDE_RX = [
 ];
 /** "cmds" | "topics" | null */
 export function slideIntent(text) {
+  if (/^\s*\?+\s*$/.test(String(text || ''))) return 'cmds'; /* yalın "?" */
   const t = String(text || '').toLocaleLowerCase('tr').replace(/[.!?…]+$/u, '').replace(/\s+/g, ' ').trim().replace(/^(?:lütfen|hadi)\s+/u, '');
   if (!t || t.length > 40) return null;
   for (const [k, rx] of SLIDE_RX) if (rx.test(t)) return k;

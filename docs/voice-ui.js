@@ -231,8 +231,8 @@ function stop() {
   A()?.abortTasks?.('Sesli sohbet kapatıldı'); paint({ state: VSTATE.idle });
 }
 async function start() {
-  if (!A()?.current?.()) { toast('Sesli sohbet için önce bir not defteri aç.'); return; }
-  if (['none', 'demo'].includes(A().engine.kind)) { toast('Sesli sohbet gerçek bir model ister: Model’den seç.'); window.defterModels?.open('chat'); return; }
+  /* ana sayfada da başlar: söylenen iş yazılmış gibi yerini bulur (app.js homeVoice) */
+  if (['none', 'demo'].includes(A().engine.kind)) { toast('Sesli sohbet gerçek bir model ister: Model’den seç.'); if (!A().current()) await A().room?.(); window.defterModels?.open('chat'); return; }
   unlockAudio(); /* dokunuş anında, beklemeden önce */
   const mode = await sttMode();
   if (!mode) { paint({ state: VSTATE.error, message: 'Yazıya dökme yok: yerel sunucu (Whisper), API yazıya dökme modeli ya da tarayıcının konuşma tanıması gerekir. Yazıyla sohbet çalışıyor.' }); return; }

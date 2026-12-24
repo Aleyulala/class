@@ -51,6 +51,8 @@ import { restoreRemoved, sameChat, undoOnce, retryIntent, storable, splitOverflo
 import { attachIntent, attachHelp } from './attachcmd.js';
 import { APP_ACTS, APP_MODEL_OK, APP_MOVES, almostApp, pickByName, flatName, countHits, snippetOf, pickColor } from './appcmd.js';
 import { rulesFor } from './sysrules.js';
+import { homePlace, fromSources, HOME_NONE } from './homecmd.js';
+import { helpNode, helpText, HELP_SAY } from './help.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 /* Telefon klavyesi: Android Chrome (108+) ve iOS Safari klavye açılınca yalnız görünür alanı (visualViewport)
@@ -694,9 +696,7 @@ function renderSources() {
   const onShown = shown.filter((s) => s.enabled !== false).length;
   $('#selAll').checked = shown.length > 0 && onShown === shown.length;
   $('#selAll').indeterminate = onShown > 0 && onShown < shown.length;
-  $('#srcBadgeN').textContent = on; $('#srcBadge').classList.toggle('empty', !on);
-  $('#q').placeholder = on ? 'Kaynaklara sor ya da bir iş yaz' : 'Bir şey sor ya da görsel üret'; /* telefonda tek satıra sığar */
-  sciPlaceholder();
+  paintBoxHint();
   renderSideTags();
   renderJobs();
 }
@@ -792,8 +792,8 @@ function renderChat() {
   $('#panelChat')?.classList.toggle('chEmpty', !thr && !chat.length); /* boş sohbette aranacak mesaj yok: üst arama gizli */
   if (thr) { renderThread(box); markVitrin(); box.scrollTop = box.scrollHeight; updateChatRail(); return; }
   if (!chat.length) {
-    /* boş sohbet: kısa karşılama + komutlar (dokununca sohbete gider). Uzun açıklama ⋮ Daha fazla → Neler yapabilirim? içinde */
-    const w = el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>Alttaki ataş düğmesiyle dosya ekle (PDF, Word, metin, görsel) ya da doğrudan sorunu yaz. Yapılacak işi düz yazıyla da isteyebilirsin.</p><p class="small">Bir komuta dokunarak da başlayabilirsin. Her şeyi yazıyla da yapabilirsin (“Biyoloji defterini aç”, “kaynak ekle”, “sohbeti indir”…); listesi için <span class="nw">“yardım” yaz.</span></p>' });
+    /* boş sohbet: kısa karşılama + tek sıra komut (dokununca sohbete gider). Bütün örnekler yardım kartında (help.js) */
+    const w = el('div', { className: 'welcome', innerHTML: '<h3>' + (nb?.general ? 'Ne istersen sor' : 'Kaynaklarınla sohbet et') + '</h3><p>Sorunu yaz ya da ataş düğmesiyle dosya ekle (PDF, Word, metin, görsel).</p><p class="small">Yapabildiklerimi görmek için <span class="nw">“yardım” yaz.</span></p>' });
     w.append(cmdSlide()); box.append(w);
   }
   /* sıkıştırılmış sohbet: özetlenen eski mesajlar tek satıra katlanır (silinmez; arama sırasında hepsi görünür).
@@ -821,7 +821,7 @@ const thSeen = new WeakSet();
 const byId = (id) => (id ? chat.find((x) => x.id === id) : null);
 const thRoot = (m) => (m.th && byId(m.th) ? m.th : null); /* kökü silinmiş yanıt ana akışa döner */
 const thReplies = (id) => chat.filter((x) => x.th === id);
-const thOk = (m) => !m.live && !m.card && m.kind !== 'cmds' && m.kind !== 'topics' && !thRoot(m);
+const thOk = (m) => !m.live && !m.card && !['cmds', 'help', 'topics'].includes(m.kind) && !thRoot(m);
 const whoOf = (m) => (m.role === 'user' ? 'Sen' : 'Class');
 const quoteOf = (m) => ({ id: m.id, who: whoOf(m), text: snip(m.text || m.atts?.map((a) => a.name).join(', ')) });
 /* yeni düşen mesajı o anki konuya bağla: iş sürüyorsa işin başladığı konu, yoksa açık konu */
@@ -937,9 +937,16 @@ function topicSlide(m) {
 }
 function slideNode(m) {
   const head = el('div'); head.innerHTML = md(m.text || '');
-  return el('div', { className: 'slideMsg' }, head, m.kind === 'topics' ? topicSlide(m) : cmdSlide());
+  return el('div', { className: 'slideMsg' }, head, topicSlide(m));
 }
-/** Sohbete şerit düşür: kind "cmds" | "topics"; cmd: kullanıcının yazdığı (ya da dokunduğu) */
+/** Yardım kartındaki örnek yazı kutusuna gelir (gönderilmez). Kutuda kullanıcının kendi yazısı varsa ezilmez. */
+let helpFill = '';
+function fillBox(t) {
+  if (q.value.trim() && q.value !== helpFill) { toast('Kutuda yazdığın bir şey var; önce onu gönder ya da sil.'); q.focus(); return; }
+  helpFill = t; q.value = t; q.dispatchEvent(new Event('input')); q.focus(); q.setSelectionRange(t.length, t.length);
+}
+const helpCard = () => helpNode({ el, md, fill: fillBox });
+/** Sohbete kart düşür: "cmds" → yardım kartı (help.js) | "topics" → konular şeridi; cmd: kullanıcının yazdığı (ya da dokunduğu) */
 async function postSlide(kind, cmd) {
   if (!nb) { toast('Önce bir not defteri aç.'); return ''; }
   let text, extra = {};
@@ -947,11 +954,11 @@ async function postSlide(kind, cmd) {
     const h = await loadHist(nb.id);
     extra = { topics: h.map((x) => ({ id: x.id, title: x.title, at: x.at, n: x.n })) };
     text = h.length ? `**Konular** · ${h.length} eski sohbet. Dokununca o sohbet açılır; açık sohbet Konular’a taşınır.` : '**Konular** · henüz eski sohbet yok. **Yeni sohbet** ile başlayınca açık sohbet buraya taşınır.';
-  } else text = '**Komutlar** · dokununca komut sohbete gönderilir, cevabı da buraya gelir. Kendi cümlenle yazman da yeter.';
+  } else text = helpText();
   chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: cmd || (kind === 'topics' ? 'konular' : 'komutlar') });
-  chat.push({ id: uid(), role: 'assistant', via: kind === 'topics' ? 'Konular' : 'Komutlar', at: Date.now(), kind, text, ...extra });
+  chat.push({ id: uid(), role: 'assistant', via: kind === 'topics' ? 'Konular' : 'Komutlar', at: Date.now(), kind: kind === 'topics' ? kind : 'help', text, ...extra });
   renderChat(); persistChat(); setTab('chat');
-  return kind === 'topics' ? 'Konuları sohbete yazdım.' : 'Komutları sohbete yazdım.';
+  return kind === 'topics' ? 'Konuları sohbete yazdım.' : HELP_SAY;
 }
 /* Sohbet: üstte arama; solda Blogger şablonundaki 3 simgeli ray (.cmPkr). Yeni sohbet ve önceki sohbetler Tartışma Konuları sekmesinde. */
 const chatF = { q: '' };
@@ -1029,7 +1036,7 @@ function setPane(p) {
 }
 const pvText = (t) => String(t || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>|~]+/g, '').replace(/\s+/g, ' ').trim();
 const msgPreview = (m) => pvText(m.text) || (m.atts?.length ? m.atts.map((a) => a.name).join(', ') : m.img || m.blob ? 'Medya' : '…');
-const paneMsgOk = (m) => m && !m.live && !m.card && m.kind !== 'cmds' && m.kind !== 'topics';
+const paneMsgOk = (m) => m && !m.live && !m.card && !['cmds', 'help', 'topics'].includes(m.kind);
 /* Bir sohbet "sayfası": mesajları, adı ve nasıl açılacağı (açık sohbet ya da arşivden) */
 const curPage = () => ({ cur: true, msgs: chat, title: 'Bu sohbet', open: async () => true });
 const histPage = (it) => ({ cur: false, msgs: it.msgs || [], title: it.title || 'Sohbet', it, open: () => openTopic(it) });
@@ -1414,7 +1421,8 @@ function msgNode(m, i) {
   else if (m.kind === 'jplan') bd.append(jplanNode(m));
   else if (m.kind === 'godmode') bd.append(window.defterGodmode ? window.defterGodmode.renderChatMessage(m, { md, saveNote, toast, uid }) : el('div', { textContent: m.text }));
   else if (m.kind === 'm3u') bd.append(window.defterM3U ? window.defterM3U.renderCard(m, { saveNote, addSource, toast, persistChat }) : el('div', { textContent: m.text }));
-  else if (m.kind === 'cmds' || m.kind === 'topics') bd.append(slideNode(m));
+  else if (m.kind === 'topics') bd.append(slideNode(m));
+  else if (m.kind === 'help' || m.kind === 'cmds') bd.append(helpCard()); /* 'cmds': 2.1.31 ve öncesinin komut şeridi */
   else if (m.kind === 'picks') bd.append(picksNode(m));
   else if (mm.img || mm.audio || mm.video) {}
   else if (me) { if (m.reply && !(m.th && m.reply.id === m.th)) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a, m))))); }
@@ -1573,7 +1581,7 @@ function addPending(files) {
     pending.push(p);
     if (img && CFG.privacy?.geo !== false && (/^image\/(jpeg|png|webp)$/.test(f.type || '') || /\.(jpe?g|png|webp)$/i.test(f.name || ''))) p.strip = privStrip(p, sub);
   }
-  renderPending(); setTab('chat'); $('#q').focus();
+  renderPending(); if (nb) setTab('chat'); $('#q').focus();
 }
 /* Fotoğraf gizliliği (CFG.privacy.geo, varsayılan açık): sohbete eklenen JPEG/PNG/WEBP'den konum, cihaz ve tarih bilgisi
    modele ya da başka bir yere gitmeden, tarayıcıda silinir. Görüntü yeniden kodlanmaz; JPEG'in yönü korunur. Asıl dosya p.orig'te kalır
@@ -2176,7 +2184,9 @@ function buildChatMessages(question, { voice, fileCtx, raw = question } = {}) {
   if (!picked.length && hits.length) picked.push({ ...hits[0], text: hits[0].text.slice(0, room) }); /* en ilgili parça tek başına sığmıyorsa kırpılıp yine de verilir */
   const cites = picked.map((h, i) => ({ n: i + 1, title: h.src.title, text: h.text }));
   const ctx = cites.map((c) => `[${c.n}] (${c.title})\n${c.text}`).join('\n\n');
-  const sys = (P.lite ? 'Aşağıdaki kaynak parçalarına dayanarak Türkçe ve kısa cevap ver. Kullandığın bilginin sonuna parça numarasını [1] gibi yaz. Kaynaklarda cevap yoksa bunu söyle, uydurma.'
+  const sys = (P.lite && nb?.general ? 'Türkçe ve kısa cevap ver. Aşağıdaki kaynak parçaları soruyla ilgiliyse onlara dayan ve parça numarasını [1] gibi yaz; ilgili değilse kendi bilginle cevap ver.'
+    : P.lite ? 'Aşağıdaki kaynak parçalarına dayanarak Türkçe ve kısa cevap ver. Kullandığın bilginin sonuna parça numarasını [1] gibi yaz. Kaynaklarda cevap yoksa bunu söyle, uydurma.'
+    : nb?.general ? 'Yardımsever bir asistansın. Türkçe, kısa ve net cevap ver. Aşağıda kullanıcının eklediği kaynaklardan parçalar var: soru bunlarla ilgiliyse onlara dayan ve kullandığın her bilginin sonuna parça numarasını köşeli parantezle yaz, örneğin [1]. Soru bunlarla ilgili değilse kendi bilginle cevap ver, numara yazma. Kaynakta olmayan bir şeyi kaynakta varmış gibi anlatma.'
     : 'Sen kullanıcının kaynaklarıyla çalışan bir araştırma yardımcısısın. Yalnızca aşağıdaki kaynak parçalarına dayanarak Türkçe cevap ver. Kullandığın her bilginin sonuna parça numarasını köşeli parantezle yaz, örneğin [1] veya [2][3]. Kaynaklarda cevap yoksa bunu açıkça söyle, uydurma.') + hint + extra + '\n\nKAYNAK PARÇALARI:\n' + ctx;
   return { messages: [{ role: 'system', content: sys }, ...hist, { role: 'user', content: question }], cites };
 }
@@ -2745,14 +2755,14 @@ DLQ.on((j) => {
 /* ---------------- Sohbet formu / sekmeler / dışa aktarım ---------------- */
 const q = $('#q');
 q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 140) + 'px'; });
-/* Taslak: yazı kutusundaki yarım mesaj defter başına bu cihazda saklanır; sayfa yenilenince ya da başka deftere gidip dönünce geri gelir. */
+/* Taslak: yazı kutusundaki yarım mesaj defter başına (ana sayfanınki ayrı) bu cihazda saklanır; sayfa yenilenince ya da başka yere gidip dönünce geri gelir. */
 const draftKey = (id) => 'class-draft:' + id;
-function saveDraft() { const id = nb?.id; if (!id) return; try { const v = q.value; if (v.trim()) localStorage.setItem(draftKey(id), v.slice(0, 20000)); else localStorage.removeItem(draftKey(id)); } catch { /* depolama kapalı */ } }
-function loadDraft() { let v = ''; try { v = (nb && localStorage.getItem(draftKey(nb.id))) || ''; } catch { /* depolama kapalı */ } if (q.value === v) return; q.value = v; q.dispatchEvent(new Event('input')); }
+function saveDraft() { const id = nb?.id || 'home'; try { const v = q.value; if (v.trim()) localStorage.setItem(draftKey(id), v.slice(0, 20000)); else localStorage.removeItem(draftKey(id)); } catch { /* depolama kapalı */ } }
+function loadDraft() { let v = ''; try { v = localStorage.getItem(draftKey(nb?.id || 'home')) || ''; } catch { /* depolama kapalı */ } if (q.value === v) return; q.value = v; q.dispatchEvent(new Event('input')); }
 q.addEventListener('input', saveDraft);
 q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && (CFG.enterSend || e.ctrlKey || e.metaKey)) { e.preventDefault(); if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; } $('#composer').requestSubmit(); } });
 /* gönderim bitince (hangi yoldan çıkarsa çıksın) taslak, kutuda o an ne varsa ona eşitlenir */
-$('#composer').onsubmit = async (e) => { e.preventDefault(); try { await onSend(); } finally { saveDraft(); } };
+$('#composer').onsubmit = async (e) => { e.preventDefault(); if (!nb) { homeSend(); return; } try { await onSend(); } finally { saveDraft(); } };
 async function onSend() {
   if (pane !== 'chat') setPane('chat'); /* Son Aktiviteler / Konular açıkken yazınca sohbete dönülür */
   if (busy && AB.answer(q.value.trim())) { clearQ(); return; } /* tarayıcı ajanı izin bekliyor: "evet" / "hayır" */
@@ -3391,10 +3401,19 @@ const setCtx = () => ({ stepCard, userSaid, el, toast, CFG, saveCfg, getTheme, s
   runCmd: (c) => { q.value = c; $('#composer').requestSubmit(); },
   openModels: () => (window.defterModels ? window.defterModels.open() : $('#modelDlg').showModal()),
   setup: () => startOnboarding({ again: true }) });
-/** Kart sohbette görünür: defter açık değilse son defter (yoksa yeni bir defter) açılır, Sohbet sekmesine geçilir. */
+/** "Genel sohbet": ana sayfadan sorulan soruların, hızlı notların ve kartların defteri. Kaynaksızdır (kaynaklı defterde genel soruya "kaynaklarda yok"
+    cevabı gelir), ilk gerektiğinde oluşur; Class kendiliğinden başka defter açmaz. Kullanıcı adını değiştirebilir ya da silebilir. */
+async function generalNb() {
+  let n = notebooks.find((x) => x.general);
+  if (!n) { n = { id: uid(), title: 'Genel sohbet', icon: '💬', general: true, createdAt: Date.now(), updatedAt: Date.now() }; notebooks.push(n); await DB.put('notebooks', n); }
+  return n;
+}
+/** Kullanıcının defterleri, son kullanılan önce: "son defter" ve "Son Açılan" Genel sohbet'i saymaz. */
+const ownNbs = () => notebooks.filter((x) => !x.general).sort((a, b) => b.updatedAt - a.updatedAt);
+/** Kart sohbette görünür: defter açık değilse Genel sohbet açılır, Sohbet sekmesine geçilir. */
 async function cardRoom() {
-  if (!nb) { const last = notebooks.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0]; if (last) await openNb(last.id); else await createNb({ title: 'Class', quiet: true }); }
-  if (!nb) { toast('Ayarlar için bir not defteri açılamadı.'); return false; }
+  if (!nb) await openNb((await generalNb()).id);
+  if (!nb) { toast('Sohbet açılamadı; yeniden dene.'); return false; }
   if (thr) closeThread();
   if (pane !== 'chat') setPane('chat');
   if (matchMedia('(max-width:900px)').matches) setTab('chat');
@@ -3492,7 +3511,7 @@ async function todoOp(c) {
    Jarvis yürütücüsü (jarvis-ui.js run) bu işleri buraya devreder. Dönüş todoOp ile aynıdır: { text, ok, quiet, undo, extra }.
    - Listeler sohbete dokunulabilir satırlarla düşer (kind 'picks'): dokununca kayıt açılır ya da komut yazılmış gibi gönderilir.
    - Silme işleri: kaynak ve not "geri al" ile geri gelir; defter silme sohbette onay kartı sorar (tarayıcının onay penceresi yerine).
-   - Defter açık değilken (ana sayfa) sonuç bildirim olarak görünür. */
+   - Defter açık değilken (ana sayfa) kısa sonuç bildirim olur; okunacak bir cevabı olan iş Genel sohbet'i açar, cevap orada görünür. */
 const qt = (t, n = 60) => { t = String(t ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
 const srcOn = (s) => s.enabled !== false;
 const nameList = (list, n = 6) => { const xs = list.slice(0, n).map((x) => `“${qt(x.title, 40)}”`); return xs.join(', ') + (list.length > n ? ` ve ${list.length - n} tane daha` : ''); };
@@ -3501,6 +3520,7 @@ function pickGo(p) {
   if (p.nb) { const n = notebooks.find((x) => x.id === p.nb); if (!n) toast('Bu defter artık yok.'); else if (nb?.id === n.id) toast('Bu defter zaten açık.'); else openNb(n.id); return; }
   if (p.src) { const s = sources.find((x) => x.id === p.src); if (s) openSource(s); else toast('Bu kaynak artık bu defterde yok.'); return; }
   if (p.note) { const n = notes.find((x) => x.id === p.note); if (n) openNote(n); else toast('Bu not artık yok.'); return; }
+  if (!nb && !p.do) { homeSend(p.ask || p.say); return; }
   /* iş düğmesi: kaydın adı değil kimliği gider (aynı adlı iki kayıt karışmaz, adında soru sözcüğü geçen kayıt da çalışır) */
   if (p.do) { const said = p.said || p.title || p.label; jarvisRun({ steps: [{ ...p.do, said }], rest: '' }, said).catch((e) => toast(e?.message || 'Yapılamadı.')); return; }
   if (p.ask) {
@@ -3523,7 +3543,7 @@ function picksNode(m) {
 /** Yıkıcı iş için sohbette onay kartı (tarayıcının confirm() penceresi yerine). Önerilen seçenek hep "Vazgeç"tir; done() işi yapar ve
     { text, undo } döner (undo varsa bildirimde "Geri al" çıkar). strict (geri alınamayan iş): yalın "evet" ve numara yetmez; "evet, sil" yazılmalı ya da
     düğmeye dokunulmalı. Araya başka mesaj girdiyse yalnız düğmenin tam adı geçer (stepCard guard). Aynı anda tek onay kartı açık kalır.
-    Defter açık değilse kart açılamaz → null (çağıran tarayıcı onayına düşer). */
+    Kart sohbettedir: ana sayfadaysa önce cardRoom(); defter açık değilse null döner, hiçbir şey silinmez. */
 let sureOpen = null;
 function sureCard({ title, who = '', yes = 'Evet, sil', say = [], strict = false, done, said = '' }) {
   if (!nb) return null;
@@ -3626,7 +3646,7 @@ async function appOp(c, { voice = false } = {}) {
     case 'nbOpen': {
       if (busy) return tell('Yanıt sürüyor; önce Durdur’a bas.', { ok: false });
       let n;
-      if (c.recent) { n = notebooks.filter((x) => x.id !== nb?.id).sort((a, b) => b.updatedAt - a.updatedAt)[0]; if (!n) return tell(nb ? 'Başka not defteri yok.' : 'Henüz not defteri yok.', { ok: false }); }
+      if (c.recent) { n = ownNbs().find((x) => x.id !== nb?.id); if (!n) return tell(ownNbs().length ? 'Başka not defterin yok.' : 'Henüz not defterin yok. Açmak için “yeni defter” yaz.', { ok: false }); }
       else { const r = named(notebooks, c, nbNamed()); if (r.miss) return r.miss; n = r.hit; }
       if (nb?.id === n.id) return hush(`“${n.title}” zaten açık.`);
       const from = nb?.id || '';
@@ -3678,7 +3698,7 @@ async function appOp(c, { voice = false } = {}) {
       if (c.id || c.name) { const r = named(notebooks, c, nbNamed(nbDo('nbDelete', {}, (x) => `${x} defterini sil`))); if (r.miss) return r.miss; n = r.hit; }
       if (!n) return tell('Hangi defter? Adıyla yaz: “… defterini sil”.', { ok: false });
       if (busy) return tell('İşlem sürüyor; önce Durdur’a bas.', { ok: false });
-      if (!nb) { await deleteNb(n); const gone = !notebooks.includes(n); return hush(gone ? `“${n.title}” defteri silindi.` : 'Defter silinmedi.', { ok: gone }); } /* ana sayfa: sohbet yok, tarayıcı onayı sorar */
+      if (!(await cardRoom())) return hush('Sohbet açılamadı; yeniden dene.', { ok: false }); /* onay kartı sohbettedir */
       const all = await Promise.all([DB.all('sources'), DB.all('notes'), loadHist(n.id)]);
       const ns = all[0].filter((x) => x.nbId === n.id).length, nn = all[1].filter((x) => x.nbId === n.id).length;
       const twin = notebooks.some((x) => x !== n && flatName(x.title) === flatName(n.title)) ? ` Aynı adlı başka defter de var; bu, son ${stampOf(n.updatedAt)} tarihinde kullanılan.` : '';
@@ -3972,12 +3992,30 @@ async function jarvisCmd(t, { voice = false } = {}) {
   /* "… kaynağını göster" kalıbına uyup hiçbir kayda uymayan son adım komut değil, sorudur: sohbete gider */
   { const tail = plan.steps[plan.steps.length - 1]; if (!plan.rest && appPass(tail)) { if (plan.steps.length === 1) return null; plan = { steps: plan.steps.slice(0, -1), rest: tail.said || '' }; if (!plan.rest) return null; } }
   if (plan.rest && plan.steps.some((c) => WIPES.has(c.act))) { if (!nb) return null; clearQ(); return riskCard(plan, t).speak(); }
+  { const S = await elsewhere(plan, t); if (S) { clearQ(); return S.speak(); } }
   clearQ();
   return jarvisRun(plan, t, { voice });
+}
+/** Genel sohbet'in içinden yazılan defter işi ("notlarımı göster"): burada o işe uygun bir şey yoksa ama başka defterde varsa "Hangi defterde?" diye
+    sorulur. Silme işi başka deftere yönlendirilmez. */
+async function elsewhere(plan, t) {
+  if (!nb?.general) return null;
+  const p = homePlace(plan); if (p.place !== 'ask' || p.wipe || !['src', 'note', 'todo'].includes(p.need)) return null;
+  const list = await nbWith(p.need); return list.length && !list.some((x) => x.n.id === nb.id) ? whereCard(t, p.need, false, list) : null;
+}
+/** Az önce yapılan iş geri alınabiliyorsa bildirimin "Geri al" düğmesi (ana sayfada ⋮ menüsü yoktur). was: işten önceki son kaydın zamanı */
+function undoAct(was) {
+  const J = window.defterJarvis, last = () => J?.history?.().slice(-1)[0], e = last();
+  if (!e || e.at === was || e.undone || !e.steps.some((x) => x.ok && x.undoable)) return null;
+  return { label: 'Geri al', run: () => {
+    if (last()?.at !== e.at) { toast('Araya başka bir iş girdi. Geri almak için “geri al” yaz.'); return; }
+    jarvisRun({ steps: [{ act: 'undo', said: 'geri al' }], rest: '' }, 'geri al').catch((x) => toast(x?.message || 'Geri alınamadı.'));
+  } };
 }
 /** Planı yapar ve sonucunu sohbete yazar (yazılan cümle ya da listeden dokunulan iş). Dönüş jarvisCmd ile aynıdır. */
 async function jarvisRun(plan, t, { voice = false } = {}) {
   const J = window.defterJarvis; if (!J) return null;
+  const was = J.history?.().slice(-1)[0]?.at;
   if (plan.steps.length > 1) { plan.steps.forEach((c) => { c.multi = true; }); await bindNumbers(plan.steps); }
   const said = plan.rest ? t.slice(0, Math.max(0, t.lastIndexOf(plan.rest))).replace(/[\s,;]+(?:ve|sonra|ardından|ayrıca|bir\s+de|ve\s+sonra)?\s*$/iu, '').trim() || t : t;
   const heard = [...new Set(plan.steps.map((c) => c.heard).filter(Boolean))];
@@ -3986,10 +4024,11 @@ async function jarvisRun(plan, t, { voice = false } = {}) {
   if (plan.steps.length === 1) {
     const [r] = await J.runPlan(plan.steps, { voice, said }); paintUndo();
     const text = r.note || '';
-    const out = plan.rest ? { rest: plan.rest } : text;
-    if ((r.quiet && r.st === 'ok') || !text) { if (!voice) { const tt = [text.replace(/[*_`]/g, '').split('\n')[0], heardNote].filter(Boolean).join(' '); if (tt) toast(tt); } return plan.rest ? out : text; }
-    if (nb) { chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said }); chat.push({ id: uid(), role: 'assistant', via: 'Jarvis', at: Date.now(), text: heardNote ? `${text}\n\n_${heardNote}_` : text, ...(r.extra || {}) }); renderChat(); persistChat(); }
-    else if (!voice) toast(text.replace(/[*_`]/g, '').split('\n')[0]);
+    const out = plan.rest ? { rest: plan.rest } : (voice && r.say) || text;
+    if ((r.quiet && r.st === 'ok') || !text) { if (!voice) { const tt = [text.replace(/[*_`]/g, '').split('\n')[0], heardNote].filter(Boolean).join(' '); if (tt) { if (nb) toast(tt); else notify(tt, { action: undoAct(was) }); } } return plan.rest ? out : text; }
+    if (nb || (await cardRoom())) { /* ana sayfadan yazıldıysa cevap Genel sohbet'te görünür */
+      chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said }); chat.push({ id: uid(), role: 'assistant', via: 'Jarvis', at: Date.now(), text: heardNote ? `${text}\n\n_${heardNote}_` : text, ...(r.extra || {}) }); renderChat(); persistChat();
+    }
     return out;
   }
   /* birden çok komut: plan kartı. Defter/sohbet değiştiren adım varsa kart iş bitince o anki sohbete yazılır. */
@@ -4007,10 +4046,11 @@ async function jarvisRun(plan, t, { voice = false } = {}) {
     bad ? `${bad} iş yapılamadı; nedeni adımın altında.` : '', skip ? `“Dur” dendiği için ${skip} adım yapılmadı.` : '', heardNote,
     J.history().slice(-1)[0]?.steps.some((x) => x.ok && x.undoable) ? 'Geri almak için “geri al” yaz.' : ''].filter(Boolean).join(' ');
   m.text = sum;
-  if (!live && nb) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said }, m);
-  if (nb) { renderChat(); persistChat(); } else if (!voice) toast(sum.replace(/[*_`]/g, ''));
+  /* ana sayfada: yazılacak bir cevap yoksa ("koyu temaya geç ve yazıyı büyüt") bildirim yeter; varsa kart Genel sohbet'te görünür */
+  if (!nb && !rows.some((r) => r.st !== 'ok' || (r.note && !r.quiet))) { if (!voice) notify(sum.replace(/[*_`]/g, ''), { action: undoAct(was) }); }
+  else if (nb || (await cardRoom())) { if (!live) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: said }, m); renderChat(); persistChat(); }
   if (plan.rest) return { rest: plan.rest };
-  const spoken = rows.filter((r) => r.note && !r.quiet).map((r) => r.note.split('\n')[0]);
+  const spoken = rows.filter((r) => r.note && !r.quiet).map((r) => r.say || r.note.split('\n')[0]);
   return [sum.replace(/[*_`]/g, ''), ...spoken].join(' ');
 }
 const JP_IC = {
@@ -4092,6 +4132,13 @@ function sciPlaceholder() {
   const last = [...chat].reverse().find((m) => m.role !== 'user' && !m.card);
   $('#q').placeholder = last?.kind === 'research' ? 'Devam sorusu sor…' : sciMode === 'deep' ? 'Derin araştırma: bilimsel bir soru sor…' : 'Bilimsel bir soru sor…';
 }
+/** Kutu boşken görünen yazı (telefonda tek satıra sığar) ve seçili kaynak sayısı. Ana sayfada kaynak yoktur. */
+function paintBoxHint() {
+  const on = enabledSources().length;
+  $('#srcBadgeN').textContent = on; $('#srcBadge').classList.toggle('empty', !on);
+  $('#q').placeholder = on ? 'Kaynaklara sor ya da iş yaptır' : 'Bir şey sor ya da iş yaptır';
+  sciPlaceholder();
+}
 function setSciMode(v) { sciMode = v; try { localStorage.setItem('class-sci', v); } catch {} sciPlaceholder(); if (v === 'off') renderSources(); }
 /* Bilim düğmesi: kip seçimi sohbette bir kart olarak açılır (eskiden ayrı menü). Seçim sohbete kısa bir not olarak düşer. */
 const SCI_OPTS = [
@@ -4127,8 +4174,9 @@ function sciCard() {
 for (const b of [$('#sciBtn'), $('#sciChip')]) {
   if (!b) continue;
   b.querySelector('i').innerHTML = SCI_IC.flask;
-  b.onclick = () => { if (!sciCard()) showMenu(b, SCI_OPTS.map(([v, label, sub]) => ({ label, sub, check: sciMode === v, run: () => setSciMode(v) })), { title: 'Bilimsel araştırma' }); };
+  b.onclick = async () => { if (await cardRoom()) sciCard(); }; /* ana sayfadaysa kart Genel sohbet'te açılır */
 }
+$('#helpBtn i').innerHTML = IC.help; $('#helpBtn').onclick = async () => { if (await cardRoom()) railCmd('neler yapabilirsin'); };
 sciPlaceholder();
 const slimPaper = (p) => ({ ...p, abstract: String(p.abstract || '').slice(0, 1500) });
 async function sciAsk(t, mode = 'fast') {
@@ -4156,12 +4204,13 @@ async function sciAsk(t, mode = 'fast') {
   } }).finally(() => sciPlaceholder());
 }
 $('#chatFile').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; addPending(f); };
-{ const pc = $('#panelChat'); let dn = 0;
+for (const pc of [$('#panelChat'), $('#home')]) { let dn = 0;
   pc.addEventListener('dragenter', (e) => { if (e.dataTransfer?.types?.includes('Files')) { dn++; pc.classList.add('dropOn'); } });
   pc.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
   pc.addEventListener('dragleave', () => { if (--dn <= 0) { dn = 0; pc.classList.remove('dropOn'); } });
   pc.addEventListener('drop', (e) => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); dn = 0; pc.classList.remove('dropOn'); addPending([...e.dataTransfer.files]); });
-  q.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); addPending(f); } }); }
+}
+q.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) { e.preventDefault(); addPending(f); } });
 
 /* ---------------- Doğal dil ajanları ve stüdyo emirleri ---------------- */
 const plain = (t) => String(t || '').replace(/\[(\d+)\]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_`#>|]/g, '').replace(/\s+/g, ' ').trim();
@@ -5747,11 +5796,7 @@ function onbAnswer(t) {
 async function startOnboarding({ again = false } = {}) {
   try { localStorage.setItem(CK, '1'); } catch {}
   if (onbAlive()) { onbShow(onb.m); return; }
-  if (!nb) {
-    const keep = lsRaw(ONB_NB);
-    const pickNb = (keep && notebooks.find((x) => x.id === keep)) || notebooks.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0];
-    if (pickNb) await openNb(pickNb.id); else await createNb({ title: 'İlk not defterim', quiet: true });
-  }
+  if (!nb) await openNb((notebooks.find((x) => x.id === lsRaw(ONB_NB)) || (await generalNb())).id); /* yarım kalan kurulum başladığı defterde sürer */
   if (!nb) return;
   lsPut(ONB_NB, nb.id);
   if (thr) closeThread();
@@ -5908,7 +5953,7 @@ function pxCover(n, info) {
   const cov = el('div', { className: 'pxCov' }); cov.style.setProperty('--h', h);
   cov.append(el('span', { className: 'pxSpot', 'aria-hidden': 'true' }), el('span', { className: 'pxDots', 'aria-hidden': 'true' }),
     el('span', { className: 'pxTile', textContent: n.icon || '📘' }),
-    el('span', { className: 'pxPill' }, el('i'), el('b', { textContent: info.src ? `${info.src} kaynak` : 'boş defter' })));
+    el('span', { className: 'pxPill' }, el('i'), el('b', { textContent: info.src ? `${info.src} kaynak` : n.general ? 'sohbet' : 'boş defter' })));
   const pin = el('button', { type: 'button', className: 'pxBm' + (n.pinned ? ' added' : ''), title: n.pinned ? 'Sabitlendi' : 'Sabitle', ariaLabel: n.pinned ? `${n.title}: sabitlemeyi kaldır` : `${n.title}: sabitle`, innerHTML: n.pinned ? PX.tick : PX.add },
     el('span', { className: 'pxBmT', textContent: n.pinned ? 'Sabitlendi' : 'Sabitle' }));
   pin.onclick = async (e) => { e.stopPropagation(); n.pinned = !n.pinned; await DB.put('notebooks', n); renderHome(); };
@@ -5919,13 +5964,13 @@ function pxCover(n, info) {
 function pxCard(n, info, { pinned = false } = {}) {
   const more = el('button', { type: 'button', className: 'pxMore', textContent: 'Daha', ariaLabel: `${n.title}: seçenekler`, ariaHaspopup: 'menu' });
   more.onclick = (e) => { e.stopPropagation(); nbMenu(more, n); };
-  const label = n.pinned ? 'sabit' : 'defter';
-  const desc = info.titles.length ? info.titles.slice(0, 3).join(' · ') + (info.titles.length > 3 ? ` +${info.titles.length - 3}` : '') : 'Henüz kaynak yok — PDF, metin ya da web adresi ekleyip sohbete başla.';
+  const label = n.pinned ? 'sabit' : n.general ? 'sohbet' : 'defter';
+  const desc = n.general && !info.titles.length ? 'Ana sayfadan sorduğun sorular ve cevapları burada durur.' : info.titles.length ? info.titles.slice(0, 3).join(' · ') + (info.titles.length > 3 ? ` +${info.titles.length - 3}` : '') : 'Henüz kaynak yok — PDF, metin ya da web adresi ekleyip sohbete başla.';
   const card = el('article', { className: 'pxCard' + (pinned ? ' pxPin' : ''), role: 'button', tabIndex: 0, ariaLabel: `${n.title} not defterini aç` },
     pxCover(n, info),
     el('div', { className: 'pxTxt' },
       el('div', { className: 'pxHd' },
-        pinned ? el('div', { className: 'pxLbl', textContent: label }) : el('div', { className: 'pxMeta', innerHTML: PX.nb }, el('span', { textContent: `${info.src} kaynak` }), el('em', { textContent: '·' }), el('span', { className: 'pxLbl', textContent: label })),
+        pinned ? el('div', { className: 'pxLbl', textContent: label }) : el('div', { className: 'pxMeta', innerHTML: PX.nb }, el('span', { textContent: n.general ? `${info.msg} mesaj` : `${info.src} kaynak` }), el('em', { textContent: '·' }), el('span', { className: 'pxLbl', textContent: label })),
         el('h3', { className: 'pxTtl', textContent: n.title || 'Adsız not defteri' }),
         el('p', { className: 'pxDesc', textContent: desc })),
       el('div', { className: 'pxFt' },
@@ -5948,10 +5993,11 @@ async function renderHome() {
   /* Sabitlenmiş Gönderi: ilk sabit defter (yoksa en son açılan) büyük kartla, listenin üstünde */
   let sec = $('#pxPinSec');
   if (!sec) { sec = el('section', { className: 'pxSec', id: 'pxPinSec', 'aria-label': 'Sabitlenmiş not defteri' }); hr?.before(sec); }
-  const feat = !home.query && home.filter === 'all' ? [...notebooks].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0))[0] : null;
+  const own = notebooks.some((n) => !n.general); /* Genel sohbet ancak sabitlenirse öne çıkar */
+  const feat = !home.query && home.filter === 'all' ? notebooks.filter((n) => n.pinned || !n.general).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0))[0] : null;
   sec.hidden = !feat;
   if (feat) sec.replaceChildren(el('h2', { className: 'pxSecH', innerHTML: PX.rank }, el('span', { textContent: feat.pinned ? 'Sabitlenmiş Gönderi' : 'Son Açılan' })), pxCard(feat, info(feat), { pinned: true }));
-  if (!notebooks.length) { const add = el('button', { className: 'nbNew', type: 'button', ariaLabel: 'Yeni not defteri oluştur' }, el('span', { className: 'nbPlus', innerHTML: IC.plus }), el('b', { textContent: 'Yeni not defteri' })); add.onclick = createNb; grid.append(add); }
+  if (!own) { const add = el('button', { className: 'nbNew', type: 'button', ariaLabel: 'Yeni not defteri oluştur' }, el('span', { className: 'nbPlus', innerHTML: IC.plus }), el('b', { textContent: 'Yeni not defteri' })); add.onclick = createNb; grid.append(add); }
   const list = visibleNotebooks().filter((n) => n !== feat); const BATCH = 8; if (!home.shown) home.shown = BATCH;
   const mkCard = (n) => pxCard(n, info(n));
   let at = 0;
@@ -5968,15 +6014,15 @@ async function renderHome() {
     home.off = () => { hm.removeEventListener('scroll', on); window.removeEventListener('resize', on); cancelAnimationFrame(raf); };
     on();
   }
-  $('#nbEmpty').hidden = list.length > 0 || notebooks.length === 0 ? true : false;
-  if (!list.length && notebooks.length && !feat) { $('#nbEmpty').textContent = home.query ? 'Eşleşen not defteri bulunamadı.' : 'Sabitlenmiş not defteri yok.'; $('#nbEmpty').hidden = false; }
-  else if (!notebooks.length) { $('#nbEmpty').textContent = 'Henüz not defterin yok. “Yeni not defteri” ile başla.'; $('#nbEmpty').hidden = false; }
+  const none = !own && !home.query && home.filter === 'all' ? 'Henüz not defterin yok. “Yeni not defteri” ile başla.' : list.length || feat ? ''
+    : home.query ? 'Eşleşen not defteri bulunamadı.' : home.filter === 'pinned' ? 'Sabitlenmiş not defteri yok.' : '';
+  $('#nbEmpty').textContent = none; $('#nbEmpty').hidden = !none;
   renderHomeSide(counts);
 }
 function renderHomeSide(counts = {}) {
   const pop = $('#homePopList');
   if (pop) {
-    const top = [...notebooks].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 5);
+    const top = notebooks.filter((n) => n.pinned || !n.general).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 5);
     if (top.length) {
       pop.replaceChildren(...top.map((n, idx) => {
         const sc = counts[n.id] || 0;
@@ -6016,7 +6062,7 @@ function renderHomeSide(counts = {}) {
     const totalSrc = Object.values(counts).reduce((a, b) => a + b, 0);
     const pills = [
       { label: 'defter', count: notebooks.length, run: () => { home.filter = 'all'; renderHome(); } },
-      { label: 'kaynak', count: totalSrc, run: () => (notebooks[0] ? openNb(notebooks[0].id) : createNb()) },
+      { label: 'kaynak', count: totalSrc, run: () => (ownNbs()[0] ? openNb(ownNbs()[0].id) : createNb()) },
       { label: 'modeller', run: () => $('#modelDlg').showModal() },
       { label: 'görsel', run: () => window.defterHub?.open('image') },
       { label: 'ses', run: () => window.defterHub?.open('tts') },
@@ -6051,11 +6097,21 @@ async function deleteNb(n) {
   if (!confirm(`"${n.title}" not defteri, kaynakları ve notlarıyla birlikte silinsin mi?`)) return;
   await dropNb(n); /* sohbetten "defteri sil" de aynı işi yapar; orada onay sohbetteki kartla sorulur (appOp) */
 }
+/** Tek yazı kutusu: defterde sohbetin altında, ana sayfada #homeBox'ta durur. Ekler, sesli sohbet satırı ve kutu aynı sırayla birlikte taşınır. */
+function boxTo(home) {
+  const to = home ? $('#homeBox') : $('#panelChat');
+  for (const n of [$('#attList'), document.querySelector('.vcBar'), $('#composer')]) if (n && n.parentNode !== to) to.insertBefore(n, home ? null : $('#boxSpot'));
+  requestAnimationFrame(() => { refreshNotes(); window.defterJarvis?.place?.(); });
+}
 function setView(v) {
-  const inNb = v === 'nb'; document.body.classList.toggle('in-nb', inNb);
+  const inNb = v === 'nb'; document.body.classList.toggle('in-nb', inNb); boxTo(!inNb);
   $('#home').hidden = inNb; $('#cols').hidden = !inNb; $('#tabs').hidden = !inNb;
   $('#backBtn').hidden = !inNb; $('#nbTitle').hidden = !inNb; $('#newNbBtn').hidden = !inNb; $('#shareBtn').hidden = !inNb; $('#moreBtn').hidden = !inNb;
   $('#filterBtn').hidden = inNb; $('#searchBtn').hidden = inNb; if (inNb) $('#searchBar').hidden = true;
+}
+/** Defter açılınca ya da ana sayfaya dönülünce: kutuda öncekinin yazısı, ekleri ve yanıtı kalmaz; açılan yerin taslağı gelir. */
+function resetBox() {
+  qKeep = null; cancelReply(); pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = []; renderPending(); loadDraft();
 }
 let nbOpenToken = 0;
 async function openNb(id) {
@@ -6067,7 +6123,7 @@ async function openNb(id) {
   releaseBlobUrls(); closeVitrin(); nb = n; [sources, notes, outputs, chat] = rows;
   setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — CLASS`;
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
-  cancelReply(); pending.forEach((f) => f.url && URL.revokeObjectURL(f.url)); pending = []; renderPending(); clearChatFilter(); loadDraft(); foldOld = true;
+  resetBox(); clearChatFilter(); foldOld = true;
   setTab('chat'); renderSources(); renderNotes(); renderOutputs(); renderChat(); updateHistN();
   loadTodos().then(() => { if (nb === n && chat.some((m) => m.kind === 'todo')) renderChat(); }).catch(() => {});
   scList().catch(() => {}); /* kısayol listesi önden yüklenir: gönderimde "dosya ekle" denetimi beklemeden (dokunuş sürerken) yapılabilsin */
@@ -6089,7 +6145,7 @@ function goHome(force = false) {
   nb = null; sources = []; notes = []; outputs = []; chat = []; closeMenu();
   setView('home'); document.title = 'CLASS';
   if (location.hash) history.pushState(null, '', location.pathname + location.search);
-  renderHome();
+  resetBox(); paintBoxHint(); renderHome();
 }
 $('#backBtn').onclick = () => goHome();
 $('#homeLink').onclick = (e) => { e.preventDefault(); goHome(); };
@@ -6101,6 +6157,148 @@ window.addEventListener('popstate', () => whenIdle(applyRoute));
 /* sayfa kapanırken / arka plana giderken: o ana dek gelen cevap kaydedilir (telefonda sekme arka planda sessizce kapatılabilir) */
 window.addEventListener('pagehide', () => { if (busy) { persistChat(); abortTasks('Sayfa kapatıldı'); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && busy) persistChat(); });
+
+/* ---------- Sohbet kutusu ana sayfadayken ----------
+   Ayrı bir kutu yok: aynı #composer ana sayfada da durur (boxTo). Yazılan soru "Genel sohbet"e, bir defterin içindeki iş o deftere gider; cevap hep
+   sohbette görünür. Yazılacak bir cevabı olmayan kısa işler ("koyu temaya geç", "Biyoloji defterini aç") olduğu yerde yapılır.
+   Hangi iş nerede: homecmd.js (saf, Node'da sınanır). */
+/** Açık defterin kutusuna yazılıp gönderilmiş gibi aynı yoldan geçer; kutudaki yarım yazı durur. */
+async function sendAs(t) {
+  qKeep = q.value.trim() && q.value.trim() !== t ? q.value : null; q.value = t; q.dispatchEvent(new Event('input'));
+  try { await onSend(); } finally { saveDraft(); }
+}
+/** Bir iş için uygun defterler, son kullanılan önce. kind: 'src' | 'note' | 'todo' | 'chat' (içinde bunlardan olan) · 'any' (hepsi) · 'new' (kullanıcının defterleri) */
+async function nbWith(kind) {
+  const all = notebooks.slice().sort((a, b) => b.updatedAt - a.updatedAt), cnt = new Map();
+  if (kind === 'any' || kind === 'new') return all.filter((n) => kind === 'any' || !n.general).map((n) => ({ n, sub: pxAgo(n.updatedAt) }));
+  if (kind === 'src' || kind === 'note') {
+    for (const r of await DB.all(kind === 'src' ? 'sources' : 'notes')) if (!r.todo) cnt.set(r.nbId, (cnt.get(r.nbId) || 0) + 1);
+  } else await Promise.all(all.map(async (n) => {
+    const len = async (k) => { const l = await DB.get(k).catch(() => null); return Array.isArray(l) ? l.length : 0; };
+    cnt.set(n.id, kind === 'todo' ? await len('todo:' + n.id) : (await len('chat:' + n.id)) || (await len(histKey(n.id))));
+  }));
+  const unit = { src: 'kaynak', note: 'not', todo: 'madde', chat: 'mesaj' }[kind];
+  return all.filter((n) => cnt.get(n.id)).map((n) => ({ n, sub: `${cnt.get(n.id)} ${unit}` }));
+}
+/** Jarvis komutu olmayan ama sohbette kart açan ya da bir defterin içeriğiyle yapılan işler (sıra onSend ile aynı).
+    'help': yardım · 'card': kart ya da özel komut (Genel sohbet) · 'chat' / 'src': içinde sohbet / kaynak olan defter · '': bilinmiyor */
+function homeKind(t) {
+  if (browserIntent(t, { active: AB.active() }) || reachIntent(t) || flashIntent(t, {})) return 'card';
+  const li = leanIntent(t); if (chatCompactIntent(t) || (li?.kind === 'noteLast' && li.explicit)) return 'chat';
+  if (settingsIntent(t) || parseSideSwitch(t) || attachIntent(t, {})) return 'card';
+  const sl = slideIntent(t); if (sl) return sl === 'topics' ? 'chat' : 'help';
+  if (routerIntent(t, { on: routerOn(), combos: RT().combos }) || omniIntent(t) || mediaIntent(t, {}) || personalIntent(t) || devIntent(t) || translateIntent(t) || godmodeIntent(t)) return 'card';
+  return toolMatch(trRestore(t)) ? 'src' : '';
+}
+let homing = false; /* ana sayfadan gönderim sürüyor: ikinci Enter aynı yazıyı yeniden göndermez */
+/** Ana sayfadan gönderim. raw yoksa kutudaki yazı ve ekler gider; varsa (düğme, arama penceresi) yalnız o cümle gider, kutudaki yarım yazı durur. */
+async function homeSend(raw = null) {
+  if (homing) return;
+  const own = raw == null, t = String(own ? q.value : raw || '').trim(); let files = [];
+  if (!t && !(own && pending.length)) return;
+  if (busy) { toast('Bir iş sürüyor; bitince yeniden gönder.'); return; }
+  /* "dosya ekle": pencere kullanıcının tuş basışı sürerken açılmalı (tarayıcı kuralı); seçilen dosya bu kutuya eklenir */
+  if (own && !pending.length && attachIntent(t, {}) && !(scCache && shortcutFind(scCache, t))) { clearQ(); $('#chatFile').click(); return; }
+  homing = true;
+  try {
+    await pendingReady();
+    if (own) { files = pending; pending = []; renderPending(); clearQ(); }
+    await homeRoute(t, files);
+  } catch (e) {
+    console.warn('Ana sayfadan gönderim:', e); toast(e?.message || 'Gönderilemedi; yeniden dene.');
+    /* yazı ve dosyalar kaybolmasın */
+    if (nb || !own) { if (own && t && homing) try { localStorage.setItem(draftKey('home'), t); } catch { /* depolama kapalı */ } } else {
+      if (t && !q.value.trim()) { q.value = t; q.dispatchEvent(new Event('input')); }
+      pending = [...files, ...pending]; renderPending();
+    }
+  } finally { homing = false; }
+}
+/** Yazılan nereye gidecek? Defter açılmadan önce karar verilir: "son notu sil" yazınca Genel sohbet'teki not sessizce silinmesin. */
+async function homeRoute(t, files) {
+  const general = async (x) => sendTo(await generalNb(), x, { files, free: true });
+  if (files.length || !t) return general(t);
+  { const sc = shortcutFind(await scList(), t); if (sc) { toast(`Kısayol: “${sc.name}” → ${sc.cmd}`); t = sc.cmd; } }
+  const kind = homeKind(t);
+  if (kind === 'help' || kind === 'card' || quickItem(t) || miniIntent(t, await miniAgents())) return general(t);
+  if (kind) return homeWhere(t, kind, false);
+  if ((await settingsNow(t)) !== null) return; /* "animasyonları kapat" */
+  const plan = planFor(t), p = homePlace(plan);
+  if (p.place === 'ask') return homeWhere(t, p.need, p.wipe);
+  if (p.place === 'chat') return !plan && fromSources(t) ? homeWhere(t, 'src', false) : general(t);
+  const r = await jarvisRun(plan, t); if (!r?.rest) return;
+  /* komutun ardındaki soru: "Biyoloji defterini aç ve fotosentezi anlat" → o defterde; defter açılmadıysa Genel sohbet'te */
+  if (nb) { homing = false; await sendAs(r.rest); } else await general(r.rest);
+}
+/** Defteri açar, yazıyı ve dosyaları oradan gönderilmiş gibi işler. free: genel soru; Genel sohbet'te seçili kalmış kaynaklar ona karışmaz. */
+async function sendTo(n, t, { files = [], free = false } = {}) {
+  if (nb?.id !== n.id) await openNb(n.id);
+  if (nb?.id !== n.id) throw new Error('Defter açılamadı; yeniden dene.');
+  homing = false;
+  if (free) await freeSources();
+  if (files.length) { pending = [...files]; renderPending(); } /* openNb ekleri temizler: dosyalar açıldıktan sonra konur */
+  if (!matchMedia('(pointer: coarse)').matches) q.focus({ preventScroll: true });
+  await sendAs(t);
+}
+/** Ana sayfadan sorulan soru genel sorudur: Genel sohbet'te seçili kalan kaynaklar (önceki sorunun dosyası) ona karışmaz. Bildirimden geri seçilir. */
+async function freeSources() {
+  const on = nb?.general ? enabledSources() : []; if (!on.length) return;
+  const set = async (v) => {
+    const here = on.filter((s) => sources.includes(s)); here.forEach((s) => { s.enabled = v; }); renderSources();
+    try { for (const s of here) await saveSrc(s); } catch (e) { notify(`Seçim kaydedilemedi: ${e.message}`, { kind: 'err' }); }
+  };
+  await set(false);
+  notify(`Genel sohbet’teki ${on.length} kaynak bu soruda kullanılmıyor.`, { action: { label: 'Yeniden seç', run: () => set(true) } });
+}
+/** Defterin içindeki iş: o iş için bir şeyi olan tek defter varsa doğrudan orada; birden çoksa ya da bir şey silinecekse sohbette sorulur. */
+async function homeWhere(t, need, wipe) {
+  const list = await nbWith(need);
+  if (!list.length) {
+    if (need === 'new') return sendTo(await freshNb(), t);
+    if (await cardRoom()) { userSaid(t); classSay(HOME_NONE[need] || HOME_NONE.any, 'Class'); }
+    return;
+  }
+  if (list.length === 1 && !wipe) return sendTo(list[0].n, t);
+  await whereCard(t, need, wipe, list);
+}
+async function freshNb() {
+  const n = { id: uid(), title: 'Adsız not defteri', icon: ICONS[notebooks.length % ICONS.length], createdAt: Date.now(), updatedAt: Date.now() };
+  notebooks.push(n); await DB.put('notebooks', n); return n;
+}
+const WHERE_MAX = 12; /* kartta gösterilen defter; kalanı adıyla yazılır */
+/** "Hangi defterde?" sohbette sorulur (ana sayfadan yazıldıysa Genel sohbet açılır). Dokunulan, numarası ya da adı yazılan defter açılır, iş orada yapılır. */
+async function whereCard(t, need, wipe, list) {
+  if (!(await cardRoom())) return null;
+  userSaid(t);
+  const title = need === 'any' ? 'Hangi defter?' : wipe ? 'Hangi defterde silinsin?' : 'Hangi defterde?', S = stepCard({ title, via: 'Class' });
+  const go = (n) => async () => {
+    if (busy) { S.note('Bir iş sürüyor; bitince yeniden dokun.'); return; }
+    S.chose(''); S.end(`“${n.title}” defterine geçildi.`, { kind: 'picks', picks: [{ label: n.title, nb: n.id }] });
+    await persistChat(); /* defter değişmeden kaydedilsin */
+    try { await sendTo(n, t); } catch (e) { toast(e?.message || 'Yapılamadı; yeniden dene.'); }
+  };
+  const opts = list.slice(0, WHERE_MAX).map(({ n, sub }) => ({ label: n.title, sub, run: go(n) }));
+  if (need === 'new') opts.push({ label: 'Yeni defter', sub: 'boş açılır', say: ['yeni', 'yeni defterde'], run: async () => go(await freshNb())() });
+  S.ask({ title, short: 'Defter', opts, ...(wipe ? { guard: 'Silinecek defteri adıyla yaz ya da düğmesine dokun.' } : {}),
+    who: `“${qt(t, 80)}” için defteri seç${wipe ? '; seçmezsen hiçbir şey silinmez' : ''}.${list.length > WHERE_MAX ? ` Listede yoksa adını yaz (${list.length} defter var).` : ''}`,
+    cancel: { label: 'Vazgeç', run: () => { S.chose(''); S.end(wipe ? 'Vazgeçildi; hiçbir şey silinmedi.' : 'Vazgeçildi.'); } },
+    free: (a) => { const r = pickByName(list, a.replace(/\s+(?:not\s+)?defter\p{L}*$/iu, ''), (x) => x.n.title); return r.hit ? go(r.hit.n)().then(() => true) : false; } });
+  return S;
+}
+/** Sesli sohbet ana sayfadayken: söz, yazılmış gibi yerini bulur. Dönen metin söylenir; boş dönerse söz açılan defterde (ya da burada, komutsa) sürer. */
+async function homeVoice(t) {
+  const kind = homeKind(t), plan = kind ? null : planFor(t);
+  const p = !kind ? homePlace(plan) : kind === 'help' || kind === 'card' ? { place: 'chat' } : { place: 'ask', need: kind };
+  if (!kind && !quickItem(t)) { const r = await settingsNow(t); if (r !== null) return r || 'Tamam.'; }
+  if (p.place === 'here' && !plan.rest) return '';
+  const need = p.place === 'ask' ? p.need : !kind && !plan && fromSources(t) ? 'src' : '';
+  if (need) {
+    const list = await nbWith(need);
+    if (!list.length && need !== 'new') return HOME_NONE[need] || HOME_NONE.any;
+    if (list.length > 1 || (list.length && p.wipe)) { const S = await whereCard(t, need, p.wipe, list); return S ? S.speak() : 'Sohbet açılamadı.'; }
+    await openNb((list[0]?.n || (await freshNb())).id); return '';
+  }
+  await openNb((await generalNb()).id); await freeSources(); return '';
+}
 
 // üst çubuk menüleri
 $('#filterBtn').onclick = () => showMenu($('#filterBtn'), Object.entries(FILTERS).map(([k, v]) => ({ label: v, check: home.filter === k, run: () => { home.filter = k; home.more = false; home.shown = 0; renderHome(); } })), { align: 'left' });
@@ -6321,7 +6519,7 @@ $('#ckOk').onclick = () => $('#cookieDlg').close();
     if (params.has('demo')) { engine.kind = 'demo'; engine.hardStopped = false; setModelUi('ok', 'Demo kipi (model yok)'); }
     if (MOBILE) { $('#nctx').value = '2048'; $('#useGpu').checked = false; }
     const m = location.hash.match(/^#nb-(.+)$/);
-    if (m && notebooks.some((x) => x.id === m[1])) await openNb(m[1]); else { setView('home'); await renderHome(); }
+    if (m && notebooks.some((x) => x.id === m[1])) await openNb(m[1]); else { setView('home'); resetBox(); paintBoxHint(); await renderHome(); }
     /* ilk açılış soruları sohbette (eski kurulum sihirbazı ve çerez penceresi yerine) */
     if (!setupDone() && !params.has('nosetup')) await startOnboarding();
     if (!crossOriginIsolated && !params.has('nocoi')) toast('Not: çok çekirdekli mod için sayfa bir kez yenilenebilir (service worker).');
@@ -6367,6 +6565,7 @@ async function submitText(t, { voice } = {}) {
   if (pane !== 'chat') setPane('chat');
   t = String(t || '').trim(); if (!t) return '';
   if (busy) throw Object.assign(new Error('Başka bir işlem sürüyor.'), { code: 'BUSY' });
+  if (!nb) { const r = await homeVoice(t); if (r) return r; } /* ana sayfada söylendi: uygun defter açılır, söz orada sürer */
   if (clearChatFilter()) renderChat();
   await pendingReady();
   const seen0 = new Set(chat); const fresh = () => chat.filter((x) => !seen0.has(x)); /* bu turda eklenenler kimlikle bulunur: tur sonunda eski bölüm Konular’a taşınırsa sohbet kısalır, uzunluk farkı şaşar (cevap söylenmeden kalırdı) */
@@ -6379,12 +6578,12 @@ async function submitText(t, { voice } = {}) {
   const stepHit = step ? stepAnswer(t) : false;
   const answer = stepHit || !waiting ? '' : YES_RX.test(t) ? 'ok' : NO_RX.test(t) ? 'no' : AGENT_RX.test(t) ? 'local' : AI_RX.test(t) ? 'ai' : sw;
   if (stepHit || answer) {
-    const card = stepHit ? step : waiting.card; const from = chat.indexOf(card.m);
+    const card = stepHit ? step : waiting.card; const from = chat.indexOf(card.m), at = nb;
     await (stepHit || waiting.go(answer));
     await new Promise((r) => setTimeout(r, 300));
     if (card.alive()) return card.speak(); /* sıradaki soru (ya da neden beklediği) okunur */
     await settle();
-    const m = chat.slice(from).reverse().find((x) => x.role !== 'user' && !x.live); return m?.err ? '' : String(m?.text || '').replace(/[*_`]/g, '');
+    const m = chat.slice(nb === at ? from : 0).reverse().find((x) => x.role !== 'user' && !x.live); return m?.err ? '' : String(m?.text || '').replace(/[*_`]/g, ''); /* kart başka deftere geçirmiş olabilir */
   }
   /* "dosya ekle" söylenince de komuttur: sesle pencere açılamaz (tarayıcı kuralı); sohbete "Dosya seç" düğmeli kart düşer ve bu söylenir */
   if (nb && attachIntent(t, { pending: pending.length })) return attachCmd(t) ? 'Dosya seçme penceresini açtım.' : 'Dosya eklemek için sohbetteki Dosya seç düğmesine dokun.';
@@ -6460,6 +6659,9 @@ window.defterApp = { mediaApi: () => (CFG.api.provider === ROUTER_ID ? routeMedi
     else if (p.key && !key) keyCard(id);
     else { useProvider(id, key); chat.push({ id: uid(), role: 'assistant', via: 'Ayarlar', at: Date.now(), text: providerDone(id) }); renderChat(); persistChat(); }
     setTab('chat'); return true;
-  }, chatTask, chatFiles, newChat, compact: { run: (o) => compactChat(o), intent: compactIntent, summary: () => ctxSummary(), folded: () => foldOld && lastSumIndex(chat) > 0, lastFit: () => lastFit, lastRun: () => lastRun }, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, appOp, openNote: (id) => { const n = notes.find((x) => x.id === id); if (n) openNote(n); return !!n; }, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, settingsChat, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  },
+  /* dışarıdan (arama penceresi, kısayol) gelen cümle: kutuya yazılıp gönderilmiş gibi */
+  send: (t) => { if (!nb) return homeSend(t); if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return null; } setTab('chat'); return sendAs(t).catch((e) => toast(e?.message || 'Gönderilemedi.')); }, room: cardRoom,
+  chatTask, chatFiles, newChat, compact: { run: (o) => compactChat(o), intent: compactIntent, summary: () => ctxSummary(), folded: () => foldOld && lastSumIndex(chat) > 0, lastFit: () => lastFit, lastRun: () => lastRun }, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, appOp, openNote: (id) => { const n = notes.find((x) => x.id === id); if (n) openNote(n); return !!n; }, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, settingsChat, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);
