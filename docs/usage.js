@@ -8,7 +8,8 @@ export const estimateTokens = (text) => {
 const blank = () => ({ total: 0, prompt: 0, completion: 0, calls: 0, byKind: {}, lastAt: 0, events: [] });
 const nf = new Intl.NumberFormat('tr-TR');
 const fmt = (n) => nf.format(Math.round(Number(n) || 0));
-const mb = (bytes) => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(bytes >= 1024 * 1024 * 10 ? 0 : 1)} MB` : `${Math.max(0, Math.round(bytes / 1024))} KB`;
+const num = (x) => x.toLocaleString('tr', { maximumFractionDigits: x >= 10 ? 0 : 1 });
+const mb = (bytes) => { const m = Math.max(0, Number(bytes) || 0) / 1048576; return m >= 1024 ? `${num(m / 1024)} GB` : m >= 1 ? `${num(m)} MB` : `${Math.round(m * 1024)} KB`; };
 
 export function createUsage(DB) {
   let cache = null;
@@ -64,7 +65,7 @@ export function mountUsageHome(root, usage, { onOpenModel, toast } = {}) {
     <div class="usageStats">
       <div class="usageStat"><b id="usagePrompt">0</b><small>girdi</small></div>
       <div class="usageStat"><b id="usageCompletion">0</b><small>çıktı</small></div>
-      <div class="usageStat"><b id="usageCalls">0</b><small>isteğin</small></div>
+      <div class="usageStat"><b id="usageCalls">0</b><small>istek</small></div>
     </div>
     <div class="usageFoot"><span class="usageKinds" id="usageKinds">Henüz kullanım yok</span><span class="usageActs"><button type="button" id="usageModel">Model</button><button type="button" id="usageReset">Sıfırla</button></span></div>
   </article>`;
@@ -80,9 +81,7 @@ export function mountUsageHome(root, usage, { onOpenModel, toast } = {}) {
     out.prompt.textContent = fmt(prompt);
     out.completion.textContent = fmt(completion);
     out.calls.textContent = fmt(d?.calls || 0);
-    const p = total ? (prompt / total) * 100 : 50;
-    out.barIn.style.width = `${p}%`;
-    out.barOut.style.width = `${total ? 100 - p : 50}%`;
+    out.barIn.style.width = `${total ? (prompt / total) * 100 : 0}%`; out.barOut.style.width = `${total ? 100 - (prompt / total) * 100 : 0}%`; /* kullanım yokken çubuk boş */
     const kinds = Object.entries(d?.byKind || {}).sort((a, b) => b[1] - a[1]).slice(0, 3);
     out.kinds.textContent = kinds.length ? kinds.map(([k, v]) => `${k} ${fmt(v)}`).join(' · ') : 'Henüz kullanım yok';
   };
@@ -92,86 +91,60 @@ export function mountUsageHome(root, usage, { onOpenModel, toast } = {}) {
   usage.get().then(paint).catch(() => paint(blank()));
 }
 
-export function mountRamPanel(root, { getEngine, perf, onOpenModel } = {}) {
+export function mountRamPanel(root, { getEngine, perf, onOpenModel, watch } = {}) {
   const host = typeof root === 'string' ? document.querySelector(root) : root;
   if (!host) return () => {};
-  host.innerHTML = `<article class="ramCard ramBanner" aria-label="RAM ve sistem kapasitesi">
-    <div class="ramDots" aria-hidden="true"></div>
+  /* Sade: hangi model çalışıyor, bellek ve depolama ne kadar dolu */
+  host.innerHTML = `<article class="ramCard ramBanner" aria-label="Çalışan model, bellek ve depolama">
     <div class="ramTop">
-      <span class="ramLive"><i aria-hidden="true"></i>RAM &amp; KAPASİTE</span>
-      <button type="button" id="ramModel">Model</button>
-    </div>
-    <div class="ramHero">
-      <div class="ramVal" id="ramVal">—</div>
-      <span class="ramSub" id="ramDevice">Cihaz: —</span>
+      <span class="ramNow">Çalışan model<b id="ramEngine">Seçilmedi</b></span>
+      <button type="button" id="ramModel">Değiştir</button>
     </div>
     <div class="ramMeters">
       <div class="ramMeter">
-        <div class="ramLine"><span id="ramSource">Bellek</span><span id="ramPct">—</span></div>
+        <div class="ramLine"><span>Bellek</span><b id="ramVal">—</b></div>
         <div class="ramTrack" aria-hidden="true"><i id="ramBar"></i></div>
       </div>
       <div class="ramMeter">
-        <div class="ramLine"><span>Depolama</span><span id="ramDisk">—</span></div>
+        <div class="ramLine"><span>Depolama</span><b id="ramDisk">—</b></div>
         <div class="ramTrack ramTrackDisk" aria-hidden="true"><i id="ramDiskBar"></i></div>
       </div>
     </div>
-    <div class="ramFoot">
-      <span id="ramEngine">Model: yok</span>
-      <span id="ramPerf">WASM</span>
-      <span id="ramPerfLatency" hidden></span>
-    </div>
+    <div class="ramFoot"><span id="ramPerf"></span><span id="ramPerfLatency" hidden></span></div>
   </article>`;
-  const val = host.querySelector('#ramVal'), bar = host.querySelector('#ramBar'), source = host.querySelector('#ramSource');
-  const pctEl = host.querySelector('#ramPct'), diskEl = host.querySelector('#ramDisk'), diskBar = host.querySelector('#ramDiskBar');
-  const device = host.querySelector('#ramDevice'), engineLine = host.querySelector('#ramEngine');
+  const val = host.querySelector('#ramVal'), bar = host.querySelector('#ramBar');
+  const diskEl = host.querySelector('#ramDisk'), diskBar = host.querySelector('#ramDiskBar'), engineLine = host.querySelector('#ramEngine');
   const perfLine = host.querySelector('#ramPerf'), perfLatency = host.querySelector('#ramPerfLatency');
   let rustReady = false;
   const paintPerf = (state = {}) => {
     rustReady = Boolean(state.available);
     const cores = navigator.hardwareConcurrency ? `${navigator.hardwareConcurrency} çekirdek` : '';
-    const acc = rustReady ? 'Rust hazır' : (navigator.gpu ? 'WebGPU' : 'WASM');
+    const acc = rustReady ? 'hızlandırma açık' : navigator.gpu ? 'ekran kartı kullanılabilir' : '';
     perfLine.textContent = [cores, acc].filter(Boolean).join(' · ');
     perfLatency.textContent = rustReady && state.latency ? `${state.latency} ms` : '';
   };
   paintPerf({});
   const unsubPerf = perf?.subscribe?.(paintPerf);
   host.querySelector('#ramModel').onclick = () => onOpenModel?.();
+  const paintEngine = () => { const e = getEngine?.() || {}; engineLine.textContent = e.kind === 'none' || !e.kind ? 'Seçilmedi' : String(e.label || e.kind).replace(/^(API|Yerel sunucu) · /, ''); };
+  watch?.(paintEngine); paintEngine();
   let busy = false;
   const measure = async () => {
-    if (busy || document.hidden) return;
+    if (busy || document.hidden || !host.getClientRects().length) return; /* ana sayfa görünmüyorken ölçüm yapılmaz */
     busy = true;
-    let bytes = 0, label = 'Tarayıcı belleği';
+    let bytes = 0;
+    try { if (typeof performance.measureUserAgentSpecificMemory === 'function') bytes = Number((await performance.measureUserAgentSpecificMemory())?.bytes) || 0; } catch { /* tarayıcı izin vermiyor */ }
+    if (!bytes) bytes = Number(performance.memory?.usedJSHeapSize) || 0;
+    const devGb = Number(navigator.deviceMemory) || 0, limit = devGb ? devGb * 1024 ** 3 : Number(performance.memory?.jsHeapSizeLimit) || 0;
+    val.textContent = bytes ? `${mb(bytes)}${devGb ? ` / ≈${devGb} GB` : ''}` : devGb ? `≈${devGb} GB` : 'bilinmiyor';
+    bar.style.width = `${bytes && limit ? Math.min(100, Math.max(2, (bytes / limit) * 100)) : 0}%`;
     try {
-      if (typeof performance.measureUserAgentSpecificMemory === 'function') {
-        const m = await performance.measureUserAgentSpecificMemory();
-        bytes = Number(m?.bytes) || 0;
-        if (bytes) label = 'Sayfa belleği';
-      }
-    } catch {}
-    if (!bytes && performance.memory?.usedJSHeapSize) { bytes = Number(performance.memory.usedJSHeapSize) || 0; label = 'JS yığını'; }
-    const heapLimit = performance.memory?.jsHeapSizeLimit ? Number(performance.memory.jsHeapSizeLimit) : 0;
-    const devGb = Number(navigator.deviceMemory) || 0;
-    const refLimit = heapLimit || (devGb ? devGb * 1024 * 1024 * 1024 : 0);
-    const ratio = bytes && refLimit ? Math.min(100, (bytes / refLimit) * 100) : 0;
-    val.textContent = bytes ? mb(bytes) : (devGb ? `≈ ${devGb} GB` : 'Hazır');
-    bar.style.width = `${Math.max(bytes ? 12 : 8, Math.round(ratio))}%`;
-    pctEl.textContent = ratio ? `%${Math.max(1, Math.round(ratio))}` : (devGb ? `${devGb} GB` : '—');
-    source.textContent = label;
-    device.textContent = devGb ? `≈ ${devGb} GB Cihaz RAM` : `${navigator.hardwareConcurrency || '?'} Çekirdek`;
-    try {
-      const est = await navigator.storage?.estimate?.();
-      if (est && (est.quota || est.usage)) {
-        const u = Number(est.usage) || 0, q = Number(est.quota) || 0;
-        const dr = q ? Math.min(100, (u / q) * 100) : 0;
-        diskEl.textContent = q ? `${mb(u)} / ${(q / 1e9).toFixed(1)} GB` : mb(u);
-        diskBar.style.width = `${Math.max(u ? 6 : 2, Math.round(dr))}%`;
-      }
-    } catch {}
-    const e = getEngine?.() || {};
-    engineLine.textContent = `Model: ${e.kind === 'wllama' ? (e.label || 'yüklü') : e.kind === 'none' ? 'yok' : (e.label || e.kind || 'yok')}`;
+      const est = await navigator.storage?.estimate?.(), u = Number(est?.usage) || 0, q = Number(est?.quota) || 0;
+      if (u || q) { diskEl.textContent = q ? `${mb(u)} / ${mb(q)}` : mb(u); diskBar.style.width = `${q ? Math.min(100, Math.max(2, (u / q) * 100)) : 0}%`; }
+    } catch { /* depolama bilgisi yok */ }
     busy = false;
   };
-  const timer = setInterval(measure, 4000);
+  const timer = setInterval(measure, 8000);
   document.addEventListener('visibilitychange', measure);
   measure();
   return () => { clearInterval(timer); document.removeEventListener('visibilitychange', measure); unsubPerf?.(); };

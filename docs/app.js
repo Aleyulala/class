@@ -1435,9 +1435,9 @@ const LK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="
 const DTF = {}; let dtfZone = null;
 /** Tarih/saat yazımı. Biçimleyici saklanır (her mesajda yeniden kurmak uzun sohbette telefonu bekletiyordu); saat dilimi değişirse yenilenir. */
 function dtf(kind, t) {
-  const d = new Date(t), z = new Date().getTimezoneOffset(); if (Number.isNaN(d.getTime())) return String(d);
+  const d = new Date(t), z = new Date().getTimezoneOffset(); if (t == null || Number.isNaN(d.getTime())) return ''; /* tarihi olmayan eski kayıt: boş kalır */
   if (z !== dtfZone) { dtfZone = z; for (const k of Object.keys(DTF)) delete DTF[k]; }
-  return (DTF[kind] ||= new Intl.DateTimeFormat('tr-TR', { saat: { hour: '2-digit', minute: '2-digit' }, gun: { day: 'numeric', month: 'short', year: 'numeric' } }[kind])).format(d);
+  return (DTF[kind] ||= new Intl.DateTimeFormat('tr-TR', { saat: { hour: '2-digit', minute: '2-digit' }, gun: { day: 'numeric', month: 'short', year: 'numeric' }, kisa: { day: 'numeric', month: 'short' } }[kind])).format(d);
 }
 function msgClock(t) { if (!t) return ''; const d = new Date(t); return d.toDateString() === new Date().toDateString() ? dtf('saat', t) : msgWhen(t); }
 function msgWhen(t) { if (!t) return ''; const d = new Date(t); return `${d.toDateString() === new Date().toDateString() ? 'Bugün' : fmtDate(t)} • ${dtf('saat', t)}`; }
@@ -1450,7 +1450,8 @@ function liveBadge() {
 function msgHead(m, me, i) {
   const more = el('button', { type: 'button', className: 'mMore', title: 'Mesaj işlemleri', ariaLabel: 'Mesaj işlemleri', ariaHaspopup: 'menu', innerHTML: IC.more });
   more.onclick = (e) => { e.stopPropagation(); msgMenu(more, m, i); };
-  const badge = el('span', { className: 'mBadge', textContent: m.via || (m.kind === 'slides' ? 'Slayt' : me ? (m.cmd ? 'Komut' : 'Soru') : 'Yanıt') });
+  /* rozet yalnız bir şey söylüyorsa: aracın adı, slayt, komut. Düz soru ve cevapta yazmaz (balonun yeri zaten kimin yazdığını gösterir) */
+  const what = m.via && m.via !== 'Class' ? m.via : m.kind === 'slides' ? 'Slayt' : me && m.cmd ? 'Komut' : '', badge = what ? el('span', { className: 'mBadge', textContent: what }) : '';
   const pin = m.pin ? el('span', { className: 'mPin', title: 'Sabitlendi', innerHTML: IC.star }) : '';
   /* Class mesajında saniye sayacı adın yanında, "Yanıt" etiketi sağda (yer değiştirdiler); Sen mesajı aynı kalır */
   const nm = me ? el('div', { className: 'mNm' }, el('b', { textContent: 'Sen' }), badge, pin)
@@ -1458,7 +1459,7 @@ function msgHead(m, me, i) {
   return el('div', { className: 'mHd' }, el('span', { className: 'mAv ' + (me ? 'u' : 'a'), textContent: me ? 'S' : 'C', 'aria-hidden': 'true' }),
     el('div', { className: 'mWho' }, nm, el('time', { className: 'mTi', textContent: msgClock(m.at), title: msgWhen(m.at), dateTime: m.at ? new Date(m.at).toISOString() : '' }),
       ...(m.route?.text ? [el('span', { className: 'mRoute' + (m.route.fell ? ' fell' : ''), title: m.route.title || '', textContent: (m.route.fell ? '↪ ' : '') + m.route.text })] : [])),
-    ...(me || m.via === 'Class' ? [] : [badge]), more); /* ad zaten "Class": rozet ikinci kez yazılmaz */
+    me ? '' : badge, more); /* ad zaten "Class": rozet ikinci kez yazılmaz */
 }
 /* Mesaj işlemleri: hepsi ⋮ menüsünde. Son cevabın altında ayrıca düğme olarak durur (msgNode). */
 /** Yanıtla, tepki, kopyala, nota kaydet: süren, hatalı ve boş mesajda yoktur. */
@@ -6395,6 +6396,8 @@ async function touchNb(id = nb?.id) {
   try { await DB.edit([['notebooks', id]], ([r]) => (r ? { puts: [{ s: 'notebooks', row: { ...r, updatedAt: at } }] } : null), { quiet: true }); } catch { /* yok say */ }
 }
 function fmtDate(t) { return dtf('gun', t); }
+/** Bu yılın tarihinde yıl yazılmaz: "21 Ara"; eskisinde yazılır. */
+function fmtShortDate(t) { return dtf(new Date(t).getFullYear() === new Date().getFullYear() ? 'kisa' : 'gun', t); }
 const SORTS = { recent: 'Son kullanılan', name: 'Ada göre (A–Z)', created: 'Oluşturulma tarihi' };
 const FILTERS = { all: 'Tümü', pinned: 'Sabitlenenler' };
 
@@ -6410,7 +6413,7 @@ const pxHue = (t) => { let h = 0; for (const ch of String(t || '')) h = (h * 31 
 function pxAgo(t) {
   const d = (Date.now() - (t || 0)) / 60000;
   if (d < 1) return 'Az önce'; if (d < 60) return `${Math.floor(d)} dk önce`; if (d < 1440) return `${Math.floor(d / 60)} sa önce`; if (d < 2880) return 'Dün';
-  return fmtDate(t);
+  return fmtShortDate(t);
 }
 function nbMenu(anchor, n) {
   showMenu(anchor, [
@@ -6461,7 +6464,7 @@ async function renderHome() {
   const feat = !home.query && home.filter === 'all' ? notebooks.filter((n) => n.pinned || !n.general).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0))[0] : null;
   sec.hidden = !feat;
   if (feat) sec.replaceChildren(pxCard(feat, info(feat), { pinned: true }));
-  if (!own) { const add = el('button', { className: 'nbNew', type: 'button', ariaLabel: 'Yeni not defteri oluştur' }, el('span', { className: 'nbPlus', innerHTML: IC.plus }), el('b', { textContent: 'Yeni not defteri' })); add.onclick = createNb; grid.append(add); }
+  if (!own) { const add = el('button', { className: 'nbNew', type: 'button', ariaLabel: 'İlk not defterini aç' }, el('span', { className: 'nbPlus', innerHTML: IC.plus }), el('b', { textContent: 'İlk defterini aç' }), el('small', { textContent: 'PDF, Word, fotoğraf ya da web sayfası ekle; Class okur, sorularını cevaplar.' })); add.onclick = createNb; grid.append(add); }
   const list = visibleNotebooks().filter((n) => n !== feat); const BATCH = 8; if (!home.shown) home.shown = BATCH;
   const mkCard = (n) => pxCard(n, info(n));
   let at = 0;
@@ -6477,7 +6480,7 @@ async function renderHome() {
     home.off = () => { hm.removeEventListener('scroll', on); window.removeEventListener('resize', on); cancelAnimationFrame(raf); };
     on();
   }
-  const none = !own && !home.query && home.filter === 'all' ? 'Henüz not defterin yok. “Yeni not defteri” ile başla.' : list.length || feat ? ''
+  const none = list.length || feat || !own ? ''
     : home.query ? 'Eşleşen not defteri bulunamadı.' : home.filter === 'pinned' ? 'Sabitlenmiş not defteri yok.' : '';
   $('#nbEmpty').textContent = none; $('#nbEmpty').hidden = !none;
   renderHomeSide(num);
@@ -6503,9 +6506,9 @@ function renderHomeSide(num = new Map()) {
       }));
     } else {
       const items = [
-        { cat: 'başlangıç', title: 'Yeni Not Defteri Oluştur', ex: 'PDF, metin veya web kaynaklarını ekleyip yapay zekâyla sohbet et.', run: createNb },
-        { cat: 'edge gguf', title: 'Google Edge Gallery Modeli Seç', ex: '', run: () => $('#modelDlg').showModal() },
-        { cat: 'stüdyo', title: 'Görsel, Ses & Video Stüdyoları', ex: '', run: () => window.defterHub?.open('image') },
+        { cat: 'başlangıç', title: 'Yeni not defteri aç', ex: 'PDF, metin ya da web kaynağı ekle, sorularını sor.', run: createNb },
+        { cat: 'model', title: 'Yapay zekâ modeli seç', ex: '', run: () => $('#modelDlg').showModal() },
+        { cat: 'stüdyo', title: 'Görsel, ses ve video stüdyoları', ex: '', run: () => window.defterHub?.open('image') },
       ];
       pop.replaceChildren(...items.map((it, idx) => {
         const li = el('li', { className: 'npItem' + (idx === 0 ? ' isFirst' : ''), tabIndex: 0, role: 'button', onclick: it.run },
@@ -6804,9 +6807,6 @@ async function studioFollow(out) {
   }
 }
 
-function fmtShortDate(t) {
-  return new Date(t).toLocaleDateString('tr-TR', { month: 'short', day: 'numeric' });
-}
 function renderSideTags() {}
 /** Notun kısa önizlemesi: markdown işaretleri atılmış ilk dolu satırlar, en çok 90 karakter. */
 function notePreview(t) {
@@ -6918,7 +6918,7 @@ $('#ckOk').onclick = () => $('#cookieDlg').close();
   try {
     mountUsageHome('#usageHome', usage, { onOpenModel: () => $('#modelDlg').showModal(), toast });
     perf.probe();
-    mountRamPanel('#ramPanel', { getEngine: () => engine, perf, onOpenModel: () => $('#modelDlg').showModal() });
+    mountRamPanel('#ramPanel', { getEngine: () => engine, watch: (f) => engineWatch.add(f), perf, onOpenModel: () => $('#modelDlg').showModal() });
     $('#headSearchPill')?.addEventListener('click', () => (window.defterSearch?.open ? window.defterSearch.open() : $('#searchBtn')?.click()));
     notebooks = await DB.all('notebooks');
 
