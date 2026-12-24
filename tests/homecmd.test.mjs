@@ -1,14 +1,14 @@
-/* Sohbet kutusu ana sayfadayken yazılan komut nerede yapılır (docs/homecmd.js): olduğu yerde, bir defterde (sorularak) ya da Genel sohbet'te. */
+/* Bir komut nereye ait (docs/homecmd.js): olduğu yerde yapılır, bir defterin içindedir (sorulur) ya da sohbet ister. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { planFor, WIPES } from '../docs/jarvis.js';
 import { APP_ACTS } from '../docs/appcmd.js';
-import { homePlace, fromSources, HOME_HERE, HOME_ASK, HOME_CHAT, HOME_NAMED, HOME_NONE } from '../docs/homecmd.js';
+import { homePlace, HOME_HERE, HOME_ASK, HOME_CHAT, HOME_NAMED } from '../docs/homecmd.js';
 
 const at = (t) => { const p = homePlace(planFor(t)); return p.place + (p.need ? ':' + p.need : '') + (p.wipe ? ' SİLER' : ''); };
 
-test('bilinen her komutun ana sayfada bir yeri var (yeni komut eklenince burası hatırlatır)', () => {
+test('bilinen her komutun yeri belli (yeni komut eklenince burası hatırlatır)', () => {
   /* komutları yapan işlevin (jarvis-ui.js run) tanıdığı bütün işler + uygulama işleri (appcmd.js) */
   const src = readFileSync(new URL('../docs/jarvis-ui.js', import.meta.url), 'utf8');
   const run = src.slice(src.indexOf('async function run('), src.indexOf('async function runPlan('));
@@ -29,7 +29,7 @@ test('bir defterin içindeki iş, içinde o şey olan defterde yapılır', () =>
     ['2. madde bitti', 'ask:todo'], ['sohbeti indir', 'ask:chat'], ['yeniden üret', 'ask:chat'], ['sabitlenenler', 'ask:chat'], ['kaynak ekle', 'ask:new'], ['defterin adını Fizik yap', 'ask:any'], ['defteri sabitle', 'ask:any']]) assert.equal(at(t), w, t);
 });
 
-test('silme: hangi defterde olduğu hep sorulur; adıyla defter silme onay kartına gider', () => {
+test('silme: hangi defterde olduğu belli değilse SİLER işareti taşır; adıyla defter silme onay kartına gider', () => {
   for (const [t, w] of [['son notu sil', 'ask:note SİLER'], ['2. kaynağı kaldır', 'ask:src SİLER'], ['tamamlananları sil', 'ask:todo SİLER'], ['son mesajı sil', 'ask:chat SİLER'], ['defteri sil', 'ask:any SİLER']]) assert.equal(at(t), w, t);
   assert.equal(at('Biyoloji defterini sil'), 'chat'); /* onay kartı sohbette çıkar */
   /* silen ama defterin içinde olmayan işler (hafıza) geri alınabilir; ana sayfada yapılır */
@@ -49,13 +49,4 @@ test('defter açan adımdan sonrası o defterde yapılır', () => {
 
 test('soru, üretim ve kart Genel sohbet’e gider', () => {
   for (const t of ['fotosentez nedir?', 'not al: sınav cuma günü', 'ödevi yapılacaklara ekle', 'ekranımı izle', 'modelleri aç', 'yeni sohbet', '']) assert.equal(at(t), 'chat', t);
-});
-
-test('kaynaklara dayanan soru tanınır, sıradan soru tanınmaz', () => {
-  for (const t of ['kaynaklarıma göre hücre nedir', 'Kaynaklara göre özetle', 'kaynaklarımdaki tarihler neler', 'kaynaklardan mitokondriyi anlat']) assert.equal(fromSources(t), true, t);
-  for (const t of ['hücre nedir', 'su kaynakları nelerdir', 'enerji kaynakları neden önemli', '', null]) assert.equal(fromSources(t), false, String(t));
-});
-
-test('uygun defter yoksa ne yazılacağı söylenir', () => {
-  for (const k of ['src', 'note', 'todo', 'chat', 'any']) assert.ok(HOME_NONE[k].length > 10, k);
 });

@@ -36,7 +36,7 @@ function paintBox() {
 /* kutu sohbet kutusunun hemen üstünde durur (yazı alanını örtmez); klavye açılınca da yer değiştirir */
 function place() {
   if (!box) return;
-  const comp = document.body.classList.contains('in-nb') ? document.getElementById('composer') : null; const r = comp?.getBoundingClientRect(); /* ana sayfada yazı kutusu üsttedir: kutu altta kalır */
+  const comp = document.getElementById('composer'); const r = comp?.getBoundingClientRect(); /* ana sayfada yazı kutusu yoktur: kutu altta durur */
   const vh = window.visualViewport?.height || innerHeight;
   const top = r && r.height && r.top > 0 && r.top < vh ? r.top : vh - 12;
   box.style.bottom = `${Math.max(12, Math.round(vh - top + 8))}px`;

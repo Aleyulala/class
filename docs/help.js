@@ -5,7 +5,7 @@
 /** [kimlik, ad, örnekler, kısa açıklama] */
 export const HELP = [
   { id: 'defter', name: 'Defter', ex: ['Biyoloji defterini aç', 'Tarih adında defter oluştur', 'defterlerimi göster', 'defterin adını Fizik yap', 'defteri sabitle', 'defteri sil'],
-    note: 'Ana sayfadan sorduğun sorular “Genel sohbet”te durur. Defter silmeden önce hep sorarım.' },
+    note: 'Bir deftere bağlı olmayan soruların yeri “Genel sohbet”: ana sayfadaki düğmesiyle açılır. Defter silmeden önce hep sorarım.' },
   { id: 'kaynak', name: 'Kaynak', ex: ['kaynak ekle', 'kaynaklarım', 'yalnız Hücre kaynağını kullan', 'tüm kaynakları seç', 'kaynaklarda mitokondri ara', '2. kaynağı kaldır'],
     note: 'Dosyayı ataş düğmesiyle de ekleyebilirsin (PDF, Word, metin, görsel, ses).' },
   { id: 'uret', name: 'Hazırla', ex: ['quiz hazırla', 'bilgi kartları yap', 'kaynaklardan özet çıkar', 'zihin haritası çıkar', 'sesli özet hazırla', 'çalışma rehberi hazırla', 'bir kedi resmi çiz', 'son cevabı seslendir'],

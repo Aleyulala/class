@@ -1,5 +1,5 @@
 /* Sohbetin görünürlüğü: uzun cevap yenilemeden sonra görünür, alçak ekranda (yan telefon) son mesaj görünür, gönderilen soru ekrana gelir,
-   cevap gelmeden kapanan sayfada "Yeniden dene", bağlantı / alıntı / kod kutusu, uzun yardım kartı ve ana sayfadaki + balonu.
+   cevap gelmeden kapanan sayfada "Yeniden dene", bağlantı / alıntı / kod kutusu, uzun yardım kartı ve + balonu.
    Uçtan uca, gerçek tarayıcı; model TEST TAKLİDİ (dışarı çıkılmaz).
    Çalıştırma:  node --test tests/e2e/view.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/view.e2e.mjs */
 import test from 'node:test';
@@ -128,18 +128,15 @@ test('Sohbetin görünürlüğü', opt, async (t) => {
     }
   });
 
-  await t.test('yardım kartı başından, ana sayfadaki + balonu tümüyle görünür', async () => {
+  await t.test('yardım kartı başından, + balonu tümüyle görünür', async () => {
     const A = await open(browser, base, phone ? { w: 360, h: 640 } : { w: 1100, h: 640 }); await A.newNb(talk(3)); await A.say('yardım'); await A.page.waitForSelector('#msgs .hpCard'); await A.page.waitForTimeout(500);
     const top = await A.page.evaluate(() => { const t = document.querySelector('#msgs .hpTabs').getBoundingClientRect(), c = document.querySelector('#composer').getBoundingClientRect(), b = window.defterApp.chatBox().getBoundingClientRect(); return { over: Math.round(t.top - b.top), under: Math.round(c.top - t.bottom) }; });
     assert.ok(top.over >= 0 && top.under >= 0, `konu düğmeleri görünür (${JSON.stringify(top)})`);
-    const B = await open(browser, base, { zoom: 1.2 });
-    for (const [X, w, h] of phone ? [[A, 360, 640], [A, 780, 360], [B, 360, 640], [B, 412, 732]] : [[A, 1100, 640], [A, 1280, 480], [B, 1100, 640]]) { const A = X;
-      await A.page.setViewportSize({ width: w, height: h }); await A.page.evaluate(() => window.defterApp.goHome()); await A.page.waitForTimeout(350); await A.page.click('#plusBtn'); await A.page.waitForTimeout(250);
-      const r = await A.page.evaluate(() => {
-        const p = document.querySelector('#plusPop').getBoundingClientRect(), n = document.querySelector('.mobC')?.getBoundingClientRect(), bot = n?.height ? n.top : innerHeight, pop = document.querySelector('#plusPop');
-        return { over: Math.round(p.bottom - bot), h: Math.round(p.height), scrolls: pop.scrollHeight <= pop.clientHeight + 1 || getComputedStyle(pop).overflowY === 'auto' };
-      });
-      assert.ok(r.over <= 0 && r.h >= 110 && r.scrolls, `${w}×${h}${X === B ? ' büyük yazı' : ''}: ${JSON.stringify(r)}`); await A.page.keyboard.press('Escape');
+    const B = await open(browser, base, { zoom: 1.2 }); await B.newNb(talk(3));
+    for (const [X, w, h] of phone ? [[A, 360, 640], [B, 360, 640], [B, 412, 732]] : [[A, 1100, 640], [B, 1100, 640]]) {
+      await X.page.setViewportSize({ width: w, height: h }); await X.page.waitForTimeout(350); await X.page.click('#plusBtn'); await X.page.waitForTimeout(250);
+      const r = await X.page.evaluate(() => { const p = document.querySelector('#plusPop').getBoundingClientRect(); return { ust: Math.round(p.top), alt: Math.round(innerHeight - p.bottom), sol: Math.round(p.left), sag: Math.round(innerWidth - p.right), h: Math.round(p.height) }; });
+      assert.ok(r.ust >= 0 && r.alt >= 0 && r.sol >= 0 && r.sag >= 0 && r.h >= 110, `${w}×${h}${X === B ? ' büyük yazı' : ''}: ${JSON.stringify(r)}`); await X.page.keyboard.press('Escape');
     }
     await B.ctx.close();
     assert.deepEqual(A.errs, []); await A.ctx.close();

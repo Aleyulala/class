@@ -1,7 +1,7 @@
 /* Adım adım soru akışı: hangi sorunun sorulacağı ve yazılan cevabın hangi seçenek olduğu */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sideDecision, recommendedSide, stepMatch, stepDanger } from '../docs/steps.js';
+import { sideDecision, recommendedSide, stepMatch, stepDanger, stepTwin } from '../docs/steps.js';
 
 const S = (local, ai, extra = {}) => ({ local: { ok: local }, ai: { ok: ai }, cur: '', ...extra });
 
@@ -63,4 +63,11 @@ test('geri alınamayan seçenek (danger) numarayla seçilmez; araya mesaj girdiy
   for (const t of ['1', '2', 'evet sil', 'hayır', 'vaz', '']) assert.equal(stepMatch(t, opts, full), -1, 'full: ' + t);
   assert.equal(stepMatch('evet, defteri sil', opts, full), 1); assert.equal(stepMatch('Vazgeç', opts, full), 0);
   assert.equal(stepMatch('evet defteri sil', [{ label: 'Evet, defteri sil', danger: true, disabled: true }], full), -1, 'devre dışı seçenek seçilmez');
+});
+
+test('aynı adlı iki seçenek: ad yazılınca hiçbiri seçilmez (hangisi olduğu belli değil), numara seçer', () => {
+  const opts = [{ label: 'Fizik', sub: '1 not · dün' }, { label: 'fizik ', sub: '3 not · 2 ay önce' }, { label: 'Tarih', say: ['fizik değil'] }];
+  assert.equal(stepMatch('Fizik', opts), -1); assert.equal(stepTwin('fizik', opts), true); assert.equal(stepMatch('fizik', opts, { full: true }), -1);
+  assert.equal(stepMatch('2', opts), 1); assert.equal(stepMatch('tarih', opts), 2); assert.equal(stepTwin('tarih', opts), false); assert.equal(stepTwin('', opts), false);
+  assert.equal(stepMatch('fizik', [{ label: 'Fizik' }, { label: 'Fizik', disabled: true }]), 0, 'devre dışı olan sayılmaz');
 });

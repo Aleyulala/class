@@ -461,6 +461,6 @@ window.defterModels = { open, close, isOpen, inChat, answer, pick, reload: load,
 document.addEventListener('click', async (e) => {
   if (!e.target?.closest?.('#tuneBtn')) return;
   e.preventDefault(); e.stopPropagation();
-  if (!A()?.current?.()) await A()?.room?.(); /* ana sayfada: kart Genel sohbet'te açılır */
+  if (!A()?.current?.()) await A()?.room?.();
   open();
 }, true);

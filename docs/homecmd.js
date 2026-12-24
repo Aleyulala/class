@@ -1,7 +1,8 @@
-/* Sohbet kutusu ana sayfadayken yazılan komut nerede yapılır? (saf; Node'da sınanır)
-   here : deftere bağlı değil → olduğu yerde yapılır; yazılacak bir cevabı varsa "Genel sohbet" açılır ve orada görünür
-   ask  : bir defterin içindeki iş → içinde o iş için bir şey olan tek defter varsa orada, birden çoksa sohbette "Hangi defterde?" diye sorulur
-   chat : sohbet ister (soru, üretim, kart, hızlı not, defter silme onayı, ekran izleme…) → "Genel sohbet" defteri */
+/* Bir komut nereye ait? (saf; Node'da sınanır) İki yerde sorulur: Genel sohbet'ten yazılan defter işi ("notlarımı göster") ve sesli sohbet
+   sürerken ana sayfaya dönülmesi. Ana sayfada yazı kutusu yoktur.
+   here : deftere bağlı değil → olduğu yerde yapılır
+   ask  : bir defterin içindeki iş → uygun defter Genel sohbet değilse "Hangi defterde?" diye sorulur
+   chat : sohbet ister (soru, üretim, kart, hızlı not, defter silme onayı, ekran izleme…) */
 import { WIPES } from './jarvis.js';
 
 /** Defter açan adımlar: ardındaki adımlar o defterde yapılır ("Biyoloji defterini aç ve notlarımı göster"). */
@@ -20,14 +21,9 @@ const placeOf = (c) => (HOME_NAMED.has(c.act) ? (!c.id && !c.name ? 'ask' : c.ac
 /** İş hangi içeriği olan defterde yapılabilir? new: her defter olur, hiç yoksa yenisi açılır (kaynak ekleme) */
 const needOf = (c) => (c.act === 'srcAdd' || c.act === 'srcAddText' ? 'new' : HOME_NAMED.has(c.act) ? 'any' : c.act === 'sources' || c.act.startsWith('src') ? 'src' : c.act.startsWith('note') ? 'note' : c.act.startsWith('todo') ? 'todo' : 'chat');
 const wipesIn = (steps) => steps.some((c) => WIPES.has(c.act) && placeOf(c) === 'ask');
-/** İş için uygun defter yoksa sohbette yazılan cevap (need). */
-export const HOME_NONE = {
-  src: 'Hiçbir defterde kaynak yok. Eklemek için “kaynak ekle” yaz ya da ataş düğmesiyle dosya ekle.', note: 'Henüz not yok. Almak için “not al: …” yaz.',
-  todo: 'Yapılacaklar listen boş. Eklemek için “… yapılacaklara ekle” yaz.', chat: 'Henüz bir sohbet yok. Başlamak için sorunu yaz.', any: 'Henüz not defterin yok. Açmak için “yeni defter” yaz.' };
-
 /** plan: planFor(cümle) ({ steps, rest }) ya da null → { place, need, wipe }
     need: place 'ask' iken hangi içerik aranır ('src' | 'note' | 'todo' | 'chat' | 'any' | 'new')
-    wipe: defterden bir şey siler; tek defter olsa bile hangisi olduğu sorulur */
+    wipe: defterden bir şey siler; defter açık değilken yapılmaz (hangisi olduğu belli değildir) */
 export function homePlace(plan) {
   const steps = plan?.steps || [], out = (place, c) => ({ place, need: place === 'ask' ? needOf(c) : '', wipe: place !== 'here' && wipesIn(steps) });
   if (!steps.length) return out('chat');
@@ -42,7 +38,3 @@ export function homePlace(plan) {
   if (plan.rest && steps.some((c) => WIPES.has(c.act))) return out('chat');
   return out('here');
 }
-
-/** Komut olmayan ama kaynaklara dayanan soru: "kaynaklarıma göre hücre nedir", "kaynaklardaki tarihler neler" → hangi defterin kaynakları? */
-const FROM_SRC = /(?:^|\s)kaynaklar(?:ım|ımız)?(?:a|ıma|ımıza)?\s+göre(?=\s|$)|(?:^|\s)kaynaklar(?:ım|ımız)?(?:da|dan|daki|ımda|ımdan|ımdaki|ımızda|ımızdan|ımızdaki)(?=\s|$)/u;
-export const fromSources = (t) => FROM_SRC.test(String(t || '').toLocaleLowerCase('tr'));

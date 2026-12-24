@@ -231,9 +231,9 @@ function stop() {
   A()?.abortTasks?.('Sesli sohbet kapatıldı'); paint({ state: VSTATE.idle });
 }
 async function start() {
-  /* ana sayfada da başlar: söylenen iş yazılmış gibi yerini bulur (app.js homeVoice) */
   if (['none', 'demo'].includes(A().engine.kind)) { toast('Sesli sohbet gerçek bir model ister: Model’den seç.'); if (!A().current()) await A().room?.(); window.defterModels?.open('chat'); return; }
   unlockAudio(); /* dokunuş anında, beklemeden önce */
+  if (!A().current() && !(await A().room?.())) return; /* ana sayfadan başlatıldıysa konuşma Genel sohbet'te sürer */
   const mode = await sttMode();
   if (!mode) { paint({ state: VSTATE.error, message: 'Yazıya dökme yok: yerel sunucu (Whisper), API yazıya dökme modeli ya da tarayıcının konuşma tanıması gerekir. Yazıyla sohbet çalışıyor.' }); return; }
   if (mode === 'whisper' && !navigator.mediaDevices?.getUserMedia) { paint({ state: VSTATE.error, message: 'Bu tarayıcı mikrofona erişemiyor.' }); return; }

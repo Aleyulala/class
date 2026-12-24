@@ -1,7 +1,7 @@
 /* Bildirimler sohbet kutusunun içinde: yazı kutusu boşken yer tutucu yazının ("Bir şey sor ya da görsel üret") yerine geçer,
    yazı yazılıyorsa kutunun alt satırında (+ ile Gönder arasında) tek satır görünür. Sohbet kutusunun üstüne açılır pencere çıkmaz.
-   Açılır pencere (snackbar) yalnız sohbet kutusu görünmüyorsa (ana sayfa aşağı kaydırılmışsa, telefonda başka sekmede) ya da modal bir
-   pencere açıksa kullanılır; o zaman pencerenin içine eklenir, böylece hem görünür hem tıklanabilir kalır.
+   Açılır pencere (snackbar) yalnız sohbet kutusu görünmüyorsa (ana sayfa, telefonda başka sekme) ya da modal bir pencere açıksa
+   kullanılır; o zaman pencerenin içine eklenir, böylece hem görünür hem tıklanabilir kalır.
    Ekran okuyucu: hata role="alert" (hemen), diğerleri role="status" (sırası gelince) ile duyurulur.
    Kalıcı durum (ör. "2 model iniyor · %37") notifyStatus(anahtar, metin, { pct }) ile yazılır; kısa bildirim bitince geri gelir. */
 let host = null;
@@ -48,7 +48,7 @@ function snack(text, { kind = 'info', action = null, timeout } = {}) {
 /* ---------- yeni yol: sohbet kutusunun içindeki bildirim satırı ---------- */
 const N = { el: null, dot: null, t: null, a: null, x: null, bar: null, fill: null, cur: null, sticky: new Map(), timer: 0, left: 0, started: 0, shown: '', seq: 0 };
 const cmp = () => document.getElementById('composer');
-/** Sohbet kutusu ekranda mı (telefonda başka sekmede gizlidir, ana sayfada kaydırınca ekrandan çıkar) ve üstünde modal pencere yok mu */
+/** Sohbet kutusu ekranda mı (ana sayfada ve telefonda başka sekmede gizlidir, alçak ekranda kaydırınca ekrandan çıkar) ve üstünde modal pencere yok mu */
 export function composerVisible() {
   const c = cmp(); if (!c || modalOpen()) return false;
   const r = c.getBoundingClientRect();
