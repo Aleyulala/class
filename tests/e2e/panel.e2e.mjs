@@ -200,8 +200,9 @@ test('panel: her ekrana sığar; klavye açılınca kutu klavyenin üstünde kal
 test('panel: köşe düğmesi alttaki menüyü ve yazı kutusunu kapatmaz; mesaj yeri yoksa hiç çıkmaz', T, async () => {
   const uzun = '<main style="padding:20px">' + '<p>Satır</p>'.repeat(80) + '</main>', menu = '<nav id="alt" style="position:fixed;left:0;right:0;bottom:0;height:62px;background:#eee"><button>Ana</button></nav>';
   const uygulama = '<div style="display:flex;flex-direction:column;height:100dvh"><div style="flex:1;overflow:auto">' + '<p><button>Kart</button></p>'.repeat(60) + '</div><form style="display:flex;padding:10px;gap:8px"><textarea style="flex:1;height:70px"></textarea><button type="button" style="width:60px">Gönder</button></form></div>';
+  const ikiSira = uygulama.replace(/<form[\s\S]*<\/form>/, '<form style="margin:0 14px 66px;padding:14px;border:1px solid"><textarea style="display:block;width:60%;height:24px"></textarea><div style="display:flex;justify-content:space-between;margin-top:26px"><button type="button">+</button><button type="button">Gönder</button></div></form><nav style="position:fixed;left:0;right:0;bottom:0;height:52px;background:#eee"><button>Ana</button></nav>'); /* Class'ın kutusu: yazı üstte, düğmeler altta, arası boş */
   const olc = (p) => p.evaluate(() => { const f = plusPanel.kok.querySelector('.pp-fab').getBoundingClientRect(), kes = [...document.querySelectorAll('#alt,form')].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < f.bottom && r.bottom > f.top && r.left < f.right && r.right > f.left; }); return { alt: Math.round(innerHeight - f.bottom), kes, en: f.width }; });
-  for (const [ad, govde, en, cok] of [['boş sayfa', uzun, 18, 18], ['alt menü', uzun + menu, 70, 80], ['yazı kutulu uygulama', uygulama, 60, 110]]) {
+  for (const [ad, govde, en, cok] of [['boş sayfa', uzun, 18, 18], ['alt menü', uzun + menu, 70, 80], ['yazı kutulu uygulama', uygulama, 60, 110], ['iki sıralı yazı kutusu', ikiSira, 150, 230]]) {
     const E = await ortam({ govde }); try {
       const p = await E.ac('/'); await k(p).getByRole('button', { name: 'Sohbet' }).waitFor(); await p.waitForTimeout(1100); let o = await olc(p); assert.ok(!o.kes && o.en === 56 && o.alt >= en && o.alt <= cok, ad + ' ' + JSON.stringify(o));
       if (ad === 'alt menü') { await p.evaluate(() => { document.getElementById('alt').style.display = 'none'; scrollTo(0, 300); }); await p.waitForTimeout(700); o = await olc(p); assert.equal(o.alt, 18, 'menü gidince iner'); }
@@ -210,6 +211,17 @@ test('panel: köşe düğmesi alttaki menüyü ve yazı kutusunu kapatmaz; mesaj
   }
   { /* Blogger teması: yorum düğmesi olan sayfada köşe düğmesi yok, ana sayfada (orada #Sohbet yalnız dönen şeritte) var */ const E = await ortam(); try { const p = await E.ac('/'); await k(p).locator('.pp-fab').waitFor(); await k(p).locator('.pp-fab').click(); await k(p).getByText('Henüz mesaj yok').waitFor(); const q = await E.ac('/2026/12/yazi.html'); await q.waitForTimeout(700); assert.equal(await k(q).locator('.pp-fab').isVisible(), false); } finally { await E.bitir(); } }
   const E = await ortam({ govde: uzun, depo: '', nit: ' data-dugme="evet"' }); try { const p = await E.ac('/'); await p.waitForTimeout(600); assert.equal(await k(p).locator('.pp-fab').isVisible(), false); } finally { await E.bitir(); }
+});
+
+test('panel: içeride basıp dışarıda bırakmak kapatmaz, dışarı dokunmak kapatır; kapanınca odak köşe düğmesinde', T, async () => {
+  const E = await ortam({ govde: '<main style="padding:20px"><p>Yazı</p><button id="x">Başka</button></main>' }); try {
+    const p = await E.ac('/'), fab = k(p).locator('.pp-fab'), kutu = k(p).locator('.pu-box textarea'), acik = () => p.evaluate(() => plusPanel.kok.querySelector('dialog').open), odak = () => p.evaluate(() => plusPanel.kok.activeElement?.className || document.activeElement.id || document.activeElement.tagName);
+    await fab.click(); await kutu.waitFor(); await kutu.fill('yarım kalan yazı'); const b = await kutu.boundingBox(), dis = [b.x + 40, 6];
+    await p.mouse.move(b.x + 60, b.y + b.height / 2); await p.mouse.down(); await p.mouse.move(...dis, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(350); assert.equal(await acik(), true, 'yazı seçerken kapanmaz'); assert.equal(await kutu.inputValue(), 'yarım kalan yazı');
+    if (phone) await p.touchscreen.tap(...dis); else await p.mouse.click(...dis); await fab.waitFor(); assert.equal(await acik(), false, 'dışarı dokununca kapanır'); assert.match(await odak(), /pp-fab/);
+    await p.keyboard.press('Enter'); await kutu.waitFor(); assert.equal(await acik(), true, 'odak düğmede: Enter yeniden açar'); assert.equal(await kutu.inputValue(), 'yarım kalan yazı'); await p.keyboard.press('Escape'); await fab.waitFor(); assert.match(await odak(), /pp-fab/);
+    await p.focus('#x'); await p.evaluate(() => plusPanel.ac()); await kutu.waitFor(); await p.keyboard.press('Escape'); await fab.waitFor(); await p.waitForTimeout(150); assert.equal(await odak(), 'x', 'başka yerden açıldıysa odak oraya döner'); assert.deepEqual(E.hatalar, []);
+  } finally { await E.bitir(); }
 });
 
 test('panel: Google Script sayfasında çalışır (iç içe çerçeve; saklama alanı ve pano kapalı)', T, async () => {

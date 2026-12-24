@@ -308,18 +308,20 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(
 
   /* ---------- açma / kapama ---------- */
   let tasma = null; /* null: sayfanın kaydırması bizde kilitli değil */
+  let fabdan = false; /* köşe düğmesiyle açıldıysa kapanınca odak ona döner */
   async function ac(o) {
-    if (o) odaya(o); if (acik) return; acik = true; if (!host.isConnected) (D.body || K).append(host); /* sayfa daha inerken basıldı */ renk(kap); await stilHazir; if (!acik || kap.open) return;
+    if (o) odaya(o); if (acik) return; acik = true; fabdan = root.activeElement === fab; if (!host.isConnected) (D.body || K).append(host); /* sayfa daha inerken basıldı */ renk(kap); await stilHazir; if (!acik || kap.open) return;
     if (!ic) { try { kap.showModal(); } catch { acik = false; return; } if (tasma == null) { tasma = K.style.overflow; K.style.overflow = 'hidden'; } sigdir(); (fine() && !kutu.hidden ? yaziK : panel).focus({ preventScroll: true }); }
     fab.hidden = true; boy(); if (!sunucu.length && !eskiL.length) dibe(); saatler(); await tazele(!!(sunucu.length || eskiL.length)); dibe(); if (!ic && fine() && !kutu.hidden && root.activeElement === panel) yaziK.focus({ preventScroll: true });
   }
   function kapat() { if (ic || !acik) return; if (kap.open) kap.close(); kapandi(); }
   function kapandi() { if (!acik || kap.open) return; acik = false; clearTimeout(saat); if (tasma != null) { K.style.overflow = tasma; tasma = null; }
     if (alindi) D.getElementById('forComments')?.dispatchEvent(new Event('change', { bubbles: true })); /* tema kendi penceresini kapanmış saysın: yoksa sayfanın kaydırması kilitli kalıyor, #comment bağlantısıyla gelende pencere yeniden açılıyor */
-    if (!fabYok) renk(fab); if (!cer.hidden) { cer.replaceChildren(); cer.hidden = true; liste.hidden = false; geri.hidden = true; } fab.hidden = fabYok; yerBul(); }
+    if (!fabYok) renk(fab); if (!cer.hidden) { cer.replaceChildren(); cer.hidden = true; liste.hidden = false; geri.hidden = true; } fab.hidden = fabYok; yerBul(); if (fabdan && !fab.hidden && (!root.activeElement || kap.contains(root.activeElement))) fab.focus({ preventScroll: true }); }
   const vv = W.visualViewport, sigdir = () => { if (!vv || !acik || vv.scale > 1.05) return; const k = Math.max(0, W.innerHeight - vv.height - vv.offsetTop); kap.style.setProperty('--pk', (k > 60 ? k : 0) + 'px'); kap.style.setProperty('--pv', vv.height + 'px'); };
   if (!ic) {
-    kap.addEventListener('close', kapandi); kap.addEventListener('click', (e) => { if (e.target === kap) kapat(); }); vv?.addEventListener('resize', sigdir); vv?.addEventListener('scroll', sigdir);
+    let basilan = null; kap.addEventListener('pointerdown', (e) => { basilan = e.target; }, true); /* yazı seçerken fare dışarıda bırakılırsa tıklama pencereye gelir: içeride basılmışsa kapanmaz */
+    kap.addEventListener('close', kapandi); kap.addEventListener('click', (e) => { if (e.target === kap && basilan === kap) kapat(); }); vv?.addEventListener('resize', sigdir); vv?.addEventListener('scroll', sigdir);
     let y0 = 0, dy = 0, tutan = 0; const bas = (e) => { if (e.target.closest('button') || e.pointerType === 'mouse') return; tutan = e.pointerId; y0 = e.clientY; dy = 0; panel.style.transition = 'none'; e.currentTarget.setPointerCapture?.(tutan); };
     const cek = (e) => { if (e.pointerId !== tutan) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = dy ? `translateY(${dy}px)` : ''; }, birak = (e) => { if (e.pointerId !== tutan) return; tutan = 0; panel.style.transition = ''; panel.style.transform = ''; if (dy > 90) kapat(); };
     for (const el of [tut, ust]) { el.addEventListener('pointerdown', bas); el.addEventListener('pointermove', cek); el.addEventListener('pointerup', birak); el.addEventListener('pointercancel', birak); }
@@ -334,7 +336,7 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(
     for (const e of D.elementsFromPoint(x, y)) {
       if (e === host || e === D.body || e === K) continue; let sabit = null, kayar = false;
       for (let p = e; p && p !== D.body; p = p.parentElement) { const s = getComputedStyle(p), r = p.getBoundingClientRect(); if (p !== e && /auto|scroll/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 2) kayar = true; if ((s.position === 'fixed' || (s.position === 'sticky' && s.bottom !== 'auto')) && r.height < W.innerHeight * .5) { sabit = r; break; } }
-      if (sabit) return sabit; const is = e.closest('button,a[href],input,textarea,select,[contenteditable],[role=button]'); if (is && !kayar && K.scrollHeight <= W.innerHeight + 2) return is.getBoundingClientRect(); /* kaymayan sayfa: altta duran yazı kutusu */
+      if (sabit) return sabit; const form = e.closest('form'), is = form && form.offsetHeight < W.innerHeight * .5 ? form : e.closest('button,a[href],input,textarea,select,[contenteditable],[role=button]'); if (is && !kayar && K.scrollHeight <= W.innerHeight + 2) return is.getBoundingClientRect(); /* kaymayan sayfa: altta duran yazı kutusu */
     }
     return null;
   }
