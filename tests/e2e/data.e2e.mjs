@@ -128,7 +128,7 @@ test('yükleme yarıda kesilirse ya hepsi gelir ya hiçbiri; eldekiler durur', o
 });
 
 test('yeni cihazda yedek: Genel sohbet iki tane olmaz, konuşmalar ve ayarlar gelir', opt, async (t) => {
-  const { page, errs, send, text } = await open(t); await page.evaluate(() => window.defterApp.room()); const g = await page.evaluate(() => window.defterApp.current().id);
+  const { page, errs, send, say, go, text } = await open(t); await page.evaluate(() => window.defterApp.room()); const g = await page.evaluate(() => window.defterApp.current().id), t0 = await page.evaluate(() => window.defterApp.CFG.temperature);
   const at = Date.now() - 9e6, y = { app: 'Class', version: 1, settings: { temperature: 1.1 }, notebooks: [{ id: 'g-eski', title: 'Genel sohbet', icon: '💬', general: true, createdAt: at, updatedAt: at }, { id: 'k1', title: 'Kimya', icon: '🧪', createdAt: at, updatedAt: at }],
     sources: [{ id: 's1', nbId: 'g-eski', title: 'Eski kaynak', text: 'Su H2O', kind: 'Metin', addedAt: at }], notes: [{ id: 'n1', nbId: 'k1', title: 'Asit', text: 'ekşi', addedAt: at }], outputs: [],
     kv: [{ key: 'chat:g-eski', value: [{ id: 'e1', role: 'user', text: 'eski telefondaki soru', at }, { id: 'e2', role: 'assistant', text: 'eski cevap', at }] }, { key: 'chats:g-eski', value: [{ id: 'h1', title: 'Eski konu', at, n: 1, msgs: [{ id: 'h1a', role: 'user', text: 'konu', at }] }] }, { key: 'att:zz', value: {} }] };
@@ -136,7 +136,9 @@ test('yeni cihazda yedek: Genel sohbet iki tane olmaz, konuşmalar ve ayarlar ge
   const d = await dump(page); assert.equal(Object.values(d).filter((x) => x.general).length, 1); assert.equal(Object.values(d).find((x) => x.general).id, g);
   assert.match(await text(), /eski telefondaki soru/); assert.equal(d['sources|s1'].nbId, g); assert.equal(d['kv|chats:' + g].value.length, 1); assert.ok(!d['kv|chat:g-eski'] && !d['kv|att:zz']);
   assert.equal(await page.evaluate(() => window.defterApp.CFG.temperature), 1.1); assert.ok(await page.evaluate(() => !!window.defterApp.CFG.api.key), 'bu cihazdaki anahtar durur');
-  await page.evaluate(() => window.defterApp.goHome()); await page.waitForFunction(() => /Kimya/.test(document.querySelector('#home').innerText)); assert.deepEqual(errs, []);
+  await page.evaluate(() => window.defterApp.goHome()); await page.waitForFunction(() => /Kimya/.test(document.querySelector('#home').innerText));
+  await go(g); await say('geri al', { wait: 'msg' }); assert.deepEqual(await titles(page), ['Genel sohbet']); assert.doesNotMatch(await text(), /eski telefondaki soru/);
+  assert.equal(await page.evaluate(() => window.defterApp.CFG.temperature), t0, 'ayar da eski hâline döner'); assert.ok(await page.evaluate(() => !!window.defterApp.CFG.api.key)); assert.deepEqual(errs, []);
 });
 
 /** Plan isteğini bekletir; bırak() cevabı yollar */
