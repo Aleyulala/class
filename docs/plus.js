@@ -54,7 +54,7 @@ function openThemeColors(anchor) {
     ...COLORS.map(([hex, name]) => {
       const b = el('button', { type: 'button', className: 'tcDot' + (hex === cur ? ' on' : ''), title: name, 'aria-label': name, 'aria-pressed': String(hex === cur) });
       b.style.setProperty('--c', hex || 'var(--acDef)');
-      b.onclick = () => { lsSet('class-theme-color', hex); applyAccent(); closePop(); }; return b;
+      b.onclick = () => { lsSet('class-theme-color', hex); applyAccent(); closePop(); $('#themeBtn')?.focus({ preventScroll: true }); }; return b;
     }));
   if (window.defterSheet?.sheetize) { window.defterSheet.sheetize(pop, { close: closePop }); pop.querySelector('h4').dataset.drag = '1'; document.body.append(el('div', { className: 'menuScrim tcScrim', onclick: closePop })); }
   document.body.append(pop);
@@ -71,7 +71,7 @@ function openAppearance() {
   const cur = A().getTheme();
   const row = (label, on, run, role = 'menuitemradio') => el('button', { type: 'button', className: 'aprO', role, ...(role === 'menuitemradio' ? { 'aria-checked': String(on) } : {}), onclick: run },
     el('i', { className: 'aprTick', 'aria-hidden': 'true', innerHTML: role === 'menuitemradio' ? svg(P.check) : '' }), el('span', { textContent: label }));
-  const mode = (v, label) => row(label, cur === v, () => { A().setTheme(v); closeApr(); });
+  const mode = (v, label) => row(label, cur === v, () => { A().setTheme(v); closeApr(); $('#themeBtn')?.focus({ preventScroll: true }); });
   apr = el('div', { className: 'aprPop', role: 'menu', 'aria-label': 'Görünüm' }, el('h4', { textContent: 'Görünüm' }),
     mode('light', 'Aydınlık'), mode('dark', 'Karanlık'), mode('system', 'Sistem'),
     row('Tema', false, () => { closeApr(); openThemeColors(); }, 'menuitem'));

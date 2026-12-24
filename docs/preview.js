@@ -4,6 +4,7 @@
    Office ve e-kitap (metin), ZIP / TAR / GZIP (içindekileri listeler, içindeki dosyayı da önizler), yazı tipi, GGUF / safetensors,
    bilinmeyen dosyalar için onaltılık döküm. Tür, uzantıya değil dosyanın kendisine bakılarak bulunur (probe.js).
    Oynatılamayan medya için neden yazılır; bilgisayardaki Class sunucusunda ffmpeg varsa MP4 / MP3'e çevirme önerilir. */
+import { outsideClose } from './pencere.js';
 import { meshKind } from './viewer3d.js';
 import { sniff, probe, codecQuery } from './probe.js';
 import { sysProbe } from './sysfile.js';
@@ -56,7 +57,7 @@ function build() {
   S.title = el('b', { text: '#Önizleme' });
   const bar = el('div', { className: 'fsBar' }, el('span', { className: 'pvBarL' }, S.backBtn, S.title), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: IC.close, onclick: () => close() }));
   d.append(S.body, bar); document.body.append(d);
-  d.addEventListener('click', (e) => { if (e.target === d) close(); });
+  outsideClose(d, () => close());
   d.addEventListener('close', () => { cleanup(S); S.stack = []; S.cur = null; S.body.replaceChildren(); });
   S.d = d;
 }

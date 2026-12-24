@@ -21,7 +21,8 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == n
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const btn = (label, onclick, cls = '') => el('button', { type: 'button', className: 'btn ' + cls, textContent: label, onclick });
 const sec = (title, ...k) => el('section', { className: 'hbSec' }, el('h4', { textContent: title }), ...k);
-const field = (label, ctrl, sub) => el('label', { className: 'hbF' }, el('span', {}, label, sub ? el('small', { textContent: sub }) : null), ctrl);
+/* düğmelerden oluşan seçim <label> içine konmaz: tarayıcı etikete dokunmayı içindeki ilk düğmeye basmak sayar, "Süre" yazısına dokununca ilk süre seçiliyordu */
+const field = (label, ctrl, sub) => { const seg = ctrl.classList?.contains('stSeg'); if (seg) { ctrl.setAttribute('aria-label', label); if (!ctrl.hasAttribute('role')) ctrl.setAttribute('role', 'group'); } return el(seg ? 'div' : 'label', { className: 'hbF' }, el('span', {}, label, sub ? el('small', { textContent: sub }) : null), ctrl); };
 const input = (p) => el('input', { className: 'stIn', ...p });
 const select = (opts, p = {}) => el('select', { className: 'stIn', ...p }, ...opts.map(([v, l]) => el('option', { value: v, textContent: l })));
 function chips(opts, cur, on) { const w = el('div', { className: 'stSeg', role: 'radiogroup' }); w.value = cur; opts.forEach(([v, l]) => { const b = el('button', { type: 'button', className: 'stSegB' + (v === cur ? ' on' : ''), role: 'radio', 'aria-checked': String(v === cur), textContent: l }); b.onclick = () => { [...w.children].forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); }); w.value = v; on?.(v); }; w.append(b); }); return w; }

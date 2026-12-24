@@ -23,7 +23,7 @@ function viewCards(d) {
   knownBtn.onclick = () => { known.has(i) ? known.delete(i) : known.add(i); draw(); };
   const key = (e) => { if (e.key === 'ArrowRight' && !next.disabled) next.click(); else if (e.key === 'ArrowLeft' && !prev.disabled) prev.click(); else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); card.click(); } };
   document.addEventListener('keydown', key); draw();
-  return { node: el('div', { className: 'vwCards' }, card, count, el('div', { className: 'row' }, prev, knownBtn, next)), cleanup: () => document.removeEventListener('keydown', key) };
+  return { node: el('div', { className: 'vwCards', 'data-yan': '' }, card, count, el('div', { className: 'row' }, prev, knownBtn, next)), cleanup: () => document.removeEventListener('keydown', key) };
 }
 
 /* ---------------- Quiz ---------------- */

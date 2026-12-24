@@ -9,9 +9,11 @@ const MAX = 3;
 const modalOpen = () => [...document.querySelectorAll('dialog[open]')].filter((d) => { try { return d.matches(':modal'); } catch { return false; } }).pop() || null;
 
 function place() {
-  if (!host) { host = document.createElement('div'); host.className = 'snackHost'; }
+  if (!host) { host = document.createElement('div'); host.className = 'snackHost'; host.setAttribute('popover', 'manual'); }
   const parent = modalOpen() || document.body;
   if (host.parentNode !== parent) parent.append(host);
+  /* kayan oynatıcı tarayıcının en üst katmanında: bildirim de oraya, her seferinde en üste çıkar (yoksa "Geri al" altında kalıp basılamıyordu) */
+  if (host.showPopover) try { if (host.matches(':popover-open')) host.hidePopover(); host.showPopover(); } catch { /* eski tarayıcı: sıradan katmanda görünür */ }
   return host;
 }
 const lifetime = (kind, action, timeout) => timeout ?? (kind === 'err' ? 9000 : action ? 8000 : 4500);

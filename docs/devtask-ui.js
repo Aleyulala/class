@@ -4,6 +4,7 @@
    - Yerel depo: Class yerel sunucudan (linux.sh / mac.sh / windows.bat) açıldıysa /api/ws/* ile gerçek git deposu.
    - Not defteri kaynakları: sunucu yoksa (GitHub Pages, telefon) defterdeki kaynak dosyalar; test çalıştırılamaz,
      onaylanınca kaynak güncellenir. */
+import { outsideClose } from './pencere.js';
 import { createTaskRunner, createMemoryWorkspace, STATUS, STATUS_LABEL, parseCriteria, parseReview, buildReviewMessages } from './devtask.js';
 import { createIndexedDbStore, createMemoryStore, TASK_DB } from './agents/store.js';
 
@@ -173,7 +174,7 @@ function build() {
   const body = el('div', { className: 'dlg stBody tkBody' });
   const bar = el('div', { className: 'fsBar' }, el('b', { text: '#Görevler' }), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: '<svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>', onclick: () => d.close() }));
   d.append(body, bar); document.body.append(d);
-  d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+  outsideClose(d, () => d.close());
   S.d = d; S.body = body;
 }
 

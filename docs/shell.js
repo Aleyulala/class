@@ -23,7 +23,7 @@ function installSheet(manual) {
   const no = () => { lsSet('defter-install-no', Date.now()); closeSheet(); };
   sheet = el('div', { className: 'sheetWrap' },
     el('div', { className: 'sheetScrim', onclick: no }),
-    el('div', { className: 'sheet', role: 'dialog', 'aria-label': 'Uygulamayı kur' },
+    el('div', { className: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Uygulamayı kur' },
       el('div', { className: 'sheetIcon', innerHTML: '<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>' }),
       el('h3', { textContent: 'Class’ı web uygulaması olarak kurmak ister misiniz?' }),
       el('p', { className: 'muted', textContent: how }),
@@ -61,12 +61,7 @@ let drawer = null;
 function closeDrawer() { if (!drawer) return; const d = drawer; drawer = null; d.classList.remove('in'); setTimeout(() => d.remove(), 200); document.removeEventListener('keydown', drawerKey, true); $('#menuBtn')?.setAttribute('aria-expanded', 'false'); }
 function drawerKey(e) {
   if (e.key === 'Escape') { e.stopPropagation(); closeDrawer(); $('#menuBtn')?.focus(); return; }
-  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && drawer) { const f = [...drawer.querySelectorAll('.dwItem:not([disabled])')]; const i = f.indexOf(document.activeElement); if (f.length) { e.preventDefault(); f[(i + (e.key === 'ArrowDown' ? 1 : -1) + f.length) % f.length].focus(); } return; }
-  if (e.key !== 'Tab' || !drawer) return;
-  const f = [...drawer.querySelectorAll('button:not([disabled])')]; if (!f.length) return;
-  const i = f.indexOf(document.activeElement);
-  if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i < 0 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
-}
+} /* oklar ve Tab: nav.js (açık katmanın içinde gezer) */
 const SVG = (p) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const DI = {
   /* çekmecede ve rayda Ana Sayfa (defterdeyken görünür): alt menüdeki ev simgesiyle aynı */
@@ -104,8 +99,8 @@ const FOPEN = {};
 try { localStorage.removeItem('defter-folders'); } catch {}
 function folder(id, icon, title, badge, items) {
   const input = el('input', { type: 'checkbox', id: 'dwf-' + id, checked: FOPEN[id] === true, hidden: true });
-  input.addEventListener('change', () => { FOPEN[id] = input.checked; });
-  const label = el('label', { htmlFor: 'dwf-' + id, role: 'button', tabIndex: 0, className: 'dwItem dwFolder', 'aria-label': title },
+  input.addEventListener('change', () => { FOPEN[id] = input.checked; label.setAttribute('aria-expanded', String(input.checked)); });
+  const label = el('label', { htmlFor: 'dwf-' + id, role: 'button', tabIndex: 0, className: 'dwItem dwFolder', 'aria-label': title, 'aria-expanded': String(FOPEN[id] === true) },
     el('span', { className: 'mi', innerHTML: ico(icon) }), el('span', { className: 'ml', textContent: title }), badge ? el('span', { className: 'dwBadge', textContent: badge }) : '');
   label.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.checked = !input.checked; input.dispatchEvent(new Event('change')); } });
   return el('div', { className: 'dwGroup' }, input, label, el('div', { className: 'dwSub' }, ...items));
@@ -306,7 +301,7 @@ function renderRail() {
     };
     return g.br ? [wrap, el('div', { className: 'rlBr' })] : [wrap];
   });
-  const tog = el('button', { type: 'button', className: 'rlItem rlTog', title: open ? 'Menüyü daralt' : 'Gezinme Menüsü (Genişlet)', 'aria-label': 'Navigation menu', 'aria-expanded': String(open), onclick: toggleRail },
+  const tog = el('button', { type: 'button', className: 'rlItem rlTog', title: open ? 'Menüyü daralt' : 'Gezinme Menüsü (Genişlet)', 'aria-label': open ? 'Menüyü daralt' : 'Menüyü genişlet', 'aria-expanded': String(open), onclick: toggleRail },
     el('span', { className: 'mi', innerHTML: SVG('<path d="M6 12H18"/><path d="M12 18V6"/>') }), el('span', { className: 'ml', textContent: 'Daralt' }));
   rail.replaceChildren(el('nav', { className: 'rlList', 'aria-label': 'Kenar menüsü' }, ...(home ? [home] : []), ...groups), ...(open ? [navFoot(closeFly)] : [tog]));
   $('#menuBtn')?.setAttribute('aria-expanded', String(open));

@@ -172,6 +172,7 @@ export function openPdf({ url = '', bytes = null, title = 'PDF', landing = '' } 
     d.append(fr);
     setMsg(total > MAX ? `İlk ${MAX} sayfa yazdırmaya gönderildi (dosya ${total} sayfa).` : '');
   };
+  d.dataset.yan = ''; /* nav.js: ← → sayfayı çevirir */
   d.addEventListener('keydown', (e) => {
     if (e.target === pg) return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(n + 1); }

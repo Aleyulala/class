@@ -18,7 +18,7 @@ const cols = () => document.getElementById('cols');
 const enabled = () => lsGet(KEY, 'on') !== 'off';
 const active = () => enabled() && phone() && !!cols() && !cols().hidden;
 /* Kaynaklar sayfası kapanınca odak alt menüdeki Kaynaklar'a döner */
-const focusMob = (k) => { if (k === 'sources') $('#mobM .mobB[aria-label="Kaynaklar"]')?.focus(); };
+const focusMob = (k) => { if (k === 'sources') $('#mobM .mobB[aria-label="Kaynaklar"], #mobM .mobB[aria-label="Dosyalar"]')?.focus({ preventScroll: true }); };
 const DESC = {
   image: 'Edge SD-Turbo / metinden görsel üret',
   tts: 'Antalia Mini / metni seslendir',
@@ -137,7 +137,7 @@ function hubSheet() {
     body.replaceChildren(el('div', { className: 'dlg hsIn' + (list ? ' hsTools' : src ? ' hsSources' : '') }, pe)); body.scrollTop = 0;
     if (!sheet.classList.contains('on')) { sheet.classList.add('on'); back.classList.add('on'); document.addEventListener('keydown', key, true); setTimeout(() => (src || list ? pe.querySelector('button:not([disabled])') : tabs.querySelector('.on'))?.focus({ preventScroll: true }), 60); }
   }
-  function hide() { sheet.classList.remove('on'); back.classList.remove('on'); document.removeEventListener('keydown', key, true); giveBack(); H.cur = ''; delete document.body.dataset.hs; }
+  function hide() { const was = H.cur, inside = sheet.contains(document.activeElement); sheet.classList.remove('on'); back.classList.remove('on'); document.removeEventListener('keydown', key, true); giveBack(); H.cur = ''; delete document.body.dataset.hs; if (inside) focusMob(was); }
   /* Esc: önce dolu bir arama/yazı alanı kendini temizlesin (ör. kaynak arama); boşsa ya da alan dışındaysa sayfa geri gider */
   const key = (e) => { if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return; const t = e.target; if (t?.matches?.('input[type=search],input[type=text],textarea') && t.value) return; e.stopPropagation(); back1(); };
   /* geri: bir stüdyodaysa önce Stüdyo listesine, oradaysa kapat */

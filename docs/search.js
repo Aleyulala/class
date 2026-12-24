@@ -108,14 +108,14 @@ function render() {
   res.hidden = !local;
   cnt.textContent = !raw ? `📖 ${({ nb: 'Not defterleri', src: 'Kaynaklar', note: 'Notlar', cmd: 'Komutlar' })[scope] || 'Son kullanılanlar'} (${results.length})` : `🔍 Eşleşen sonuçlar (${results.length})`;
   items.replaceChildren(...(results.length ? results.map((r, i) => {
-    const b = el('button', { type: 'button', className: 'spItem' + (i === sel ? ' sel' : ''), role: 'option', 'aria-selected': i === sel ? 'true' : 'false' },
+    const b = el('button', { type: 'button', id: 'spO' + i, className: 'spItem' + (i === sel ? ' sel' : ''), role: 'option', 'aria-selected': i === sel ? 'true' : 'false' },
       el('span', { className: 'spItMain' }, el('span', { className: 'spItIco', innerHTML: r.ico }), el('span', { className: 'spItTx' }, el('b', { textContent: r.t }), el('small', { textContent: r.s }))),
       el('span', { className: 'spTag', textContent: TAG[r.k] || 'sonuç' }));
     b.onclick = () => pick(i); b.onmouseenter = () => { sel = i; mark(); }; return b;
   }) : [el('div', { className: 'spEmpty', textContent: raw ? 'Sayfada eşleşen bir şey bulunamadı. Bir motor seçip Enter ile webde arayabilirsiniz.' : 'Henüz not defteri yok. “Yeni not defteri” komutunu deneyin.' })]));
   banner(raw);
 }
-function mark() { [...items.children].forEach((b, i) => { b.classList.toggle('sel', i === sel); b.setAttribute('aria-selected', i === sel); if (i === sel) b.scrollIntoView({ block: 'nearest' }); }); banner(inp.value.trim()); }
+function mark() { inp.setAttribute('aria-activedescendant', sel < 0 ? '' : 'spO' + sel); [...items.children].forEach((b, i) => { b.classList.toggle('sel', i === sel); b.setAttribute('aria-selected', i === sel); if (i === sel) b.scrollIntoView({ block: 'nearest' }); }); banner(inp.value.trim()); }
 function pick(i) { const r = results[i]; if (!r) return; dlg.close(); r.run?.(); }
 /* Enter: hesap → kopyala, kısayol/adres/motor → yeni sekme, Sayfada → seçili (yoksa ilk) sonuç */
 function run() {

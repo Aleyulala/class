@@ -50,7 +50,8 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
 /* ---------- ortak arayüz parçaları ---------- */
 const btn = (label, onclick, cls = '') => el('button', { type: 'button', className: 'btn ' + cls, textContent: label, onclick });
 const sec = (title, ...k) => el('section', { className: 'hbSec' }, el('h4', { textContent: title }), ...k);
-const field = (label, ctrl, sub) => el('label', { className: 'hbF' }, el('span', {}, label, sub ? el('small', { textContent: sub }) : null), ctrl);
+/* düğmelerden oluşan seçim <label> içine konmaz: tarayıcı etikete dokunmayı içindeki ilk düğmeye basmak sayar, "Süre" yazısına dokununca ilk süre seçiliyordu */
+const field = (label, ctrl, sub) => { const seg = ctrl.classList?.contains('stSeg'); if (seg) { ctrl.setAttribute('aria-label', label); if (!ctrl.hasAttribute('role')) ctrl.setAttribute('role', 'group'); } return el(seg ? 'div' : 'label', { className: 'hbF' }, el('span', {}, label, sub ? el('small', { textContent: sub }) : null), ctrl); };
 const input = (p) => el('input', { className: 'stIn', ...p });
 const area = (p) => el('textarea', { className: 'stIn', rows: 3, ...p });
 const select = (opts, p = {}) => el('select', { className: 'stIn', ...p }, ...opts.map(([v, l, dis]) => el('option', { value: v, textContent: l, disabled: !!dis })));

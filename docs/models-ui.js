@@ -2,6 +2,7 @@
    (göreve göre kategoriler, boyut/durum, indir/kullan, ölçüm, kendi GGUF'unu içe aktar).
    Yalnız gerçekten bilinen bilgi gösterilir: fiyat ve çıkış tarihi yalnız sağlayıcı verirse (ör. OpenRouter),
    yetenek etiketleri yalnız doğrulanınca. Canlı ses adayları kaynaklı doğrulama durumuyla, seçilemez biçimde listelenir. */
+import { outsideClose } from './pencere.js';
 import { isLocalBase, SIDE_NAME } from './providers.js';
 import { fold, numberOf, pickByText, searchWords, hasWords } from './onboard.js';
 import { pctOf, jobText } from './dlqueue.js';
@@ -392,7 +393,7 @@ function dialog() {
   const d = el('dialog', { className: 'fs set msDlg', id: 'modelsDlg', 'data-title': '#Model seçimi', 'aria-label': 'Model seçimi' });
   const bar = el('div', { className: 'fsBar' }, el('b', { text: '#Model seçimi' }), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: sv('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => close() }));
   d.append(el('div', { className: 'dlg msWrap' }), bar); document.body.append(d);
-  d.addEventListener('click', (e) => { if (e.target === d) close(); });
+  outsideClose(d, () => close());
   return (S.d = d);
 }
 function close() { const c = S.card; S.card = null; c?.drop(); if (S.d?.open) S.d.close(); }

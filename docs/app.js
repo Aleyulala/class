@@ -8,6 +8,7 @@ import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
 import { open as openVitrin, close as closeVitrin, mark as markVitrin } from './vitrin.js';
 import { sheetize } from './sheet.js';
+import { outsideClose } from './pencere.js';
 import { createAgent, settle, streamFault, streamEnd, dropped, outLimit, isContinue, resumeParts, resumeNote } from './agent.js';
 import { alternateRoles, isLocalBase } from './roles.js';
 import { cloudErrorMessage, geminiFallback, isGeminiBase, engineSide, SIDE_NAME, GEMINI_IMAGE_MODEL, PROVIDER_PRESETS } from './providers.js';
@@ -185,7 +186,7 @@ function showMenu(anchor, items, { align = 'right', title, body } = {}) {
     if (it === '-') { m.append(el('hr')); return; }
     const b = el('button', { type: 'button', role: 'menuitem', className: it.danger ? 'danger' : '' }, el('span', { className: 'mi', innerHTML: it.icon ? IC[it.icon] : '' }), el('span', { className: 'ml' }, it.label, it.sub ? el('small', { textContent: it.sub }) : ''), it.check ? el('span', { className: 'mc', innerHTML: IC.check }) : '');
     if (it.disabled) b.disabled = true;
-    b.onclick = () => { closeMenu(); it.run(); }; m.append(b);
+    b.onclick = () => { closeMenu(); anchor.focus({ preventScroll: true }); it.run(); }; m.append(b); /* klavyeyle gezinen kaldığı yerden devam eder; odağı kendisi taşıyan iş (Bu sohbette ara) sonra çalışır */
   });
   if (body) m.append(body);
   const scrim = el('div', { className: 'menuScrim', onclick: closeMenu });
@@ -6903,7 +6904,7 @@ $('#nbTitle').onchange = async (e) => { if (!nb) return; nb.title = e.target.val
 $('#nbTitle').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
 function applyRoute() { const m = location.hash.match(/^#nb-(.+)$/); return m ? openNb(m[1]) : goHome(); }
 /* Telefonun geri tuşu: açık bir katman varsa (sohbet listesi, menü, alttan sayfa, pencere) yalnız o kapanır; defterde kalınır, süren cevap kesilmez */
-window.addEventListener('popstate', () => { if (nb && window.defterNav?.closeLayer()) { history.pushState(null, '', '#nb-' + nb.id); return; } whenIdle(applyRoute); });
+window.addEventListener('popstate', () => { if (window.defterNav?.closeLayer()) { history.pushState(null, '', nb ? '#nb-' + nb.id : location.pathname + location.search); return; } whenIdle(applyRoute); });
 /* sayfa kapanırken / arka plana giderken: o ana dek gelen cevap kaydedilir (telefonda sekme arka planda sessizce kapatılabilir) */
 window.addEventListener('pagehide', () => { if (busy) { persistChat(); abortTasks('Sayfa kapatıldı'); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && busy) persistChat(); });
@@ -7163,13 +7164,14 @@ $('#loadBtn').addEventListener('click', () => { if (typeof WebAssembly === 'unde
 
 /* ---------------- Tam ekran pencereler + çerez bildirimi ---------------- */
 function fsInit(d) {
+  if (d.dataset.title && !d.hasAttribute('aria-label') && !d.hasAttribute('aria-labelledby')) d.setAttribute('aria-label', d.dataset.title);
   if (d.querySelector(':scope > .fsBar')) return;
   const bar = document.createElement('div'); bar.className = 'fsBar';
   bar.innerHTML = '<b></b><button type="button" title="Kapat (Esc)" aria-label="Kapat (Esc)"><svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>';
   bar.firstChild.textContent = d.dataset.title || '';
   bar.lastChild.onclick = () => d.close();
   d.append(bar);
-  d.addEventListener('click', (e) => { if (e.target === d || e.target.classList.contains('dlg')) d.close(); });
+  outsideClose(d, () => d.close(), (t) => t === d || t.classList.contains('dlg'));
 }
 document.querySelectorAll('dialog.fs').forEach(fsInit);
 /* Hem PC hem mobilde alt pencereler (Arama, İletişim, Ayarlar, Çerez…): üstte sürüklemeli tutamaç + altta kapat çubuğu */
