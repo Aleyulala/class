@@ -120,7 +120,7 @@ export function timeoutText({ kind, secs, got, thinkChars = 0 }) {
 /** Model cevap metni yazmadan bittiğinde dürüst açıklama (markdown). Sahte "Tamam." yok. */
 export function emptyAnswerText({ thinkChars = 0, finish = '', maxTokens = 0 } = {}) {
   const f = String(finish || '').toLowerCase();
-  const raise = `“cevap uzunluğu ${Math.max(2000, (maxTokens || 0) * 2)}” yaz (Ayarlar → Sohbet → En uzun cevap)`;
+  const raise = maxTokens >= 8192 ? 'Soruyu daha küçük parçalara böl' : `“cevap uzunluğu ${Math.min(8192, Math.max(2000, (maxTokens || 0) * 2))}” yaz (Ayarlar → Sohbet → En uzun cevap)`; /* ayarın üst sınırı 8192 */
   if (thinkChars > 0 && (f === 'length' || f === 'max_tokens')) return `**Model cevap yazmaya başlamadan sınırına ulaştı.** Bu model önce düşünüyor; izin verilen${maxTokens ? ` ${maxTokens}` : ''} token’ın hepsi düşünmeye (${fmtK(thinkChars)} karakter) gitti, cevaba sıra gelmedi.\n\nNe yapabilirsin:\n- ${raise} ve yeniden gönder,\n- ya da düşünmeyen, daha hızlı bir model seç (“model seç” yaz).`;
   if (thinkChars > 0) return `**Model düşündü (${fmtK(thinkChars)} karakter) ama cevap yazmadı.** Soruyu yeniden gönder; sürerse başka bir model seç (“model seç” yaz).`;
   if (f === 'length' || f === 'max_tokens') return `**Cevap sınırı doldu ama metin gelmedi.** ${raise} ve yeniden gönder.`;

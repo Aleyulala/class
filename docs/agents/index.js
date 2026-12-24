@@ -86,9 +86,9 @@ async function boot() {
     if (text.length > 5000 || /\.(csv|json|html|txt|md)$/i.test(artifact.filename || '')) {
       const blob = new Blob([text], { type: artifact.mime || 'text/plain' });
       await bridge.chatFiles(`${job.title} · çıktı`, [{ name: artifact.filename || 'class-output.txt', blob, size: blob.size }], 'Ajan');
-      return { text: `**${job.title}**\n\nÇıktı hazır: ${artifact.filename || 'class-output.txt'}` };
+      return { text: `**${job.title}**\n\n${artifact.why ? artifact.why + '\n\n' : ''}Çıktı hazır: ${artifact.filename || 'class-output.txt'}` };
     }
-    return { text: `**${job.title}**\n\n${text}` };
+    return { text: `**${job.title}**\n\n${artifact.why ? artifact.why + '\n\n' : ''}${text}` };
   };
 
   let running = false;
