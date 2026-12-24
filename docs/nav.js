@@ -63,11 +63,13 @@ function scrollable(from) { let n = from; while (n && n !== document.body) { con
 
 /* ---- geri / kısayollar ---- */
 function click(sel) { const e = $(sel); if (e && !e.hidden && !e.disabled) { e.click(); return true; } return false; }
+/* Pencere sayılmayan küçük açılırlar: menü, +, Görünüm, tema rengi, Çeviri, Yazarlar, tepki ve kaynak balonu */
+const POPS = '.menu, #plusPop:not([hidden]), .aprPop, .tcPop, .popX, .rxBub, .chatBub';
 /** En üstteki açık katmanı kapatır (vitrin, oynatıcı, menü, pencere, sohbet listesi, alttan sayfa). Dönen: kapattıysa true. */
 function closeLayer() {
   if (window.classVitrin?.back()) return true; /* ana sayfa fotoğraf vitrini (tam ekran) kapanır */
   if (window.classPlayer?.back()) return true; /* tam ekran oynatıcı: ses/video kayan pencereye küçülür */
-  if ($('.menu')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; }
+  if ($(POPS)) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; } /* her biri kendi Esc'ini dinler */
   const dlg = [...document.querySelectorAll('dialog[open]')].pop(); if (dlg) { dlg.close(); return true; }
   if (window.defterGen?.back()) return true; /* telefonda açık sohbet listesi */
   if (window.defterShell?.closeMenu?.()) return true; /* sol çekmece */
@@ -118,7 +120,7 @@ document.addEventListener('keydown', (ev) => {
   S.pointer = false;
   const now = Date.now(); if (now - S.last < CFG.keyRepeat) return;
   if (DIRS[k]) { if (a && /^(SELECT)$/.test(a.tagName)) return; ev.preventDefault(); S.last = now; move(DIRS[k]); return; }
-  if (k === 'Backspace' || (k === 'Escape' && !document.querySelector('dialog[open]') && !$('.menu'))) { if (goBack()) ev.preventDefault(); return; }
+  if (k === 'Backspace' || (k === 'Escape' && !document.querySelector('dialog[open]') && !$(POPS))) { if (goBack()) ev.preventDefault(); return; }
   if ((k === 'Enter' || k === ' ') && a && a !== document.body && /^(A|BUTTON|SUMMARY|INPUT)$/.test(a.tagName)) return; // yerel davranış
   if (k === 'Enter' || k === ' ') { if (S.cur) { ev.preventDefault(); activate(); } return; }
   if (document.querySelector('dialog[open]') && k !== '?') return;

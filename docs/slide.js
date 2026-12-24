@@ -126,10 +126,10 @@ function hubSheet() {
     if (!sheet.classList.contains('on')) H.home = id === 'tools'; else if (id === 'tools') H.home = true;
     if (id === 'sources') H.home = false;
     giveBack(); H.cur = id; document.body.dataset.hs = id;
-    const src = id === 'sources', list = id === 'tools';
-    sheet.dataset.v = src ? 'sources' : list ? 'tools' : 'hub'; sheet.setAttribute('aria-label', src ? 'Kaynaklar' : list ? 'Stüdyo' : 'Stüdyolar');
+    const src = id === 'sources', list = id === 'tools', srcT = document.body.classList.contains('gen') ? 'Dosyalar' : 'Kaynaklar';
+    sheet.dataset.v = src ? 'sources' : list ? 'tools' : 'hub'; sheet.setAttribute('aria-label', src ? srcT : list ? 'Stüdyo' : 'Stüdyolar');
     homeB.hidden = src || list || !H.home;
-    barT.textContent = src ? '#Kaynaklar' : list ? '#Stüdyo' : '#' + (P().find((x) => x.id === id)?.title || 'Stüdyolar');
+    barT.textContent = src ? '#' + srcT : list ? '#Stüdyo' : '#' + (P().find((x) => x.id === id)?.title || 'Stüdyolar');
     let pe;
     if (list) pe = toolsList() || el('div', { className: 'hsSrcNotes' }, lend('panelSources'));
     else if (src) pe = el('div', { className: 'hsSrcNotes' }, lend('panelSources')); /* Notlar #panelSources'ın içinde */

@@ -748,8 +748,15 @@ function renderJobs() {
     el('span', { className: 'spT' }, el('b', { textContent: j.name }), el('small', { textContent: j.msg })))));
 }
 const setSrcQuery = (v) => { srcQuery = v; const i = $('#srcQ'); if (i && i.value !== v) i.value = v; renderSources(); };
+/* Genel sohbette aynı sayfanın adı Dosyalar'dır: düğmesi ve yazılı cevaplar da öyle der */
+function srcWords(W) {
+  const p = $('#panelSources'); if (p.dataset.w === W.n) return; p.dataset.w = W.n; const file = W.n === 'dosya';
+  for (const e of [p, $('#srcList')]) e.setAttribute('aria-label', W.S); p.querySelector('h2').textContent = W.S;
+  $('#addFile span').textContent = file ? 'Dosya ekle' : 'Kaynak ekle'; $('#srcHint b').textContent = `Henüz ${W.n} yok`;
+  $('#srcQ').placeholder = `${W.S}da ara`; $('#srcQ').setAttribute('aria-label', `${W.S}da ara (ad, yazar, yıl, dergi, DOI)`);
+}
 function renderSources() {
-  const ul = $('#srcList');
+  const ul = $('#srcList'), W = srcSay(); srcWords(W);
   if (srcQueryNb !== (nb?.id ?? null)) { srcQueryNb = nb?.id ?? null; srcQuery = ''; const i = $('#srcQ'); if (i) i.value = ''; }
   const had = ul.contains(document.activeElement) ? document.activeElement : null, focusId = had?.closest('li')?.dataset.id, focusCls = had?.className;
   const q = srcQuery.trim(), shown = q ? sources.filter((s) => srcMatch(s, q)) : sources;
@@ -760,14 +767,14 @@ function renderSources() {
   rows.unshift(...busy.map(srcPendRow));
   if (q && !shown.length) {
     const clr = el('button', { type: 'button', textContent: 'Aramayı temizle' }); clr.onclick = () => { setSrcQuery(''); $('#srcQ')?.focus(); };
-    rows.push(el('li', { className: 'srcNone', role: 'status' }, el('span', { textContent: `“${q}” ile eşleşen kaynak yok.` }), clr));
+    rows.push(el('li', { className: 'srcNone', role: 'status' }, el('span', { textContent: `“${q}” ile eşleşen ${W.n} yok.` }), clr));
   }
   ul.replaceChildren(...rows); warmSoon();
   ul.setAttribute('aria-busy', String(busy.length > 0));
   /* yeniden çizimde odak kaybolmasın (klavyeyle seçip geçerken) */
   if (focusId) ul.querySelector(`li[data-id="${CSS.escape(focusId)}"] ${focusCls?.includes('chk') ? 'input.chk' : focusCls?.includes('sMore') ? '.sMore' : '.sOpen'}`)?.focus({ preventScroll: true });
   const on = enabledSources().length;
-  $('#srcCount').textContent = q ? `${shown.length}/${sources.length} kaynak` : `${sources.length} kaynak · ${on} seçili`;
+  $('#srcCount').textContent = q ? `${shown.length}/${sources.length} ${W.n}` : `${sources.length} ${W.n} · ${on} seçili`;
   $('#srcHint').hidden = sources.length > 0 || busy.length > 0;
   $('#srcTools').hidden = !sources.length;
   const sa = $('#panelSources .selall'); sa.hidden = !shown.length;
@@ -1253,7 +1260,7 @@ function paneCard(m, kind, pg = curPage()) {
   card.dataset.mid = m.id;
   card.append(cardHead(who, m.role, m.at));
   card.append(el('div', { className: 'pcBadges' }, el('span', { className: 'pcPage', textContent: topicLabel(pg.title), title: pg.cur ? 'Açık sohbet' : pg.title }),
-    el('span', { className: 'pcType', textContent: r ? 'Yanıt' : 'Ana Yorum' }), m.rx ? el('span', { className: 'pcRx', textContent: m.rx }) : '', m.pin ? el('span', { className: 'pcPin', title: 'Sabitlendi', innerHTML: IC.star }) : ''));
+    r || !nb?.general ? el('span', { className: 'pcType', textContent: r ? 'Yanıt' : 'Ana Yorum' }) : '', m.rx ? el('span', { className: 'pcRx', textContent: m.rx }) : '', m.pin ? el('span', { className: 'pcPin', title: 'Sabitlendi', innerHTML: IC.star }) : ''));
   if (kind === 'act' && r) { /* yanıtın kime olduğu (XML: .btt-activity-quote-ref) */
     const to = m.reply && m.reply.id !== r && by(m.reply.id) ? by(m.reply.id) : by(r);
     card.append(el('div', { className: 'pcQuote' }, el('span', { innerHTML: IC.reply }), el('b', { textContent: '@' + whoOf(to) + ':' }), el('span', { className: 'pcQTx', textContent: `“${snip(msgPreview(to), 90)}”` })));
@@ -1336,7 +1343,7 @@ function drawPane(box, which, hist) {
     return;
   }
   const had = document.activeElement?.classList?.contains('pnQ') && document.activeElement.closest('#chPane');
-  const input = el('input', { type: 'search', className: 'pnQ', placeholder: act ? 'Yazar, sayfa veya mesaj ara…' : 'Konularda veya başlıklarda ara…', ariaLabel: act ? 'Aktivitelerde ara' : 'Konularda ara', autocomplete: 'off', value: paneQ[which] });
+  const input = el('input', { type: 'search', className: 'pnQ', placeholder: act ? (nb?.general ? 'Mesajlarda ara' : 'Yazar, sayfa veya mesaj ara…') : 'Konularda veya başlıklarda ara…', ariaLabel: act ? 'Aktivitelerde ara' : 'Konularda ara', autocomplete: 'off', value: paneQ[which] });
   const list = el('div', { className: 'pnList' });
   const more = el('button', { type: 'button', className: 'pnMore', textContent: 'Daha fazla göster' });
   const none = el('p', { className: 'pnNone muted', textContent: act ? 'Aramanızla eşleşen aktivite bulunamadı.' : 'Aramanızla eşleşen konu bulunamadı.', hidden: true });
