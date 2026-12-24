@@ -2,6 +2,8 @@
    Güvenlik: sohbet kutusuna yapıştırılan API anahtarı keyIn ile yakalanır; anahtar modele gönderilmez,
    sohbet geçmişine yazılmaz, yalnız güvenli karttaki parola alanına taşınır. */
 
+import { fold, isQuestion } from './onboard.js';
+
 export const PROVIDER_IDS = ['gemini', 'openai', 'openrouter', 'groq', 'ollama', 'lmstudio', 'omniroute', 'hf'];
 export const PROVIDER_NAMES = { gemini: 'Gemini', openai: 'OpenAI', openrouter: 'OpenRouter', groq: 'Groq', ollama: 'Ollama', lmstudio: 'LM Studio', omniroute: 'OmniRoute', hf: 'Hugging Face', router: 'Class yönlendirici' };
 const PROVIDER_RX = [
@@ -74,6 +76,13 @@ const MEDIA_RX = [
   ['voice2', 'ikinci\\s+ses(?:i)?'],
   ['voice', '(?:birinci\\s+)?ses(?:i)?'],
 ];
+/* Model / ses adı olamayacak sözler: "ses nedir", "modeli hızlı olsun", "ses gelmiyor". Ada rakam ya da tire şartı konmaz ("nova", "mistral" geçerlidir). */
+const PICK_RX = /^(sec|seceyim|secelim|degistir|degistirelim|degissin|goster|listele|baska|diger|farkli|yeniden|tekrar|yeni|hizli|iyi|akilli|guclu|kucuk|buyuk|hafif|ucuz|ucretsiz|bedava|indir|yukle|guncelle|ayarla)$/;
+const AUTO_RX = /^(sen|kendin|onerilen|otomatik|varsayilan|uygun|en uygun)$/;
+const VOID_RX = /^(ac|kapat|sil|kaldir|kur|kullan|kullanma|ayari|ayarlari|listesi|adi|yok|var|cok|az|o|bu|su|erkek|kadin|kalin|ince|net|sakin|dogal|normal|robot|kaydi|kaydet|kayit|notu|dosyasi|efekti|hizi|tonu|seviyesi|gelmiyor|geliyor|cikmiyor|kisik|yuksek|alcak|duyulmuyor)$/;
+/** Yazılan ad gerçekten bir model / ses adı olabilir mi? Olabilirse sondaki noktalamasız hâli, değilse ''. */
+const nameOf = (x) => { const n = String(x || '').replace(/[.!?,;]+$/, ''), f = fold(n); return /^[\x21-\x7e]+$/.test(n) && !PICK_RX.test(f) && !AUTO_RX.test(f) && !VOID_RX.test(f) ? n : ''; };
+const VOICE_RX = /^(alloy|ash|ballad|coral|echo|fable|nova|onyx|sage|shimmer|verse|marin|cedar|kore|puck|zephyr|charon|fenrir|leda|orus|aoede)$/i;
 const num = (s) => Number(String(s).replace(',', '.'));
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -82,7 +91,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
  * Dönenler: {op:'secret', provider, value} | {op:'key', provider} | {op:'forget', provider} | {op:'provider', provider}
  *  | {op:'model', model} | {op:'imageModel', model} | {op:'show'} | {op:'temperature', value}
  *  | {op:'maxTokens', value} | {op:'persist'} | {op:'media', kind, model} | {op:'base', provider, url}
- *  | {op:'pick'} | {op:'models'}
+ *  | {op:'pick'} | {op:'models'} | {op:'pickModel', cat, auto?} (seçim kartı; auto: önerileni seç)
  */
 export function parseSettingCommand(text) {
   const t = String(text || '').trim();
@@ -99,14 +108,18 @@ export function parseSettingCommand(text) {
     || t.match(new RegExp(`^(.+?)['’]?(?:y?[ae])?\\s+geç${END}`, 'i'))
     || t.match(new RegExp(`^(.+?)\\s+(?:sağlayıcısını|api['’]?sini)\\s+kullan${END}`, 'i'));
   if (m) { const p = findProvider(m[1]); if (p && p !== 'hf' && m[1].split(/\s+/).length <= 3) return { op: 'provider', provider: p }; }
-  m = t.match(new RegExp(`^görsel\\s+model(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(\\S+)(?:\\s+(?:yap|olsun|seç))?${END}`, 'i'));
-  if (m) return /^kapat$/i.test(m[1]) ? { op: 'media', kind: 'image', model: '' } : { op: 'imageModel', model: m[1] };
+  const ask = isQuestion(t);
+  const pick = (cat, w) => { const f = fold(w); return AUTO_RX.test(f) ? { op: 'pickModel', cat, auto: true } : PICK_RX.test(f) ? { op: 'pickModel', cat } : null; };
+  m = !ask && t.match(new RegExp(`^görsel\\s+model(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(\\S+)(?:\\s+(?:yap|olsun|seç))?${END}`, 'i'));
+  if (m) return /^kapat$/i.test(m[1]) ? { op: 'media', kind: 'image', model: '' } : nameOf(m[1]) ? { op: 'imageModel', model: nameOf(m[1]) } : pick('image', m[1]);
   /* ses / yazıya dök modelleri ve iki ses (eskiden Ayarlar'daki API kutusundaydı) */
   for (const [kind, rx] of MEDIA_RX) {
     m = t.match(new RegExp(`^${rx}\\s*(?:[:=]\\s*|\\s+)(\\S+)(?:\\s+(?:yap|olsun|seç))?${END}`, 'i'));
-    if (!m) continue;
-    if (kind.startsWith('voice') && /^(?:aç|kapat|kıs|yükselt|çal|durdur|dinle|artır|azalt)$/i.test(m[1])) return null; /* "sesi kapat" ses ayarı değil */
-    return { op: 'media', kind, model: /^kapat$/i.test(m[1]) ? '' : m[1] };
+    if (!m || ask) continue;
+    const name = nameOf(m[1]);
+    /* ses adı: "sesi nova yap", "ses: Kore". Emir sözü yoksa yalnız bilinen bir ad: "ses dalgaları", "sesi kapat" ses ayarı değil */
+    if (kind.startsWith('voice')) return name && (VOICE_RX.test(name) || /[:=]|\s(?:yap|olsun|seç)[\s.!]*$/i.test(t)) ? { op: 'media', kind, model: name } : null;
+    return /^kapat$/i.test(m[1]) ? { op: 'media', kind, model: '' } : name ? { op: 'media', kind, model: name } : pick('audio', m[1]);
   }
   /* OpenAI uyumlu adres: "ollama adresini http://192.168.1.5:11434/v1 yap", "api adresi: https://…/v1" */
   m = t.match(new RegExp(`^(?:(.{0,30}?)\\s+)?(?:api\\s+|sunucu\\s+)?adres(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(https?:\\/\\/[^\\s]+?)(?:\\s+(?:yap|olsun|kullan))?${END}`, 'i'));
@@ -117,7 +130,8 @@ export function parseSettingCommand(text) {
   if (new RegExp(`^(?:(?:api\\s+)?modelleri(?:mi)?\\s+(?:listele|göster|getir|say)|hangi\\s+modeller\\s+var|model\\s+listesi|bağlantıyı\\s+(?:test\\s+et|dene|sına))${END}`, 'i').test(t)) return { op: 'models' };
   m = t.match(new RegExp(`^(?:sohbet\\s+)?model(?:i|imi)?\\s*(?:[:=]\\s*|\\s+)(\\S+)\\s+(?:yap|olsun|seç)${END}`, 'i'))
     || t.match(new RegExp(`^(?:sohbet\\s+)?model\\s*[:=]\\s*(\\S+)${END}`, 'i'));
-  if (m) return { op: 'model', model: m[1] };
+  if (!ask && m) return nameOf(m[1]) ? { op: 'model', model: nameOf(m[1]) } : pick('chat', m[1]);
+  if (!ask && new RegExp(`^(?:sohbet\\s+)?model(?:i|imi|ini)?\\s+(?:seç|değiştir)${END}`, 'i').test(t)) return { op: 'pickModel', cat: 'chat' };
   if (new RegExp(`^(?:ayarlar(?:ım)?(?:ı)?(?:\\s+(?:göster|neler|ne))?|ayarlarımı\\s+göster|hangi\\s+(?:model(?:i)?|sağlayıcı(?:yı)?|motoru?)\\s+kullanıyorum|şu\\s+an(?:ki)?\\s+(?:model|motor)\\s+ne|motor\\s+durumu|bağlı\\s+(?:model|motor)\\s+ne)${END}`, 'i').test(t)) return { op: 'show' };
   m = t.match(new RegExp(`^(?:sıcaklı(?:k|ğı)|temperature)\\s*(?:[:=]\\s*|\\s+)(\\d+(?:[.,]\\d+)?)(?:\\s+(?:yap|olsun))?${END}`, 'i'));
   if (m) return { op: 'temperature', value: clamp(num(m[1]), 0, 2) };

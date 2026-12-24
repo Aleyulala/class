@@ -5947,6 +5947,11 @@ async function settingsSummary() {
     '', 'Yazarak değiştir: “sağlayıcı seç”, “sağlayıcıyı openrouter yap”, “modelleri listele”, “modeli … yap”, “ollama adresini http://… yap”, “görsel modelini … yap”, “ses modelini tts-1 yap”, “sesi nova yap”, “ikinci sesi onyx yap”, “yazıya dök modelini whisper-1 yap”, “gemini anahtarımı kaydet”, “anahtarımı sil”, “sıcaklığı 0.5 yap”, “yanıt uzunluğunu 1200 yap”, “kalıcı depolamayı aç”.'].join('\n');
 }
 /** Ayar komutu mu? Öyleyse uygular, sonucu sohbete yazar (anahtar asla yazılmaz). */
+/* "modeli değiştir", "görsel modeli seç": seçim kartı; "modeli sen seç": karttaki önerilen */
+async function pickModelCmd(c, t) {
+  if (nb) userSaid(t); window.defterModels?.open(c.cat, { task: { chat: 'Sohbet', image: 'Görsel', audio: 'Ses' }[c.cat] || '' });
+  const r = c.auto && nb ? await window.defterModels?.answer?.('sen seç') : ''; if (r) classSay(r, 'Model');
+}
 function settingsCmd(t) {
   const c = parseSettingCommand(t); if (!c) return false;
   clearQ();
@@ -5954,6 +5959,7 @@ function settingsCmd(t) {
   if (c.op === 'key') { keyCard(c.provider, '', t); return true; }
   if (c.op === 'pick') { providerCard(t); return true; }
   if (c.op === 'models') { modelsCard(t); return true; }
+  if (c.op === 'pickModel' && !(c.auto && c.cat === 'chat' && engine.kind === 'openai')) { pickModelCmd(c, t); return true; }
   const say = (fn) => {
     if (!nb) { toast('Ayarları sohbetten değiştirmek için önce bir not defteri aç.'); return true; }
     chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: t });
@@ -5964,6 +5970,12 @@ function settingsCmd(t) {
   switch (c.op) {
     case 'forget': return say(() => forgetKey(c.provider));
     case 'show': return say(settingsSummary);
+    case 'pickModel': return say(() => { /* "modeli sen seç": bağlı sağlayıcının önerilen modeli */
+      const best = routerOn() ? 'auto' : presetOf(curProvider())?.model; if (!best) { setTimeout(() => window.defterModels?.open('chat', { task: 'Sohbet' }), 0); return 'Bu sağlayıcı için hazır bir önerim yok; aşağıdan seç.'; }
+      if (CFG.api.model === best) return `Zaten önerdiğim modeldesin: **${best}**.`;
+      if (routerOn()) routerApply(best); else { CFG.api.model = best; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx); }
+      return `Sohbet modeli **${best}** oldu (${provName(curProvider())}).`;
+    });
     case 'provider': if (c.provider === 'omniroute') { omniWizard({ said: t, direct: true }); return true; } return say(() => {
       const p = presetOf(c.provider); const key = CFG.apiKeys?.[c.provider] || (CFG.api.provider === c.provider ? CFG.api.key : '');
       if (p.key && !key) { setTimeout(() => keyCard(c.provider), 0); return `${provName(c.provider)} için kayıtlı anahtar yok; aşağıdaki karta yapıştır.`; }
