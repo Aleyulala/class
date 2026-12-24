@@ -32,6 +32,18 @@ export function parseJson(text) {
   try { return JSON.parse(t); } catch { return JSON.parse(t.replace(/,\s*([}\]])/g, '$1')); }
 }
 
+/** Doğru şıkkın sırası. Şema 0-3 ister; küçük modeller şıkkın kendisini ("Mitokondri"), harfini ("B", "B)") ya da 1'den sayılmış sırasını yazabiliyor.
+    → { i, num }: num, 1'den sayılmış olabilecek yalın sayı demektir; anlaşılamazsa i = -1. */
+export function answerIndex(raw, options) {
+  if (Number.isInteger(raw)) return { i: raw, num: true };
+  const key = (v) => str(v, 200).toLocaleLowerCase('tr').replace(/^\(?([a-d]|[1-4])[).:]\s+/, '').replace(/[.\s]+$/, '');
+  const s = str(raw, 200); if (!s) return { i: -1 };
+  const same = options.findIndex((o) => o.toLocaleLowerCase('tr') === s.toLocaleLowerCase('tr')); if (same >= 0) return { i: same };
+  const hit = options.map(key).reduce((a, o, k) => (o === key(s) ? [...a, k] : a), []); if (hit.length === 1) return { i: hit[0] };
+  if (/^\d+$/.test(s)) return { i: Number(s), num: true };
+  const L = s.match(/^\(?([A-Da-d])(?=$|[).:\s-])/); return { i: L ? L[1].toUpperCase().charCodeAt(0) - 65 : -1 };
+}
+
 export function normalize(type, d) {
   const title = str(d.title, 90) || TYPES[type].label;
   if (type === 'podcast') {
@@ -54,12 +66,14 @@ export function normalize(type, d) {
     if (cards.length < 2) throw new Error('Yeterli kart üretilemedi');
     return { title, cards };
   }
-  const questions = arr(d.questions).map((q) => {
+  const rows = arr(d.questions).map((q) => {
     const options = arr(q.options).map((o) => str(o, 160)).filter(Boolean).slice(0, 4);
-    let answer = Number.isInteger(q.answer) ? q.answer : parseInt(q.answer, 10);
-    if (!(answer >= 0 && answer < options.length)) answer = 0;
-    return { q: str(q.q, 260), options, answer, explanation: str(q.explanation, 260) };
-  }).filter((q) => q.q && q.options.length >= 2).slice(0, 10);
+    return { q: str(q.q, 260), options, raw: answerIndex(q.answer, options), explanation: str(q.explanation, 260) };
+  }).filter((q) => q.q && q.options.length >= 2);
+  /* sayılar 1'den başlıyorsa (hiç 0 yok ve biri şık sayısına eşit) hepsi bir eksiltilir */
+  const nums = rows.filter((q) => q.raw.num).map((q) => [q.raw.i, q.options.length]), one = nums.length && nums.every(([i]) => i !== 0) && nums.some(([i, n]) => i === n);
+  const questions = rows.map(({ raw, ...q }) => ({ ...q, answer: raw.num && one ? raw.i - 1 : raw.i })).filter((q) => q.answer >= 0 && q.answer < q.options.length) /* cevabı anlaşılamayan soru atılır: A doğru sayılmaz */
+    .map((q) => ({ q: q.q, options: q.options, answer: q.answer, explanation: q.explanation })).slice(0, 10);
   if (questions.length < 1) throw new Error('Yeterli soru üretilemedi');
   return { title, questions };
 }

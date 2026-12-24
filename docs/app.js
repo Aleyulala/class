@@ -128,7 +128,7 @@ const KIC = {
   file: sic('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
 };
 const noteIc = (n) => SIC[NOTE_IC[n.icon]] || SIC.note;
-const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); kids.flat().forEach((k) => e.append(k)); return e; };
+const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); kids.flat().forEach((k) => { if (k != null && k !== false) e.append(k); }); return e; }; /* boş alan (null) yazı olarak görünmez */
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 const params = new URLSearchParams(location.search);
 const MOBILE = matchMedia('(pointer: coarse)').matches || innerWidth <= 900 || (navigator.deviceMemory && navigator.deviceMemory <= 4);
@@ -621,7 +621,12 @@ function abortTasks(reason = 'Kullanıcı durdurdu') {
   return true;
 }
 const enabledSources = () => sources.filter((s) => s.enabled !== false);
-const budgetChars = (reserve = 0) => Math.max(1500, Math.round((engine.nctx - 900) * 2.4) - reserve);
+/* Çevrimiçi modelin okuyabildiği metin telefonun belleğine bağlı değildir (CFG.ctx telefonda 2048: cihazda çalışan model belleğe sığsın diye).
+   Kaynakla çalışan işlerde sağlayıcının sınırı izin verdiği kadar gider; ücretsiz sınırı dar olanlarda (Groq, Cerebras…) 8K'da kalınır. */
+const CLOUD_CTX = { gemini: 32768, openai: 32768, anthropic: 32768, deepseek: 32768, xai: 32768, mistral: 32768, openrouter: 16384 };
+const remoteApi = () => engine.kind === 'openai' && !isLocalBase(CFG.api.base);
+const ctxNow = () => (remoteApi() && CFG.ctx === CFG_DEF.ctx ? Math.max(engine.nctx, CLOUD_CTX[CFG.api.provider] || 8192) : engine.nctx);
+const budgetChars = (reserve = 0) => Math.max(1500, Math.round((ctxNow() - 900) * 2.4) - reserve);
 
 /* ---------------- Görünüm ---------------- */
 /* Kaynak kartı: tür rengindeki simge, ad, alt satırda (varsa) yazar-yıl, alan adı/tür ve boyut; karta dokununca kaynak okunur.
@@ -1460,10 +1465,10 @@ function slidesNode(m) {
   wrap.append(el('div', { className: 'sldHd' }, el('span', { className: 'tIc', innerHTML: SIC[o.type] || '' }), el('b', { textContent: o.title }), el('small', { textContent: `${T.label} · ${sl.length} slayt` })));
   const track = el('div', { className: 'sldTrack', tabIndex: 0, role: 'group', ariaLabel: 'Slaytlar: sağa sola kaydırın' });
   sl.forEach((s) => {
-    const c = el('div', { className: 'sldCard' }, el('span', { className: 'sldK', textContent: s.k }), el('b', { className: 'sldT', textContent: s.t }));
+    const c = el('div', { className: 'sldCard' }, el('span', { className: 'sldK', textContent: s.k }), el('b', { className: 'sldQ', textContent: s.t }));
     if (s.flip) { const back = el('p', { className: 'sldS', textContent: s.s, hidden: true }); c.append(back, el('button', { type: 'button', className: 'sldBtn', textContent: 'Cevabı göster', onclick: (e) => { back.hidden = !back.hidden; e.currentTarget.textContent = back.hidden ? 'Cevabı göster' : 'Gizle'; } })); }
     else if (s.s) c.append(el('p', { className: 'sldS', textContent: s.s }));
-    if (s.list) c.append(el('ul', { className: 'sldL' }, ...s.list.map((x) => el('li', { textContent: x }))));
+    if (s.list) c.append(el('ul', { className: 'sldUl' }, ...s.list.map((x) => el('li', { textContent: x }))));
     if (s.opts) { const ex = el('p', { className: 'sldS', hidden: true, textContent: s.ex || '' }); c.append(el('div', { className: 'sldO' }, ...s.opts.map((t, j) => el('button', { type: 'button', textContent: t, onclick: (e) => { const row = e.currentTarget.parentElement; row.querySelectorAll('button').forEach((b, x) => { b.disabled = true; b.classList.toggle('ok', x === s.ans); }); if (j !== s.ans) e.currentTarget.classList.add('bad'); ex.hidden = !s.ex; } }))), ex); }
     track.append(c);
   });
@@ -5138,14 +5143,14 @@ function routeMediaApi() {
 }
 function routerApply(route) {
   const r = RT(); if (route) r.route = route;
-  if (CFG.api.provider !== ROUTER_ID) r.prev = { api: { ...CFG.api }, engine: CFG.engine, kind: engine.kind, label: engine.label || '' };
+  if (CFG.api.provider !== ROUTER_ID) r.prev = { api: { ...CFG.api }, engine: CFG.engine, kind: engine.kind, label: engine.label || '', nctx: engine.nctx };
   r.configured = true;
   CFG.api = { provider: ROUTER_ID, base: ROUTER_BASE, key: '', model: r.route }; CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx);
 }
 function routerOff() {
   const p = RT().prev;
   if (p?.api?.provider && p.api.provider !== ROUTER_ID && p.api.base && p.engine === 'openai') { CFG.api = { ...p.api }; CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx); return `Yönlendirici kapandı; sohbet yeniden **${provName(CFG.api.provider)} · ${CFG.api.model || '—'}** ile çalışıyor.`; }
-  if (p?.kind === 'wllama' && engine.wllama) { CFG.engine = 'wllama'; saveCfg(); setEngine('wllama', p.label, engine.nctx); return `Yönlendirici kapandı; sohbet yeniden **${p.label.replace(/^.*? · /, '') || 'tarayıcıdaki model'}** ile çalışıyor.`; }
+  if (p?.kind === 'wllama' && engine.wllama) { CFG.engine = 'wllama'; saveCfg(); setEngine('wllama', p.label, p.nctx || CFG.ctx); return `Yönlendirici kapandı; sohbet yeniden **${p.label.replace(/^.*? · /, '') || 'tarayıcıdaki model'}** ile çalışıyor.`; }
   if (p?.kind === 'server') { CFG.engine = 'server'; saveCfg(); setEngine('server', p.label, CFG.ctx); return 'Yönlendirici kapandı; sohbet yeniden yerel sunucuyla çalışıyor.'; }
   const id = routeConnected().find((x) => presetOf(x)?.key);
   if (id) { useProvider(id, provKeys(id)[0]); return `Yönlendirici kapandı; sohbet **${provName(id)} · ${CFG.api.model || '—'}** ile çalışıyor.`; }
@@ -6728,7 +6733,7 @@ async function upsertSource(title, text) {
 async function addSourceExt(title, text, kind, lang, extra) { if (!nb) throw new Error('Önce bir not defteri açın.'); return addSource(title, text, kind, lang, extra); }
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
-function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
+function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = remoteApi() && nctx === CFG_DEF.ctx ? Math.max(nctx, 8192) : nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
 window.defterApp = { chatBox: () => chatScr(), mediaApi: () => (CFG.api.provider === ROUTER_ID ? routeMediaApi() : null), router: { on: () => routerOn(), state: () => RS, cfg: () => RT() }, pickProvider: () => { if (!nb) return false; providerCard(); return true; }, modelPickCard, onboard: { start: (o) => startOnboarding(o), alive: () => onbAlive(), answer: (t) => onbAnswer(t) }, askInstall, onModelLoad: (f) => { dlSubs.add(f); return () => dlSubs.delete(f); }, downloads: { add: (id, o) => downloadPreset(id, o), use: (id) => usePreset(id), cancel: (jid) => DLQ.cancel(jid), get: (jid) => DLQ.get(jid), list: () => DLQ.list(), on: (f) => DLQ.on(f), whenDone: (jid) => DLQ.whenDone(jid), cached: (force) => cachedModelMap(force), presetCached: (id) => presetCached(PRESETS.find((x) => x.id === id)), job: presetJob, webImage: { add: (o) => downloadWebImage(o), use: () => useWebImage(), cached: () => webImgCached(), job: WEBIMG_JOB } }, noteText,
   /* Model seçimindeki "Bağla / Geç": anahtar yoksa güvenli anahtar kartı, varsa doğrudan geçiş (sonuç sohbete yazılır) */
   connectProvider: (id) => {

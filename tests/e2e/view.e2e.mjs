@@ -105,6 +105,29 @@ test('Sohbetin görünürlüğü', opt, async (t) => {
     assert.deepEqual(A.errs, []); await A.ctx.close();
   });
 
+  await t.test('quiz ve zihin haritası kartı iki temada da okunur', async () => {
+    for (const theme of ['light', 'dark']) {
+      const A = await open(browser, base, { theme }); const id = await A.newNb();
+      await A.page.evaluate(async (nbId) => {
+        const D = window.defterApp.db; window.defterApp.goHome(); await new Promise((r) => setTimeout(r, 250));
+        await D.put('outputs', { id: 'o1', nbId, type: 'quiz', title: 'Hücre', at: 1, data: { title: 'Hücre', questions: [{ q: 'Enerji üreten organel hangisidir?', options: ['Ribozom', 'Mitokondri', 'Golgi', 'Koful'], answer: 1, explanation: 'ATP üretir.' }] } });
+        await D.put('outputs', { id: 'o2', nbId, type: 'map', title: 'Hücre', at: 2, data: { title: 'Hücre', branches: [{ title: 'Organeller', children: ['Mitokondri enerji üretir', 'Ribozom protein üretir'] }, { title: 'Zar', children: ['Seçici geçirgen'] }] } });
+        await D.set('chat:' + nbId, [{ id: 'k1', role: 'user', cmd: true, at: 1, text: 'quiz hazırla' }, { id: 'k2', role: 'assistant', kind: 'slides', outId: 'o1', at: 2, text: 'Hücre (Quiz)' }, { id: 'k3', role: 'assistant', kind: 'slides', outId: 'o2', at: 3, text: 'Hücre (Zihin haritası)' }]);
+        await window.defterApp.openNb(nbId);
+      }, id);
+      if (phone) await A.page.evaluate(() => window.defterApp.setTab?.('chat')); await A.page.waitForSelector('#msgs .sldCard'); await A.page.waitForTimeout(500);
+      const r = await A.page.evaluate(() => {
+        const rgb = (c) => (c.startsWith('color(srgb') ? c.match(/[\d.]+/g).slice(0, 3).map((v) => v * 255) : c.match(/[\d.]+/g).slice(0, 3).map(Number));
+        const lum = (c) => { const m = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+        const bgOf = (n) => { for (let e = n; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c && !/^rgba\(.*, 0\)$|transparent/.test(c)) return c; } return 'rgb(255,255,255)'; };
+        const con = (n) => { const x = lum(getComputedStyle(n).color), y = lum(bgOf(n)); return Math.round(((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)) * 10) / 10; };
+        const li = [...document.querySelectorAll('#msgs .sldCard ul li')].slice(0, 2).map((n) => n.getBoundingClientRect());
+        return { con: [...document.querySelectorAll('#msgs .sldCard b, #msgs .sldCard li, #msgs .sldCard button')].map(con).sort((a, b) => a - b)[0], list: li.length === 2 && li[1].top >= li[0].bottom - 1 && li[0].width > 100 };
+      });
+      assert.ok(r.con >= 4.5, `${theme}: en düşük karşıtlık ${r.con}`); assert.ok(r.list, `${theme}: maddeler alt alta`); assert.deepEqual(A.errs, []); await A.ctx.close();
+    }
+  });
+
   await t.test('yardım kartı başından, ana sayfadaki + balonu tümüyle görünür', async () => {
     const A = await open(browser, base, phone ? { w: 360, h: 640 } : { w: 1100, h: 640 }); await A.newNb(talk(3)); await A.say('yardım'); await A.page.waitForSelector('#msgs .hpCard'); await A.page.waitForTimeout(500);
     const top = await A.page.evaluate(() => { const t = document.querySelector('#msgs .hpTabs').getBoundingClientRect(), c = document.querySelector('#composer').getBoundingClientRect(), b = window.defterApp.chatBox().getBoundingClientRect(); return { over: Math.round(t.top - b.top), under: Math.round(c.top - t.bottom) }; });

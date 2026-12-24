@@ -49,7 +49,7 @@ function items(id) {
     { id: 'max', label: 'En uzun cevap', say: ['en uzun cevap', 'cevap uzunlugu', 'yanit uzunlugu', 'cevap uzunlugunu', 'yanit uzunlugunu', 'token', 'max token'], cur: () => C.maxTokens, num: [128, 4096], fmt: (v) => `${v} token`, hint: '128 ile 4096 arası bir sayı da yazabilirsin.',
       choices: [[512, 'Kısa (512 token)', ['kisa']], [1024, 'Orta (1024 token)', ['orta']], [2048, 'Uzun (2048 token)', ['uzun']], [4096, 'Çok uzun (4096 token)', ['cok uzun']]],
       set: (v) => { C.maxTokens = Math.round(v); X.saveCfg(); } },
-    { id: 'ctx', label: 'Bağlam (sunucu / API)', say: ['baglam', 'context', 'baglam boyutu'], cur: () => C.ctx, hint: 'Daha çok kaynak parçası sığar; model desteklemeli.',
+    { id: 'ctx', label: 'Bağlam (sunucu / API)', say: ['baglam', 'context', 'baglam boyutu'], cur: () => { const e = X.engine(); return ['server', 'openai'].includes(e.kind) ? e.nctx : C.ctx; }, hint: 'Daha çok kaynak parçası sığar; model desteklemeli.',
       choices: [[4096, '4K', ['4k', '4096']], [8192, '8K', ['8k', '8192']], [16384, '16K', ['16k', '16384']], [32768, '32K', ['32k', '32768']]],
       set: (v) => { C.ctx = v; X.saveCfg(); const e = X.engine(); if (['server', 'openai'].includes(e.kind)) e.nctx = v; } },
     { id: 'sys', label: 'Ek talimat', say: ['ek talimat', 'talimat', 'sistem talimati', 'sistem'], sub: () => (C.sys ? `şu an: “${C.sys.length > 40 ? C.sys.slice(0, 38) + '…' : C.sys}”` : 'şu an yok'), flow: sysFlow },
