@@ -796,7 +796,7 @@ function openNote(n) {
   if (!dlg.open) dlg.showModal();
 }
 function noteToChat(n) { chat.push({ id: uid(), role: 'assistant', text: `**${n.icon || '📝'} ${n.title}**\n\n${n.text}`, at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
-function outToChat(o) { chat.push({ id: uid(), role: 'assistant', kind: 'slides', outId: o.id, text: `${TYPES[o.type].emoji} ${o.title} (${TYPES[o.type].label})`, at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
+function outToChat(o) { chat.push({ id: uid(), role: 'assistant', ...richMsg(o), at: Date.now() }); renderChat(); persistChat(); setTab('chat'); }
 let foldOld = true; /* sıkıştırılmış sohbette özetten önceki mesajlar katlı mı (yalnız görünüm; "Sohbeti sıkıştır" bölümü) */
 const longHint = new Set(); /* "sohbet uzadı" ipucu defter başına bir kez */
 /* katlamanın başladığı yer: özetten önceki son iki içerik mesajı (soru + cevap) görünür kalır; önceki bir özet varsa ondan öncesi katlıdır */
@@ -1482,20 +1482,34 @@ function slidesFor(o) {
   if (o.type === 'podcast') return d.turns.map((t) => ({ k: t.speaker, t: t.text }));
   return d.branches.map((b) => ({ k: 'Dal', t: b.title, list: b.children }));
 }
+const sldAt = new Map(); /* mesaj → açık duran kart: yeniden çizilince (yeni mesaj) başa dönmesin */
 function slidesNode(m) {
   const o = outputs.find((x) => x.id === m.outId); const wrap = el('div', { className: 'sld' });
   if (!o) { wrap.append(el('div', { className: 'sldGone', textContent: 'Bu çıktı silinmiş.' })); return wrap; }
+  { const full = richMsg(o); if ((m.text || '').length < full.text.length) m.text = full.text; m.title ||= full.title; } /* eski kartlarda ve ajanın yazdıklarında yalnız başlık var */
   const T = TYPES[o.type]; const sl = slidesFor(o);
-  wrap.append(el('div', { className: 'sldHd' }, el('span', { className: 'tIc', innerHTML: SIC[o.type] || '' }), el('b', { textContent: o.title }), el('small', { textContent: `${T.label} · ${sl.length} slayt` })));
+  wrap.append(el('div', { className: 'sldHd' }, el('span', { className: 'tIc', innerHTML: SIC[o.type] || '' }), el('b', { textContent: o.title }), el('small', { textContent: `${T.label} · ${sl.length} slayt` }),
+    el('button', { type: 'button', className: 'btn sm sldGo', textContent: o.type === 'podcast' ? 'Dinle' : 'Aç', title: o.type === 'podcast' ? 'Baştan dinle' : 'Tam ekranda aç', onclick: () => openOutput(o, o.type === 'podcast') })));
   const track = el('div', { className: 'sldTrack', tabIndex: 0, role: 'group', ariaLabel: 'Slaytlar: sağa sola kaydırın' });
-  sl.forEach((s) => {
+  sl.forEach((s, i) => {
     const c = el('div', { className: 'sldCard' }, el('span', { className: 'sldK', textContent: s.k }), el('b', { className: 'sldQ', textContent: s.t }));
     if (s.flip) { const back = el('p', { className: 'sldS', textContent: s.s, hidden: true }); c.append(back, el('button', { type: 'button', className: 'sldBtn', textContent: 'Cevabı göster', onclick: (e) => { back.hidden = !back.hidden; e.currentTarget.textContent = back.hidden ? 'Cevabı göster' : 'Gizle'; } })); }
     else if (s.s) c.append(el('p', { className: 'sldS', textContent: s.s }));
     if (s.list) c.append(el('ul', { className: 'sldUl' }, ...s.list.map((x) => el('li', { textContent: x }))));
-    if (s.opts) { const ex = el('p', { className: 'sldS', hidden: true, textContent: s.ex || '' }); c.append(el('div', { className: 'sldO' }, ...s.opts.map((t, j) => el('button', { type: 'button', textContent: t, onclick: (e) => { const row = e.currentTarget.parentElement; row.querySelectorAll('button').forEach((b, x) => { b.disabled = true; b.classList.toggle('ok', x === s.ans); }); if (j !== s.ans) e.currentTarget.classList.add('bad'); ex.hidden = !s.ex; } }))), ex); }
+    if (s.opts) {
+      const ex = el('p', { className: 'sldS', hidden: true, textContent: s.ex || '' }), row = el('div', { className: 'sldO' });
+      const mark = (j) => { [...row.children].forEach((b, x) => { b.disabled = true; b.classList.toggle('ok', x === s.ans); b.classList.toggle('bad', x === j && j !== s.ans); }); ex.hidden = !s.ex; };
+      /* verilen cevap çıktının kaydında durur: yeni mesajda ve sayfa yenilenince kaybolmaz (silinmiş çıktı yeniden yazılmaz) */
+      row.append(...s.opts.map((t, j) => el('button', { type: 'button', textContent: t, onclick: () => { mark(j); sldAt.set(m.id, i); if (outputs.includes(o)) { (o.ans ||= {})[i] = j; DB.put('outputs', o).catch(() => {}); } } })));
+      if (o.ans?.[i] != null) mark(o.ans[i]);
+      c.append(row, ex);
+    }
     track.append(c);
   });
+  /* kart kaldığı yerden sürer; yenilemeden sonra cevaplanmamış ilk soru açılır */
+  const wide = () => track.children[0].offsetWidth + 10, at = sldAt.get(m.id) ?? (o.ans ? Math.max(0, sl.findIndex((_, k) => o.ans[k] == null)) : 0);
+  if (at) requestAnimationFrame(() => { track.scrollLeft = at * wide(); });
+  track.addEventListener('scroll', () => { if (track.isConnected) sldAt.set(m.id, Math.round(track.scrollLeft / wide())); }, { passive: true });
   const dots = el('div', { className: 'sldDots' }, ...sl.map((_, k) => el('button', { type: 'button', className: k ? '' : 'on', ariaLabel: `Slayt ${k + 1}`, onclick: () => track.children[k].scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' }) })));
   track.addEventListener('scroll', () => { const k = Math.round(track.scrollLeft / (track.children[0].offsetWidth + 10)); [...dots.children].forEach((d, x) => d.classList.toggle('on', x === k)); }, { passive: true });
   wrap.append(track, dots); return wrap;
@@ -2019,9 +2033,9 @@ function compactCmd(ci, said) {
    "son cevabı notlara kaydet": her motorda doğrudan çalışır (eskiden "son cevabı" yazılı bir not açılıyor ya da iş modele kalıyordu).
    "bunu not al" ve adresli kısa mesaj ("https://… ne anlatıyor"): yalnız yalın kipte (küçük yerel model araç kullanamaz: not kaydedemez, sayfa okuyamaz);
    öbür motorlarda "bunu"nun ne olduğuna ve sayfanın okunmasına model kendi araçlarıyla karar verir. */
-/* Yazısı yalnız tek satırlık etiket olan kart mesajları (asıl içerik kartta: görsel, ses, video, slayt, dosya, 3D model): nota yazıya dökülemez.
+/* Yazısı yalnız tek satırlık etiket olan kart mesajları (asıl içerik kartta: görsel, ses, video, içeriği silinmiş çalışma kartı, dosya, 3D model): nota yazıya dökülemez.
    Web araması sonucu dökülebilir (başlık + adres + özet satırları); sonuçsuz arama dökülecek bir şey taşımaz. */
-const cardOnly = (m) => !!(m.kind === 'slides' || m.kind === 'files' || m.kind === 'model3d' || m.m3dInstall || m.img || m.audio || m.video || m.blob || (m.kind === 'web' && !m.web?.length));
+const cardOnly = (m) => !!((m.kind === 'slides' && !/\n/.test(m.text || '')) || m.kind === 'files' || m.kind === 'model3d' || m.m3dInstall || m.img || m.audio || m.video || m.blob || (m.kind === 'web' && !m.web?.length));
 const noteBody = (m) => (m.kind === 'web'
   ? [m.text, ...m.web.map((r, i) => [`${i + 1}. ${r.title || r.url}`, r.title ? r.url : '', String(r.snippet || '').replace(/\s+/g, ' ').trim().slice(0, 300)].filter(Boolean).join('\n   '))].join('\n\n')
   : m.text);
@@ -2284,7 +2298,7 @@ function buildChatMessages(question, { voice, fileCtx, raw = question } = {}) {
   const query = ack ? `${lastA.slice(-300)} ${question}` : question;
   const hint = P.imageHint ? IMAGE_TOOL_HINT : ''; /* küçük modelde görsel isteğini sohbet kutusundaki komut ayrıştırıcısı yakalar */
   /* geçmişte eklenen dosyaların adı da hatırlansın ("o dosyada…") */
-  const hist = pool.map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: ((m.role === 'user' && m.atts?.length ? `[Ekler: ${m.atts.map((a) => a.name).join(', ')}] ` : '') + (m.text || '')).slice(0, P.clip) }));
+  const hist = pool.map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: ((m.role === 'user' && m.atts?.length ? `[Ekler: ${m.atts.map((a) => a.name).join(', ')}] ` : '') + (m.text || '')).slice(0, m.kind === 'slides' && !P.lite ? P.clip * 3 : P.clip) })); /* çalışma kartı bütün gider: “6. soruyu açıkla” son soruyu da bulsun */
   const files = fileCtx ? `\n\nKULLANICININ BU MESAJLA EKLEDİĞİ DOSYALAR (türü dosyanın kendi baytlarından tanındı, uzantıdan değil):\n${fileCtx}\nKullanıcı "bu dosya", "bunu", "ekteki" derse bu dosyaları kastediyor. İçeriği verilmeyen dosyanın içeriğini uydurma; yalnız türünü ve bilinenleri söyle.` : '';
   /* Sıra önemli: sistem notu bağlama sığmazsa sondan kırpılır (fitSystem, fitMessages). Bu yüzden çalışma kuralları, sohbet özeti,
      kullanıcının kendi talimatı ve hafıza başta durur; uzun kaynak parçaları en sonda (önceden talimat ve hafıza sonda kalıp kırpılabiliyordu). */
@@ -2658,8 +2672,13 @@ async function fileContext(files, read) {
   return parts.join('\n');
 }
 $('#fileInput').onchange = async (e) => { const files = [...e.target.files]; e.target.value = ''; await ingestFiles(files); };
-let noteMode = false;
-const openText = (note) => { noteMode = note; $('#textHead').textContent = note ? 'Not oluştur' : 'Metin yapıştır'; $('#textSave').textContent = note ? 'Kaydet' : 'Ekle'; $('#textTitle').value = ''; $('#textBody').value = ''; $('#textErr').hidden = true; $('#textBody').removeAttribute('aria-invalid'); $('#textDlg').showModal(); };
+let noteMode = false, textKey = '';
+/* Esc ya da geri tuşuyla kapanan pencerede yazılan kaybolmaz: aynı defterde aynı pencere açılınca durur. “Vazgeç” ve kayıt temizler. */
+const textDraft = {};
+const openText = (note) => { noteMode = note; textKey = `${note ? 'not' : 'metin'}|${nb?.id || ''}`; const [title, body] = textDraft[textKey] || ['', '']; $('#textHead').textContent = note ? 'Not oluştur' : 'Metin yapıştır'; $('#textSave').textContent = note ? 'Kaydet' : 'Ekle'; $('#textTitle').value = title; $('#textBody').value = body; $('#textErr').hidden = true; $('#textBody').removeAttribute('aria-invalid'); $('#textDlg').showModal(); };
+/* yazıldıkça saklanır: kapanma olayı geç gelir, hemen yeniden açılan pencerede yanlış metni saklayabilirdi */
+$('#textDlg').addEventListener('input', () => { textDraft[textKey] = [$('#textTitle').value, $('#textBody').value]; });
+$('#textDlg button[value="cancel"]').addEventListener('click', () => { delete textDraft[textKey]; });
 $('#addText').onclick = () => openText(false);
 $('#addNote').onclick = () => openText(true);
 $('#addNote2').onclick = () => openText(true);
@@ -2673,7 +2692,7 @@ $('#textSave').onclick = async () => {
   try {
     if (noteMode) await saveNote(t || b.slice(0, 40), b);
     else { const s = await addSource(t || 'Yapıştırılan metin', raw, 'Metin'); if (!s) throw new Error('okunabilir metin bulunamadı'); notify(`“${s.title}” kaynak olarak eklendi.`, { kind: 'ok' }); }
-    $('#textDlg').close();
+    delete textDraft[textKey]; $('#textDlg').close();
   } catch (e) { er.textContent = `Kaydedilemedi: ${e?.message || e}. Metin duruyor; tekrar deneyebilirsin.`; er.hidden = false; }
   finally { btn.disabled = false; btn.textContent = label; }
 };
@@ -4512,6 +4531,13 @@ function redo(t) {
 }
 /* ajanların kapsamadığı stüdyo işleri için açık emirler: "… çiz", "… videosu üret", "web'de … ara" */
 /* Doğal stüdyo emirleri, araç adları, model/sistem ve stüdyo komutlarının tabloları: agents/route.js (Node'da derlemle sınanır). */
+/** “quizi göster / aç”, “sesli özeti dinle”: bu defterde o türde çıktı varsa sonuncusu açılır (modele gitmez, yenisi üretilmez); yoksa hazırlamayı sorar */
+function openLast(t) {
+  const type = outputOpen(t); if (!type) return false;
+  const o = outputs.filter((x) => x.type === type).sort((a, b) => a.createdAt - b.createdAt).pop();
+  if (!o) return want(TYPES[type].label, () => { clearQ(); makeRich(type, t); });
+  clearQ(); openOutput(o, type === 'podcast'); return true;
+}
 function toolCmd(t) {
   const id = toolMatch(t); if (!id) return false;
   const nm = TYPES[id]?.label || STUDIO.find((x) => x.id === id)?.label || 'Araç';
@@ -4656,6 +4682,7 @@ function routeCmd(t) {
   if (sci) return want('Bilimsel araştırma ajanı', () => { clearQ(); sciAsk(t, sci).catch((e) => { if (!nb || /Başka bir işlem/.test(e?.message)) toast(e?.message || 'Araştırma başlatılamadı.'); }); });
   const sf = pending.length ? null : srcFindIntent(t);
   if (sf) return want('Kaynak', () => { clearQ(); findSources(sf.topic, t); });
+  if (!pending.length && openLast(t)) return true;
   if (!pending.length && model3dInstallIntent(t)) return want('3D model', () => { clearQ(); install3D(t); });
   const m3 = pending.length ? null : model3dIntent(t);
   if (m3) return want('3D model', () => { clearQ(); make3D(m3.subject, t); });
@@ -6501,7 +6528,8 @@ async function richCore(type, signal, prog = () => {}) {
   const out = { id: uid(), nbId: nb.id, type, title: '', data: normalize(type, data), createdAt: Date.now() }; out.title = out.data.title;
   outputs.push(out); await DB.put('outputs', out); touchNb(); renderOutputs(); return out;
 }
-const richMsg = (out) => ({ kind: 'slides', outId: out.id, text: `${TYPES[out.type].emoji} ${out.title} (${TYPES[out.type].label})` });
+/* text ekranda görünmez (kart çizilir); kopya, not, sohbet dosyası ve modele giden geçmiş onu okur: “3. soruyu açıkla” çalışsın */
+const richMsg = (out) => ({ kind: 'slides', outId: out.id, title: out.title, text: [`${TYPES[out.type].emoji} ${out.title} (${TYPES[out.type].label})`, outline(out.type, out.data)].filter(Boolean).join('\n\n') });
 async function makeRich(type, said) {
   if (busy || needModel()) return;
   const on = enabledSources(); const T = TYPES[type];
@@ -6585,10 +6613,11 @@ function renderOutputs() {
 }
 
 let vwCleanup = null;
-function openOutput(o) {
+function openOutput(o, play = false) {
   const dlg = $('#vwDlg'); const actions = $('#vwActions'); actions.replaceChildren(); $('#vwBody').replaceChildren(); $('#vwTitle').textContent = o.title;
   vwCleanup?.(); const r = renderOutput(o, actions); actions.prepend(el('button', { className: 'btn sm', type: 'button', textContent: 'Sohbette göster', onclick: () => { dlg.close(); outToChat(o); } })); $('#vwBody').append(r.node); vwCleanup = r.cleanup || null;
   if (!dlg.open) dlg.showModal();
+  if (play) r.play?.();
 }
 $('#vwClose').onclick = () => $('#vwDlg').close();
 $('#vwDlg').addEventListener('close', () => { vwCleanup?.(); vwCleanup = null; });
@@ -6769,11 +6798,13 @@ async function submitText(t, { voice } = {}) {
     /* burada otomatik sıkıştırma başlatılmaz: sesli turların arasına girerdi (sıradaki söz "önceki iş sürüyor" cevabını alır, araya girmek özeti yarıda keserdi).
        Sıra, yazıyla gönderilen ilk sorudan sonra gelir; sesle "sohbeti sıkıştır" demek her zaman çalışır. */
     const m = fresh().reverse().find((x) => x.role !== 'user' && !x.live);
-    return m?.err ? '' : (m?.text || '');
+    return sayOf(m);
   }
   const m = fresh().reverse().find((x) => x.role !== 'user' && !x.live);
-  return m?.err ? '' : (m?.text || '');
+  return sayOf(m);
 }
+/* çalışma kartı sesle baştan sona okunmaz (cevaplar da içinde): yalnız başlığı söylenir */
+const sayOf = (m) => (m?.err ? '' : m?.kind === 'slides' ? String(m.text || '').split('\n')[0] : m?.text || '');
 /* Model seçimi ekranından tarayıcı modeli yükleme: mevcut model penceresinin ilerleme göstergesiyle */
 function loadPreset(id, { inline = false } = {}) {
   const r = document.querySelector(`input[name=preset][value="${id}"]`); if (!r) throw new Error('Model bulunamadı.');

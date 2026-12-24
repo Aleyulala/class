@@ -48,10 +48,9 @@ function snack(text, { kind = 'info', action = null, timeout } = {}) {
 /* ---------- yeni yol: sohbet kutusunun içindeki bildirim satırı ---------- */
 const N = { el: null, dot: null, t: null, a: null, x: null, bar: null, fill: null, cur: null, sticky: new Map(), timer: 0, left: 0, started: 0, shown: '', seq: 0 };
 const cmp = () => document.getElementById('composer');
-/** Sohbet kutusu ekranda mı (telefonda başka sekmede gizlidir, ana sayfada kaydırınca ekrandan çıkar) ve üstünde modal pencere ya da telefondaki
-    alt sayfa (Kaynaklar) yok mu: sayfanın altında kalan bildirim görünmüyor, “Geri al”ına dokunulamıyordu */
+/** Sohbet kutusu ekranda mı (telefonda başka sekmede gizlidir, ana sayfada kaydırınca ekrandan çıkar) ve üstünde modal pencere yok mu */
 export function composerVisible() {
-  const c = cmp(); if (!c || modalOpen() || document.querySelector('.hubSheet.on')) return false;
+  const c = cmp(); if (!c || modalOpen()) return false;
   const r = c.getBoundingClientRect();
   return r.width > 0 && r.height > 0 && r.bottom > 64 && r.top < innerHeight && c.getClientRects().length > 0 && getComputedStyle(c).visibility !== 'hidden';
 }
@@ -135,7 +134,8 @@ function resume() { if (!N.cur) return; clearTimeout(N.timer); N.started = Date.
 export function notify(text, { kind = 'info', action = null, timeout } = {}) {
   text = String(text ?? '').trim();
   if (!text) return { close() {} };
-  if (!composerVisible()) return snack(text, { kind, action, timeout });
+  /* telefonda Kaynaklar alt sayfası açıkken kutu sayfanın arkasındadır: bildirim görünmez, “Geri al”a dokunulamazdı */
+  if (!composerVisible() || document.querySelector('.hubSheet.on')) return snack(text, { kind, action, timeout });
   clearTimeout(N.timer);
   const it = { id: ++N.seq, text, kind, action };
   N.cur = it; N.left = lifetime(kind, action, timeout);

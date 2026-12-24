@@ -183,7 +183,8 @@ test('S9: çalışma kartının içeriği modele, kopyaya ve nota gider; kart a�
     for (const q of QUIZ.questions) { assert.ok(clip.includes(q.q), q.q); assert.ok(clip.includes(q.explanation), q.explanation); }
     await page.evaluate(() => { const m = [...document.querySelectorAll('#msgs .msg')].filter((x) => x.querySelector('.sld')).at(-1); (m.querySelector('.mMore, [aria-label*="seçenek"], [aria-label*="Diğer"], [title="Diğer"]') || m.querySelector('.mAct button:last-child')).click(); });
     await page.click('.menu button:has-text("Nota kaydet")'); await page.waitForTimeout(200);
-    const n = (await rec(page, 'notes')).at(-1); assert.ok(n?.text.includes(last.q) && n.text.includes('Kloroplast'));
+    const n = (await rec(page, 'notes')).at(-1); assert.ok(n?.text.includes(last.q) && n.text.includes('Kloroplast')); assert.equal(n.title, 'Hücre Quiz');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.querySelector('#expChat').click())]); let f = ''; for await (const x of await dl.createReadStream()) f += x; assert.ok(f.includes(last.q) && f.includes(last.explanation), 'sohbet dosyasında sorular var');
   });
   await t.test('verilen cevap yeni mesajda ve sayfa yenilenince kalır', async () => {
     const st = () => page.evaluate(() => [...document.querySelectorAll('#msgs .sld')].at(-1).querySelectorAll('.sldO').values().toArray?.() ? [...[...document.querySelectorAll('#msgs .sld')].at(-1).querySelectorAll('.sldO')].slice(0, 2).map((r) => [...r.children].map((b) => (b.classList.contains('ok') ? 'ok' : b.classList.contains('bad') ? 'bad' : b.disabled ? '-' : '?')).join(' ')) : null);
