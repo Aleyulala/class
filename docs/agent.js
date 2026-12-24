@@ -87,7 +87,7 @@ export function createAgent(d) {
       params: { url: ['string', 'http(s) ile başlayan adres'], add_as_source: ['boolean', 'Kaynak olarak eklensin mi'] }, need: ['url'], avail: () => true,
       run: async ({ url, add_as_source }, x) => {
         const u = str(url, 600).trim(); if (!/^https?:\/\//i.test(u)) return 'Geçerli bir http(s) adresi ver.';
-        const p = await H().gen.page(u);
+        const p = await H().gen.page(u, { signal: x.signal });
         if (add_as_source) { await d.addSource(p.title, `Kaynak: ${u}\n\n${p.text}`, 'Web', '', { silent: true }); x.steps.push(`Kaynak eklendi: ${str(p.title, 60)}`); } else x.steps.push(`Sayfa okundu: ${str(p.title, 60)}`);
         return `${p.title}\n\n${str(p.text, 6000)}`;
       } },

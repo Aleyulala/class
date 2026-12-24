@@ -219,7 +219,7 @@ test('sıra numarası yalnız listedeki madde için: başka bir addan söz eden 
   for (const t of ['1. ünite bitti', '2. bölüm tamamlandı', '3. sınıf bitti', '2. dönem bitti']) assert.equal(done(t), null, t);
 });
 test('"kamera" geçen soru kamerayı açmaz', () => {
-  for (const t of ['kamerayı aç', 'kamera başlat', 'kameraya bak']) assert.equal(parseJarvis(t)?.act, 'camOn', t);
+  for (const t of ['kamerayı aç', 'kamera başlat', 'kameraya bak', 'kamerayı açar mısın', 'kamerayı açabilir misin', 'kamerayı açsana']) assert.equal(parseJarvis(t)?.act, 'camOn', t);
   for (const t of ['kamera açısı nedir', 'kamera açık mı', 'kamera izleme sistemi nasıl kurulur']) assert.notEqual(parseJarvis(t)?.act, 'camOn', t);
 });
 test('hafıza: "unut" yazıldığı gibi arar; kısaltılmış ek başka bilgiyi silmez, belirsizse birden çok sonuç döner', () => {

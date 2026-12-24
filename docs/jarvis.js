@@ -86,7 +86,7 @@ const RULES = [
   ['screenOff', /^(?:ekran(?:ı|ımı)?\s+(?:paylaşımını|paylaşmayı|izlemeyi|izleme)|jarvis(?:\s+modunu|['’]?i)?|paylaşımı|ekran\s+modunu)\s+(?:kapat|bırak|durdur|bitir|sonlandır)$/u],
   ['screenOn', /^(?:ekran(?:ımı|ı)\s+(?:izle|paylaş|gör|takip\s+et|oku|incele)|ekran\s+paylaşım(?:ı|ını)?\s+(?:aç|başlat)|jarvis(?:\s+modunu|['’]?i)?\s+(?:aç|başlat|çalıştır)|ekranıma\s+bak)$/u],
   ['camOff', /^kamera(?:yı)?\s+(?:kapat|durdur|bırak)$/u],
-  ['camOn', /^kamera(?:yı)?\s+(?:aç|başlat|izle)$|^kameraya\s+bak$/u],
+  ['camOn', /^kamera(?:yı)?\s+(?:aç(?:ar\s+mısın|abilir\s+misin|sana|ılsın)?|başlat|izle)$|^kameraya\s+bak$/u],
   ['voiceOff', /^(?:sesli\s+(?:sohbeti?|konuşmayı|modu)|mikrofonu)\s+(?:kapat|bitir|durdur)$/u],
   ['voiceOn', /^(?:sesli\s+(?:sohbeti?|konuşmayı|modu)|mikrofonu)\s+(?:aç|başlat)$|^(?:benimle\s+)?konuşalım$/u],
   ['readLast', /^(?:son\s+)?(?:cevabı|yanıtı|mesajı)\s+(?:sesli\s+)?(?:oku|seslendir|söyle)$|^(?:bunu|onu)\s+sesli\s+oku$/u],

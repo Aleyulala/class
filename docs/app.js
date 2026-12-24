@@ -2,7 +2,7 @@
 // Motor: tarayıcıda wllama (WASM/WebGPU), kendi bilgisayarındaki yerel sunucu ya da seçtiğin OpenAI uyumlu API.
 // Veriler bu cihazda saklanır; yalnızca seçtiğin motora/sunucuya gönderilir.
 
-import { readDoc, toWav16k, DOC_RX, MEDIA_RX } from './extract.js';
+import { readDoc, readText, pdfWhy, pdfScanned, toWav16k, chunkText, DOC_RX, MEDIA_RX } from './extract.js';
 import { TYPES, parseJson, normalize, demo } from './rich.js';
 import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
@@ -230,30 +230,16 @@ const STOP = new Set('ve veya ile için bir bu şu o da de mi mı mu mü ne nas�
 const norm = (s) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '');
 const tokens = (s) => norm(s).split(/[^\p{L}\p{N}]+/u).filter((t) => t.length > 1 && !STOP.has(t)).map((t) => t.slice(0, 5)); // Türkçe ekler için ön ek eşleşmesi
 
-function chunkText(text, max = 900, language = null) {
-  if (language) return chunkCode(text, max, language);
-  const paras = text.replace(/\r/g, '').split(/\n{2,}/).map((p) => p.replace(/[ \t]+/g, ' ').trim()).filter(Boolean);
-  const out = []; let cur = '';
-  const push = () => { if (cur.trim()) out.push(cur.trim()); cur = ''; };
-  for (const p of paras) {
-    if (p.length > max) { push(); const sents = p.split(/(?<=[.!?…])\s+/); for (const s of sents) { if ((cur + ' ' + s).length > max) push(); cur += (cur ? ' ' : '') + s; } push(); continue; }
-    if ((cur + '\n\n' + p).length > max) push();
-    cur += (cur ? '\n\n' : '') + p;
-  }
-  push();
-  return out;
-}
-
 function search(query, sources, k = 6) {
   const chunks = [];
   for (const s of sources) {
-    const lang = s.lang || detectLanguage(s.title, s.text)?.id;
+    const lang = /\.(?:csv|tsv|xlsx|ods)$/i.test(s.title) ? null : s.lang || detectLanguage(s.title, s.text)?.id; /* "class;import" sütunlu tablo kod sanılmasın */
     chunkText(s.text, 900, lang).forEach((t, i) => chunks.push({ src: s, i, text: t, tf: null }));
   }
   const qt = [...new Set(tokens(query))];
   if (!chunks.length) return [];
   const N = chunks.length; let avg = 0;
-  chunks.forEach((c) => { const tk = tokens(c.text); c.len = tk.length; avg += c.len; const tf = new Map(); tk.forEach((t) => tf.set(t, (tf.get(t) || 0) + 1)); c.tf = tf; });
+  chunks.forEach((c) => { const tk = tokens(c.text); c.len = tk.length; avg += c.len; const tf = new Map(); for (const t of tk) if (qt.includes(t)) tf.set(t, (tf.get(t) || 0) + 1); c.tf = tf; });
   avg /= N || 1;
   const df = new Map(); qt.forEach((t) => df.set(t, chunks.reduce((n, c) => n + (c.tf.has(t) ? 1 : 0), 0)));
   const k1 = 1.4, b = 0.75;
@@ -328,14 +314,18 @@ function md(text) {
 
 /* ---------------- Dosya okuma ---------------- */
 async function readPdf(file) {
-  const pdfjs = await import('./vendor/pdfjs/pdf.min.mjs');
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  let out = '';
-  for (let i = 1; i <= doc.numPages; i++) {
-    const tc = await (await doc.getPage(i)).getTextContent();
-    out += tc.items.map((it) => it.str + (it.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+\n/g, '\n') + '\n\n';
-  }
+  let out = '', task;
+  try {
+    const pdfjs = await import('./vendor/pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdfjs/pdf.worker.min.mjs', location.href).href;
+    task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+    const doc = await task.promise;
+    for (let i = 1; i <= doc.numPages; i++) {
+      const tc = await (await doc.getPage(i)).getTextContent();
+      out += tc.items.map((it) => it.str + (it.hasEOL ? '\n' : ' ')).join('').replace(/[ \t]+\n/g, '\n') + '\n\n';
+    }
+  } catch (e) { throw new Error(pdfWhy(e)); } finally { task?.destroy().catch(() => {}); }
+  if (pdfScanned(out)) throw new Error('taranmış PDF: sayfalar resim, içinde okunacak yazı yok. Sayfanın görüntüsünü sohbete ekleyip sorabilirsin.');
   return out;
 }
 /* Yerel sunucu Whisper: ses/video → yazı (gerekirse konuşma motorunu başlatır) */
@@ -359,11 +349,10 @@ async function transcribe(blob, { language = 'auto', name = 'ses.wav', onPhase }
 }
 async function readFile(file) {
   if (/\.torrent$/i.test(file.name) || file.type === 'application/x-bittorrent') return (await (await import('./srcadd-ui.js')).torrentFileText(file)).text;
-  if (DOC_RX.test(file.name)) return readDoc(file);
   if (MEDIA_RX.test(file.name) || /^(audio|video)\//.test(file.type)) return transcribe(file, { name: file.name, onPhase: (t) => toast(`${file.name}: ${t}`) });
-  if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') return readPdf(file);
-  const t = await file.text();
-  if (/\.html?$/i.test(file.name)) { const d = new DOMParser().parseFromString(t, 'text/html'); d.querySelectorAll('script,style,nav,footer').forEach((n) => n.remove()); return d.body.textContent.replace(/\n{3,}/g, '\n\n'); }
+  if (!file.size) throw new Error('dosya boş.');
+  const t = DOC_RX.test(file.name) ? await readDoc(file) : /\.pdf$/i.test(file.name) || file.type === 'application/pdf' ? await readPdf(file) : await readText(file, readPdf);
+  if (!t.trim()) throw new Error('içinde okunabilir yazı yok.');
   return t;
 }
 
@@ -2263,8 +2252,8 @@ function buildChatMessages(question, { voice, fileCtx, raw = question } = {}) {
   const histChars = hist.reduce((n, h) => n + h.content.length, 0);
   const room = Math.min(P.chunkMax, budgetChars(histChars + question.length + 500 + extra.length));
   let hits = search(query, on, 8); let used = 0; const picked = [];
-  for (const h of hits) { if (used + h.text.length > room) break; picked.push(h); used += h.text.length; }
-  if (!picked.length && hits.length) picked.push({ ...hits[0], text: hits[0].text.slice(0, room) }); /* en ilgili parça tek başına sığmıyorsa kırpılıp yine de verilir */
+  if (hits[0]?.text.length > room) hits[0] = { ...hits[0], text: hits[0].text.slice(0, room) }; /* en ilgili parça tek başına sığmıyorsa kırpılıp yine de verilir */
+  for (const h of hits) { if (used + h.text.length > room) continue; picked.push(h); used += h.text.length; } /* sığmayan parça atlanır, sonraki kısa parçalar yine denenir */
   const cites = picked.map((h, i) => ({ n: i + 1, title: h.src.title, text: h.text }));
   const ctx = cites.map((c) => `[${c.n}] (${c.title})\n${c.text}`).join('\n\n');
   const sys = (P.lite && nb?.general ? 'Türkçe ve kısa cevap ver. Aşağıdaki kaynak parçaları soruyla ilgiliyse onlara dayan ve parça numarasını [1] gibi yaz; ilgili değilse kendi bilginle cevap ver.'
@@ -2399,7 +2388,7 @@ async function runGodmodeChatTurn(question, { typed, reply: rq, atts, fileCtx } 
   const ctl = beginTask('GodMode'); if (!ctl) { toast('Başka bir işlem sürüyor; önce Durdur’a bas.'); return; }
   const full = rq ? `(${rq.who} mesajına yanıt: "${(chat.find((x) => x.id === rq.id)?.text || rq.text || '').slice(0, 500)}")\n\n${question}` : question;
   const on = enabledSources(); let context = '';
-  if (on.length) { let used = 0; for (const h of search(question, on, 6)) { if (used + h.text.length > 6000) break; context += `[${h.src.title}]\n${h.text}\n\n`; used += h.text.length; } }
+  if (on.length) { let used = 0; for (const h of search(question, on, 6)) { const t = used ? h.text : h.text.slice(0, 6000); if (used + t.length > 6000) continue; context += `[${h.src.title}]\n${t}\n\n`; used += t.length; } }
   if (fileCtx) context += `Kullanıcının bu mesajla eklediği dosyalar:\n${String(fileCtx).slice(0, 4000)}`;
   const gm = { id: uid(), role: 'assistant', kind: 'godmode', via: 'GodMode', at: Date.now(), live: true, text: '', gm: { prompt: question, panes: [] } };
   chat.push(user, gm); renderChat(); persistChat();
@@ -2553,7 +2542,11 @@ async function addSource(title, text, kind, lang, extra = {}) {
   if (extra?.cite) s.cite = extra.cite; if (extra?.origin) s.origin = extra.origin; if (extra?.abstract) s.abstract = String(extra.abstract);
   await saveSrc(s);
   if (nb?.id === at) { sources.push(s); renderSources(); touchNb(); }
-  else { const n = notebooks.find((x) => x.id === at); if (n) { n.updatedAt = Date.now(); DB.put('notebooks', n).catch(() => {}); } }
+  else { /* iş sürerken başka yere geçildi: kaynak yine başladığı deftere yazıldı */
+    const n = notebooks.find((x) => x.id === at); if (!n) { DB.del('sources', s.id).catch(() => {}); return null; } /* defter bu arada silindi */
+    n.updatedAt = Date.now(); DB.put('notebooks', n).catch(() => {});
+    if (!extra?.silent) notify(`${qt(title, 60)}, “${n.title}” defterine eklendi.`, { kind: 'ok', action: { label: 'Aç', run: () => openNb(at) } });
+  }
   if (!extra?.silent && !chatSrcDepth) queueSrcSync(s);
   return s;
 }
@@ -2599,7 +2592,7 @@ async function ingestBatch(files, out, at, signal) {
       const s = await addSource(f.name, text, kind, language?.id, { nbId: at.id, signal });
       if (!s) throw new Error('içinde okunabilir metin bulunamadı');
       j.state = 'ok'; j.msg = `Eklendi · ${srcMeta(s)}`; out.push({ name: f.name, text, src: s });
-      if (nb?.id !== at.id) { notify(`${f.name}, “${at.title}” defterine eklendi.`, { kind: 'ok' }); renderSources(); continue; } /* bu arada başka yere geçildi */
+      if (nb?.id !== at.id) { renderSources(); continue; } /* bu arada başka yere geçildi: addSource bildirdi */
       toast(language ? `${f.name} eklendi · ${language.label}` : `${f.name} eklendi`);
       const doi = kind === 'PDF' ? extractDoi(text.slice(0, 6000)) : '';
       if (doi) notify(`${f.name} eklendi. İçinde DOI bulundu: ${doi}`, { kind: 'ok', action: { label: 'Künyeyi getir', run: () => srcEd.edit(s, { doi, fetch: true }) } });
@@ -2619,7 +2612,7 @@ async function ingestBatch(files, out, at, signal) {
 /* Ekli dosyalar modele doğrudan anlatılır: türü (dosyanın baytlarından), boyutu ve okunabiliyorsa içeriğin başı.
    Böylece "bu dosya ne?", "bunu özetle" kaynak aramasına takılmadan cevaplanır. */
 async function fileContext(files, read) {
-  const budget = Math.max(1500, Math.round((engine.nctx || 4096) * 1.1)); let used = 0; const parts = [];
+  const budget = Math.max(1500, Math.round((ctxNow() || 4096) * 1.1)); let used = 0; const parts = [];
   for (const f of files) {
     let info; try { info = await identifyFile(f.file || f); } catch { info = null; }
     const r = read.find((x) => x.name === f.name);
@@ -4620,8 +4613,7 @@ function studioText(t) {
     /* sayfayı okuyup kaynak yapmak model istemez (tür 'page': onaydan sonra doğrudan yerel sunucu okur) */
     return want('Web ajanı', () => { clearQ();
     chatTask({ cmd: t, via: 'Web', label: 'Sayfa okunuyor', run: async (set, signal) => {
-      set?.('Sayfa okunuyor…'); const at = nb?.id, pg = await G.page(url, { signal });
-      await addSource(pg.title, pg.text, '', '', { nbId: at, signal });
+      const nbId = nb.id, { page: pg } = await (await import('./srcadd-ui.js')).addUrl(url, { set, signal, nbId }); /* pencereden eklenenle aynı kayıt: adresi içinde, türü Web */
       const how = pg.viaLabel ? `\n\n_Okundu: ${pg.label && pg.label !== 'Web' ? `${pg.label}, ` : ''}${pg.viaLabel}${pg.third ? ' (üçüncü taraf okuyucu)' : ''}${pg.note ? ` · ${pg.note}` : ''}_` : '';
       return { text: `**Kaynak eklendi · ${pg.title}**\n\n${url}${how}\n\n${pg.text.slice(0, 360).trim()}${pg.text.length > 360 ? '…' : ''}` };
     } }).catch(() => {}); }, 'page');
