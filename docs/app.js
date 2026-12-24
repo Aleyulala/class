@@ -3,8 +3,7 @@
 // Veriler bu cihazda saklanır; yalnızca seçtiğin motora/sunucuya gönderilir.
 
 import { readDoc, toWav16k, DOC_RX, MEDIA_RX } from './extract.js';
-import { TYPES, parseJson, normalize, outline, enough, demo } from './rich.js';
-import { outputOpen } from './agents/route.js';
+import { TYPES, parseJson, normalize, demo } from './rich.js';
 import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
 import { open as openVitrin, close as closeVitrin, mark as markVitrin } from './vitrin.js';
@@ -23,6 +22,8 @@ import { trRestore, toolMatch, hubMatch, studioOpen, natMatch, STT_BARE, URL_ADD
 import { syncNote } from './srcadd.js';
 import { ksysPasted, ksysTarget, ksysMessages, ksysAudit } from './agents/ksys.js';
 import { explainError, errorMarkdown, errorKind } from './errtext.js';
+import { outline, enough } from './rich.js';
+import { outputOpen } from './agents/route.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 import { srcClass, srcUrl, srcLink, srcMeta, srcMatch } from './srcmeta.js';
 import { notify, notifyStatus, refreshNotes, noteText } from './notify.js';

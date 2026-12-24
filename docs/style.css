@@ -2284,7 +2284,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .snack{display:flex;align-items:center;gap:8px;padding:8px 6px 8px 14px;border:1px solid var(--line);border-left:3px solid var(--ac);border-radius:12px;background:var(--p3);box-shadow:0 10px 30px rgba(0,0,0,.28);color:var(--tx);font-size:13.5px;line-height:1.4;pointer-events:auto;animation:snIn .2s ease-out}
 .snack.ok{border-left-color:var(--ok)}.snack.err{border-left-color:var(--er)}.snack.out{opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s}
 .snackT{flex:1;min-width:0;overflow-wrap:anywhere}
-.snackA{flex:none;min-height:32px;margin:0;padding:0 12px;border:0;border-radius:999px;background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--ac);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.snackA{flex:none;min-height:32px;margin:0;padding:0 12px;border:0;border-radius:999px;background:color-mix(in srgb,var(--ac) 16%,transparent);color:var(--tx);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .snackA:hover{background:color-mix(in srgb,var(--ac) 26%,transparent)}
 .snackX{display:grid;place-items:center;flex:none;width:32px;height:32px;margin:0;padding:0;border:0;border-radius:8px;background:none;color:var(--mu);font-size:20px;line-height:1;cursor:pointer}.snackX:hover{background:var(--btn);color:var(--tx)}
 .snackA:focus-visible,.snackX:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
