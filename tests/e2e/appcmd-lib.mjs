@@ -2,7 +2,6 @@
 import { pw, serve, appContext } from './helpers.mjs';
 
 export const phone = process.env.E2E_DEVICE === 'phone';
-const KEY = 'AIzaTEST_not_a_real_key_000000000000';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' };
 const json = (o) => ({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(o) });
 export const reply = (text) => json({ choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }] });
@@ -12,22 +11,22 @@ export const until = async (fn, ms = 10000) => { const t0 = Date.now(); while (!
 export const HUCRE = 'Hücre canlının en küçük yapı birimidir. Mitokondri hücrenin enerji santralidir; mitokondri ATP üretir. Ribozom protein sentezler.';
 export const FOTO = 'Fotosentez kloroplastta gerçekleşir. Bitkiler ışık enerjisiyle su ve karbondioksitten besin üretir.';
 
-/** Uygulamayı taklit modelle açar. model(b, last, bodies): isteğe verilecek cevap (reply/tool); verilmezse sabit cevap. */
-export async function open(t, { model = null } = {}) {
+/** Uygulamayı taklit modelle açar. model(b, last, bodies): isteğe verilecek cevap (reply/tool); verilmezse sabit cevap. key: yerel sunucunun anahtarı (çoğunda yoktur). */
+export async function open(t, { model = null, key = '' } = {}) {
   const srv = await serve(); t.after(() => srv.close());
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const ctx = await appContext(browser, { phone });
   await ctx.addInitScript((k) => {
     localStorage.setItem('defter-theme', 'dark');
-    localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: k, model: 'gemini-3.5-flash-lite', provider: 'gemini' }, apiKeys: { gemini: k } }));
+    localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: k, model: 'gemma3:1b', provider: 'ollama' } }));
     /* bildirimler (sohbet kutusundaki satır ya da açılır bildirim) sırayla kaydedilir */
     window.__notes = [];
     const grab = () => { for (const e of document.querySelectorAll('.cmpNote:not([hidden]), .snack .snackT')) { const x = (e.title || e.textContent || '').trim(); if (x && window.__notes[window.__notes.length - 1] !== x) window.__notes.push(x); } };
     new MutationObserver(grab).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['title', 'hidden'] });
-  }, KEY);
+  }, key);
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
   const bodies = [];
-  await ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
+  await ctx.route('http://localhost:11434/**', (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
     const b = JSON.parse(r.request().postData() || '{}'); bodies.push(b);
     const last = (b.messages || []).at(-1);

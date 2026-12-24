@@ -1,11 +1,10 @@
 /* Jarvis: birleşik komutlar (plan kartı), Türkçe karaktersiz yazım, geri al, işlem geçmişi, hafıza ve modelin
-   uygulamayı app_control aracıyla yönetmesi. Ağa çıkılmaz (Gemini taklit; sahte cevap kullanıcıya gösterilmez, yalnız testte).
+   uygulamayı app_control aracıyla yönetmesi. Ağa çıkılmaz (yerel sunucu taklit; sahte cevap kullanıcıya gösterilmez, yalnız testte).
    Çalıştırma:  node --test tests/e2e/jarvis.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/jarvis.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pw, serve, appContext, pickMenu, menuLabels } from './helpers.mjs';
 
-const KEY = 'AIzaTEST_not_a_real_key_000000000000';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' };
 const json = (o) => ({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(o) });
 const say = (text) => json({ choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }] });
@@ -17,10 +16,10 @@ test('Jarvis: plan kartı, geri al, hafıza ve modelin uygulamayı yönetmesi', 
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const phone = process.env.E2E_DEVICE === 'phone';
   const ctx = await appContext(browser, { phone });
-  await ctx.addInitScript((k) => { localStorage.setItem('defter-theme', 'light'); localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: k, model: 'gemini-3.5-flash-lite', provider: 'gemini' }, apiKeys: { gemini: k } })); }, KEY);
+  await ctx.addInitScript(() => { localStorage.setItem('defter-theme', 'light'); localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' } })); });
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
   const bodies = [];
-  await ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
+  await ctx.route('http://localhost:11434/**', (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
     const b = JSON.parse(r.request().postData() || '{}'); bodies.push(b);
     const msgs = b.messages || []; const last = msgs.at(-1);

@@ -1,22 +1,21 @@
 /* Sohbet veri kaybetmesin (v2.1.30): silinen mesaj geri alınır, "Sohbeti temizle" silmez (Konular'a taşır), arama süzgeci gönderimde temizlenir
    ve sonuç yokken boş ekran kalmaz, yazı kutusundaki taslak yenilemede korunur, hata veren cevap "Yeniden dene" ile yeniden sorulur,
    cevap gelirken ← düğmesine basınca soru ve cevap kaybolmaz, Konular'da silinen eski sohbet geri alınır.
-   Ağa çıkılmaz: Gemini taklit edilir.
+   Ağa çıkılmaz: yerel sunucu (Ollama) taklit edilir.
    Çalıştırma:  node --test tests/e2e/chatsafe.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/chatsafe.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { pw, serve, appContext, menuLabels } from './helpers.mjs';
 
-const KEY = 'AIzaTEST_not_a_real_key_000000000000';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, GET, OPTIONS' };
 const json = (o, status = 200) => ({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(o) });
 const say = (text) => json({ choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 12, completion_tokens: 7 } });
 const sse = (text) => ({ status: 200, headers: { ...CORS, 'content-type': 'text/event-stream' }, body: `data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: 'assistant', content: text } }] })}\n\ndata: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 12, completion_tokens: 7 } })}\n\ndata: [DONE]\n\n` });
 const phone = process.env.E2E_DEVICE === 'phone';
-const geminiCfg = { engine: 'openai', api: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: KEY, model: 'gemini-3.5-flash-lite', provider: 'gemini' }, apiKeys: { gemini: KEY } };
+const yerelCfg = { engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' } };
 
-async function openApp(t, { answer, cfg = geminiCfg }) {
+async function openApp(t, { answer, cfg = yerelCfg }) {
   const srv = await serve(); t.after(() => srv.close());
   const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
@@ -24,10 +23,10 @@ async function openApp(t, { answer, cfg = geminiCfg }) {
   await ctx.addInitScript((c) => { localStorage.setItem('defter-theme', 'dark'); if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify(c)); }, cfg);
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
   const bodies = [];
-  await ctx.route('https://generativelanguage.googleapis.com/**', async (r) => {
+  await ctx.route('http://localhost:11434/**', async (r) => {
     const q = r.request();
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
-    if (q.method() === 'GET') return r.fulfill(json({ data: [{ id: 'gemini-3.5-flash-lite' }] }));
+    if (q.method() === 'GET') return r.fulfill(json({ data: [{ id: 'gemma3:1b' }] }));
     const b = JSON.parse(q.postData() || '{}'); bodies.push(b);
     const a = await answer?.(b, bodies.length);
     if (a && a.status) return r.fulfill(a).catch(() => {});

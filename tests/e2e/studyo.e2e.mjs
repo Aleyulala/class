@@ -149,20 +149,20 @@ test('S8: yarım gelen quiz kurtarılır; kota, anahtar ve cevapsızlık tek ist
   await t.test('model düz yazı gönderirse teknik hata değil, anlaşılır söz', async () => { await run('prose'); const x = await errText(page); assert.match(x, /Quiz hazırlanamadı/); assert.doesNotMatch(x, /JSON|Unexpected|position/i); });
   await t.test('hiç cevap gelmezse kendiliğinden durur; bekleme süresi yazar', async () => {
     await page.evaluate(() => { window.CLASS_IDLE = { hint: 1, first: 3, stall: 3 }; });
-    const hung = []; await page.context().route('https://generativelanguage.googleapis.com/**', (r) => { hung.push(r); });
+    const hung = []; await page.context().route('http://localhost:11434/**', (r) => { hung.push(r); });
     await send('quiz hazırla'); await page.waitForTimeout(250); await send('tamam');
     await page.waitForFunction(() => /\d+ sn/.test(document.querySelector('#genText')?.textContent || ''), null, { timeout: 5000 });
     await page.waitForFunction(() => /hazırlanamadı/.test([...document.querySelectorAll('#msgs > .msg')].at(-1).innerText), null, { timeout: 15000 });
     const x = await errText(page); assert.match(x, /saniyedir hiç yanıt vermedi/); assert.equal(hung.filter((r) => r.request().method() === 'POST').length, 1);
     assert.equal(await page.evaluate(() => window.defterApp.busy?.() ?? false), false);
-    await page.context().unroute('https://generativelanguage.googleapis.com/**', undefined).catch(() => {});
+    await page.context().unroute('http://localhost:11434/**', undefined).catch(() => {});
   });
   await t.test('telefon kilitliyken geçen süre bekleme sayılmaz: istek boşuna kesilmez', async () => {
     const n = (await outs(page)).length;
     await page.evaluate((all) => { /* 5 sn sonra gelen cevap; 1. saniyede ekran kapanır, 4. saniyede açılır (sınır 3 sn) */
       const f = window.fetch; window.__f = f; let hid = false; Object.defineProperty(document, 'hidden', { configurable: true, get: () => hid });
       const turn = (v) => { hid = v; document.dispatchEvent(new Event('visibilitychange')); };
-      window.fetch = (u, o) => { if (!/generativelanguage/.test(String(u?.url || u))) return f(u, o); setTimeout(() => turn(true), 1000); setTimeout(() => turn(false), 4000); return new Promise((r) => setTimeout(() => r(new Response(all, { headers: { 'content-type': 'text/event-stream' } })), 5000)); };
+      window.fetch = (u, o) => { if (!/localhost:11434/.test(String(u?.url || u))) return f(u, o); setTimeout(() => turn(true), 1000); setTimeout(() => turn(false), 4000); return new Promise((r) => setTimeout(() => r(new Response(all, { headers: { 'content-type': 'text/event-stream' } })), 5000)); };
     }, body(full));
     await send('quiz hazırla'); await page.waitForTimeout(250); await send('tamam');
     await page.waitForFunction((k) => document.querySelectorAll('#msgs .sld').length > k, await page.locator('#msgs .sld').count(), { timeout: 15000 });
@@ -170,7 +170,7 @@ test('S8: yarım gelen quiz kurtarılır; kota, anahtar ve cevapsızlık tek ist
   });
   await t.test('yarıda susan akış: gelen tam sorularla quiz hazırlanır', async () => {
     const n = (await outs(page)).length;
-    await page.evaluate((part) => { const f = window.fetch; window.__f = f; window.fetch = (u, o) => (/generativelanguage/.test(String(u?.url || u)) ? Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(part)); } }), { headers: { 'content-type': 'text/event-stream' } })) : f(u, o)); }, chunk({ choices: [{ index: 0, delta: { content: full.slice(0, full.indexOf('Üretilen proteinleri')) } }] }));
+    await page.evaluate((part) => { const f = window.fetch; window.__f = f; window.fetch = (u, o) => (/localhost:11434/.test(String(u?.url || u)) ? Promise.resolve(new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(part)); } }), { headers: { 'content-type': 'text/event-stream' } })) : f(u, o)); }, chunk({ choices: [{ index: 0, delta: { content: full.slice(0, full.indexOf('Üretilen proteinleri')) } }] }));
     await send('quiz hazırla'); await page.waitForTimeout(250); await send('tamam');
     await page.waitForFunction((k) => document.querySelectorAll('#msgs .sld').length > k, await page.locator('#msgs .sld').count(), { timeout: 15000 });
     const o = await outs(page); assert.equal(o.length, n + 1); assert.equal(o.at(-1).n, 4); await page.evaluate(() => { window.fetch = window.__f; });
