@@ -1,5 +1,5 @@
 /* Sohbetten ayar yönetimi ve ajan onayı için saf (DOM'suz) çözümleyiciler. Node'da test edilir.
-   Güvenlik: sohbet kutusuna yapıştırılan API anahtarı findSecret ile yakalanır; anahtar modele gönderilmez,
+   Güvenlik: sohbet kutusuna yapıştırılan API anahtarı keyIn ile yakalanır; anahtar modele gönderilmez,
    sohbet geçmişine yazılmaz, yalnız güvenli karttaki parola alanına taşınır. */
 
 export const PROVIDER_IDS = ['gemini', 'openai', 'openrouter', 'groq', 'ollama', 'lmstudio', 'omniroute', 'hf'];
@@ -36,8 +36,36 @@ export function findSecret(t) {
   for (const [provider, rx] of SECRET_RX) { const m = s.match(rx); if (m) return { provider, value: m[0] }; }
   return null;
 }
-/** Anahtarı göstermeden iz bırakmak için: yalnız sağlayıcı adı, uzunluk yok, karakter yok. */
-export const redactSecrets = (t) => SECRET_RX.reduce((s, [, rx]) => s.replace(new RegExp(rx.source, 'g'), '[gizli anahtar]'), String(t || ''));
+/* Boşlukla bölünmüş anahtarın parçası mı, sözcük mü? ("QMnM7x" parça · "kaydet", "Gemini" sözcük) */
+const piece = (w) => /^[\w-]+$/.test(w) && (/\d/.test(w) || (/\w[A-Z]/.test(w) && /[a-z]/.test(w)));
+const WHOLE_RX = SECRET_RX.map(([id, rx]) => [id, new RegExp(`^(?:${rx.source})$`)]);
+const START_RX = [['gemini', /^AIza([\w-]*)/], ['openrouter', /^sk-or-([\w-]*)/], ['anthropic', /^sk-ant-([\w-]*)/], ['openai', /^sk-(?:proj-|svcacct-)?([\w-]*)/], ['groq', /^gsk_(\w*)/], ['hf', /^hf_(\w*)/], ['xai', /^xai-(\w*)/]];
+/* Öneki tanınmayan anahtar: ayraçsız en az 16 karakterlik harf + rakam dizisi. Adres, dosya adı, model adı, hash, UUID ve IBAN böyle değildir. */
+const opaque = (w) => /^[\w-]{20,}$/.test(w) && !/^(?:0x)?[0-9a-f-]+$/i.test(w) && w.split(/[-_]/).some((x) => x.length >= 16 && (x.match(/\d/g) || []).length > 1 && (x.match(/[a-z]/gi) || []).length > 5);
+/**
+ * Mesajdaki API anahtarı: null (yok) | { provider, value }. value boşsa metin anahtara benziyor ama hangi kısmının anahtar olduğu belli değil:
+ * sohbete ve modele gitmez, kart yeniden sorar.
+ * card: anahtar kartı bekliyor → yalnız bütünü tek anahtar olan mesaj alınır; öneki tanınmayan uzun dize de anahtar sayılır.
+ */
+export function keyIn(text, { card = false } = {}) {
+  const s = String(text || '').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim();
+  const ws = s.split(/\s+/).map((w) => w.replace(/^["'`“”‘’(<[]+|["'`“”‘’)>\].,;]+$/g, '')).filter(Boolean); if (!ws.length) return null;
+  const one = ws.join(''), whole = WHOLE_RX.find(([, rx]) => rx.test(one));
+  if (whole && ws.slice(1).every(piece)) return { provider: whole[0], value: one }; /* "… bunu kaydet" de harf olduğundan kalıba uyar: kalan her söz anahtar parçasına benzemeli */
+  const hit = findSecret(s), begin = s.length > 400 ? null : ws.map((w) => START_RX.map(([id, rx]) => [id, rx.exec(w)?.[1]]).find(([, x]) => x != null)).find(Boolean);
+  if (hit) return { provider: hit.provider, value: card ? '' : hit.value };
+  if (begin && ((begin[1].length > 5 && (begin[0] === 'gemini' || piece(begin[1]))) || ws.some((w) => w.length > 11 && piece(w) && opaque(w)))) return { provider: begin[0], value: '' };
+  if (ws.length === 1 && (card ? one.length >= 16 && !/^https?:/i.test(one) && /\d/.test(one) && /[a-z]/i.test(one) : opaque(one))) return { provider: '', value: one };
+  if (!card || s.length > 400) return null;
+  if (one.length >= 24 && ws.length < 5 && ws.every((w) => w.length > 3 && piece(w))) return { provider: '', value: one };
+  return ws.some(opaque) ? { provider: '', value: '' } : null;
+}
+/** Anahtarı göstermeden iz bırakmak için: yalnız sağlayıcı adı, uzunluk yok, karakter yok. Bölünmüş ya da öneksiz anahtarda metnin bütünü gizlenir. */
+export function redactSecrets(t) {
+  const s = String(t || ''), k = keyIn(s);
+  if (k && (!k.value || !s.includes(k.value) || !findSecret(s))) return '[gizli anahtar]';
+  return SECRET_RX.reduce((x, [, rx]) => x.replace(new RegExp(rx.source, 'g'), '[gizli anahtar]'), s);
+}
 
 const END = '\\s*[.!?]*$';
 const MEDIA_RX = [
@@ -59,7 +87,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export function parseSettingCommand(text) {
   const t = String(text || '').trim();
   if (!t) return null;
-  const secret = findSecret(t);
+  const secret = keyIn(t);
   if (secret) return { op: 'secret', provider: secret.provider, value: secret.value };
   if (t.length > 120) return null;
   const KEY = '(?:api\\s+)?(?:anahtar(?:ım(?:ı)?|ı(?:nı)?)?|key(?:im(?:i)?|i)?|token(?:ım(?:ı)?|ı(?:nı)?)?)';

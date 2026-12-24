@@ -11,7 +11,7 @@ import { sheetize, phone } from './sheet.js';
 import { createAgent } from './agent.js';
 import { alternateRoles, isLocalBase } from './roles.js';
 import { cloudErrorMessage, geminiFallback, isGeminiBase, engineSide, SIDE_NAME, GEMINI_IMAGE_MODEL, PROVIDER_PRESETS } from './providers.js';
-import { parseSettingCommand, findSecret, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, parseSideSwitch, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName, slideIntent, godmodeIntent } from './chatcmd.js';
+import { parseSettingCommand, findSecret, keyIn, redactSecrets, YES_RX, NO_RX, AGENT_RX, AI_RX, parseSideSwitch, PROVIDER_NAMES, agentLabel, accusative, agentKind, jobName, slideIntent, godmodeIntent } from './chatcmd.js';
 import { createUsage, mountUsageHome, mountRamPanel, estimateTokens } from './usage.js';
 import { createPerf } from './perf.js';
 import { LANGUAGES, detectLanguage, chunkCode, codeHtml, codeKey } from './code.js';
@@ -385,6 +385,8 @@ const CFG = (() => { try { const c = JSON.parse(localStorage.getItem('class-cfg'
 function saveCfg() { try { localStorage.setItem('class-cfg', JSON.stringify(CFG)); } catch {} }
 /* eski sürümde GodMode bir "motor" olarak seçilebiliyordu; artık yalnız yazıyla çalışır ("godmode: soru") */
 if (CFG.engine === 'godmode') { CFG.engine = CFG_DEF.engine; saveCfg(); }
+/* 2.1.31 ve öncesi yönlendirici açılırken anahtarın bir kopyasını da saklıyordu: "sil" denen anahtar orada kalıyordu. Geri kopyalanmaz (silinmiş olabilir), yalnız temizlenir. */
+if (CFG.router?.prev?.api?.key) { delete CFG.router.prev.api.key; saveCfg(); }
 /* OpenAI uyumlu akış (yerel sunucu /api/llm/chat, LM Studio, Ollama, OpenRouter…): SSE "data:" satırları */
 async function streamSSE(url, headers, body, { signal, onToken, base, onThink, onFinish, onAct }) {
   const send = (model) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(model === body.model ? body : { ...body, model }), signal });
@@ -4965,17 +4967,19 @@ function useProvider(id, key) {
   if (!same) CFG.media = { ...CFG_DEF.media, ...p.media };
   CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx);
 }
-/* Kaydedilen anahtarı sağlayıcıya sorarak doğrular (yalnız durum kodu ve model sayısı; yanıt gövdesi gösterilmez) */
+/* Anahtarı kaydetmeden önce sağlayıcıya sorar (yalnız durum kodu ve model sayısı; yanıt gövdesi gösterilmez). bad: sağlayıcı reddetti, kaydedilmez.
+   Ağ engeli, zaman aşımı ya da başka bir durum kodu anahtarın yanlış olduğunu göstermez: anahtar kaydedilir ve denenemediği yazılır. */
 async function verifyKey(id, key) {
-  const p = presetOf(id); const base = (CFG.api.provider === id && CFG.api.base) || p?.base; if (!base) return '';
+  const p = presetOf(id); const base = (CFG.api.provider === id && CFG.api.base) || p?.base; if (!base) return { text: '' };
   const url = id === 'openrouter' ? base + '/auth/key' : base.replace(/\/+$/, '') + '/models';
   try {
-    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + key } });
-    if (r.status === 401 || r.status === 403 || r.status === 400) return `Sağlayıcı anahtarı reddetti (HTTP ${r.status}); anahtarı denetle.`;
-    if (!r.ok) return `Doğrulanamadı: sağlayıcı HTTP ${r.status} döndü.`;
+    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(9000) });
+    if (r.status === 403 && /missing scopes|insufficient permissions/i.test(await r.text().catch(() => ''))) return { text: 'Anahtar geçerli; model listesi bu anahtara kapalı.' }; /* OpenAI'nin kısıtlı anahtarı */
+    if (r.status === 401 || r.status === 403 || r.status === 400) return { bad: true, text: '' };
+    if (!r.ok) return { text: `Anahtar şu an denenemedi (${provName(id)} ${r.status} hatası verdi); yine de kaydedildi.` };
     const j = await r.json().catch(() => ({})); const n = (j.data || j.models || []).length;
-    return id === 'openrouter' ? 'Anahtar doğrulandı (OpenRouter).' : `Anahtar doğrulandı: ${n} model görünüyor.`;
-  } catch { return 'Doğrulanamadı (ağ ya da CORS engeli); anahtar yine de kaydedildi.'; }
+    return { text: id === 'openrouter' ? 'Anahtar doğrulandı (OpenRouter).' : `Anahtar doğrulandı: ${n} model görünüyor.` };
+  } catch { return { text: 'Anahtar şu an denenemedi (bağlantı yok ya da sağlayıcı yanıt vermedi); yine de kaydedildi.' }; }
 }
 /* Yerel sunucu (ana deponun "Hibrit API & Bulut" ayarı): diğer anahtarlar maskeli gönderilir, sunucu onları korur */
 async function serverKey(id, key) {
@@ -4996,14 +5000,17 @@ const KEY_PROVIDERS = ['gemini', 'openai', 'openrouter', 'groq', 'hf'];
 const keyProviders = () => { const c = curProvider(); return [...KEY_PROVIDERS, ...(c === 'other' && CFG.api.base ? ['other'] : []), ...(c === 'omniroute' ? ['omniroute'] : [])]; };
 const keyHint = (id) => (id === 'hf' ? 'Yalnız yerel sunucuda, model indirmek için kullanılır.' : id === 'other' ? 'Yazdığın adresin anahtarı · yalnız bu tarayıcıda saklanır.'
   : id === 'omniroute' ? 'OmniRoute paneli › API Keys · yalnız bu tarayıcıda saklanır.' : `Anahtarı buradan al: ${presetOf(id)?.key || '—'} · bu tarayıcıda saklanır; yerel sunucu açıksa ona da kaydedilir.`);
-/* sohbet kutusuna yapıştırılan anahtar mı? (boşluksuz, uzun, harf + rakam; adres değil) */
-const looksKey = (t) => { t = String(t || '').trim(); return t.length >= 16 && !/\s/.test(t) && !/^https?:/i.test(t) && /\d/.test(t) && /[a-z]/i.test(t); };
+/* aynı bilgi, anahtarın alınacağı adres dokunulabilir */
+const keyWho = (id) => { const u = presetOf(id)?.key, h = keyHint(id); if (!u || !h.includes(u)) return h; const [a, b] = h.split(u); return el('small', { className: 'ccWho' }, a, el('a', { href: 'https://' + u, target: '_blank', rel: 'noopener noreferrer', textContent: u }), b); };
+/* anahtar adımı beklerken sohbet kutusuna yazılan: anahtarsa alınır; anahtara benziyor ama bütünü anahtar değilse take('') yeniden ister (metin sohbete gitmez); değilse false → sohbete */
+const keyFree = (take) => (t) => { const k = keyIn(t, { card: true }); return k ? take(k.value) : false; };
 /* API anahtarı adım adım: 1) hangi sağlayıcı (verilmediyse) 2) anahtarı yapıştır 3) sohbet de onunla çalışsın mı (gerekirse).
    Anahtar yalnız parola alanında ya da bu kapanışta yaşar: mesaja, geçmişe, modele, loglara yazılmaz. */
 function keyCard(provider = '', value = '', said = '') {
   if (said) chat.push({ id: uid(), at: Date.now(), role: 'user', cmd: true, text: redactSecrets(said) });
   const card = stepCard({ title: 'API anahtarı', via: 'Ayarlar', cls: 'ccKey' });
-  const warn = said && findSecret(said) ? 'Mesajında bir API anahtarı vardı: sohbete yazılmadı, modele gönderilmedi. Kaydetmek istersen onayla.' : '';
+  const sec = said ? keyIn(said) : null;
+  const warn = !sec ? '' : sec.value ? 'Mesajında bir API anahtarı vardı: sohbete yazılmadı, modele gönderilmedi. Kaydetmek istersen onayla.' : 'Mesajında API anahtarına benzeyen bir yazı vardı: sohbete yazılmadı, modele gönderilmedi. Kaydetmek istersen yalnız anahtarı yapıştır.';
   const opts = keyProviders();
   if (provider && !opts.includes(provider)) {
     card.ask({ title: `${provName(provider)} anahtarı`, short: 'Anahtar', who: el('small', { className: 'ccWarn', textContent: 'Bu anahtar türü tarayıcıdan kullanılamıyor; yerel sunucu açıksa Ayarlar › Hibrit API bölümünden ekleyebilirsin.' }), cancel: { label: 'Kapat' } });
@@ -5016,51 +5023,61 @@ function keyCard(provider = '', value = '', said = '') {
     tip: 'Numarasını ya da adını yazman yeter: “1”, “gemini”, “groq”…' });
   return card;
 }
-function keyStep(card, sel, { value = '', warn = '', title = '', onKey = null } = {}) {
+function keyStep(card, sel, { value = '', warn = '', title = '', onKey = null, more = [] } = {}) {
   card.addClass('ccKey');
   const inp = el('input', { type: 'password', className: 'stIn', placeholder: 'Anahtarı buraya yapıştır', autocomplete: 'off', spellcheck: false, ariaLabel: `${provName(sel)} API anahtarı` });
   inp.value = value; value = '';
-  const take = (raw) => {
-    const key = String(raw || '').trim();
-    if (!key || /\s/.test(key) || key.length < 16) { card.note('Geçerli bir anahtar yapıştır (boşluksuz, en az 16 karakter).'); return false; }
-    inp.value = ''; card.chose('•••• (sohbete yazılmadı)'); if (onKey) onKey(key); else keySaved(card, sel, key); return true;
+  let trying = false;
+  const again = (msg) => { card.note(msg); inp.focus(); return true; };
+  /* önce sağlayıcıya sorulur, sonra kaydedilir: reddedilen anahtar yazılmaz, çalışan eski anahtar durur */
+  const take = async (raw) => {
+    const key = String(raw || '').replace(/[\s\u200b-\u200d\u2060\ufeff]+/g, ''); if (trying) return true;
+    if (key.length < 16) return again('Yalnız anahtarı yapıştır: baştan sona, başka söz olmadan.');
+    /* öneki başka bir sağlayıcınınsa anahtar onundur ("sk-" birçok serviste ortak olduğu için sayılmaz) */
+    const own = findSecret(key)?.provider, to = own !== sel && (['gemini', 'openrouter', 'groq'].includes(own) || (own === 'hf' && !onKey)) && KEY_PROVIDERS.includes(sel) ? own : sel;
+    inp.value = ''; trying = true; card.busy('Anahtar deneniyor…');
+    const v = to === 'hf' ? { text: '' } : await verifyKey(to, key); trying = false;
+    if (!card.alive()) return true; /* bu sırada vazgeçildi */
+    if (v.bad) return again(`${provName(to)} bu anahtarı kabul etmedi; kaydedilmedi${provKeys(to).length ? ', eski anahtarın duruyor' : ''}. Anahtarı baştan sona kopyalayıp yeniden yapıştır.`);
+    if (to !== sel) { card.q.short = `${provName(to)} anahtarı`; v.text = [`Yapıştırdığın anahtar ${provName(to)} anahtarıydı, ${provName(sel)} anahtarı değil.`, v.text].filter(Boolean).join(' '); }
+    card.chose('•••• (sohbete yazılmadı)'); if (onKey) onKey(key, to); else keySaved(card, to, key, { v }); return true;
   };
   inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); take(inp.value); } };
-  card.ask({ title: title || `${provName(sel)} anahtarını yapıştır`, short: `${provName(sel)} anahtarı`, who: keyHint(sel), body: [warn ? el('small', { className: 'ccWarn', textContent: warn }) : '', inp],
-    opts: [{ label: 'Kaydet', run: () => take(inp.value) }],
-    free: (t) => looksKey(t) && take(t),
+  card.ask({ title: title || `${provName(sel)} anahtarını yapıştır`, short: `${provName(sel)} anahtarı`, who: keyWho(sel), body: [warn ? el('small', { className: 'ccWarn', textContent: warn }) : '', inp],
+    opts: [{ label: 'Kaydet', run: () => take(inp.value) }, ...more],
+    free: keyFree(take),
     cancel: { label: 'Vazgeç', run: () => { inp.value = ''; card.drop(); } },
     tip: 'Kutuya ya da doğrudan sohbet kutusuna yapıştırabilirsin: mesaj olarak görünmez, modele gönderilmez.' });
   setTimeout(() => { if (!inp.value && card.alive()) inp.focus(); }, 0);
 }
 /* anahtar alındı: tarayıcıya kaydedilir; sohbet başka bir modeldeyse "sohbet de bununla mı çalışsın" sorulur */
-function keySaved(card, sel, key, { decided = false } = {}) {
+function keySaved(card, sel, key, { decided = false, v = {} } = {}) {
   const old = sel !== 'hf' && sel !== 'other' && sel !== 'omniroute' ? CFG.apiKeys?.[sel] : '';
   if (old && old !== key && !decided && !provKeys(sel).includes(key)) {
     card.ask({ title: `${provName(sel)} için zaten bir anahtar var. Ne yapalım?`, short: 'Eski anahtar', who: 'Yedek anahtar, Class yönlendirici açıkken biri kotaya takılınca kullanılır.',
-      opts: [{ label: 'Eskisinin yerine kaydet', done: 'yerine', say: ['yerine', 'degistir', 'eskisinin yerine'], run: () => keySaved(card, sel, key, { decided: true }) },
+      opts: [{ label: 'Eskisinin yerine kaydet', done: 'yerine', say: ['yerine', 'degistir', 'eskisinin yerine'], run: () => keySaved(card, sel, key, { decided: true, v }) },
         { label: 'Yedek anahtar olarak ekle', done: 'yedek', sub: 'İkisi de kalır', say: ['yedek', 'ikisi de', 'ekle'], run: () => poolAdd(card, sel, key) }], cancel: false });
     return;
   }
   if (sel !== 'hf') { CFG.apiKeys = { ...(CFG.apiKeys || {}), [sel]: key }; if (CFG.api.provider === sel) CFG.api.key = key; saveCfg(); }
   const same = engine.kind === 'openai' && CFG.api.provider === sel;
-  if (sel === 'hf' || ['none', 'demo'].includes(engine.kind) || same) return keyDone(card, sel, key, sel !== 'hf');
+  if (sel === 'hf' || ['none', 'demo'].includes(engine.kind) || same) return keyDone(card, sel, key, sel !== 'hf', v);
   const now = String(engine.label || '').replace(/^(API|Yerel sunucu) · /, '') || 'şimdiki model';
   card.ask({ title: `Sohbet de ${provName(sel)} ile çalışsın mı?`, short: 'Sohbet', who: `Şu an sohbet: ${now}. Anahtar her iki durumda da kaydedildi.`,
-    opts: [{ label: `Evet, ${provName(sel)} ile çalışsın`, done: 'Evet', say: ['evet', 'tamam', 'olur', 'gec'], run: () => keyDone(card, sel, key, true) },
-      { label: 'Hayır, şimdiki kalsın', done: 'Hayır', say: ['hayir', 'kalsin'], run: () => keyDone(card, sel, key, false) }],
+    opts: [{ label: `Evet, ${provName(sel)} ile çalışsın`, done: 'Evet', say: ['evet', 'tamam', 'olur', 'gec'], run: () => keyDone(card, sel, key, true, v) },
+      { label: 'Hayır, şimdiki kalsın', done: 'Hayır', say: ['hayir', 'kalsin'], run: () => keyDone(card, sel, key, false, v) }],
     cancel: false, tip: '“evet” ya da “hayır” yazman yeter.' });
 }
-async function keyDone(card, sel, key, useChat) {
+async function keyDone(card, sel, key, useChat, v = {}) {
   card.busy('Kaydediliyor…');
   const lines = [];
   if (sel !== 'hf') {
     if (useChat) { useProvider(sel, key); lines.push(`Sohbet artık **${provName(sel)} · ${CFG.api.model || 'model seçilmedi'}** ile çalışıyor.`); }
     else lines.push(`Sohbet motoru değişmedi; “${provName(sel).toLocaleLowerCase('tr')}'ye geç” yazınca bu anahtar kullanılır.`);
   }
-  const [v, s] = await Promise.all([sel === 'hf' ? '' : verifyKey(sel, key), sel === 'other' || sel === 'omniroute' ? '' : serverKey(sel, key)]);
+  const s = sel === 'other' || sel === 'omniroute' ? '' : await serverKey(sel, key);
   if (sel === 'hf' && !s) lines.push('Yerel sunucu bağlı değil; Hugging Face anahtarı kaydedilmedi.');
-  card.end([`**${provName(sel)} anahtarı ${sel === 'hf' && !s ? 'kaydedilemedi' : 'kaydedildi'}** · anahtarın kendisi sohbete yazılmadı.`, ...lines, v, s].filter(Boolean).join('\n\n'));
+  card.end([`**${provName(sel)} anahtarı ${sel === 'hf' && !s ? 'kaydedilemedi' : 'kaydedildi'}** · anahtarın kendisi sohbete yazılmadı.`, ...lines, v.text, s].filter(Boolean).join('\n\n'));
 }
 /* ---------- Class yönlendirici (router.js): OmniRoute'un ana özellikleri Class'ın içinde, kurulum gerekmeden ----------
    Bağlı sağlayıcılar (anahtarı kayıtlı olanlar + seçilen yereller) tek bir "model" gibi çalışır: auto profilleri ya da zincirler,
@@ -5143,13 +5160,15 @@ function routeMediaApi() {
 }
 function routerApply(route) {
   const r = RT(); if (route) r.route = route;
-  if (CFG.api.provider !== ROUTER_ID) r.prev = { api: { ...CFG.api }, engine: CFG.engine, kind: engine.kind, label: engine.label || '', nctx: engine.nctx };
+  const { key, ...api } = CFG.api; if (key && api.provider && api.provider !== ROUTER_ID && !CFG.apiKeys?.[api.provider]) CFG.apiKeys = { ...(CFG.apiKeys || {}), [api.provider]: key }; /* anahtar yalnız kendi yerinde durur: ikinci kopya "sil" deyince kalırdı */
+  if (CFG.api.provider !== ROUTER_ID) r.prev = { api, engine: CFG.engine, kind: engine.kind, label: engine.label || '', nctx: engine.nctx };
   r.configured = true;
   CFG.api = { provider: ROUTER_ID, base: ROUTER_BASE, key: '', model: r.route }; CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx);
 }
 function routerOff() {
   const p = RT().prev;
-  if (p?.api?.provider && p.api.provider !== ROUTER_ID && p.api.base && p.engine === 'openai') { CFG.api = { ...p.api }; CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx); return `Yönlendirici kapandı; sohbet yeniden **${provName(CFG.api.provider)} · ${CFG.api.model || '—'}** ile çalışıyor.`; }
+  const pk = CFG.apiKeys?.[p?.api?.provider] || '';
+  if (p?.api?.provider && p.api.provider !== ROUTER_ID && p.api.base && p.engine === 'openai' && (pk || !presetOf(p.api.provider)?.key)) { CFG.api = { ...p.api, key: pk }; CFG.engine = 'openai'; saveCfg(); setEngine('openai', engineLabelApi(), CFG.ctx); return `Yönlendirici kapandı; sohbet yeniden **${provName(CFG.api.provider)} · ${CFG.api.model || '—'}** ile çalışıyor.`; }
   if (p?.kind === 'wllama' && engine.wllama) { CFG.engine = 'wllama'; saveCfg(); setEngine('wllama', p.label, p.nctx || CFG.ctx); return `Yönlendirici kapandı; sohbet yeniden **${p.label.replace(/^.*? · /, '') || 'tarayıcıdaki model'}** ile çalışıyor.`; }
   if (p?.kind === 'server') { CFG.engine = 'server'; saveCfg(); setEngine('server', p.label, CFG.ctx); return 'Yönlendirici kapandı; sohbet yeniden yerel sunucuyla çalışıyor.'; }
   const id = routeConnected().find((x) => presetOf(x)?.key);
@@ -5235,19 +5254,8 @@ function routerWizard({ card = null, said = '', direct = false } = {}) {
   function needKeys() {
     const id = [...sel].find((x) => !ROUTE_LOCAL.has(x) && !provKeys(x).length);
     if (!id) { r.members = [...sel]; saveCfg(); return askRoute(); }
-    const inp = el('input', { type: 'password', className: 'stIn', placeholder: 'Anahtarı buraya yapıştır', autocomplete: 'off', spellcheck: false, ariaLabel: `${provName(id)} API anahtarı` });
-    const take = (raw) => {
-      const k = String(raw || '').trim();
-      if (!k || /\s/.test(k) || k.length < 16) { card.note('Geçerli bir anahtar yapıştır (boşluksuz, en az 16 karakter).'); return true; }
-      inp.value = ''; card.chose('•••• (sohbete yazılmadı)');
-      CFG.apiKeys = { ...(CFG.apiKeys || {}), [id]: k }; saveCfg(); serverKey(id, k).catch(() => {});
-      needKeys(); return true;
-    };
-    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); take(inp.value); } };
-    card.ask({ title: `${provName(id)} anahtarını yapıştır`, short: `${provName(id)} anahtarı`, who: keyHint(id), body: inp,
-      opts: [{ label: 'Kaydet', run: () => take(inp.value) }, { label: 'Bunu çıkar', sub: `${shortProv(id)} katılmasın`, done: 'çıkarıldı', say: ['cikar', 'gec', 'atla'], run: () => { sel.delete(id); if (!sel.size) return askMembers(); needKeys(); } }],
-      free: (t) => looksKey(t) && take(t), tip: 'Kutuya ya da doğrudan sohbet kutusuna yapıştırabilirsin: mesaj olarak görünmez, modele gönderilmez.' });
-    setTimeout(() => { if (card.alive()) inp.focus(); }, 0);
+    keyStep(card, id, { onKey: (k, to) => { CFG.apiKeys = { ...(CFG.apiKeys || {}), [to]: k }; sel.add(to); saveCfg(); serverKey(to, k).catch(() => {}); needKeys(); },
+      more: [{ label: 'Bunu çıkar', sub: `${shortProv(id)} katılmasın`, done: 'çıkarıldı', say: ['cikar', 'gec', 'atla'], run: () => { sel.delete(id); if (!sel.size) return askMembers(); needKeys(); } }] });
   }
   function askRoute() {
     const cur = r.route;
@@ -5416,7 +5424,7 @@ function keyPoolCard(provider, said) {
   if (said) userSaid(said);
   const card = stepCard({ title: 'Yedek anahtar', via: 'Ayarlar', cls: 'ccKey' });
   const opts = KEY_PROVIDERS.filter((id) => id !== 'hf');
-  const go = (id) => keyStep(card, id, { title: `${provName(id)} için yedek anahtarı yapıştır`, onKey: (k) => poolAdd(card, id, k) });
+  const go = (id) => keyStep(card, id, { title: `${provName(id)} için yedek anahtarı yapıştır`, onKey: (k, to) => poolAdd(card, to, k) });
   if (opts.includes(provider)) { go(provider); return card; }
   card.ask({ title: 'Hangi sağlayıcıya yedek anahtar ekleyelim?', short: 'Sağlayıcı', opts: opts.map((id) => ({ label: provName(id), sub: `şu an ${provKeys(id).length} anahtar`, run: () => go(id) })),
     free: (t) => { const id = providerFrom(t); if (!opts.includes(id)) return false; card.chose(provName(id)); go(id); return true; } });
@@ -5590,11 +5598,11 @@ function omniWizard({ card = null, said = '', direct = false } = {}) {
   }
   function askKey(status) {
     const inp = el('input', { type: 'password', className: 'stIn', placeholder: 'OmniRoute anahtarını yapıştır', autocomplete: 'off', spellcheck: false, ariaLabel: 'OmniRoute API anahtarı' });
-    const take = (raw) => { const k = String(raw || '').trim(); if (!k || /\s/.test(k) || k.length < 8) { card.note('Anahtarı boşluksuz yapıştır.'); return false; } inp.value = ''; st.key = k; card.chose('•••• (sohbete yazılmadı)'); probe(); return true; };
+    const take = (raw) => { const k = String(raw || '').replace(/\s+/g, ''); if (k.length < 8) { card.note('Yalnız anahtarı yapıştır: baştan sona, başka söz olmadan.'); return true; } inp.value = ''; st.key = k; card.chose('•••• (sohbete yazılmadı)'); probe(); return true; };
     inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); take(inp.value); } };
     const had = !!st.key;
     card.ask({ title: 'OmniRoute anahtar istiyor', short: 'Anahtar', who: `${had ? 'Bu anahtar kabul edilmedi' : 'Anahtar zorunlu'} (HTTP ${status}). Panelde (${panel()}) API Keys bölümünden bir anahtar oluştur ve buraya yapıştır.`,
-      body: inp, opts: [{ label: 'Kaydet ve dene', run: () => take(inp.value) }], free: (t) => looksKey(t) && take(t),
+      body: inp, opts: [{ label: 'Kaydet ve dene', run: () => take(inp.value) }], free: keyFree(take),
       tip: 'Kutuya ya da doğrudan sohbet kutusuna yapıştırabilirsin: mesaj olarak görünmez, modele gönderilmez.' });
     setTimeout(() => { if (card.alive()) inp.focus(); }, 0);
   }
@@ -5666,10 +5674,11 @@ function omniWizard({ card = null, said = '', direct = false } = {}) {
 }
 function forgetKey(id) {
   id = id || curProvider();
-  const had = !!(CFG.apiKeys?.[id] || (CFG.api.provider === id && CFG.api.key));
+  const prev = CFG.router?.prev?.api, had = !!(provKeys(id).length || (prev?.provider === id && prev.key));
   if (CFG.apiKeys) delete CFG.apiKeys[id];
   if (CFG.keyPool?.[id]) delete CFG.keyPool[id]; /* yönlendiricinin yedek anahtarları da */
   if (CFG.api.provider === id) CFG.api.key = '';
+  if (prev?.provider === id) delete prev.key;
   saveCfg();
   return serverKey(id, '').then((s) => [`**${provName(id)} anahtarı ${had ? 'bu tarayıcıdan silindi' : 'bu tarayıcıda zaten yoktu'}.**`, CFG.api.provider === id && CFG.engine === 'openai' ? 'Sohbet bu sağlayıcıyla anahtarsız çalışmaz; yeni anahtar için “anahtarımı kaydet” yaz.' : '', s].filter(Boolean).join('\n\n'));
 }
