@@ -106,7 +106,9 @@ test('iki sekme: öbür sekmenin eklediği gelir, iki yerde de silinen geri gelm
   assert.equal(ids(mergeTabs(mem, [], new Set())), ids(mem));
   /* cevap burada sürerken öbür sekmede sorulan soru, bu sorunun cevabıyla arasına girmez */
   assert.equal(ids(mergeTabs([M('B', 'user', 1), M('b', 'assistant', 9)], [M('B', 'user', 1), M('A', 'user', 5), M('a', 'assistant', 6)], new Set(['B']))), 'B b A a');
-  assert.equal(mergeTabs([M('a', 'assistant', 1, 'ya', { stopped: true })], [M('a', 'assistant', 1, 'yarım değil')], new Set(['a']))[0].text, 'yarım değil');
+  assert.equal(mergeTabs([M('a', 'assistant', 1, 'ya', { stopped: true })], [M('a', 'assistant', 1, 'yarım değil')], new Set(['a']), true)[0].text, 'yarım değil');
+  /* öbür sekme yazmadıysa bu sekmenin hâli geçerlidir: durdurulan cevabın ayıklanmış metni, ara kayıttaki ham hâline dönmez */
+  assert.equal(mergeTabs([M('a', 'assistant', 1, 'Kısa.', { stopped: true })], [M('a', 'assistant', 1, 'Kısa. <tool_call>{"ad"', { stopped: true })], new Set(['a']))[0].text, 'Kısa.');
 });
 
 test('yedek birleşir: hiçbir şey silinmez, dosyalar taşınır, aynı madde iki kez olmaz, ikinci yükleme değiştirmez, geri al tam döner', () => {

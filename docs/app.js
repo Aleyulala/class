@@ -240,7 +240,7 @@ const DB = (() => {
     /** Yalnız bu anahtarlar, verilen sırayla (silinmiş olan atlanır). */
     many: async (s, ks) => { const out = []; if (ks.length) await tx([s], 'readonly', on(s, (st) => { ks.forEach((k, i) => { st.get(k).onsuccess = (e) => { out[i] = e.target.result; }; }); })); return out.filter(Boolean); },
     get: async (k) => { const r = await tx(['kv'], 'readonly', on('kv', (st) => st.get(k))); return r ? r.value : undefined; },
-    set: async (k, value) => { await rw(['kv'], on('kv', (st) => st.put({ key: k, value })), () => [['kv', k]]); if (k === 'chat:' + chatRec.id && Array.isArray(value)) chatRec.has = new Set(value.map(msgKey)); },
+    set: async (k, value) => { await rw(['kv'], on('kv', (st) => st.put({ key: k, value })), () => [['kv', k]]); if (k === 'chat:' + chatRec.id && Array.isArray(value)) sawRec(chatRec, value.map(msgKey)); },
     /** Tek işlemde oku-değiştir-yaz: at = [[depo, anahtar] | [depo]], fn(okunanlar) → { puts: [{ s, row }], dels: [{ s, k }] } ya da null. Ya hepsi yazılır ya hiçbiri.
         fn yinelenebilir (bağlantı koparsa bir daha çağrılır). quiet: öbür sekmelere haber verilmez. */
     edit: (at, fn, { quiet = false } = {}) => {
@@ -1940,7 +1940,7 @@ async function newChat() {
   /* önce kayıt: yazılamazsa açık sohbet olduğu gibi durur. Öbür sekmede yazılmış mesajlar da Konular’a gider; tam bu sırada yazdığı kayıtta kalır */
   const id = nb.id, R = chatRec; let note, old;
   try { const c = await DB.get('chat:' + id); if (nb?.id !== id || busy) return; if (c) takeChat(c); old = new Set(chat); note = await archiveCurrent();
-    const gone = new Set([...old].map(msgKey)); await DB.edit([['kv', 'chat:' + id]], ([k]) => ({ puts: [{ s: 'kv', row: { key: 'chat:' + id, value: (k?.value || []).filter((m) => !m.cut && !gone.has(msgKey(m))) } }] })); R.has = new Set(); R.rows = null; }
+    const gone = new Set([...old].map(msgKey)); await DB.edit([['kv', 'chat:' + id]], ([k]) => ({ puts: [{ s: 'kv', row: { key: 'chat:' + id, value: (k?.value || []).filter((m) => !m.cut && !gone.has(msgKey(m))) } }] })); sawRec(R, []); R.rows = null; }
   catch (e) { throw Object.assign(new Error(`Yeni sohbet başlatılamadı; bu sohbet duruyor. ${dbErr(e)}`), { db: true }); }
   unsaved.delete(id); if (nb?.id !== id) return;
   releaseBlobUrls(); closeVitrin(); chat = chat.filter((m) => !old.has(m)); chatGen++; cancelReply(); clearChatFilter(); foldOld = true; renderChat(); updateHistN(); setTab('chat');
@@ -2003,7 +2003,8 @@ async function openHist() {
    Konular'a "Eski bölüm" olarak taşınır. Yazılmakta olan cevabın o ana dek gelen kısmı da saklanır: sayfa kapanırsa soru ve yarım cevap kalır. */
 const chatRows = () => { const rows = storable(chat), cut = busy ? cutRow(rows) : null; return cut ? [...rows, cut] : rows; };
 /* Açık sohbetin kaydı. has: bu sekmenin kayıtta en son gördüğü mesajlar; heard: öbür sekme sonradan yazdı; rows: cihaza yazılamayan son hâli. */
-let chatRec = { id: '', has: new Set(), heard: false, rows: null };
+let chatRec = { id: '', has: new Set(), done: new Set(), heard: false, rows: null };
+const sawRec = (R, keys, idle = !busy) => { R.has = new Set(keys); if (idle) R.done = R.has; }; /* done: has'in, süren iş yokken yazılmış ya da okunmuş hâli */
 const unsaved = new Map(); /* defter → chatRec: yazılamayan sohbetler bellekte durur, yer açılınca kendiliğinden yazılır */
 let flushT = 0;
 function flushSoon(ms = 10000) { if (!unsaved.size) return; clearTimeout(flushT); flushT = setTimeout(flushUnsaved, ms); }
@@ -2012,17 +2013,17 @@ async function flushUnsaved() {
   flushSoon();
 }
 /* defter açılırken: kayıttaki sohbet; yazılamamış hâli duruyorsa onunla birleşir */
-function openRec(id, db) { const u = unsaved.get(id); chatRec = u || { id, has: new Set(db.map(msgKey)), heard: false, rows: null }; return u ? mergeTabs(u.rows, db, u.has) : db; }
+function openRec(id, db) { const u = unsaved.get(id), has = new Set(db.map(msgKey)); chatRec = u || { id, has, done: has, heard: false, rows: null }; return u ? mergeTabs(u.rows, db, u.has) : db; }
 /* Tek işlemde okur, birleştirir, yazar: öbür sekmenin bu arada yazdığı mesaj ezilmez; silinmiş defter geri gelmez. Cevap sürerken yapılan ara kayıt
    öbür sekmelere duyurulmaz. */
 async function writeChat(R, rows) {
-  let more = false;
+  let more = false; const idle = !busy;
   await DB.edit([['kv', 'chat:' + R.id], ['notebooks', R.id]], ([c, n]) => {
     if (!n) { more = true; return null; }
     const out = Array.isArray(c?.value) ? mergeTabs(rows, c.value, R.has, R.heard) : rows; more = out.length !== rows.length || out.some((m, i) => m !== rows[i]);
     return { puts: [{ s: 'kv', row: { key: 'chat:' + R.id, value: out } }, { s: 'notebooks', row: { ...n, updatedAt: Date.now() } }] };
   }, { quiet: busy });
-  R.has = new Set(rows.map(msgKey)); R.rows = null; R.warned = 0; unsaved.delete(R.id);
+  sawRec(R, rows.map(msgKey), idle); R.rows = null; R.warned = 0; unsaved.delete(R.id);
   if (more && nb?.id === R.id) { heardOf.add('kv'); hearSoon(); } /* kayıtta ekranda olmayan bir şey var */
 }
 let leaving = false; addEventListener('pagehide', () => { leaving = true; }); addEventListener('pageshow', () => { leaving = false; });
@@ -6982,7 +6983,7 @@ function takeChat(db, drop = chatRec.heard) {
     const r = D.get(msgKey(m)); if (r && !m.live && !m.card && !chatRec.rows && !same(m, r)) { ch = true; refit(m, r); }
     return m;
   });
-  chatRec.has = new Set(D.keys()); chatRec.heard = false; return ch;
+  sawRec(chatRec, D.keys()); chatRec.heard = false; return ch;
 }
 /** only: öbür sekmenin değiştirdiği depolar (boş: hepsi) */
 async function reloadOpen(only = null) {
@@ -7017,7 +7018,7 @@ function hearSoon(ms = 200) {
 DB.hear((ch) => {
   for (const [s, k] of ch) {
     if (s === 'kv' && /^(?:usage$|lastModel$|att:)/.test(k)) continue; heardOf.add(s); if (s !== 'kv' || k !== 'chat:' + chatRec.id) continue;
-    chatRec.heard = true; if (busy) for (const m of chat.slice(chat.map((x) => x.role).lastIndexOf('user'))) chatRec.has.delete(msgKey(m)); /* orada sohbet temizlense de burada süren soru ve cevabı kalır */
+    chatRec.heard = true; chatRec.has = new Set([...chatRec.has].filter((x) => chatRec.done.has(x))); /* orada sohbet temizlense de burada süren soru ve cevabı kalır */
   }
   hearSoon();
 });
