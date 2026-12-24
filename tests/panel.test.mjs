@@ -63,7 +63,7 @@ test('panel-1.js: metni HTML olarak basan ya da kod çalıştıran hiçbir yol y
   assert.deepEqual([...kod.matchAll(/https?:\/\/[^\s'"`)\\]+/g)].map((m) => m[0]).filter((u) => !['http://www.w3.org/2000/svg', 'https://a.b'].includes(u)), []); assert.ok(!/\bimport\b|\brequire\(/.test(kod), 'tek dosya, klasik betik');
 });
 test('panel dosyaları birbirini tutar', () => {
-  const satir = '<script src="https://aleyulala.github.io/class/docs/panel/panel-1.js" async></script>'; assert.ok(oku('panel-1.js').includes(satir)); const i = oku('index.html'); assert.ok(i.includes("YER = 'https://aleyulala.github.io/class/docs/panel/panel-1.js'") && i.includes('src="panel-1.js" data-depo="deneme"'));
+  const satir = '<script src="https://aleyulala.github.io/class/docs/panel/panel-1.js" async="async"></script>'; assert.ok(oku('panel-1.js').includes(satir)); const i = oku('index.html'); assert.ok(i.includes("YER = 'https://aleyulala.github.io/class/docs/panel/panel-1.js'") && i.includes('src="panel-1.js" data-depo="deneme"'));
   assert.ok(!/@import|url\(/.test(oku('plusui-1.css'))); const d = JSON.parse(oku('depo.json')); assert.deepEqual(Object.keys(d), ['depo']); assert.match(d.depo, /^$|^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/);
   assert.match(oku('Kod.gs'), /const SAHIP_SIFRE = '';/, 'depoya şifre konmaz');
 });

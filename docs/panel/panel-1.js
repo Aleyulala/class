@@ -1,19 +1,21 @@
 /* Plus paneli 1 — her siteye tek satırla takılan sohbet ve yorum paneli.
 
-   Takma:   <script src="https://aleyulala.github.io/class/docs/panel/panel-1.js" async></script>
+   Takma:   <script src="https://aleyulala.github.io/class/docs/panel/panel-1.js" async="async"></script>
 
    İsteğe bağlı ayarlar (aynı satıra yazılır):
      data-depo="https://script.google.com/macros/s/…/exec"   mesajların saklandığı yer (Kod.gs). Yazılmazsa depo.json'daki adres; "deneme" = yalnız bu tarayıcı
      data-ad="#Sohbet"      panelin adı
      data-oda="genel"       tek oda. Yazılmazsa: yazı sayfasında o yazının odası + Genel, öteki sayfalarda Genel
      data-yer="#secici"     panel pencere olarak açılmaz, bu öğenin içinde durur
-     data-dugme="hayir"     köşedeki yuvarlak düğme çıkmaz (sitenin kendi düğmesi varsa zaten çıkmaz); "evet" = her durumda çıkar; sayı = alttan uzaklık (px)
+     data-dugme="hayir"     köşedeki yuvarlak düğme çıkmaz (sitenin kendi düğmesi varsa zaten çıkmaz); "evet" = o durumda da çıkar; sayı = alttan uzaklık (px).
+                            Altında menü ya da yazı kutusu varsa düğme kendiliğinden yükselir; mesaj yeri bağlı değilse hiç çıkmaz
      data-renk="#60cdff"    ana renk. Yazılmazsa siteden alınır
    Siteden açmak için: data-plus-ac taşıyan her öğe ya da plusPanel.ac().
 
    Nasıl çalışır: her şey kendi gölge ağacında (Shadow DOM) durur; sitenin teması paneli, panel de siteyi bozamaz. Renkleri siteden alır.
    Kurallar: mesajlar ve adlar yalnız düz metin olarak basılır, HTML çalışmaz; bağlantı yalnız http/https; kaydolmayan mesaja "gönderildi" denmez,
-   yazı kaybolmaz ("Yeniden dene"). Blogger'ın eski yorumları yalnız okunur olarak aynı listede görünür.
+   yazı kaybolmaz ("Yeniden dene"). Blogger'ın eski yorumları yalnız okunur olarak aynı listede görünür. Mesaj yeri bağlı değilse sitenin
+   kendi düğmelerine karışılmaz. Blogger, Google Apps Script (iç içe çerçeve) ve düz sayfa (GitHub Pages) denenmiştir: tests/e2e/panel.e2e.mjs.
    Siteler bağlandıktan sonra burada yalnız hata düzeltilir; davranış değişikliği panel-2.js'e yazılır. */
 (() => {
   'use strict';
@@ -22,9 +24,9 @@
   const D = document, W = window, K = D.documentElement, opt = me.dataset, BASE = new URL('.', me.src).href;
   const EN_UZUN = 2000, AD_UZUN = 40, GENEL = 'genel';
   const fine = () => W.matchMedia('(hover:hover) and (pointer:fine)').matches;
-  const mem = {
-    get(k, d) { try { return JSON.parse(localStorage.getItem('plus-panel:' + k)) ?? d; } catch { return d; } },
-    set(k, v) { try { if (v == null) localStorage.removeItem('plus-panel:' + k); else localStorage.setItem('plus-panel:' + k, JSON.stringify(v)); } catch { /* gizli pencere ya da yer yok */ } },
+  const gecici = new Map(), mem = { /* saklama kapalıysa ya da doluysa sayfa açık kaldıkça bellekte durur */
+    get(k, d) { if (gecici.has(k)) return gecici.get(k) ?? d; try { return JSON.parse(localStorage.getItem('plus-panel:' + k)) ?? d; } catch { return d; } },
+    set(k, v) { try { if (v == null) localStorage.removeItem('plus-panel:' + k); else localStorage.setItem('plus-panel:' + k, JSON.stringify(v)); gecici.delete(k); } catch { gecici.set(k, v ?? null); } },
   };
   const uid = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const kim = () => { let k = mem.get('kim', ''); if (!/^[0-9a-f]{32}$/.test(k)) mem.set('kim', (k = uid())); return k; }; /* yalnız kendi mesajını silebilmek için; sunucuda karması durur */
@@ -60,7 +62,8 @@
   /* ---------- odalar ---------- */
   const yol = location.pathname.replace(/\/index\.html?$/i, '').replace(/\/+$/, '') || '/';
   const blogYazi = /^\/\d{4}\/\d{2}\/[^/]+\.html$/.test(yol), blogSayfa = /^\/p\/[^/]+\.html$/.test(yol);
-  const yazi = blogYazi || blogSayfa || D.querySelector('meta[property="og:type"][content="article"]');
+  const betik = /(^|\.)googleusercontent\.com$/.test(location.hostname); /* Google Script sayfası: görünen adres sitenin adresi değildir, oda adı olamaz */
+  const yazi = !betik && (blogYazi || blogSayfa || D.querySelector('meta[property="og:type"][content="article"]'));
   const merkez = /^\/p\/(muhabbet|sohbet)\.html$/.test(yol); /* sohbet sayfasının kendisi: tek oda, eski yorumları da onun içinde */
   const ODALAR = opt.oda ? [{ id: opt.oda.slice(0, 160), ad: 'Sohbet' }] : merkez ? [{ id: GENEL, ad: 'Genel', eski: true }] : [...(yazi ? [{ id: (location.host + yol).slice(0, 160), ad: blogSayfa ? 'Bu sayfa' : 'Bu yazı', sayfa: true, eski: true }] : []), { id: GENEL, ad: 'Genel' }];
   let oda = ODALAR[0];
@@ -103,6 +106,8 @@
   /* ---------- Blogger: eski yorumlar (yalnız okunur) ve depo yokken Google'ın kendi yazma kutusu ---------- */
   const akis = () => { const l = D.querySelector('link[rel="alternate"][type="application/atom+xml"][href*="/comments/default"]'); try { const u = new URL(l.href); return /^\/feeds\/\d+\/comments\/default$/.test(u.pathname) ? u.pathname : ''; } catch { return ''; } };
   const cerceve = () => { const e = D.querySelector('[data-thread*="blogger.com/comment"]'), u = e?.getAttribute('data-thread') || D.getElementById('comment-editor-src')?.href || ''; try { const x = new URL(u, location.href); return x.protocol === 'https:' && /(^|\.)blogger\.com$/.test(x.hostname) ? x.href.replace(/&parentID=\d+/g, '') : ''; } catch { return ''; } };
+  /* Bu odayı açmanın bir anlamı var mı? Mesaj yeri bağlı değilse yalnız Blogger'ın eski yorumları ve kendi kutusu olan oda */
+  const acilir = (o) => !!depo?.yazilir || !!(o?.eski && (cerceve() || akis()));
   function htmlMetin(s) { /* HTML yalnız okunur, sayfaya konmaz */
     const d = new DOMParser().parseFromString(String(s ?? ''), 'text/html'), w = d.createTreeWalker(d.body, 4); for (const b of d.querySelectorAll('script,style,template')) b.remove(); while (w.nextNode()) w.currentNode.data = w.currentNode.data.replace(/[ \t\r\n]+/g, ' ');
     for (const b of d.querySelectorAll('a[href^="http"]')) { const u = b.getAttribute('href'); if (!b.textContent.includes('://')) b.append(' ' + u + ' '); } for (const b of d.querySelectorAll('br')) b.replaceWith('\n'); for (const b of d.querySelectorAll('p,div,li,blockquote')) b.append('\n');
@@ -175,10 +180,10 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dv
 .pp-ad{display:flex;gap:8px;padding:4px 4px 8px}.pp-ad .pu-in{max-width:none;height:42px;border-radius:21px;padding:0 16px}.pp .pu-add b{font-size:16px;font-weight:700;color:var(--pu-ac)}
 .pp-durum{max-width:var(--pu-w);margin:0 auto 8px;color:var(--pu-mu);font-size:13px;text-align:center}.pp-hap{display:flex;align-items:center;gap:10px;width:100%;max-width:calc(var(--pu-w) + 24px);margin-inline:auto;padding:6px 6px 6px 20px;border:1px solid var(--pu-ln);border-radius:29px;background:var(--pu-s1);color:var(--pu-mu);font:inherit;text-align:start;cursor:pointer}.pp-hap span{flex:1}.pp-hap i{background:var(--pu-ac);color:var(--pu-on)}
 .pp-cer{flex:1;min-height:0;padding:0 10px}.pp-cer iframe{display:block;width:100%;height:100%;border:0;border-radius:16px;background:#fff;color-scheme:light}
-.pp-fab{position:fixed;z-index:2147483000;inset:auto calc(18px + env(safe-area-inset-right,0px)) calc(var(--pp-alt,18px) + env(safe-area-inset-bottom,0px)) auto;width:56px;height:56px;background:var(--pu-ac);color:var(--pu-on);box-shadow:var(--pu-sh)}.pp-fab svg{width:26px;height:26px}
+.pp-fab{position:fixed;z-index:2147483000;inset:auto calc(18px + env(safe-area-inset-right,0px)) calc(var(--pp-alt,18px) + env(safe-area-inset-bottom,0px)) auto;width:56px;height:56px;background:var(--pu-ac);color:var(--pu-on);box-shadow:var(--pu-sh);transition:bottom .2s,transform .16s}.pp-fab svg{width:26px;height:26px}
 @media (max-height:500px) and (min-width:560px){.pp .pu-msg.cm{position:relative}.pp .pu-msg.cm .pu-who{padding-right:120px}.pp .pu-msg.cm>.pu-acts{position:absolute;top:-8px;right:0;margin:0}}
 @media (pointer:coarse) and (max-height:500px) and (min-width:560px){dialog.pp .sheet{height:min(calc(100dvh - 8px),calc(var(--pv,100dvh) - 4px));border-radius:22px 22px 0 0}.pp-tabs .pu-chip{min-height:36px}}
-@media (prefers-reduced-motion:reduce){dialog.pp .sheet{animation:none}}` }), kap, fab);
+@media (prefers-reduced-motion:reduce){dialog.pp .sheet{animation:none}.pp-fab{transition:none}}` }), kap, fab);
 
   /* ---------- veri ---------- */
   let sunucu = [], eskiL = [], eskiAlindi = false, bekleyen = [], yanit = null, yukleniyor = false, hata = '', eskiHata = false, saat = 0, acik = false;
@@ -225,8 +230,8 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dv
     for (const m of hepsi) { /* yanıtın yanıtı da ilk mesajın altında durur, kime yazıldığı adıyla görünür */
       let p = id.get(m.ust), son = p, k = 0; while (p && id.get(p.ust) && k++ < 50) p = id.get(p.ust); if (p && p !== m && k < 50) { const a = p.id || p.no; (alt.get(a) || alt.set(a, []).get(a)).push({ ...m, ustAd: son !== p ? son.ad : '' }); } else kok.push(m);
     }
-    kucuk.textContent = hepsi.length ? `${hepsi.length} ${oda.sayfa ? 'yorum' : 'mesaj'}` : ''; [...sekme.children].forEach((b, i) => b.setAttribute('aria-selected', String(ODALAR[i] === oda)));
-    const yazar = depo?.yazilir, cv = !yazar && depo && oda.eski && cerceve(); kutu.hidden = !yazar; cerD.hidden = !cv || !cer.hidden; yaziK.placeholder = oda.sayfa ? 'Yorum yaz' : 'Bir şey yaz';
+    kucuk.textContent = hepsi.length ? `${hepsi.length} ${oda.sayfa ? 'yorum' : 'mesaj'}` : ''; const gor = ODALAR.map((o) => o === oda || !depo || acilir(o)); [...sekme.children].forEach((b, i) => { b.hidden = !gor[i]; b.setAttribute('aria-selected', String(ODALAR[i] === oda)); }); sekme.hidden = gor.filter(Boolean).length < 2;
+    const yazar = depo?.yazilir, cv = !yazar && (depo || hata) && oda.eski && cerceve(); kutu.hidden = !yazar; cerD.hidden = !cv || !cer.hidden; yaziK.placeholder = oda.sayfa ? 'Yorum yaz' : 'Bir şey yaz';
     const not = uyari || depo?.not || (depo && !yazar && !cv ? 'Burada şimdilik yazılamıyor: mesaj yeri bağlanmadı.' : ''); durum.textContent = not; durum.hidden = !not || !cer.hidden;
     const dip = liste.scrollHeight - liste.scrollTop - liste.clientHeight < 60, odak = root.activeElement, od = odak?.closest?.('.pu-msg')?.dataset.id, et = odak?.getAttribute?.('aria-label') || odak?.textContent;
     const cocuk = [], kalan = new Set(), koy = (k, s, yap) => { let d = dugum.get(k); if (!d || d.s !== s) dugum.set(k, (d = { s, el: yap() })); kalan.add(k); cocuk.push(d.el); };
@@ -269,7 +274,10 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dv
   function kaldir(m) { const k = 'bekleyen:' + m.oda, kalan = mem.get(k, []).filter((y) => y.no !== m.no); mem.set(k, kalan.length ? kalan : null); }
   function vazgec(m) { bekleyen = bekleyen.filter((y) => y !== m); kaldir(m); if (!yaziK.value.trim()) { yaziK.value = m.metin; boy(); } ciz(); yaziK.focus(); }
   async function sil(m) { const i = sunucu.findIndex((x) => x.id === m.id), eski = sunucu[i]; if (i < 0) return; sunucu.splice(i, 1); silinen.add(m.id); ciz(); try { await depo.sil(m.id); taze.delete(m.id); } catch (e) { silinen.delete(m.id); if (!sunucu.some((x) => x.id === eski.id)) sunucu.push(eski); uyar('Silinemedi. ' + neden(e)); } }
-  function kopyala(m, d) { navigator.clipboard?.writeText(m.metin).then(() => { d.replaceChildren(ikon('ok')); setTimeout(() => d.replaceChildren(ikon('copy')), 1400); }, () => {}); }
+  async function kopyala(m, d) {
+    let oldu = true; try { await navigator.clipboard.writeText(m.metin); } catch { const t = h('textarea', { value: m.metin, readOnly: true, tabIndex: -1 }); t.style.cssText = 'position:fixed;top:0;opacity:0'; panel.append(t); t.select(); try { oldu = D.execCommand('copy'); } catch { oldu = false; } t.remove(); d.focus({ preventScroll: true }); }
+    if (!oldu) return uyar('Kopyalanamadı. Yazıyı seçip kopyala.'); d.replaceChildren(ikon('ok')); setTimeout(() => d.replaceChildren(ikon('copy')), 1400);
+  }
   function boy() { yaziK.style.height = 'auto'; const cok = yaziK.scrollHeight > 50 || yaziK.value.includes('\n'); kutu.classList.toggle('tall', cok); yaziK.style.height = 'auto'; yaziK.style.height = yaziK.scrollHeight + 'px'; gonderD.disabled = !yaziK.value.trim(); }
   yaziK.addEventListener('input', () => { boy(); mem.set('taslak:' + oda.id, yaziK.value.trim() ? yaziK.value : null); });
   yaziK.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && (e.ctrlKey || e.metaKey || (!e.shiftKey && fine()))) { e.preventDefault(); gonder(); } });
@@ -287,7 +295,7 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dv
     fab.hidden = true; boy(); if (!sunucu.length && !eskiL.length) dibe(); saatler(); await tazele(!!(sunucu.length || eskiL.length)); dibe();
   }
   function kapat() { if (ic || !acik) return; if (kap.open) kap.close(); kapandi(); }
-  function kapandi() { if (!acik || kap.open) return; acik = false; clearTimeout(saat); K.style.overflow = tasma; if (!fabYok) renk(fab); if (!cer.hidden) { cer.replaceChildren(); cer.hidden = true; liste.hidden = false; geri.hidden = true; } fab.hidden = fabYok; }
+  function kapandi() { if (!acik || kap.open) return; acik = false; clearTimeout(saat); K.style.overflow = tasma; if (!fabYok) renk(fab); if (!cer.hidden) { cer.replaceChildren(); cer.hidden = true; liste.hidden = false; geri.hidden = true; } fab.hidden = fabYok; yerBul(); }
   const vv = W.visualViewport, sigdir = () => { if (!vv || !acik || vv.scale > 1.05) return; const k = Math.max(0, W.innerHeight - vv.height - vv.offsetTop); kap.style.setProperty('--pk', (k > 60 ? k : 0) + 'px'); kap.style.setProperty('--pv', vv.height + 'px'); };
   if (!ic) {
     kap.addEventListener('close', kapandi); kap.addEventListener('click', (e) => { if (e.target === kap) kapat(); }); vv?.addEventListener('resize', sigdir); vv?.addEventListener('scroll', sigdir);
@@ -299,21 +307,45 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(86dvh,860px,calc(var(--pv,100dv
   W.addEventListener('online', () => { kalaniYolla(); if (acik) tazele(true); });
   setInterval(() => { if (acik && !D.hidden) saatler(); }, 30000);
 
+  /* ---------- köşe düğmesi: altındaki sabit çubuğun ya da yazı kutusunun üstüne çıkar ---------- */
+  const TABAN = /^\d{1,3}$/.test(opt.dugme || '') ? +opt.dugme : 18; let yerS = 0;
+  function engel(x, y) {
+    for (const e of D.elementsFromPoint(x, y)) {
+      if (e === host || e === D.body || e === K) continue; let sabit = null, kayar = false;
+      for (let p = e; p && p !== D.body; p = p.parentElement) { const s = getComputedStyle(p), r = p.getBoundingClientRect(); if (p !== e && /auto|scroll/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 2) kayar = true; if ((s.position === 'fixed' || (s.position === 'sticky' && s.bottom !== 'auto')) && r.height < W.innerHeight * .5) { sabit = r; break; } }
+      if (sabit) return sabit; const is = e.closest('button,a[href],input,textarea,select,[contenteditable],[role=button]'); if (is && !kayar && K.scrollHeight <= W.innerHeight + 2) return is.getBoundingClientRect(); /* kaymayan sayfa: altta duran yazı kutusu */
+    }
+    return null;
+  }
+  function yerBul() {
+    if (fab.hidden) return; let alt = TABAN; const x = fab.getBoundingClientRect().left;
+    for (let i = 0; i < 6; i++) { const y = W.innerHeight - alt - 56, r = [[8, 8], [48, 8], [28, 28], [8, 48], [48, 48]].map(([a, b]) => engel(x + a, y + b)).filter(Boolean); if (!r.length) break; alt = Math.max(alt, ...r.map((q) => W.innerHeight - q.top)) + 12; }
+    fab.style.setProperty('--pp-alt', (alt > W.innerHeight * .6 ? TABAN : Math.round(alt)) + 'px');
+  }
+  const yerSonra = (ms = 250) => { clearTimeout(yerS); yerS = setTimeout(yerBul, ms); };
+
   /* ---------- siteye yerleşme ---------- */
-  let fabYok = true; const HEP = '[data-plus-ac]', TEMA = 'label[for="forComments"],.ntf-sohbet-link,#siSlideSohbet,.cm-sidebar-trigger-btn,[data-open-comments],.cmnt,a[href*="#comment"],a[href*="#Sohbet"],a[href*="#sohbet"]';
+  let fabYok = true, alindi = false, capa = null; const HEP = '[data-plus-ac]', TEMA = 'label[for="forComments"],.ntf-sohbet-link,#siSlideSohbet,.cm-sidebar-trigger-btn,[data-open-comments],.cmnt,a[href*="#comment"],a[href*="#Sohbet"],a[href*="#sohbet"]';
   const plusTema = () => D.getElementById('forComments') || D.querySelector('.ntf-sohbet-link'); /* Plus UI teması: kendi #Sohbet düğmeleri var */
   const buSayfa = (e) => { const u = e.getAttribute('data-href') || e.getAttribute('href') || '#'; if (u[0] === '#') return true; try { const x = new URL(u, location.href), s = (p) => p.replace(/\/+$/, ''); return x.origin === location.origin && s(x.pathname) === s(location.pathname); } catch { return false; } };
   /* window üzerinde: temanın kendi dinleyicisi (document) aynı tıklamada başka sayfaya götürüyor, ondan önce davranılır */
   W.addEventListener('click', (e) => {
-    if (ic || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return; const t = e.target?.closest?.(HEP) || (plusTema() ? e.target?.closest?.(TEMA) : null); if (!t || (!t.matches(HEP) && !buSayfa(t))) return; e.preventDefault(); e.stopImmediatePropagation();
-    ac(t.matches('.ntf-sohbet-link,#siSlideSohbet,.cm-sidebar-trigger-btn') || t.dataset.plusAc === GENEL ? ODALAR.find((o) => o.id === GENEL) : undefined);
+    if (!fab.hidden) yerSonra(); if (ic || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return; const t = e.target?.closest?.(HEP) || (plusTema() ? e.target?.closest?.(TEMA) : null); if (!t) return;
+    const bizim = t.matches(HEP), o = t.matches('.ntf-sohbet-link,#siSlideSohbet,.cm-sidebar-trigger-btn') || t.dataset.plusAc === GENEL ? ODALAR.find((x) => x.id === GENEL) : bizim ? undefined : ODALAR[0];
+    if (!bizim && (!buSayfa(t) || !acilir(o))) return; /* panelde gösterecek bir şey yoksa sitenin kendi düğmesi işini yapar (#Sohbet, sohbet sayfasına götürür) */
+    e.preventDefault(); e.stopImmediatePropagation(); ac(o);
   }, true);
+  W.addEventListener('resize', () => yerSonra()); W.addEventListener('scroll', () => { if (!fab.hidden) yerSonra(); }, { passive: true }); W.addEventListener('load', () => yerSonra(600));
+  function hazirla() { /* iki kez çalışır: sayfaya yerleşince ve mesaj yerinin adresi öğrenilince */
+    const kutucuk = D.getElementById('forComments');
+    if (kutucuk && !alindi && acilir(ODALAR[0])) { /* temanın kendi yorum penceresi yerine bu panel açılır */ alindi = true; const vardi = kutucuk.checked; kutucuk.checked = false; Object.defineProperty(kutucuk, 'checked', { configurable: true, get: () => acik, set: (v) => { v ? ac() : kapat(); } }); if (vardi) ac(); }
+    fabYok = !depo?.yazilir || opt.dugme === 'hayir' || (opt.dugme !== 'evet' && !/^\d{1,3}$/.test(opt.dugme || '') && (!!plusTema() || !!D.querySelector(HEP))); fab.hidden = fabYok || acik; if (!fab.hidden) { renk(fab); yerBul(); }
+    if (capa && !acik && acilir(capa)) { const o = capa; capa = null; ac(o); }
+  }
   function yerles() {
     if (ic) { const y = D.querySelector(opt.yer); if (!y) return console.warn('plus-panel: yer bulunamadı', opt.yer); y.replaceChildren(host); ac(); } else {
-      D.body.append(host); const kutucuk = D.getElementById('forComments');
-      if (kutucuk) { /* temanın kendi yorum penceresi yerine bu panel açılır */ const vardi = kutucuk.checked; kutucuk.checked = false; Object.defineProperty(kutucuk, 'checked', { configurable: true, get: () => acik, set: (v) => { v ? ac() : kapat(); } }); if (vardi) ac(); }
-      const uzak = /^\d{1,3}$/.test(opt.dugme || ''); fabYok = opt.dugme === 'hayir' || (opt.dugme !== 'evet' && !uzak && (!!plusTema() || !!D.querySelector(HEP))); fab.hidden = fabYok; if (uzak) fab.style.setProperty('--pp-alt', opt.dugme + 'px');
-      if (plusTema() && /^#(comments?|sohbet|c\d+)$/i.test(location.hash) && !acik) ac();
+      D.body.append(host); if (plusTema() && /^#(comments?|sohbet|c\d+)$/i.test(location.hash)) capa = /^#sohbet$/i.test(location.hash) ? ODALAR.find((o) => o.id === GENEL) : ODALAR[0];
+      hazirla(); depoAl().then(hazirla, () => { /* adres dosyası alınamadı: site olduğu gibi çalışır, panel açılınca yeniden denenir */ });
     }
     renk(fab); let sira = 0; const boya = () => { cancelAnimationFrame(sira); sira = requestAnimationFrame(() => { if (!fab.hidden) renk(fab); if (acik) renk(kap); }); };
     const g = new MutationObserver(boya); for (const el of [K, D.body]) g.observe(el, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] }); W.matchMedia('(prefers-color-scheme:dark)').addEventListener('change', boya);

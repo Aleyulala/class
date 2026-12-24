@@ -16,13 +16,15 @@ ${yazi ? '<link href="/feeds/77/comments/default" rel="alternate" title="Atom" t
 <body><div id="root"><a class="ntf-sohbet-link" href="#comments">#Sohbet</a> <a id="oteki" href="/2026/12/oteki.html#comment" class="cmnt">öteki yazı</a><p>Yazı</p>
 ${yazi ? `<label for="forComments" class="cmBtn">Yorumlar</label><input id="forComments" type="checkbox" hidden><div id="eski">eski pencere</div><div id="iCmn" data-thread="https://www.blogger.com/comment/frame/1?po=77&amp;hl=tr&amp;parentID=9"></div>` : ''}</div>
 <script>document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.ntf-sohbet-link');if(a){e.preventDefault();location.href='/p/muhabbet.html'}},true)</script>${satir}</body></html>`;
-async function ortam({ depo = 'google', nit = '', ek = '', gecikme = 0 } = {}) {
+const duzSayfa = (satir, govde) => `<!doctype html><html lang="tr"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Düz site</title><style>body{margin:0;font-family:Arial;background:#fff}</style></head><body>${govde}${satir}</body></html>`;
+async function ortam({ depo = 'google', nit = '', ek = '', gecikme = 0, govde = null } = {}) {
   const srv = await serve(), PAN = `http://127.0.0.1:${srv.address().port}/panel/`, A = apps(), G = await sunucu(A, { gecikme });
-  const satir = `<script src="${PAN}panel-1.js"${depo === 'google' ? ` data-depo="${G.adres}"` : ''}${nit} async></` + 'script>';
-  const site = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/feeds/77/comments/default') { r.writeHead(200, { 'content-type': 'application/json' }); return r.end(akis); } r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'oturum=gizli' }); r.end(sayfa(satir, { yazi: u.pathname !== '/', ek })); }); await new Promise((x) => site.listen(0, '127.0.0.1', x));
-  const browser = await pw.chromium.launch(), E = { A, G, PAN, SITE: `http://127.0.0.1:${site.address().port}`, hatalar: [], disari: [] };
-  E.ac = async (yol = '/', { ctx } = {}) => {
+  const satir = `<script src="${PAN}panel-1.js"${depo === 'google' ? ` data-depo="${G.adres}"` : ''}${nit} async="async"></` + 'script>';
+  const site = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname === '/feeds/77/comments/default') { r.writeHead(200, { 'content-type': 'application/json' }); return r.end(akis); } r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'set-cookie': 'oturum=gizli' }); r.end(govde != null ? duzSayfa(satir, govde) : sayfa(satir, { yazi: u.pathname !== '/', ek })); }); await new Promise((x) => site.listen(0, '127.0.0.1', x));
+  const browser = await pw.chromium.launch(), E = { A, G, PAN, satir, browser, SITE: `http://127.0.0.1:${site.address().port}`, hatalar: [], disari: [] };
+  E.ac = async (yol = '/', { ctx, once } = {}) => {
     ctx ||= await browser.newContext(BAGLAM); await ctx.route((u) => !['127.0.0.1'].includes(u.hostname), (r) => { E.disari.push(r.request().url()); r.fulfill({ status: 200, contentType: 'text/html', body: '<p>dış sayfa</p>' }); });
+    if (depo !== 'google') await ctx.route('**/panel/depo.json', (r) => r.fulfill({ json: { depo: '' }, headers: { 'access-control-allow-origin': '*' } })); await once?.(ctx);
     const p = await ctx.newPage(); p.on('pageerror', (e) => E.hatalar.push(String(e.message))); await p.goto(E.SITE + yol); await p.waitForFunction(() => window.plusPanel); return p;
   };
   E.bitir = async () => { await browser.close(); await G.kapat(); for (const s of [site, srv]) { s.closeAllConnections?.(); s.close(); } }; return E;
@@ -50,7 +52,7 @@ test('panel: siteye tek satırla takılır; yazılan mesaj kaydolur, başka ziya
 
 test('panel: gönderilemeyen mesaj kaybolmaz, "gönderildi" denmez, iki kez yazılmaz', T, async () => {
   const E = await ortam(); try {
-    const ctx = await pw.chromium.launch().then((b) => b.newContext(BAGLAM)); let p = await E.ac('/', { ctx }); await p.click('.ntf-sohbet-link'); await k(p).getByText('Henüz mesaj yok').waitFor();
+    const ctx = await E.browser.newContext(BAGLAM); let p = await E.ac('/', { ctx }); await p.click('.ntf-sohbet-link'); await k(p).getByText('Henüz mesaj yok').waitFor();
     E.G.bozuk = (m) => (m === 'POST' ? 'kop' : ''); await yaz(p, 'kaybolmasın', 'Deniz'); await k(p).getByText('Mesaj yeri cevap vermedi.').waitFor(); assert.equal(await k(p).getByText('gönderilmedi').count(), 1); assert.equal(await k(p).getByText('şimdi').count(), 0); assert.equal(E.A.tablolar.size, 0);
     await p.close(); p = await E.ac('/', { ctx }); await p.click('.ntf-sohbet-link'); await k(p).getByText('kaybolmasın').waitFor(); assert.equal(await k(p).getByText('gönderilmedi').count(), 1, 'sayfa yenilense de durur');
     /* kaydoldu ama cevabı yolda kayboldu: "yeniden dene" ikinci kez yazmaz */
@@ -62,7 +64,7 @@ test('panel: gönderilemeyen mesaj kaybolmaz, "gönderildi" denmez, iki kez yaz�
     /* liste alınamıyorsa söylenir, eldekiler durur */
     E.G.bozuk = () => 'html'; await p.evaluate(() => { plusPanel.kapat(); plusPanel.ac(); }); await k(p).getByText(/Mesajlar alınamadı/).waitFor(); assert.equal((await metinler(p)).length, 3); E.G.bozuk = () => ''; await k(p).getByRole('button', { name: 'Yeniden dene' }).click(); await k(p).getByText(/Mesajlar alınamadı/).waitFor({ state: 'detached' });
     /* çok hızlı yazınca sebep söylenir, yazı durur */
-    for (let i = 0; i < 6; i++) { await yaz(p, 'hızlı ' + i); await k(p).locator('.gidiyor').waitFor({ state: 'detached' }); } await k(p).getByText('Çok hızlı yazıyorsun, bir dakika bekle.').waitFor(); await k(p).getByRole('button', { name: 'Vazgeç' }).first().click(); assert.match(await kutu(p).inputValue(), /^hızlı \d$/); assert.deepEqual(E.hatalar, []); await ctx.browser().close();
+    E.A.saatKur(Date.now() + 18e4); /* saat sabit: sınır dakika başına, deneme dakika değişimine denk gelmesin */ for (let i = 0; i < 9; i++) { await yaz(p, 'hızlı ' + i); await k(p).locator('.gidiyor').waitFor({ state: 'detached' }); } await k(p).getByText('Çok hızlı yazıyorsun, bir dakika bekle.').waitFor(); await k(p).getByRole('button', { name: 'Vazgeç' }).first().click(); assert.match(await kutu(p).inputValue(), /^hızlı \d$/); assert.deepEqual(E.hatalar, []);
   } finally { await E.bitir(); }
 });
 
@@ -73,7 +75,7 @@ test('panel: Blogger temasında yorum penceresinin yerine geçer; eski yorumlar 
     assert.equal(await k(p).getByRole('tab', { selected: true }).innerText(), 'Bu yazı'); await yaz(p, 'bu yazıya', 'Ece'); await k(p).getByText('şimdi').waitFor(); assert.equal(E.A.al({ is: 'liste', oda: new URL(E.SITE).host + '/2026/12/yazi.html' }).mesajlar.length, 1);
     await k(p).getByRole('tab', { name: 'Genel' }).click(); await k(p).getByText('Henüz mesaj yok').waitFor(); await yaz(p, 'genele'); await k(p).getByText('şimdi').waitFor(); assert.deepEqual(await metinler(p), ['genele']); await k(p).getByRole('tab', { name: 'Bu yazı' }).click(); await k(p).getByText('bu yazıya').waitFor(); assert.equal((await metinler(p)).length, 3);
     /* temanın betiği kapatıp açabilir; Esc kapatır; #Sohbet bağlantısı Genel'i açar; başka yazının bağlantısına karışılmaz */
-    await p.evaluate(() => { document.getElementById('forComments').checked = false; }); await p.waitForFunction(() => !plusPanel.kok.querySelector('dialog').open); await p.evaluate(() => { document.getElementById('forComments').checked = true; }); await p.waitForFunction(() => plusPanel.kok.querySelector('dialog').open); await p.keyboard.press('Escape'); await p.waitForFunction(() => !plusPanel.kok.querySelector('dialog').open); assert.equal(await p.evaluate(() => document.getElementById('forComments').checked), false);
+    await p.evaluate(() => { document.getElementById('forComments').checked = false; }); await p.waitForFunction(() => !plusPanel.kok.querySelector('dialog').open); await p.evaluate(() => { document.getElementById('forComments').checked = true; }); await p.waitForFunction(() => plusPanel.kok.querySelector('dialog').open); await p.keyboard.press('Escape'); await p.waitForFunction(() => !plusPanel.kok.querySelector('dialog').open && !document.getElementById('forComments').checked);
     await p.click('.ntf-sohbet-link'); await k(p).getByText('genele').waitFor(); assert.equal(await k(p).getByRole('tab', { selected: true }).innerText(), 'Genel'); await p.keyboard.press('Escape'); await p.click('#oteki'); await p.waitForURL('**/2026/12/oteki.html#comment'); await p.waitForFunction(() => window.plusPanel && plusPanel.kok.querySelector('dialog').open);
     /* sohbet sayfasının kendisi: tek oda (Genel), eski yorumlar içinde */
     const q = await E.ac('/p/muhabbet.html'); await q.click('.ntf-sohbet-link'); await k(q).getByText('eski yorum').waitFor(); assert.equal(await k(q).getByRole('tab').count(), 0); assert.ok((await metinler(q)).includes('genele')); assert.deepEqual(E.hatalar, []);
@@ -82,11 +84,16 @@ test('panel: Blogger temasında yorum penceresinin yerine geçer; eski yorumlar 
 
 test('panel: mesaj yeri bağlı değilken Google’ın kutusu panelin içinde açılır, olmayan yerde yazılabiliyormuş gibi yapılmaz', T, async () => {
   const E = await ortam({ depo: '' }); try {
-    const yolla = (p) => p.route('**/panel/depo.json', (r) => r.fulfill({ json: { depo: '' }, headers: { 'access-control-allow-origin': '*' } })); let p = await E.ac('/2026/12/yazi.html'); await yolla(p); await p.click('.cmBtn'); await k(p).getByText('eski yorum').waitFor(); assert.equal(await kutu(p).isVisible(), false);
+    let p = await E.ac('/2026/12/yazi.html'); await p.click('.cmBtn'); await k(p).getByText('eski yorum').waitFor(); assert.equal(await kutu(p).isVisible(), false);
     await k(p).getByRole('button', { name: 'Yorum yaz' }).click(); assert.equal(await k(p).locator('iframe').getAttribute('src'), 'https://www.blogger.com/comment/frame/1?po=77&hl=tr'); assert.ok(await k(p).locator('iframe').isVisible()); await k(p).getByRole('button', { name: 'Mesajlara dön' }).click(); await k(p).getByText('eski yorum').waitFor(); assert.equal(await k(p).locator('iframe').count(), 0);
-    p = await E.ac('/'); await yolla(p); await p.click('.ntf-sohbet-link'); await k(p).getByText('Burada şimdilik yazılamıyor: mesaj yeri bağlanmadı.').waitFor(); assert.equal(await kutu(p).isVisible(), false); assert.equal(E.G.istekler.length, 0);
+    assert.equal(await k(p).getByRole('tab').count(), 0, 'Genel oda yazılamıyorsa gösterilmez'); await p.keyboard.press('Escape');
+    /* #Sohbet düğmesi panelde boş bir oda açmaz: temanın bugünkü davranışı sürer (sohbet sayfasına gider), o sayfada panel Google'ın kutusuyla açılır */
+    await p.click('.ntf-sohbet-link'); await p.waitForURL('**/p/muhabbet.html'); await p.waitForFunction(() => window.plusPanel); await p.click('.ntf-sohbet-link'); await k(p).getByRole('button', { name: 'Yorum yaz' }).waitFor(); assert.equal(new URL(p.url()).pathname, '/p/muhabbet.html');
+    p = await E.ac('/'); await p.waitForTimeout(400); await p.click('.ntf-sohbet-link'); await p.waitForURL('**/p/muhabbet.html'); assert.equal(E.G.istekler.length, 0);
+    /* siteye bilerek konmuş düğme açılır ve neden yazılamadığını söyler */
+    p = await E.ac('/'); await p.evaluate(() => plusPanel.ac()); await k(p).getByText('Burada şimdilik yazılamıyor: mesaj yeri bağlanmadı.').waitFor(); assert.equal(await kutu(p).isVisible(), false);
     /* adres dosyası alınamadıysa "bağlanmadı" denmez */
-    p = await E.ac('/'); await p.route('**/panel/depo.json', (r) => r.abort()); await p.click('.ntf-sohbet-link'); await k(p).getByText(/Mesajlar alınamadı/).waitFor(); assert.equal(await k(p).getByText('bağlanmadı').count(), 0);
+    p = await E.ac('/', { once: (x) => x.route('**/panel/depo.json', (r) => r.abort()) }); await p.evaluate(() => plusPanel.ac()); await k(p).getByText(/Mesajlar alınamadı/).waitFor(); assert.equal(await k(p).getByText('bağlanmadı').count(), 0);
   } finally { await E.bitir(); }
 });
 
@@ -122,12 +129,41 @@ test('panel: her ekrana sığar; klavye açılınca kutu klavyenin üstünde kal
   } finally { await E.bitir(); }
 });
 
+test('panel: köşe düğmesi alttaki menüyü ve yazı kutusunu kapatmaz; mesaj yeri yoksa hiç çıkmaz', T, async () => {
+  const uzun = '<main style="padding:20px">' + '<p>Satır</p>'.repeat(80) + '</main>', menu = '<nav id="alt" style="position:fixed;left:0;right:0;bottom:0;height:62px;background:#eee"><button>Ana</button></nav>';
+  const uygulama = '<div style="display:flex;flex-direction:column;height:100dvh"><div style="flex:1;overflow:auto">' + '<p><button>Kart</button></p>'.repeat(60) + '</div><form style="display:flex;padding:10px;gap:8px"><textarea style="flex:1;height:70px"></textarea><button type="button" style="width:60px">Gönder</button></form></div>';
+  const olc = (p) => p.evaluate(() => { const f = plusPanel.kok.querySelector('.pp-fab').getBoundingClientRect(), kes = [...document.querySelectorAll('#alt,form')].some((e) => { const r = e.getBoundingClientRect(); return r.width && r.top < f.bottom && r.bottom > f.top && r.left < f.right && r.right > f.left; }); return { alt: Math.round(innerHeight - f.bottom), kes, en: f.width }; });
+  for (const [ad, govde, en, cok] of [['boş sayfa', uzun, 18, 18], ['alt menü', uzun + menu, 70, 80], ['yazı kutulu uygulama', uygulama, 60, 110]]) {
+    const E = await ortam({ govde }); try {
+      const p = await E.ac('/'); await k(p).getByRole('button', { name: 'Sohbet' }).waitFor(); await p.waitForTimeout(1100); let o = await olc(p); assert.ok(!o.kes && o.en === 56 && o.alt >= en && o.alt <= cok, ad + ' ' + JSON.stringify(o));
+      if (ad === 'alt menü') { await p.evaluate(() => { document.getElementById('alt').style.display = 'none'; scrollTo(0, 300); }); await p.waitForTimeout(700); o = await olc(p); assert.equal(o.alt, 18, 'menü gidince iner'); }
+      await k(p).getByRole('button', { name: 'Sohbet' }).click(); await k(p).getByText('Henüz mesaj yok').waitFor(); assert.equal(await k(p).locator('.pp-fab').isVisible(), false); assert.deepEqual(E.hatalar, []);
+    } finally { await E.bitir(); }
+  }
+  const E = await ortam({ govde: uzun, depo: '', nit: ' data-dugme="evet"' }); try { const p = await E.ac('/'); await p.waitForTimeout(600); assert.equal(await k(p).locator('.pp-fab').isVisible(), false); } finally { await E.bitir(); }
+});
+
+test('panel: Google Script sayfasında çalışır (iç içe çerçeve; saklama alanı ve pano kapalı)', T, async () => {
+  /* Gerçek düzen: script.google.com/…/exec → sandbox'lı çerçeve (…googleusercontent.com/userCodeAppPanel) → onun içinde document.write ile yazılan çerçeve. Adresler burada farklı sitelerle taklit edilir. */
+  const E = await ortam({ govde: '' }); const IC = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); const html = duzSayfa(`<script>Object.defineProperty(window,'localStorage',{get(){throw new DOMException('kapalı','SecurityError')}})</script>` + E.satir, '<base target="_top"><h1>Feed</h1>' + '<p>Satır</p>'.repeat(40)); r.end(`<!doctype html><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style><iframe id="userHtmlFrame"></iframe><script>var d=document.getElementById('userHtmlFrame').contentWindow.document;d.open();d.write(${JSON.stringify(html).replace(/<\//g, '<\\/')});d.close()</script>`); }); await new Promise((x) => IC.listen(0, 'localhost', x));
+  const DIS = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;overflow:hidden}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style><iframe sandbox="allow-downloads allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation" src="http://localhost:${IC.address().port}/userCodeAppPanel"></iframe>`); }); await new Promise((x) => DIS.listen(0, '127.0.0.1', x));
+  try {
+    const p = await (await E.browser.newContext(BAGLAM)).newPage(), hata = []; p.on('pageerror', (e) => hata.push(e.message)); const ac = async () => { await p.goto(`http://127.0.0.1:${DIS.address().port}/exec`); for (let i = 0; i < 100 && p.frames().length < 3; i++) await p.waitForTimeout(50); const f = p.frames()[2]; await f.waitForFunction(() => window.plusPanel); await k(f).getByRole('button', { name: 'Sohbet' }).click(); return f; };
+    let f = await ac(); assert.equal(await f.evaluate(() => { try { return typeof localStorage; } catch (e) { return e.name; } }), 'SecurityError'); await k(f).getByText('Henüz mesaj yok').waitFor();
+    await yaz(f, 'Google Script sayfasından', 'Elif'); await k(f).getByText('şimdi').waitFor(); await yaz(f, 'ikinci'); await k(f).locator('.pu-msg:not(.gidiyor)').nth(1).waitFor(); assert.equal(await k(f).getByLabel('Adın', { exact: true }).isVisible(), false, 'ad ikinci kez sorulmaz'); assert.deepEqual(E.A.al({ is: 'liste', oda: 'genel' }).mesajlar.map((m) => [m.ad, m.metin]), [['Elif', 'Google Script sayfasından'], ['Elif', 'ikinci']]);
+    const kop = k(f).getByRole('button', { name: 'Kopyala' }).first(), once = await kop.innerHTML(); await kop.click(); await f.waitForFunction((x) => { const r = plusPanel.kok; return r.querySelector('[aria-label=Kopyala]').innerHTML !== x || /Kopyalanamadı/.test(r.querySelector('.pp-durum').textContent); }, once);
+    await k(f).getByRole('button', { name: 'Sil' }).last().click(); await k(f).getByText('ikinci').waitFor({ state: 'detached' }); for (let i = 0; i < 40 && E.A.al({ is: 'liste', oda: 'genel' }).mesajlar.length > 1; i++) await p.waitForTimeout(50); assert.equal(E.A.al({ is: 'liste', oda: 'genel' }).mesajlar.length, 1, 'yazan kendi mesajını silebilir');
+    const o = await f.evaluate(() => { const b = plusPanel.kok.querySelector('.pu-panel').getBoundingClientRect(); return [b.left, b.top, innerWidth - b.right, innerHeight - b.bottom].map(Math.round); }); assert.ok(o.every((x) => x >= 0), JSON.stringify(o)); await k(f).getByRole('button', { name: 'Kapat' }).click(); await k(f).getByRole('button', { name: 'Sohbet' }).waitFor();
+    f = await ac(); await k(f).getByText('Google Script sayfasından').waitFor(); assert.deepEqual(hata, []); assert.ok(E.G.istekler.every((i) => i.m !== 'OPTIONS'));
+  } finally { for (const s of [IC, DIS]) { s.closeAllConnections?.(); s.close(); } await E.bitir(); }
+});
+
 test('panel sayfası: deneme, kod kopyalama, adres sınama ve siteye takılacak satır', T, async () => {
   const srv = await serve(), browser = await pw.chromium.launch(), U = `http://127.0.0.1:${srv.address().port}/panel/`; try {
     const ctx = await browser.newContext({ ...BAGLAM, permissions: ['clipboard-read', 'clipboard-write'] }), p = await ctx.newPage(), hata = []; p.on('pageerror', (e) => hata.push(e.message)); const ADR = 'https://script.google.com/macros/s/AKfycb' + 'x'.repeat(40) + '/exec'; let cevap = { tamam: true, ad: 'Plus Sohbet', surum: 1 }; await ctx.route('https://script.google.com/**', (r) => r.fulfill({ json: cevap, headers: { 'access-control-allow-origin': '*' } }));
     await p.goto(U); await p.waitForFunction(() => window.plusPanel); await p.getByRole('button', { name: 'Paneli dene' }).click(); await k(p).getByText('Deneme: mesajlar yalnız bu tarayıcıda durur').waitFor(); await yaz(p, 'deneme mesajı', 'Ali'); await k(p).getByText('şimdi').waitFor(); await p.reload(); await p.waitForFunction(() => window.plusPanel); await k(p).getByRole('button', { name: 'Sohbet' }).click(); await k(p).getByText('deneme mesajı').waitFor(); await k(p).getByRole('button', { name: 'Sil' }).click(); await k(p).getByText('Henüz mesaj yok').waitFor(); await k(p).getByRole('button', { name: 'Kapat' }).click();
     await p.click('#kodAl'); await p.getByText('Kopyalandı').waitFor(); assert.equal((await p.evaluate(() => navigator.clipboard.readText())).replace(/\r/g, ''), fs.readFileSync(new URL('../../docs/panel/Kod.gs', import.meta.url), 'utf8'));
-    assert.equal(await p.innerText('#satir'), '<script src="https://aleyulala.github.io/class/docs/panel/panel-1.js" async></script>'); await p.fill('#adres', 'https://kotu.site/exec'); await p.click('#dene'); await p.getByText(/ile bitmeli/).waitFor(); cevap = { ad: 'başka' }; await p.fill('#adres', ADR); await p.click('#dene'); await p.getByText(/Cevap gelmedi/).waitFor(); assert.ok(!(await p.innerText('#satir')).includes('data-depo')); cevap = { ad: 'Plus Sohbet' }; await p.click('#dene'); await p.getByText(/Çalışıyor/).waitFor(); assert.equal(await p.innerText('#satir'), `<script src="https://aleyulala.github.io/class/docs/panel/panel-1.js" data-depo="${ADR}" async></script>`);
+    assert.equal(await p.innerText('#satir'), '<script src="https://aleyulala.github.io/class/docs/panel/panel-1.js" async="async"></script>'); await p.fill('#adres', 'https://kotu.site/exec'); await p.click('#dene'); await p.getByText(/ile bitmeli/).waitFor(); cevap = { ad: 'başka' }; await p.fill('#adres', ADR); await p.click('#dene'); await p.getByText(/Cevap gelmedi/).waitFor(); assert.ok(!(await p.innerText('#satir')).includes('data-depo')); cevap = { ad: 'Plus Sohbet' }; await p.click('#dene'); await p.getByText(/Çalışıyor/).waitFor(); assert.equal(await p.innerText('#satir'), `<script src="https://aleyulala.github.io/class/docs/panel/panel-1.js" data-depo="${ADR}" async="async"></script>`);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); assert.deepEqual(hata, []);
   } finally { await browser.close(); srv.closeAllConnections?.(); srv.close(); }
 });

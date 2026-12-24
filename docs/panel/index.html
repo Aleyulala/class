@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>Plus paneli</title>
-<meta name="description" content="Her siteye tek satırla takılan sohbet ve yorum paneli.">
+<meta name="description" content="Blogger, Google Script ve GitHub sitelerine tek satırla takılan sohbet ve yorum paneli.">
 <link rel="icon" href="../icon.svg">
 <style>
 :root{--bg:#1e1e1e;--p:#252526;--tx:#fffdfc;--mu:#a3a6aa;--ac:#60cdff;--ln:rgb(255 255 255/.11);--s:#313132;--on:#101418}
@@ -16,6 +16,7 @@ main{max-width:680px;margin:0 auto;padding:44px 20px 120px}
 h1{margin:0;font-size:clamp(30px,8vw,42px);line-height:1.15;letter-spacing:-.02em}
 h1+p{margin:12px 0 22px;color:var(--mu);font-size:18px;text-wrap:pretty}
 h2{margin:52px 0 6px;font-size:22px;line-height:1.3;letter-spacing:-.01em}
+h3{margin:26px 0 2px;font-size:17px;line-height:1.35}
 p{margin:.5em 0}
 ol{margin:18px 0 0;padding:0;list-style:none;counter-reset:a}
 li{position:relative;padding:0 0 20px 46px;counter-increment:a}
@@ -42,27 +43,33 @@ dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin
 <body>
 <main>
 <h1>Plus paneli</h1>
-<p>Sohbet ve yorum paneli. Her siteye tek satırla takılır, rengini ve yazı tipini siteden alır.</p>
+<p>Sohbet ve yorum paneli. Blogger, Google Script ve GitHub sitelerine tek satırla takılır, rengini siteden alır.</p>
 <button type="button" class="ana" data-plus-ac>Paneli dene</button>
 <p class="not">Buradaki deneme yalnız senin tarayıcında durur, kimse görmez.</p>
 
-<h2>Mesajların duracağı yer</h2>
+<h2>1. Mesajların duracağı yer</h2>
 <p>Google, Blogger’a dışarıdan yorum yazılmasına izin vermiyor. Bu yüzden mesajlar senin Google E-Tablonda durur. Bunu bir kez yaparsın.</p>
 <ol>
 <li><button type="button" id="kodAl">Kodu kopyala</button></li>
 <li><a href="https://script.google.com" target="_blank" rel="noopener">script.google.com</a> adresinde <b>Yeni proje</b> aç. İçindekini sil, kodu yapıştır, kaydet.</li>
-<li><b>Dağıt → Yeni dağıtım → Web uygulaması</b> seç. “Yürüten” <b>Ben</b>, “Erişimi olan” <b>Herkes</b> olsun (“Google hesabı olan herkes” değil). Dağıt’a bas, izin ver.</li>
+<li><b>Dağıt → Yeni dağıtım → Web uygulaması</b> seç. Çalıştıran <b>Ben</b>, erişebilen <b>Herkes</b> olsun (“Google hesabı olan herkes” değil). Dağıt’a bas.</li>
+<li>Google izin ister. “Google bu uygulamayı doğrulamadı” derse <b>Gelişmiş</b>’e, sonra altındaki <b>projesine git</b> bağlantısına bas ve izin ver. İzin yazısında bütün E-Tabloların geçer; kod yalnız kendi açtığı “Plus Sohbet mesajları” tablosunu kullanır.</li>
 <li>Çıkan adresi buraya yapıştır:
 <div class="kutu"><input id="adres" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Web uygulaması adresi" placeholder="https://script.google.com/macros/s/…/exec"><button type="button" id="dene">Dene</button></div>
 <p id="sonuc" role="status"></p></li>
 </ol>
 <details id="kodD"><summary>Kodu burada göster</summary><textarea id="kod" readonly aria-label="Kod.gs"></textarea></details>
 
-<h2>Siteye tak</h2>
-<p>Bu satır her sitede aynı:</p>
+<h2>2. Siteye tak</h2>
+<p>Satır her sitede aynı:</p>
 <pre id="satir"></pre>
 <button type="button" id="satirAl">Satırı kopyala</button>
-<p><b>Blogger:</b> Düzen → Gadget ekle → HTML/JavaScript → yapıştır → Kaydet.<br><b>Başka site:</b> sayfanın sonuna, <code>&lt;/body&gt;</code> satırından önce yapıştır.</p>
+<h3>Blogger</h3>
+<p><b>Düzen → Sol Çekmece Menüsü → Gadget ekle → HTML/JavaScript</b>. Başlığı boş bırak, satırı yapıştır, kaydet. Bir kez eklemen yeter: bütün sayfalarda çalışır, #Sohbet düğmen bu paneli açar.</p>
+<h3>Google Script</h3>
+<p>Projedeki <b>.html</b> dosyasında satırı <code>&lt;/body&gt;</code> yazısından önce yapıştır, kaydet. Sonra <b>Dağıt → Dağıtımları yönet → kalem → Yeni sürüm → Dağıt</b>. Bunu yapmazsan site eski hâliyle kalır.</p>
+<h3>GitHub</h3>
+<p>Sitenin <b>index.html</b> dosyasında satırı <code>&lt;/body&gt;</code> yazısından önce yapıştır, kaydet. Site birkaç dakikada yenilenir.</p>
 <p class="not">Mesaj gizlemek için tablodaki “Gizle” sütununa x yaz.</p>
 
 <details><summary>İsteğe bağlı ayarlar</summary>
@@ -71,14 +78,14 @@ dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin
 <dt>data-renk="#60cdff"</dt><dd>Ana renk. Yazılmazsa siteden alınır.</dd>
 <dt>data-oda="oyun"</dt><dd>Tek oda. Yazılmazsa her yazının kendi odası ve bir de Genel olur.</dd>
 <dt>data-yer="#sohbet"</dt><dd>Panel pencere olmaz, o öğenin içinde durur.</dd>
-<dt>data-dugme="80"</dt><dd>Köşedeki düğmenin alttan uzaklığı. “hayir” yazılırsa düğme çıkmaz.</dd>
+<dt>data-dugme="80"</dt><dd>Köşedeki düğmenin alttan uzaklığı. Yazılmazsa alttaki menünün üstüne kendiliğinden çıkar. “hayir” yazılırsa düğme çıkmaz.</dd>
 </dl></details>
 </main>
 <script>
 (() => {
   const $ = (i) => document.getElementById(i), GECER = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/, YER = 'https://aleyulala.github.io/class/docs/panel/panel-1.js';
   let adres = ''; try { adres = localStorage.getItem('plus-panel-adres') || ''; } catch { /* gizli pencere */ }
-  const yaz = () => { $('satir').textContent = '<script src="' + YER + '"' + (adres ? ' data-depo="' + adres + '"' : '') + ' async></' + 'script>'; };
+  const yaz = () => { $('satir').textContent = '<script src="' + YER + '"' + (adres ? ' data-depo="' + adres + '"' : '') + ' async="async"></' + 'script>'; };
   if (!GECER.test(adres)) adres = ''; $('adres').value = adres; yaz();
   const kod = fetch('Kod.gs').then((r) => { if (!r.ok) throw 0; return r.text(); }); kod.then((t) => { $('kod').value = t; }, () => {});
   async function kopyala(d, metin, yedek) {
@@ -95,6 +102,6 @@ dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin
   };
 })();
 </script>
-<script src="panel-1.js" data-depo="deneme" data-dugme="evet" async></script>
+<script src="panel-1.js" data-depo="deneme" data-dugme="evet" async="async"></script>
 </body>
 </html>
