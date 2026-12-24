@@ -222,7 +222,7 @@ test('cevap akarken sayfadan çıkılırsa o ana dek yazılan kısım kayıtta k
   await page.evaluate(async () => { window.__sse.error(new TypeError('network error')); for (let i = 0; i < 50 && !document.querySelector('#stop').hidden; i++) await new Promise((r) => setTimeout(r, 2)); window.dispatchEvent(new PageTransitionEvent('pagehide')); });
   await page.waitForTimeout(600); assert.deepEqual((await rec()).map((m) => [m.text.trim(), !!m.err]), [['Osmanlı ne zaman kuruldu?', false], ['Osmanlı 1299 yılında', false]]);
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  await flow('Fatih ne zaman doğdu?', 'Fatih 1432 '); await page.evaluate(() => window.__sse.error(new TypeError('network error'))); await until(async () => (await rec()).at(-1).err, 'hatanın kaydı', 5000); assert.ok((await rec()).some((m) => m.text === 'Fatih ne zaman doğdu?')); assert.deepEqual(errs, []);
+  await flow('Fatih ne zaman doğdu?', 'Fatih 1432 '); await page.evaluate(() => window.__sse.error(new TypeError('network error'))); await until(async () => (await rec()).at(-1).incomplete === 'net', 'kopmanın kaydı', 5000); assert.match((await rec()).at(-1).text, /^Fatih 1432/); assert.match((await rec()).at(-1).why, /koptu/); assert.ok((await rec()).some((m) => m.text === 'Fatih ne zaman doğdu?')); assert.deepEqual(errs, []);
 });
 
 test('depolama dolunca: her yolda aynı Türkçe neden; “kaydedildi” denmez; yer açılınca sohbet kendiliğinden kaydedilir', opt, async (t) => {
