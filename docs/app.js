@@ -632,7 +632,7 @@ const budgetChars = (reserve = 0) => Math.max(1500, Math.round((ctxNow() - 900) 
 /* Kaynak kartı: tür rengindeki simge, ad, alt satırda (varsa) yazar-yıl, alan adı/tür ve boyut; karta dokununca kaynak okunur.
    ⋯ menüsü: Aç, Bilgileri düzenle, Atıf, Yalnız bunu seç, Kopyala, Kaldır; kaldırınca birkaç saniye "Geri al" çıkar.
    Her değişiklik önce veritabanına (IndexedDB) yazılır; yazılamazsa ekran eski haline döner ve hata bildirilir. */
-let srcUndo = null, srcQuery = '', srcQueryNb = null;
+let srcUndo = [], srcQuery = '', srcQueryNb = null;
 const srcJobs = new Map(); /* okunan / kaydedilen dosyalar: id → { nbId, name, state: busy|ok|err, msg } */
 function dbErr(e) {
   const n = e?.name || '', m = String(e?.message || e || '');
@@ -671,7 +671,7 @@ function srcCard(s) {
   return li;
 }
 function srcUndoRow(u) {
-  const b = el('button', { type: 'button', textContent: 'Geri al' }); b.onclick = () => undoRemove();
+  const b = el('button', { type: 'button', textContent: 'Geri al' }); b.onclick = () => undoRemove(u); u.btn = b;
   return el('li', { className: 'srcUndo', role: 'status' }, el('span', { textContent: `“${u.s.title}” kaldırıldı` }), b);
 }
 const srcPendRow = (j) => el('li', { className: 'srcPend', ariaBusy: 'true' }, el('span', { className: 'spin', ariaHidden: 'true' }), el('span', { className: 'spT' }, el('b', { textContent: j.name }), el('small', { textContent: j.msg })));
@@ -689,8 +689,8 @@ function renderSources() {
   const had = ul.contains(document.activeElement) ? document.activeElement : null, focusId = had?.closest('li')?.dataset.id, focusCls = had?.className;
   const q = srcQuery.trim(), shown = q ? sources.filter((s) => srcMatch(s, q)) : sources;
   const rows = shown.map(srcCard);
-  const u = srcUndo && srcUndo.nbId === nb?.id && !q ? srcUndo : null;
-  if (u) rows.splice(Math.min(u.at, rows.length), 0, srcUndoRow(u));
+  /* art arda kaldırılanlar: en son kaldırılan önce yerine konur, sıra ancak böyle tutar */
+  if (!q) for (const u of [...srcUndo].reverse()) if (u.nbId === nb?.id) rows.splice(Math.min(u.at, rows.length), 0, srcUndoRow(u));
   const busy = [...srcJobs.values()].filter((j) => j.state === 'busy' && j.nbId === nb?.id);
   rows.unshift(...busy.map(srcPendRow));
   if (q && !shown.length) {
@@ -738,18 +738,15 @@ async function removeSource(s) {
   const at = sources.indexOf(s); if (at < 0) return;
   try { await DB.del('sources', s.id); } catch (e) { notify(`“${s.title}” kaldırılamadı: ${dbErr(e)}`, { kind: 'err' }); return; }
   sources = sources.filter((x) => x !== s);
-  clearTimeout(srcUndo?.timer);
-  srcUndo = { s, at, nbId: s.nbId, timer: setTimeout(() => { srcUndo = null; if ($('#srcList .srcUndo')) renderSources(); }, 8000) };
+  /* satır 8 sn sonra gider; kayıt “geri al” geçmişinde kalır */
+  const u = { s, at, nbId: s.nbId, undo: trashUndo('sources', s, at) };
+  srcUndo.push(u); setTimeout(() => { if (!srcUndo.includes(u)) return; srcUndo = srcUndo.filter((x) => x !== u); if ($('#srcList .srcUndo')) renderSources(); }, 8000);
   renderSources(); touchNb();
-  $('#srcList .srcUndo button')?.focus({ preventScroll: true });
+  if (srcQuery.trim()) trashNote(`“${qt(s.title, 50)}” kaldırıldı.`, u.undo); /* arama açıkken satır listede görünmez */
+  else u.btn?.focus({ preventScroll: true });
 }
-async function undoRemove() {
-  const u = srcUndo; if (!u) return; clearTimeout(u.timer); srcUndo = null;
-  if (nb?.id === u.nbId && !sources.some((x) => x.id === u.s.id)) {
-    try { await saveSrc(u.s); } catch (e) { notify(`Geri alınamadı: ${e.message}`, { kind: 'err' }); renderSources(); return; }
-    sources.splice(Math.min(u.at, sources.length), 0, u.s); touchNb();
-  }
-  renderSources();
+async function undoRemove(u) {
+  try { await u.undo(); } catch (e) { notify(`Geri alınamadı: ${e.message}`, { kind: 'err' }); return; }
   $(`#srcList li[data-id="${CSS.escape(u.s.id)}"] .sOpen`)?.focus({ preventScroll: true });
 }
 /* Künye penceresinin kaydı: önce veritabanı, sonra liste */
@@ -761,13 +758,40 @@ async function updateSource(next) {
 }
 function renderNotes() { renderOutputs(); }
 async function delNote(n) { await DB.del('notes', n.id); notes = notes.filter((x) => x.id !== n.id); renderOutputs(); }
+/* Düğmeyle silme (not, çıktı, kaynak) soru sormaz; kaydın kendisi ve listedeki yeri saklanır. Bildirimdeki “Geri al” ile sohbete yazılan “geri al”
+   aynı işi yapar (record → undoOnce). Kayıt delNote'un içinde tutulmaz: geri alma işleri de onu çağırıyor. */
+const TRASH = { notes: ['notunu sil', 'Notu sil'], outputs: ['çıktısını sil', 'Çıktıyı sil'], sources: ['kaynağını kaldır', 'Kaynağı kaldır'] };
+const trashNote = (text, undo) => notify(text, { action: { label: 'Geri al', run: () => undo().catch((e) => notify(`Geri alınamadı: ${e?.message || e}`, { kind: 'err' })) } });
+function trashUndo(store, x, at) {
+  const undo = () => putBack(store, x, at);
+  return window.defterJarvis?.record?.({ said: `${qt(x.title, 50)} ${TRASH[store][0]}`, label: TRASH[store][1], undo }) || undo;
+}
+async function trashItem(store, x) {
+  const at = (store === 'notes' ? notes : outputs).findIndex((y) => y.id === x.id); if (at < 0) return;
+  try { if (store === 'notes') await delNote(x); else { await DB.del('outputs', x.id); outputs = outputs.filter((y) => y.id !== x.id); renderOutputs(); } }
+  catch (e) { notify(`“${qt(x.title, 50)}” silinemedi: ${dbErr(e)}`, { kind: 'err' }); return; }
+  if (chat.some((m) => m.outId === x.id)) renderStay(); /* sohbetteki kartı */
+  trashNote(`“${qt(x.title, 50)}” silindi.`, trashUndo(store, x, at)); touchNb();
+}
+async function putBack(store, x, at) {
+  if (!notebooks.some((n) => n.id === x.nbId)) throw new Error('o defter silinmiş');
+  if (x.todo && (await DB.all('notes')).some((n) => n.todo && n.nbId === x.nbId)) return; /* liste bu arada değişti: Yapılacaklar notu kendiliğinden yeniden yazıldı */
+  try { await DB.put(store, x); } catch (e) { throw new Error(dbErr(e)); }
+  if (store === 'sources') srcUndo = srcUndo.filter((u) => u.s !== x);
+  if (nb?.id !== x.nbId) return; /* başka defter açık: kayıt kendi defterine döndü, açık listeye karışmaz */
+  const L = store === 'sources' ? sources : store === 'notes' ? notes : outputs;
+  if (!L.some((y) => y.id === x.id)) L.splice(Math.min(at, L.length), 0, x);
+  if (store === 'sources') renderSources(); else renderOutputs();
+  if (chat.some((m) => m.outId === x.id)) renderStay();
+  touchNb();
+}
 function openNote(n) {
   const dlg = $('#vwDlg'); const actions = $('#vwActions'); vwCleanup?.(); vwCleanup = null;
   $('#vwTitle').textContent = n.title;
   actions.replaceChildren(
     el('button', { className: 'btn sm', type: 'button', textContent: 'Sohbette göster', onclick: () => { dlg.close(); noteToChat(n); } }),
     el('button', { className: 'btn sm', type: 'button', textContent: 'Kopyala', onclick: (e) => { navigator.clipboard?.writeText(n.text); e.currentTarget.textContent = 'Kopyalandı'; } }),
-    el('button', { className: 'btn sm', type: 'button', textContent: 'Sil', onclick: async () => { dlg.close(); await delNote(n); } }));
+    el('button', { className: 'btn sm', type: 'button', textContent: 'Sil', onclick: () => { dlg.close(); trashItem('notes', n); } }));
   const body = el('div', { className: 'vwNote mBd' }); body.innerHTML = md(n.text); $('#vwBody').replaceChildren(body);
   if (!dlg.open) dlg.showModal();
 }
@@ -6510,7 +6534,7 @@ function renderOutputs() {
       { icon: 'expand', label: 'Aç', run: open },
       { icon: 'reply', label: 'Sohbette göster', run: () => (o ? outToChat(o) : noteToChat(n)) },
       ...(n ? [{ icon: 'share', label: 'Kopyala', run: () => navigator.clipboard?.writeText(n.text) }] : []),
-      '-', { icon: 'trash', label: 'Sil', danger: true, run: async () => { if (o) { await DB.del('outputs', o.id); outputs = outputs.filter((x) => x.id !== o.id); renderOutputs(); } else await delNote(n); } },
+      '-', { icon: 'trash', label: 'Sil', danger: true, run: () => (o ? trashItem('outputs', o) : trashItem('notes', n)) },
     ]); };
     /* not: tarih + ilk satırdan kısa önizleme (Apple Notlar'daki gibi); çıktı: tür + tarih */
     const sub = o ? `${T.label} · ${fmtDate(o.createdAt)}` : [fmtShortDate(n.addedAt), notePreview(n.text)].filter(Boolean).join(' · ');
