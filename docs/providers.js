@@ -1,23 +1,29 @@
-/* Bulut sağlayıcı ayrıntıları — tarayıcı tarafı (sunucudaki karşılığı scripts/server/serve.cjs).
-   Ana depo (DDYapayZeka/SansursuzLokalAIStudyosu-V2) v2.0.3 notuna ve Google'ın model sayfalarına göre:
-   Gemini 2.5 Flash/Pro yeni API anahtarlarına kapalı, yeni projelerde HTTP 404 döner. Bir Gemini modeli 404
-   verirse istek bir kez yedek modelle yinelenir; kullanıcıya hangi modelle devam edildiği söylenir. */
+/* Bilgisayardaki model sunucusu: Ollama, LM Studio ya da kendi ağındaki başka bir adres (OpenAI uyumlu).
+   Burada adlar, varsayılan adresler ve çalışan modelin etiketi durur; bir adresin yerel olduğuna yalnız localonly.js karar verir. */
 import { isLocalBase } from './roles.js';
-
-export const GEMINI_CHAT_FALLBACK = 'gemini-3.8-flash';
-export const GEMINI_DEFAULT_CHAT = 'gemini-3.5-flash-lite';
-export const GEMINI_IMAGE_MODEL = 'gemini-3.1-flash-image';
-
-export const isGeminiBase = (b) => /generativelanguage\.googleapis\.com/i.test(String(b || ''));
-export const isOpenRouterBase = (b) => /openrouter\.ai/i.test(String(b || ''));
-/* Kim yapıyor: yerel model (tarayıcıdaki GGUF, yerel sunucu, Ollama / LM Studio, aynı ağdaki bilgisayar) "ajan";
-   çevrimiçi API (Gemini, OpenAI, OpenRouter, Groq…) "yapay zekâ". Görsel, yazı ya da ses fark etmez. */
 export { isLocalBase }; /* tek tanım roles.js'te */
-/** Motorun tarafı: 'local' (ajan) ya da 'ai' (yapay zekâ); model yoksa ya da demo kipindeyse ''. */
-export const engineSide = (kind, base) => (kind === 'wllama' || kind === 'server' ? 'local' : kind === 'openai' && base ? (isLocalBase(base) ? 'local' : 'ai') : '');
-export const SIDE_NAME = { local: 'Ajan', ai: 'Yapay zekâ' };
 
-/** Sağlayıcı hata gövdesinden okunur mesaj. Google'ın OpenAI uyumlu ucu hatayı diziye sarar: [{"error":{…}}]. */
+/** Sunucu kartı ve sohbet komutları aynı listeyi kullanır. model: listede varsa önerilen */
+export const PROVIDER_PRESETS = [
+  { id: 'ollama', name: 'Ollama', base: 'http://localhost:11434/v1', model: 'gemma3:1b' },
+  { id: 'lmstudio', name: 'LM Studio', base: 'http://localhost:1234/v1', model: '' },
+  { id: 'other', name: 'Başka adres', base: '', model: '' },
+];
+const at = (base, k) => { try { return new URL(base)[k]; } catch { return ''; } };
+/** Kayıtlı sunucu hangisi: 'ollama' | 'lmstudio' | 'other'. Kayıtta adı yoksa bilinen kapı numarasından (11434, 1234) anlaşılır. */
+export function serverId(api) {
+  if (['ollama', 'lmstudio'].includes(api?.provider)) return api.provider;
+  const port = at(api?.base, 'port'); return (port && PROVIDER_PRESETS.find((p) => at(p.base, 'port') === port)?.id) || 'other';
+}
+export const serverName = (api) => ({ ollama: 'Ollama', lmstudio: 'LM Studio' })[serverId(api)] || 'Yerel sunucu';
+/** Çalışan modelin etiketi: "Ollama · gemma3:1b", "LM Studio · …", "Yerel sunucu · …" */
+export const serverLabel = (api) => `${serverName(api)} · ${api?.model || at(api?.base, 'host')}`;
+/** Class'ın kendi sunucusunda (serve.cjs) çalışan modelin etiketi */
+export const ownLabel = (model) => `Class sunucusu · ${model}`;
+/** Etiketten yalnız model adı */
+export const plainModel = (label) => String(label || '').replace(/^(?:Ollama|LM Studio|Yerel sunucu|Class sunucusu) · /, '');
+
+/** Sunucunun hata gövdesinden okunur mesaj. Kimi sunucu hatayı diziye sarar: [{"error":{…}}]. */
 export function cloudErrorMessage(text, status) {
   const fallback = `HTTP ${status}`;
   if (!text) return fallback;
@@ -31,26 +37,3 @@ export function cloudErrorMessage(text, status) {
     return `${fallback}: ${String(text).replace(/\s+/g, ' ').slice(0, 240)}`;
   }
 }
-
-/** Gemini tabanında 404 alan model için bir kez yedek modelle dener. call(model) bir fetch Response döndürmeli.
-    Dönen { res, model, fellBack }: fellBack doğruysa istek yedek modelle yapılmıştır. */
-export async function geminiFallback(base, model, call, fallback = GEMINI_CHAT_FALLBACK) {
-  const res = await call(model);
-  if (res.status !== 404 || !isGeminiBase(base) || !model || model === fallback) return { res, model, fellBack: false };
-  try { await res.body?.cancel?.(); } catch {}
-  return { res: await call(fallback), model: fallback, fellBack: true };
-}
-
-/* API sağlayıcıları: OpenAI uyumlu adres, önerilen model ve (varsa) görsel / ses / yazıya dök modelleri.
-   Model adları öneridir; Ayarlar'daki "Modelleri getir" sağlayıcının güncel listesini gösterir. Ayarlar ve sohbet komutları aynı listeyi kullanır. */
-export const PROVIDER_PRESETS = [
-  { id: 'gemini', name: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.5-flash-lite', key: 'aistudio.google.com/apikey', media: {} },
-  { id: 'openai', name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini', key: 'platform.openai.com/api-keys', media: { image: 'gpt-image-1', tts: 'tts-1', voice: 'nova', voice2: 'onyx', stt: 'whisper-1' } },
-  { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', model: 'google/gemma-3-4b-it:free', key: 'openrouter.ai/keys', media: {} },
-  { id: 'groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'llama-3.1-8b-instant', key: 'console.groq.com/keys', media: { stt: 'whisper-large-v3-turbo' } },
-  { id: 'ollama', name: 'Ollama (çevrimdışı)', base: 'http://localhost:11434/v1', model: 'gemma3:1b', key: '', media: {} },
-  { id: 'lmstudio', name: 'LM Studio (çevrimdışı)', base: 'http://localhost:1234/v1', model: '', key: '', media: {} },
-  /* OmniRoute: bilgisayarda çalışan ağ geçidi, bağlı sağlayıcılar arasından seçer (model "auto"); sohbette adım adım kurulur (omniroute.js) */
-  { id: 'omniroute', name: 'OmniRoute', base: 'http://localhost:20128/v1', model: 'auto', key: '', media: {} },
-  { id: 'other', name: 'Diğer', base: '', model: '', key: '', media: {} },
-];
