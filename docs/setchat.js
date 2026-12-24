@@ -2,9 +2,10 @@
    Ayarlar düğmesi kalktı; "ayarlar" yazınca (ya da komut şeridinden) sohbette adım adım kart açılır:
    bölüm → ayar → değer. Her adımda numara, ad ya da kısa cümle ("tema koyu", "yazı boyutu büyük") yeter. */
 import { fold } from './translate-chat.js';
+import { plainOrder } from './appcmd.js';
 
 /** Uygulama sürümü (Hakkında). version.json ile aynı olmalı — Node testi denetler. */
-export const CLASS_VER = '2.1.30';
+export const CLASS_VER = '2.1.31';
 
 export const SECTIONS = [
   { id: 'look', label: 'Görünüm', sub: 'tema, yazı boyutu, animasyonlar', say: ['gorunum', 'gorunus', 'tema ayarlari', 'gorunum ayarlari'] },
@@ -65,13 +66,50 @@ export function findSetting(t, items) {
   }
   if (used) rest = rest.replace(used, ' ');
   const left = rest.split(' ').filter((w) => w && !FILL.has(w) && !/^[.,]+$/.test(w)).length;
-  return { item: best.it, choice, left };
+  return { item: best.it, choice, left, word: best.w };
 }
 /** Kart açıkken yazılan cümle bir ayar mı? Değerli: en çok 1 fazla sözcük; değersiz (ayarı açmak): fazla sözcük yok. */
 export function strictSetting(t, items) {
   if (String(t || '').length > 60) return null;
   const f = findSetting(t, items); if (!f) return null;
   return f.left <= (f.choice ? 1 : 0) ? f : null;
+}
+
+/* ---------- kart açmadan, tek cümleyle (v2.1.31) ---------- */
+/* Yalnız cümlenin tamamı bu sözlerden biriyse: [bölüm, ayar, sözler] */
+const QUICK = [
+  ['data', 'down', 'yedek al|yedegi al|yedegi indir|yedek indir|yedekle|yedegini al|her seyi yedekle|verilerimi yedekle|verileri yedekle|defterlerimi yedekle|defterleri yedekle|verilerimi indir|verilerimi disa aktar'],
+  ['data', 'up', 'yedegi yukle|yedek yukle|yedegi geri yukle|yedekten don|yedekten geri yukle|verilerimi ice aktar|verilerimi geri yukle'],
+  ['data', 'usage', 'depolama|depolama durumu|depolama alani|kullanilan alan|ne kadar yer kapliyorsun|class ne kadar yer kapliyor|uygulama ne kadar yer kapliyor|verilerim ne kadar yer kapliyor|defterlerim ne kadar yer kapliyor'],
+  ['data', 'wipe', 'tum verileri sil|butun verileri sil|tum verilerimi sil|her seyi sil|verilerimi sil'],
+  ['about', 'ver', 'surum|surumu goster|surum kac|surumun kac|surumun ne|surum numarasi|surum numaran kac|hangi surumdesin|hangi surumu kullaniyorum|class surumu|class surumu kac|versiyon'],
+  ['about', 'install', 'uygulama olarak kur|uygulamayi kur|ana ekrana ekle|uygulamayi yukle|telefona kur|bilgisayara kur'],
+  ['about', 'setup', 'kurulum sihirbazi|kurulum sihirbazini ac|kurulumu yeniden baslat|ilk kurulum|kurulumu baslat'],
+  ['about', 'keys', 'klavye kisayollari|klavye kisayollarini goster|kisayol tuslari|kisayol tuslarini goster|oyun kolu tuslari'],
+  ['about', 'diag', 'tanilama|cihaz bilgisi|cihaz bilgileri|cihaz bilgisini goster|ekran bilgisi'],
+].map(([sec, id, w]) => ({ sec, id, say: w.split('|') }));
+const INFO = new Set(['usage', 'ver', 'keys', 'diag']); /* bilgi gösterenler soru işaretiyle de sorulabilir: "sürüm kaç?" */
+/** "yedek al", "yedeği indirir misin", "sürüm kaç?" → { sec, id }; değilse null. */
+export function quickItem(t) {
+  const raw = String(t || '').trim(); if (!raw || raw.length > 60 || /\n/.test(raw)) return null;
+  const find = (x) => { const r = x && QUICK.find((k) => k.say.includes(x)); return r ? { sec: r.sec, id: r.id } : null; };
+  const a = find(norm(raw).replace(/[.,]+$/g, '').replace(/^(?:lutfen|hadi|simdi)\s+|\s+(?:lutfen|hemen)$/g, '').trim());
+  if (a) return /\?\s*$/.test(raw) && !INFO.has(a.id) ? null : a;
+  return find(plainOrder(raw));
+}
+/* tek başına başka anlama da gelebilen adlar: değer yetmez, "yap / olsun / aç / kapat" gibi açık bir istek ya da sayı da gerekir */
+const WEAK = new Set(['yazi', 'yazilar', 'buyukluk', 'renk modu', 'hareket', 'gecisler', 'paneller', 'pencereler', 'calisma alani', 'serit', 'ust serit', 'class saved', 'class saved seridi', 'sicaklik', 'sicakligi', 'sicakligini', 'temperature', 'token', 'baglam', 'context', 'enter', 'ayna']);
+const ASKS = /(?:^| )(?:yap|yapar|olsun|ayarla|ac|kapat|gec|gecir|sec|getir|degistir)(?: |$)/;
+const HINT = /(?:^| )(?:tema|renk modu|yazi|yazilar|arayuz|buyukluk|zoom|pencere duzen|pencereler|calisma alani|paneller|telefonda paneller|kayan|animasyon|hareket|gecisler|ayna|sagdan sola|rtl|serit|bildirim serid|ust serit|class saved|sicakli|yaraticilik|temperature|cevap uzunlu|yanit uzunlu|en uzun cevap|token|max token|baglam|context|enter)/;
+/** Ucuz ön denetim: kart kodu yalnız gerekebilecekse yüklensin. */
+export const maybeSetting = (t) => { const s = norm(t); return !!s && s.length <= 60 && HINT.test(s) && (!/\?\s*$/.test(String(t)) || !!plainOrder(t)); };
+/** Kart kapalıyken yazılan "ayar + değer" cümlesi ("animasyonları kapat", "yazı boyutu büyük olsun"). Karttakinden sıkı: değer şart, fazladan sözcük yok. */
+export function quickSetting(t, items) {
+  if (!maybeSetting(t)) return null;
+  const s = plainOrder(t); if (!s) return null;
+  const f = findSetting(s, items); if (!f || !f.choice || f.left) return null;
+  if (WEAK.has(f.word) && !ASKS.test(s) && !/\d/.test(s)) return null;
+  return f;
 }
 
 /* açık / kapalı seçenekleri: "aç", "açık", "kapat", "kapalı" */

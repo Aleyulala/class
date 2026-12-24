@@ -159,7 +159,7 @@ export function agentKind(name) {
    Yalnız kısa, kalıba tam uyan cümleler: "konular hakkında bilgi ver" gibi istekler sohbete gider. */
 const SLIDE_RX = [
   ['cmds', /^(?:komutlar(?:ı\s+(?:göster|listele|aç))?|komut\s+listesi|komut\s+şeridi|hangi\s+komutlar\s+var|komutlar\s+neler)$/u],
-  ['topics', /^(?:konular(?:ı\s+(?:göster|listele|aç))?|konu\s+listesi|eski\s+(?:sohbetler|konular)(?:ı|i)?(?:\s+(?:göster|listele|aç))?|sohbet\s+geçmişi(?:ni\s+(?:göster|aç))?|geçmiş\s+sohbetler(?:i\s+(?:göster|aç))?)$/u],
+  ['topics', /^(?:konular(?:ı\s+(?:göster|listele|aç))?|konu\s+listesi|(?:eski|önceki)\s+(?:sohbetler|konular)(?:ı|i|im|imi)?(?:\s+(?:göster|listele|aç))?|sohbet\s+geçmişi(?:ni\s+(?:göster|aç))?|geçmiş\s+sohbetler(?:i\s+(?:göster|aç))?)$/u],
 ];
 /** "cmds" | "topics" | null */
 export function slideIntent(text) {

@@ -3,6 +3,8 @@
    "dur", "koyu temaya geç", "5 dakika sonra hatırlat", "12 çarpı 7" gibi işler beklemeden yapılır.
    Yalnız kısa ve kalıba tam uyan cümleler komut sayılır; geri kalan her şey sohbete (modele / ajanlara) gider. */
 
+import { parseApp, describeApp, plainOrder } from './appcmd.js';
+
 const norm = (t) => String(t || '').toLocaleLowerCase('tr').replace(/[’'`]/g, "'").replace(/[.!?…]+\s*$/u, '').replace(/\s+/g, ' ').trim();
 /** "Jarvis, …", "hey class …", "lütfen …" öneklerini ve "lütfen", "rica etsem" eklerini atar. */
 export function stripWake(t) {
@@ -77,8 +79,8 @@ const OPEN = '(?:aç|göster|getir|git|geç|gir)';
 const RULES = [
   ['stop', /^(?:dur|durdur|sus|kes|yeter|stop|sessiz\s+ol|konuşmayı\s+kes|iptal\s+et|bırak)$/u],
   ['help', /^(?:neler\s+yapabilirsin|ne\s+yapabilirsin|komutlar(?:ı\s+(?:göster|say))?|hangi\s+komutlar\s+var|yardım(?:\s+et)?)$/u],
-  ['theme', /^(?:(karanlık|koyu|gece|siyah|dark)|(aydınlık|açık|gündüz|beyaz|light))\s+(?:tema|mod|görünüm)(?:[a-zçğıöşü]*)?(?:\s+(?:geç|aç|yap|olsun|kullan))?$/u],
-  ['theme', /^(?:temayı|modu|görünümü)\s+(?:(karanlık|koyu|gece|siyah|dark)|(aydınlık|açık|gündüz|beyaz|light))\s*(?:yap|olsun|geç)?$/u],
+  ['theme', /^(?:(karanlık|koyu|gece|siyah|dark)|(aydınlık|açık|gündüz|beyaz|light))\s+(?:tema|mod|görünüm)(?:[a-zçğıöşü]*)?(?:\s+(?:geç|aç|yap|olsun|kullan|al|geçir|çevir))?$/u],
+  ['theme', /^(?:temayı|modu|görünümü)\s+(?:(karanlık|koyu|gece|siyah|dark)|(aydınlık|açık|gündüz|beyaz|light))\s*(?:yap|olsun|geç|al|çevir)?$/u],
   ['screenOff', /^(?:ekran(?:ı|ımı)?\s+(?:paylaşımını|paylaşmayı|izlemeyi|izleme)|jarvis(?:\s+modunu|['’]?i)?|paylaşımı|ekran\s+modunu)\s+(?:kapat|bırak|durdur|bitir|sonlandır)$/u],
   ['screenOn', /^(?:ekran(?:ımı|ı)\s+(?:izle|paylaş|gör|takip\s+et|oku|incele)|ekran\s+paylaşım(?:ı|ını)?\s+(?:aç|başlat)|jarvis(?:\s+modunu|['’]?i)?\s+(?:aç|başlat|çalıştır)|ekranıma\s+bak)$/u],
   ['camOff', /^kamera(?:yı)?\s+(?:kapat|durdur|bırak)$/u],
@@ -93,7 +95,7 @@ const RULES = [
   ['newNb', /^yeni\s+(?:bir\s+)?(?:not\s+)?defter\s*(?:aç|oluştur|başlat|yap)?$/u],
   ['newChat', /^yeni\s+(?:bir\s+)?sohbet\s*(?:aç|başlat|oluştur)?$|^sohbeti\s+(?:sıfırla|temizle)$/u],
   ['settings', new RegExp(`^ayarlar(?:ı|a)?\\s*${OPEN}?$`, 'u')],
-  ['models', new RegExp(`^(?:modeller(?:i|e)?\\s*${OPEN}?|model\\s+seç|modeli\\s+değiştir)$`, 'u')],
+  ['models', new RegExp(`^(?:modeller(?:i|e)?\\s*${OPEN}?|model\\s+seç|model(?:i)?\\s+değiştir)$`, 'u')],
   ['sources', new RegExp(`^kaynaklar(?:ı|a)?\\s*${OPEN}$`, 'u')],
   ['chat', new RegExp(`^sohbet(?:i|e)\\s*${OPEN}$`, 'u')],
   ['top', /^(?:en\s+)?(?:yukarı|üste|başa)\s+(?:çık|git|kaydır)$/u],
@@ -115,7 +117,14 @@ export function parseNoteTodo(text) {
   let m;
   if ((m = /^(?:hızlı\s+)?not\s*(?:al|et|ekle|yaz|düş)?\s*[:,-]\s*([\s\S]+)$/iu.exec(raw)) || (m = /^([\s\S]+?)\s*[,-]?\s*(?:diye\s+)?(?:not\s+(?:al|et|düş)|notlara\s+ekle|nota\s+ekle)$/iu.exec(raw))) {
     /* "bunu / son cevabı not al" içerik değil gösterimdir: yazısı "son cevabı" olan bir not açılmaz (son cevabı kaydetme: compact.js leanIntent) */
-    const t = clean(m[1]); return t && !/^(?:bir|bunu|şunu|onu|(?:(?:bu|son)\s+)?(?:cevab|yanıt|mesaj)(?:ı|ını)(?:\s+d[ae])?)$/u.test(t.toLocaleLowerCase('tr')) ? { act: 'note', text: t } : null;
+    /* "yeni not al", "boş bir not al" da içerik değildir: boş not penceresi açılır (appcmd.js noteNew) */
+    const t = clean(m[1]); return t && !/^(?:bir|yeni|boş|bos|yeni\s+bir|boş\s+bir|bos\s+bir|bunu|şunu|onu|(?:(?:bu|son)\s+)?(?:cevab|yanıt|mesaj)(?:ı|ını)(?:\s+d[ae])?)$/u.test(t.toLocaleLowerCase('tr')) ? { act: 'note', text: t } : null;
+  }
+  /* "bunu not et: …" ve iki noktasız "not al yarın sınav var" (en az iki sözcük; soru değilse) */
+  if ((m = /^(?:bunu|şunu)\s+not\s+(?:al|et|düş|ekle|yaz)\s*[:,-]\s*([\s\S]+)$/iu.exec(raw))) { const t = clean(m[1]); return t ? { act: 'note', text: t } : null; }
+  if (!/\n/.test(raw) && (m = /^(?:hızlı\s+)?not\s+(?:al|et|düş)\s+(\S+\s+\S[\s\S]*)$/iu.exec(raw))) {
+    const t = clean(m[1]); const low = ' ' + t.toLocaleLowerCase('tr') + ' ';
+    if (t && !/\?\s*$/.test(raw) && !/\s(?:nasıl|neden|niye|nedir|ne\s+demek|m[ıiuü]|m[ıiuü]s[ıiuü]n|m[ıiuü]y[ıiuü]m|demek)\s/u.test(low)) return { act: 'note', text: t };
   }
   if ((m = /^(?:yapılacaklar(?:a|ıma)?|yapılacaklar\s+listesine|yapılacaklar\s+listeme|görevlere|görevlerime|todo)\s*(?:ekle)?\s*[:,-]\s*([\s\S]+)$/iu.exec(raw))
     || (m = /^([\s\S]+?)\s+(?:yapılacaklara|yapılacaklarıma|yapılacaklar\s+listesine|yapılacaklar\s+listeme|görevlerime|görevlere)\s+ekle$/iu.exec(raw))
@@ -126,9 +135,9 @@ export function parseNoteTodo(text) {
     const t = clean(m[1]); return t ? { act: 'todoPlan', goal: t } : null;
   }
   if (/^(?:yapılacaklar(?:ım)?(?:\s+listesi)?(?:ni|nı|ı|mı)?(?:\s+(?:göster|aç|neler|ne|oku))?|görevlerim(?:i\s+göster)?|neler\s+yapacaktım|bugün\s+ne\s+yapacağım|listemi\s+göster)$/u.test(s)) return { act: 'todoList' };
-  if ((m = /^(\d+)\s*(?:\.|numaralı)?\s*(?:iş|görev|madde)?[a-zçğıöşü]*\s+(?:tamam(?:landı)?|bitti|yapıldı|tamamla|işaretle)$/u.exec(s))) return { act: 'todoDone', ref: Number(m[1]) };
+  if ((m = /^(\d+)(?!\s*(?:\.|numaralı)?\s*(?:not|kayna[kğ]|defter|mesaj|sohbet|cevap|cevab|yanıt))\s*(?:\.|numaralı)?\s*(?:iş|görev|madde)?[a-zçğıöşü]*\s+(?:tamam(?:landı)?|bitti|yapıldı|tamamla|işaretle)$/u.exec(s))) return { act: 'todoDone', ref: Number(m[1]) };
   if ((m = /^([\s\S]+?)\s+(?:tamamlandı|bitti|yapıldı)\s+(?:olarak\s+)?işaretle$/iu.exec(raw))) return { act: 'todoDone', ref: clean(m[1]) };
-  if ((m = /^(\d+)\s*(?:\.|numaralı)?\s*(?:iş|görev|madde)?[a-zçğıöşü]*\s+(?:sil|çıkar)$/u.exec(s))) return { act: 'todoDel', ref: Number(m[1]) };
+  if ((m = /^(\d+)(?!\s*(?:\.|numaralı)?\s*(?:not|kayna[kğ]|defter|mesaj|sohbet|cevap|cevab|yanıt))\s*(?:\.|numaralı)?\s*(?:iş|görev|madde)?[a-zçğıöşü]*\s+(?:sil|çıkar)$/u.exec(s))) return { act: 'todoDel', ref: Number(m[1]) };
   if ((m = /^([\s\S]+?)\s+yapılacaklardan\s+(?:sil|çıkar)$/iu.exec(raw))) return { act: 'todoDel', ref: clean(m[1]).replace(/['’]?(?:y?[ıiuü])$/u, '') };
   if (/^(?:tamamlananları|bitenleri|yapılanları)\s+(?:sil|temizle)$/u.test(s)) return { act: 'todoClear', done: true };
   if (/^(?:yapılacakları|yapılacaklar\s+listesini|listeyi)\s+(?:temizle|sil|sıfırla|boşalt)$/u.test(s)) return { act: 'todoClear', done: false };
@@ -165,7 +174,7 @@ export function parseMemory(text) {
   const s = stripWake(text);
   let m;
   if (/^(?:her\s+şeyi\s+unut|hafıza(?:nı|yı)\s+(?:temizle|sil|sıfırla|boşalt)|belleğini\s+(?:temizle|sil|sıfırla))$/u.test(s)) return { act: 'memClear' };
-  if (/^(?:neleri?\s+hatırlıyorsun|ne(?:ler)?\s+hatırlıyorsun|(?:benim\s+)?hakkımda\s+ne(?:ler)?\s+biliyorsun|hafızan(?:ı|da\s+ne(?:ler)?\s+var)?(?:\s+göster)?|hafızanı\s+(?:göster|aç)|belleğini\s+göster|hatırladıkların(?:ı\s+(?:göster|say|listele))?)$/u.test(s)) return { act: 'memList' };
+  if (/^(?:neleri?\s+hatırlıyorsun|ne(?:ler)?\s+hatırlıyorsun|(?:benim\s+)?hakkımda\s+ne(?:ler)?\s+biliyorsun|hafızan(?:ı|da\s+ne(?:ler)?\s+var)?(?:\s+göster)?|hafıza(?:m|yı\s+(?:göster|aç))?|hafızanı\s+(?:göster|aç)|belleğini\s+göster|hatırladıkların(?:ı\s+(?:göster|say|listele))?)$/u.test(s)) return { act: 'memList' };
   if ((m = new RegExp(`^(?:bunu\\s+|şunu\\s+)?${MEM_VERB}\\s*[:,-]\\s*([\\s\\S]+)$`, 'iu').exec(raw))) { const t = clean(m[1]); return t.length > 1 ? { act: 'memAdd', text: t } : null; }
   if ((m = new RegExp(`^([\\s\\S]+?)\\s*[,-]?\\s*(?:bunu\\s+|diye\\s+|olduğunu\\s+)?${MEM_VERB}$`, 'iu').exec(raw))) {
     const t = clean(m[1]);
@@ -269,17 +278,27 @@ export function parseSmart(text) {
 /* ---------- zincir: "koyu temaya geç, 5 dakika sonra çayı hatırlat ve ayarları aç" ----------
    Cümle virgül, "ve", "sonra", "ardından"… yerlerinden parçalara ayrılır; parçaların her biri komutsa sırayla yapılır.
    "5 dakika sonra" gibi parçalanmaması gereken yerler, parçalar yeniden birleştirilerek denenir.
-   Baştaki komutlardan sonra komut olmayan bir istek kalırsa (ör. "… ve bana fotosentezi anlat") o kısım sohbete gider. */
+   Baştaki komutlardan sonra komut olmayan bir istek kalırsa (ör. "… ve bana fotosentezi anlat") o kısım sohbete gider.
+   - Yalnız sözcük olan komutlar ("Kaynakça", "Notlar", "Arama") ardından söz geliyorsa komut sayılmaz: "Kaynakça ve dipnot nasıl yazılır?" bütün
+     hâliyle sohbete gider.
+   - Silen adımın ardından söz geliyorsa ("Son notu silmek istiyorum, ama emin değilim") işi yapmadan önce uygulama sorar (WIPES; app.js riskCard). */
 const SEP = /(\s*[,;]\s*(?:ve\s+|sonra\s+|ardından\s+|bir\s+de\s+)?|\s+(?:ve\s+sonra|ve\s+ardından|ve\s+de|daha\s+sonra|sonra\s+da|ardından|sonra|ayrıca|bir\s+de|ve)\s+)/iu;
-const NO_REST = new Set(['help', 'todoList', 'calc', 'memList', 'log', 'undo']);
+const NO_REST = new Set(['help', 'todoList', 'calc', 'memList', 'log', 'undo', 'home']); /* home: ana sayfada sohbet yok, kalan söz gidecek yer bulamaz */
+/** Veri silen işler (hepsi "geri al" ile döner ya da kartla sorulur). */
+export const WIPES = new Set(['srcDel', 'noteDel', 'delLast', 'nbDelete', 'todoDel', 'todoClear', 'memDel', 'memClear']);
+const NOUNS = new Set(['nbList', 'srcList', 'noteList', 'pins', 'srcBib', 'noteNew', 'pane', 'themeSys', 'accent', 'open', 'usage', 'settings', 'models']);
+const ORDER = /(?:^|\s)(?:ac|kapat|goster|listele|say|getir|git|gec|gir|cik|don|olustur|cikar|hazirla|yap|ver|yaz|ekle|al|kullan|uydur|birak|bagla|degistir|sec|olsun|gonder|bildir)$/;
+/* emir içermeyen, yalnız ad olan komut mu? */
+const bareNoun = (c) => NOUNS.has(c.act) && !ORDER.test(plainOrder(c.said || '', 120));
 export function parseChain(text, parse = parseSmart) {
+  const asked = /\?\s*$/.test(String(text || '')); /* soru işareti son parçada kalır: "… ve Hücre kaynağını sil?" emir değildir */
   let raw = String(text || '').trim().replace(/[.!?…]+$/u, '');
   if (!raw || raw.length > 400 || /\n/.test(raw)) return null;
   raw = raw.replace(WAKE_RAW, '').replace(/^(?:lütfen|hadi)\s+/iu, '').trim();
   const bits = raw.split(SEP); const pieces = bits.filter((_, i) => i % 2 === 0); const seps = bits.filter((_, i) => i % 2 === 1);
   const n = pieces.length; if (n < 2 || n > 12) return null;
   const join = (a, b) => pieces.slice(a, b).reduce((acc, p, k) => (k ? acc + seps[a + k - 1] : '') + p, '');
-  const memo = new Map(); const at = (a, b) => { const k = `${a}:${b}`; if (!memo.has(k)) { const t = join(a, b).trim(); memo.set(k, t && t.length <= 120 ? parse(t) : null); } return memo.get(k); };
+  const memo = new Map(); const at = (a, b) => { const k = `${a}:${b}`; if (!memo.has(k)) { const t = join(a, b).trim(); memo.set(k, t && t.length <= 120 ? parse(asked && b === n ? t + '?' : t) : null); } return memo.get(k); };
   /* best[i]: ilk i parçanın EN ÇOK adımlı çözümü (her parça kendi başına komut olmalı). Böylece
      "5 dakika sonra çayı hatırlat ve ayarları aç" iki iş olur; "5 dakika" tek başına komut olmadığından bölünmez. */
   const best = Array(n + 1).fill(null); best[0] = [];
@@ -288,12 +307,16 @@ export function parseChain(text, parse = parseSmart) {
     const cand = [...best[j], { ...c, said: join(j, i).trim() }];
     if (!best[i] || cand.length > best[i].length) best[i] = cand;
   }
-  if (best[n] && best[n].length >= 2) return { steps: best[n], rest: '' };
+  if (best[n] && best[n].length >= 2) {
+    /* "Notlar ve Kaynaklar defterini aç": iki komut değil, içinde "ve" geçen tek ad (planFor cümlenin bütününü alır) */
+    if (best[n].slice(0, -1).some(bareNoun) && at(0, n)) return null;
+    return { steps: best[n], rest: '' };
+  }
   /* sona kalan sohbet isteği */
   for (let k = n - 1; k >= 1; k--) {
-    const st = best[k]; if (!st || !st.length || st.some((c) => NO_REST.has(c.act))) continue;
+    const st = best[k]; if (!st || !st.length || st.some((c) => NO_REST.has(c.act) || bareNoun(c))) continue;
     const rest = join(k, n).trim(); if (rest.split(/\s+/).length < 2) continue;
-    return { steps: st, rest };
+    return { steps: st, rest: asked ? rest + '?' : rest };
   }
   return null;
 }
@@ -329,7 +352,7 @@ export function describe(c) {
     case 'todoPlan': return `Plan çıkar: ${q(c.goal)}`;
     case 'memAdd': return `Hatırla: “${q(c.text)}”`;
     case 'memDel': return c.ref === -1 ? 'Son hatırladığını unut' : `Unut: ${q(c.ref)}`;
-    default: return L[c?.act] || String(c?.act || '');
+    default: return L[c?.act] || describeApp(c) || String(c?.act || '');
   }
 }
 
@@ -337,7 +360,11 @@ export function describe(c) {
 export function parseJarvis(text) {
   const raw = String(text || '').trim();
   if (!raw) return null;
-  if (raw.length > 120 || /\n/.test(raw)) { if (raw.length > 4000) return null; const nt = parseNoteTodo(raw) || parseMemory(raw); return nt && ['note', 'todoAdd', 'memAdd'].includes(nt.act) ? nt : null; }
+  if (raw.length > 120 || /\n/.test(raw)) {
+    const ap = parseApp(raw); if (ap?.act === 'srcAddText') return ap; /* "kaynak ekle: <yapıştırılan metin>" uzun ve çok satırlı olabilir */
+    if (raw.length > 4000) return null;
+    const nt = parseNoteTodo(raw) || parseMemory(raw); return nt && ['note', 'todoAdd', 'memAdd'].includes(nt.act) ? nt : ap;
+  }
   const s = stripWake(raw); if (!s) return null;
   const nt = parseNoteTodo(raw); if (nt) return nt;
   const mem = parseMemory(raw); if (mem) return mem;
@@ -347,8 +374,13 @@ export function parseJarvis(text) {
     if (act === 'theme') return { act, theme: m[1] ? 'dark' : 'light' };
     return { act };
   }
+  /* uygulama komutları: defter, kaynak, not, sohbet, görünüm (appcmd.js) */
+  const ap = parseApp(raw); if (ap) return ap;
   const url = /^(https?:\/\/\S+)\s+(?:aç|adresini\s+aç|sitesini\s+aç)$|^(?:aç|git)\s+(https?:\/\/\S+)$/u.exec(raw.trim());
   if (url) return { act: 'openUrl', url: url[1] || url[2] };
+  /* şemasız adres: "google.com aç", "tr.wikipedia.org/wiki/Hücre sitesini aç" (yalnız bilinen alan adı uzantıları; "rapor.pdf aç" adres değildir) */
+  const bare = /^((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|org|net|edu|gov|io|co|tr|dev|app|ai|info|me|tv|eu|de|uk|us)(?:\.tr)?(?:\/\S*)?)\s+(?:aç|adresini\s+aç|sitesini\s+aç)$/iu.exec(raw.trim());
+  if (bare) return { act: 'openUrl', url: 'https://' + bare[1] };
   const t = parseTimer(raw); if (t) return { act: 'timer', ...t };
   const v = calc(s); if (v !== null) return { act: 'calc', value: v, expr: s };
   return null;
@@ -375,6 +407,13 @@ export const HELP = [
   '- **hatırla: …** (aklımda tutarım, sohbette kullanırım), **neleri hatırlıyorsun**, **unut: …**, **hafızanı temizle**',
   '- **geri al**: son yaptığım işi geri alır · **ne yaptın**: bu oturumda yaptıklarım · **zamanlayıcıyı iptal et**',
   '- **sohbeti sıkıştır**: uzayan sohbeti kısa bir özete indirir (model öncesini unutmaz; mesajlar silinmez) · **sohbet özeti** · **sıkıştırmayı geri al**',
+  '',
+  '**Defter:** **defterlerimi göster** · **Biyoloji defterini aç** · **Tarih adında defter oluştur** · **defterin adını Fizik yap** · **defteri sabitle** · **defteri sil** (önce sorarım) · **defterleri ada göre sırala**',
+  '**Kaynak:** **kaynak ekle** · **kaynak ekle: …metin…** · **kaynaklarım neler** · **Hücre kaynağını aç / kaldır / kapat** · **yalnız Hücre kaynağını kullan** · **tüm kaynakları seç** · **kaynaklarda mitokondri ara** · **kaynakça**',
+  '**Not:** **notlarımı göster** · **yeni not** · **son notu sil** · **2. notu aç** · **notları indir**',
+  '**Sohbet:** **sohbeti indir** · **sohbette fotosentez ara** · **son mesajı sabitle** · **sabitlenenler** · **yeniden üret** · **son mesajı sil** · **son mesajımı düzenle** · **defterlerde sınav ara**',
+  '**Görünüm:** **yazıları büyüt / küçült** · **cihazın temasını kullan** · **temayı değiştir** · **tema rengini mavi yap**',
+  '**Pencereler:** **iletişimi aç** · **arama aç** · **stüdyoları aç** · **dosya ekle**',
   '',
   'Birkaç işi tek cümlede söyleyebilirsin: “koyu temaya geç, 10 dakika sonra mola hatırlat ve ayarları aç”. Adımları sohbette tek tek gösterir, her birini kontrol ederim.',
   'Türkçe karakter olmadan ya da küçük yazım hatasıyla yazsan da anlarım (“ayarlari ac”); öyle anladığımı da söylerim.',

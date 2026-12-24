@@ -91,7 +91,7 @@ export function createAgent(d) {
         if (add_as_source) { await d.addSource(p.title, `Kaynak: ${u}\n\n${p.text}`, 'Web', '', { silent: true }); x.steps.push(`Kaynak eklendi: ${str(p.title, 60)}`); } else x.steps.push(`Sayfa okundu: ${str(p.title, 60)}`);
         return `${p.title}\n\n${str(p.text, 6000)}`;
       } },
-    { name: 'app_control', label: 'Jarvis', desc: 'Uygulamada iş yapar: tema, ayar/model ekranı, zamanlayıcı, not, yapılacaklar, hafıza, geri al. command: kısa Türkçe komut; birkaç iş virgülle. Ör: "koyu temaya geç, 10 dakika sonra su içmeyi hatırlat" · "süt al yapılacaklara ekle" · "hatırla: adı Ali". Yapılamayan adımı dürüstçe söyle.',
+    { name: 'app_control', label: 'Jarvis', desc: 'Uygulamada iş yapar: tema, yazı boyutu, ayar/model ekranı, zamanlayıcı, not, yapılacaklara ekleme, hafızaya ekleme; defter/kaynak/not listeleme ve arama, kaynak seçimi. command: kısa Türkçe komut; birkaç iş virgülle. Ör: "koyu temaya geç, 10 dakika sonra su içmeyi hatırlat" · "süt al yapılacaklara ekle" · "hatırla: adı Ali" · "kaynakları listele". Silme, temizleme, ad değiştirme, indirme, adres açma ve defter açma sende yok; “geri al” yalnız kendi yaptığın son işi geri alır: kullanıcıya yazacağı cümleyi söyle (ör. “Hücre kaynağını sil”). Yapılamayan adımı dürüstçe söyle.',
       params: { command: ['string', 'Kısa Türkçe komut'] }, need: ['command'], avail: (c) => c.jarvis,
       run: async ({ command }, x) => {
         const r = await d.jarvis(str(command, 400));

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CLASS</title>
 <meta name="description" content="Kaynaklarını yükle, onlarla sohbet et, özet ve çalışma rehberi çıkar. Her şey tarayıcında çalışır, hiçbir veri dışarı gitmez.">
-<link rel="stylesheet" href="style.css?v=155">
+<link rel="stylesheet" href="style.css?v=241">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1e1e1e">
 <!-- Sekme simgesi: Saved ile birebir aynı (katman logosu, açık/koyu temaya uyar) -->
@@ -13,8 +13,10 @@
 <link rel="shortcut icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cstyle%3Epath%7Bstroke%3A%231e1e1e%3Bstroke-width%3A2.2%7D%40media%28prefers-color-scheme%3Adark%29%7Bpath%7Bstroke%3A%23ffffff%3Bstroke-width%3A2.2%7D%7D%3C/style%3E%3Cpath%20d%3D%27M12%202L2%207l10%205%2010-5-10-5zM2%2017l10%205%2010-5M2%2012l10%205%2010-5%27/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script src="coi-sw.js?v=90"></script>
-<link rel="stylesheet" href="hizala.css?v=2">
-<link rel="stylesheet" href="godmode.css?v=84">
+<!-- Modül listesi: her dosya sürüm numarasıyla çağrılır, tarayıcı eski dosyayla yenisini karıştırmaz. Elle yazılmaz: node scripts/build/surum.mjs -->
+<script type="importmap">{"imports":{"./agent.js":"./agent.js?v=241","./agents/audit.js":"./agents/audit.js?v=241","./agents/core.js":"./agents/core.js?v=241","./agents/filekind.js":"./agents/filekind.js?v=241","./agents/filemake.js":"./agents/filemake.js?v=241","./agents/harness.js":"./agents/harness.js?v=241","./agents/inpaint.js":"./agents/inpaint.js?v=241","./agents/intent.js":"./agents/intent.js?v=241","./agents/ksys.js":"./agents/ksys.js?v=241","./agents/model3d.js":"./agents/model3d.js?v=241","./agents/photoedit.js":"./agents/photoedit.js?v=241","./agents/plugins.js":"./agents/plugins.js?v=241","./agents/route.js":"./agents/route.js?v=241","./agents/store.js":"./agents/store.js?v=241","./agents/tools.js":"./agents/tools.js?v=241","./agents/trfix.js":"./agents/trfix.js?v=241","./agents/util.js":"./agents/util.js?v=241","./agents/webanswer.js":"./agents/webanswer.js?v=241","./appcmd.js":"./appcmd.js?v=241","./attachcmd.js":"./attachcmd.js?v=241","./browser-ui.js":"./browser-ui.js?v=241","./browser.js":"./browser.js?v=241","./bubble.js":"./bubble.js?v=241","./chatcmd.js":"./chatcmd.js?v=241","./chatsafe.js":"./chatsafe.js?v=241","./citation.js":"./citation.js?v=241","./code.js":"./code.js?v=241","./compact.js":"./compact.js?v=241","./convert.js":"./convert.js?v=241","./devmgr-ui.js":"./devmgr-ui.js?v=241","./devmgr.js":"./devmgr.js?v=241","./devtask.js":"./devtask.js?v=241","./discover.js":"./discover.js?v=241","./dlqueue.js":"./dlqueue.js?v=241","./errtext.js":"./errtext.js?v=241","./exif.js":"./exif.js?v=241","./extract.js":"./extract.js?v=241","./flash-ui.js":"./flash-ui.js?v=241","./flash.js":"./flash.js?v=241","./icons.js":"./icons.js?v=241","./jarvis.js":"./jarvis.js?v=241","./miniagents-ui.js":"./miniagents-ui.js?v=241","./miniagents.js":"./miniagents.js?v=241","./notify.js":"./notify.js?v=241","./omniroute.js":"./omniroute.js?v=241","./onboard.js":"./onboard.js?v=241","./pdfview.js":"./pdfview.js?v=241","./perf.js":"./perf.js?v=241","./personal-ui.js":"./personal-ui.js?v=241","./personal.js":"./personal.js?v=241","./player.js":"./player.js?v=241","./preview.js":"./preview.js?v=241","./probe.js":"./probe.js?v=241","./providers.js":"./providers.js?v=241","./research-ui.js":"./research-ui.js?v=241","./retouch-ui.js":"./retouch-ui.js?v=241","./rich.js":"./rich.js?v=241","./roles.js":"./roles.js?v=241","./router.js":"./router.js?v=241","./scholar.js":"./scholar.js?v=241","./setchat-ui.js":"./setchat-ui.js?v=241","./setchat.js":"./setchat.js?v=241","./sheet.js":"./sheet.js?v=241","./srcadd-ui.js":"./srcadd-ui.js?v=241","./srcadd.js":"./srcadd.js?v=241","./srcedit.js":"./srcedit.js?v=241","./srcmeta.js":"./srcmeta.js?v=241","./steps.js":"./steps.js?v=241","./stop.js":"./stop.js?v=241","./storage.js":"./storage.js?v=241","./sysfile.js":"./sysfile.js?v=241","./sysrules.js":"./sysrules.js?v=241","./thinkstream.js":"./thinkstream.js?v=241","./torrent-ui.js":"./torrent-ui.js?v=241","./torrent.js":"./torrent.js?v=241","./translate-chat.js":"./translate-chat.js?v=241","./usage.js":"./usage.js?v=241","./viewer3d.js":"./viewer3d.js?v=241","./viewers.js":"./viewers.js?v=241","./vitrin.js":"./vitrin.js?v=241","./voice.js":"./voice.js?v=241","./wayback-ui.js":"./wayback-ui.js?v=241","./wayback.js":"./wayback.js?v=241","./webimage.js":"./webimage.js?v=241"}}</script>
+<link rel="stylesheet" href="hizala.css?v=241">
+<link rel="stylesheet" href="godmode.css?v=241">
 </head>
 <body>
 <header class="top" id="top">
@@ -276,29 +278,29 @@
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=156"></script>
-<script type="module" src="agents/index.js?v=91"></script>
-<script type="module" src="devtask-ui.js?v=3"></script>
-<script type="module" src="models-ui.js?v=14"></script>
-<script type="module" src="voice-ui.js?v=6"></script>
-<script type="module" src="jarvis-ui.js?v=6"></script>
-<script type="module" src="nav.js?v=76"></script>
-<script type="module" src="shell.js?v=93"></script>
-<script type="module" src="search.js?v=73"></script>
-<script type="module" src="plus.js?v=86"></script>
-<script type="module" src="authors.js?v=73"></script>
-<script type="module" src="translate.js?v=74"></script>
-<script type="module" src="hero.js?v=75"></script>
-<script type="module" src="contact.js?v=73"></script>
-<script type="module" src="hub.js?v=99"></script>
-<script type="module" src="dock.js?v=74"></script>
-<script type="module" src="slide.js?v=90"></script>
-<script type="module" src="storage.js?v=73"></script>
-<script type="module" src="settings.js?v=79"></script>
-<script type="module" src="reveal.js?v=74"></script>
-<script type="module" src="discover-ui.js?v=3"></script>
-<script type="module" src="srcadd-ui.js?v=2"></script>
-<script type="module" src="godmode.js?v=85"></script>
-<script type="module" src="m3u-ui.js?v=3"></script>
+<script type="module" src="app.js?v=241"></script>
+<script type="module" src="agents/index.js?v=241"></script>
+<script type="module" src="devtask-ui.js?v=241"></script>
+<script type="module" src="models-ui.js?v=241"></script>
+<script type="module" src="voice-ui.js?v=241"></script>
+<script type="module" src="jarvis-ui.js?v=241"></script>
+<script type="module" src="nav.js?v=241"></script>
+<script type="module" src="shell.js?v=241"></script>
+<script type="module" src="search.js?v=241"></script>
+<script type="module" src="plus.js?v=241"></script>
+<script type="module" src="authors.js?v=241"></script>
+<script type="module" src="translate.js?v=241"></script>
+<script type="module" src="hero.js?v=241"></script>
+<script type="module" src="contact.js?v=241"></script>
+<script type="module" src="hub.js?v=241"></script>
+<script type="module" src="dock.js?v=241"></script>
+<script type="module" src="slide.js?v=241"></script>
+<script type="module" src="storage.js?v=241"></script>
+<script type="module" src="settings.js?v=241"></script>
+<script type="module" src="reveal.js?v=241"></script>
+<script type="module" src="discover-ui.js?v=241"></script>
+<script type="module" src="srcadd-ui.js?v=241"></script>
+<script type="module" src="godmode.js?v=241"></script>
+<script type="module" src="m3u-ui.js?v=241"></script>
 </body>
 </html>

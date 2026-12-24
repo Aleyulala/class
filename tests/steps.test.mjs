@@ -1,7 +1,7 @@
 /* Adım adım soru akışı: hangi sorunun sorulacağı ve yazılan cevabın hangi seçenek olduğu */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sideDecision, recommendedSide, stepMatch } from '../docs/steps.js';
+import { sideDecision, recommendedSide, stepMatch, stepDanger } from '../docs/steps.js';
 
 const S = (local, ai, extra = {}) => ({ local: { ok: local }, ai: { ok: ai }, cur: '', ...extra });
 
@@ -52,4 +52,15 @@ test('yazılan cevap: numara, sıra sözü ya da seçeneğin adı; devre dışı
   assert.equal(stepMatch('belki', opts), -1);
   assert.equal(stepMatch('', opts), -1);
   assert.equal(stepMatch('2', [{ label: 'A' }, { label: 'B', disabled: true }]), -1, 'devre dışı seçenek numarayla da seçilmez');
+});
+
+test('geri alınamayan seçenek (danger) numarayla seçilmez; araya mesaj girdiyse yalnız düğmenin tam adı geçer (full)', () => {
+  const opts = [{ label: 'Vazgeç', say: ['vazgec', 'hayir'] }, { label: 'Evet, defteri sil', danger: true, say: ['evet sil'] }];
+  for (const t of ['2', '2.', 'ikinci']) { assert.equal(stepMatch(t, opts), -1, t); assert.equal(stepDanger(t, opts), true, t); }
+  assert.equal(stepMatch('1', opts), 0); assert.equal(stepDanger('1', opts), false); assert.equal(stepDanger('3', opts), false); assert.equal(stepDanger('evet sil', opts), false);
+  assert.equal(stepMatch('evet sil', opts), 1); assert.equal(stepMatch('Evet, defteri sil', opts), 1); assert.equal(stepMatch('evet defteri sil.', opts), 1);
+  const full = { full: true };
+  for (const t of ['1', '2', 'evet sil', 'hayır', 'vaz', '']) assert.equal(stepMatch(t, opts, full), -1, 'full: ' + t);
+  assert.equal(stepMatch('evet, defteri sil', opts, full), 1); assert.equal(stepMatch('Vazgeç', opts, full), 0);
+  assert.equal(stepMatch('evet defteri sil', [{ label: 'Evet, defteri sil', danger: true, disabled: true }], full), -1, 'devre dışı seçenek seçilmez');
 });

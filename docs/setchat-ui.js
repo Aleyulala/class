@@ -1,7 +1,7 @@
 /* Sohbette Ayarlar kartı (Ayarlar penceresinin yerine). Adım adım: bölüm → ayar → değer; her değişiklik ✓ satırına geçer.
    Yazarak da olur: numara, seçeneğin adı ya da kısa cümle ("tema koyu", "yazı boyutu büyük", "sıcaklık 0,5").
    Eski paneldeki her ayar burada: Görünüm, Yapay zekâ motoru, Sohbet, Veri ve yedek, Hakkında ve cihaz. */
-import { SECTIONS, CLASS_VER, ONOFF, strictSetting, numIn, normSet } from './setchat.js';
+import { SECTIONS, CLASS_VER, ONOFF, strictSetting, numIn, normSet, quickItem, quickSetting } from './setchat.js';
 import { classStorage } from './storage.js';
 
 let X = null;
@@ -94,14 +94,39 @@ function curLabel(it) {
 }
 
 /* ---------- kart ---------- */
-export function settingsCard(ctx, section = '', said = '') {
+export const settingsCard = (ctx, section = '', said = '') => openCard(ctx, section, said).card;
+function openCard(ctx, section = '', said = '') {
   X = ctx;
   if (said) X.userSaid(said);
   const card = X.stepCard({ title: 'Ayarlar', via: VIA, cls: 'ccSet' });
   const S = { card, changes: [] };
   const sec = SECTIONS.find((s) => s.id === section);
   if (sec) showSection(S, sec); else showMain(S);
-  return card;
+  return S;
+}
+/** Kart açmadan, tek cümleyle ("yedek al", "sürüm kaç?", "animasyonları kapat"). Ayar değilse null; öyleyse { text } ya da { card }.
+    hit(): cümle ayar çıktı (kutu temizlenir) · room(): kart gereken işte açık bir defter olsun · done(metin, geri): görünüm / sohbet ayarı uygulandı */
+export async function settingsQuick(ctx, said, { hit = () => {}, room = async () => true, done: told = () => {} } = {}) {
+  X = ctx;
+  const qi = quickItem(said), sec = qi && SECTIONS.find((s) => s.id === qi.sec);
+  const it = sec && items(sec.id).find((x) => x.id === qi.id);
+  if (qi && !it) { hit(); const text = qi.id === 'install' ? 'Class zaten uygulama olarak kurulu.' : 'Bu iş bu cihazda yok.'; X.userSaid(said); X.say(text); return { text }; }
+  if (it) {
+    hit();
+    /* onay isteyen iş (tüm verileri sil) ve dosya penceresi (dokunmadan açılamıyorsa) kartta sürer */
+    if (it.flow || (it.id === 'up' && !gesture())) { if (!(await room())) return { text: '' }; const S = openCard(ctx, sec.id, said); S.quick = !!it.flow; await openItem(S, sec, it); return { card: S.card }; }
+    X.userSaid(said);
+    let text; try { text = await it.act(); } catch (e) { text = `Olmadı: ${e?.message || e}`; }
+    if (it.id !== 'diag') X.say(text); /* tanılama sonucu kendisi yazar */
+    return { text };
+  }
+  const f = quickSetting(said, allItems()); if (!f || !f.item.set) return null;
+  hit();
+  const i = f.item, prev = i.cur?.(), name = (v) => (i.choices || []).find((c) => same(c[0], v))?.[1] || (i.fmt ? i.fmt(v) : String(v));
+  if (same(f.choice[0], prev)) { const text = `${i.label}: zaten ${name(prev)}.`; told(text); return { text }; }
+  await i.set(f.choice[0]);
+  const text = `${i.label}: ${name(f.choice[0])}.`;
+  told(text, prev == null ? null : () => i.set(prev)); return { text };
 }
 const done = (S) => ({ label: 'Bitti', run: () => finish(S) });
 function finish(S, then = '') {
@@ -135,6 +160,7 @@ function showMain(S, note = '') {
   if (note) S.card.note(note);
 }
 function showSection(S, sec, info = '') {
+  if (S.quick) { S.quick = false; S.card.end(info || 'Değişiklik yapılmadı.'); return; } /* tek cümleyle açılan iş ("tüm verileri sil"): vazgeçince tüm bölüm açılmaz, kart biter */
   const L = items(sec.id);
   S.card.ask({
     title: sec.label, short: sec.label, who: info || undefined,
@@ -222,9 +248,11 @@ function wipeFlow(S, sec) {
     title: 'Tüm veriler silinsin mi?', short: 'Tüm verileri sil',
     who: 'Bu cihazdaki tüm not defterleri, kaynaklar, notlar ve sohbetler silinir. Geri alınamaz. Önce yedek indirmen iyi olur.',
     opts: [{ label: 'Önce yedeği indir', rec: true, say: ['yedek', 'once yedek', 'yedegi indir'], run: async () => { const r = await downloadBackup(); S.card.chose(''); wipeFlow(S, sec); S.card.note(r); } },
-      { label: 'Evet, hepsini sil', say: ['hepsini sil', 'evet hepsini sil'], run: wipeAll },
+      { label: 'Evet, hepsini sil', danger: true, say: ['hepsini sil', 'evet hepsini sil'], run: wipeAll },
       { label: 'Vazgeç', say: ['vazgec', 'hayir', 'geri', 'silme'], run: () => { S.card.chose(''); showSection(S, sec, 'Silinmedi.'); } }],
     cancel: false, tip: 'Silmek için “hepsini sil” yaz ya da dokun.',
+    guard: 'Silmek için “hepsini sil” yaz ya da düğmeye dokun.', /* numara ve yalın "evet" yetmez; araya mesaj girdiyse yalnız düğmenin tam adı geçer */
+    free: (t) => { if (!/^(?:evet|tamam|olur|he|ok|sil)$/i.test(String(t).trim())) return false; S.card.note('Silmek için “hepsini sil” yaz ya da düğmeye dokun.'); return true; },
   });
   return true;
 }

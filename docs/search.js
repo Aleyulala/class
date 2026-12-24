@@ -84,7 +84,7 @@ function compute() {
   const m = (s) => !q || norm(s).includes(norm(q));
   if (sc === 'all' || sc === 'nb') [...data.notebooks].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).filter((n) => m(n.title)).slice(0, sc === 'nb' ? 40 : 6).forEach((n) => out.push({ k: 'nb', t: (n.icon || '📘') + ' ' + n.title, s: 'Not defteri' + (cur && cur.id === n.id ? ' · açık' : ''), ico: I.nb, run: () => A().openNb(n.id) }));
   if (q && (sc === 'all' || sc === 'src')) data.sources.filter((s) => m(s.title) || m(s.text)).slice(0, sc === 'src' ? 40 : 6).forEach((s) => out.push({ k: 'src', t: s.title, s: nbTitle(s.nbId) + ' · ' + snippet(norm(s.title).includes(norm(q)) ? '' : s.text, q), ico: I.src, run: async () => { await A().openNb(s.nbId); A().setTab('sources'); } }));
-  if (q && (sc === 'all' || sc === 'note')) data.notes.filter((n) => m(n.title) || m(n.text)).slice(0, sc === 'note' ? 40 : 6).forEach((n) => out.push({ k: 'note', t: n.title, s: nbTitle(n.nbId) + ' · ' + snippet(n.text, q), ico: I.note, run: async () => { await A().openNb(n.nbId); A().setTab('studio'); } }));
+  if (q && (sc === 'all' || sc === 'note')) data.notes.filter((n) => m(n.title) || m(n.text)).slice(0, sc === 'note' ? 40 : 6).forEach((n) => out.push({ k: 'note', t: n.title, s: nbTitle(n.nbId) + ' · ' + snippet(n.text, q), ico: I.note, run: async () => { await A().openNb(n.nbId); A().setTab('studio'); A().openNote?.(n.id); } }));
   if (sc === 'all' || sc === 'cmd') commands().filter((x) => m(x.t) || m(x.s)).slice(0, sc === 'cmd' ? 20 : (q ? 4 : 3)).forEach((x) => out.push(x));
   return out;
 }

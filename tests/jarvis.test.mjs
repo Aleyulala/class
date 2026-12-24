@@ -37,6 +37,33 @@ test('sohbet cümleleri komut sayılmaz (modele gider)', () => {
   assert.equal(parseJarvis('x'.repeat(130)), null);
 });
 
+test('eş anlamlı yazılışlar (v2.1.31): tema, model, adres, hafıza, not', () => {
+  for (const t of ['karanlık moda al', 'karanlık moda geç', 'temayı koyu yap', 'gece moduna geçir']) assert.deepEqual([act(t), parseJarvis(t)?.theme], ['theme', 'dark'], t);
+  for (const t of ['aydınlık moda al', 'temayı açık yap']) assert.deepEqual([act(t), parseJarvis(t)?.theme], ['theme', 'light'], t);
+  for (const t of ['model değiştir', 'modeli değiştir', 'model seç']) assert.equal(act(t), 'models', t);
+  /* şemasız adres açılır; dosya adı, bilinmeyen uzantı ve cümle içindeki adres açılmaz */
+  assert.deepEqual(parseJarvis('google.com aç'), { act: 'openUrl', url: 'https://google.com' });
+  assert.deepEqual(parseJarvis('tr.wikipedia.org/wiki/Hücre sitesini aç'), { act: 'openUrl', url: 'https://tr.wikipedia.org/wiki/Hücre' });
+  for (const t of ['rapor.pdf aç', 'veri.xyz aç', 'google.com nedir', 'google.com']) assert.notEqual(act(t), 'openUrl', t);
+  for (const t of ['hafıza', 'hafızam', 'hafızanı göster', 'neleri hatırlıyorsun']) assert.equal(act(t), 'memList', t);
+  assert.equal(act('yeni not al'), 'noteNew');
+  assert.deepEqual(parseJarvis('not al yarın biyoloji sınavı var'), { act: 'note', text: 'yarın biyoloji sınavı var' });
+  assert.deepEqual(parseJarvis('bunu not et: yarın sınav var'), { act: 'note', text: 'yarın sınav var' });
+  for (const t of ['not al ne demek', 'not al nasıl yazılır?', 'not almak istiyorum galiba']) assert.notEqual(act(t), 'note', t);
+});
+
+test('defter, kaynak ve not sözleri yapılacaklar listesine dokunmaz; listenin kendi komutları çalışır', () => {
+  assert.deepEqual(parseJarvis('1. notu sil'), { act: 'noteDel', n: 1 }); assert.deepEqual(parseJarvis('2 numaralı kaynağı sil'), { act: 'srcDel', n: 2 });
+  for (const t of ['2. notu sil', '2 numaralı kaynağı sil', '2. defteri sil', '2. mesajı sil', '2. notu tamamla']) assert.ok(!['todoDel', 'todoDone'].includes(act(t)), t);
+  assert.deepEqual(parseJarvis('2. işi sil'), { act: 'todoDel', ref: 2 }); assert.deepEqual(parseJarvis('2 tamam'), { act: 'todoDone', ref: 2 });
+});
+
+test('uygulama komutları birleşik cümlede de adımlara ayrılır; "not: …" içeriği komut sayılmaz', () => {
+  assert.deepEqual(planFor('yazıları büyüt, kaynaklarımı listele ve notlarımı göster').steps.map((x) => x.act), ['zoom', 'srcList', 'noteList']);
+  assert.deepEqual(parseJarvis('not: Fotosentez kaynağını sil'), { act: 'note', text: 'Fotosentez kaynağını sil' });
+  const long = 'kaynak ekle: ' + 'Uzun bir metin. '.repeat(600); assert.equal(act(long), 'srcAddText', 'yapıştırılan uzun metin kaynak olur');
+});
+
 test('sözcük ve rakamla hesap; eval kullanılmaz', () => {
   assert.equal(trNumber('yirmi beş'), 25); assert.equal(trNumber('iki yüz on'), 210); assert.equal(trNumber('bin dokuz yüz'), 1900); assert.equal(trNumber('yarım'), 0.5);
   assert.equal(calc('12 çarpı 7 kaç'), 84);
@@ -160,4 +187,24 @@ test('geri al, işlem geçmişi ve zamanlayıcı iptali komutları', () => {
   assert.equal(act('ne yaptın'), 'log'); assert.equal(act('son işlemleri göster'), 'log');
   assert.equal(act('zamanlayıcıyı iptal et'), 'timerOff'); assert.equal(act('alarmları kapat'), 'timerOff');
   assert.equal(parseJarvis('geri alma tuşu nerede'), null);
+});
+
+import { WIPES } from '../docs/jarvis.js';
+test('ders cümlesi içindeki ad komut sayılmaz; komutla başlayan cümlede komut yapılır, kalanı sohbete gider', () => {
+  for (const t of ['İletişim, dil ve kültür konusunu anlat', 'Kaynakça ve dipnot nasıl yazılır?', 'Arama ve kurtarma nedir?', 'Notlar ve kaynaklara göre test hazırla', 'Modeller, teoriler ve yasalar arasındaki fark',
+    'Ayarlar ve tercihler nedir', 'Stüdyolar ve galeriler hakkında bilgi ver', 'Sabitlenenler, taşınanlar', 'Yardım kuruluşları ve dernekler']) assert.equal(planFor(t), null, t);
+  const act = (t) => { const p = planFor(t); return [p.steps.map((x) => x.act), p.rest]; };
+  assert.deepEqual(act('kaynakçayı aç ve dipnot nasıl yazılır?'), [['srcBib'], 'dipnot nasıl yazılır?']);
+  assert.deepEqual(act('yeni sohbet, bana Osmanlı tarihini anlat'), [['newChat'], 'bana Osmanlı tarihini anlat']);
+  assert.deepEqual(act('kaynaklarım ve notlarım'), [['srcList', 'noteList'], '']);
+  { const p = planFor('Notlar ve Kaynaklar defterini aç'); assert.deepEqual(p.steps.map((x) => [x.act, x.name]), [['nbOpen', 'Notlar ve Kaynaklar']], 'adında "ve" geçen defter iki komuta bölünmez'); }
+});
+test('soru işareti son parçada kalır: soran cümle silmez; silmenin ardından gelen söz ayrıca sorulur (WIPES)', () => {
+  for (const t of ['Son notu silebilir miyim?', 'Hücre kaynağını silebilir miyim?', 'Son mesajı silebilir miyim?']) assert.equal(planFor(t), null, t);
+  for (const t of ['Son notu silmek istiyorum, ama emin değilim', 'Hücre kaynağını sil, sonra pişman olursam geri gelir mi?', 'Hafızanı temizle ve bana fotosentezi anlat', 'Son notu sil ve Hücre kaynağını sil?']) {
+    const p = planFor(t); assert.ok(p.rest, t + ' → kalan söz var'); assert.ok(p.steps.some((c) => WIPES.has(c.act)), t + ' → önce sorulur');
+  }
+  assert.equal(planFor('Son notu sil ve Hücre kaynağını sil?').rest, 'Hücre kaynağını sil?');
+  { const p = planFor('1. kaynağı sil ve 2. kaynağı sil'); assert.deepEqual(p.steps.map((x) => [x.act, x.n]), [['srcDel', 1], ['srcDel', 2]]); assert.equal(p.rest, ''); }
+  assert.ok(!WIPES.has('srcToggle') && !WIPES.has('theme') && WIPES.has('nbDelete'));
 });

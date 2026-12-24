@@ -14,7 +14,7 @@ if (typeof window === 'undefined') {
       self.registration.unregister().then(() => self.clients.matchAll()).then((cs) => cs.forEach((c) => c.navigate(c.url)));
     }
   });
-  const CACHE = 'defter-shell-v50';
+  const CACHE = 'defter-shell-v51';
   /* Chromium ve Firefox'ta COEP "credentialless": başka sitelerin resimleri (yazar avatarları, alt bilgi fotoğrafı,
      site simgeleri) CORP başlığı olmadan da yüklenir, sayfa yine çapraz köken yalıtımlı kalır (SharedArrayBuffer çalışır).
      Safari bunu desteklemez; orada require-corp kalır ve resimler CORS ile istenir. */
@@ -40,7 +40,10 @@ if (typeof window === 'undefined') {
       }).catch(() => fetch(r)));
       return;
     }
-    const same = r.method === 'GET' && new URL(r.url).origin === self.location.origin;
+    const url = new URL(r.url), same = r.method === 'GET' && url.origin === self.location.origin;
+    /* sürüm numarası taşımayan js/css (işçiler, kitaplıklar, importmap bilmeyen tarayıcı): GitHub Pages dosyaları 10 dakika "taze"
+       sayılır; yeni app.js saklanmış eski bir modülle açılmasın diye sunucuya sorulur (değişmediyse 304 gelir, yeniden indirilmez) */
+    const ask = same && /\.(?:m?js|css)$/i.test(url.pathname) && !url.searchParams.has('v');
     if (!same && r.mode === 'no-cors') {
       if (CRED) r = new Request(r, { credentials: 'omit' });
       else if (!SAFARI && r.destination === 'image') {
@@ -50,19 +53,20 @@ if (typeof window === 'undefined') {
       }
     }
     e.respondWith(
-      fetch(r)
+      (ask ? fetch(r, { cache: 'no-cache' }) : fetch(r))
         .then((res) => {
-          if (same && res.ok && !/\.(wasm|gguf|bin)$/i.test(new URL(r.url).pathname) && !new URL(r.url).pathname.startsWith('/api/')) {
+          if (same && res.ok && !/\.(wasm|gguf|bin)$/i.test(url.pathname) && !url.pathname.startsWith('/api/')) {
             const c = res.clone(); caches.open(CACHE).then((k) => k.put(r, c)).catch(() => {});
           }
-          return wrap(res);
+          return wrap(res, ask);
         })
         .catch(async (err) => { if (same) { const m = await caches.match(r); if (m) return wrap(m); } throw err; })
     );
   });
-  function wrap(res) {
+  function wrap(res, ask) {
       if (!COEP || res.status === 0) return res;
       const h = new Headers(res.headers);
+      if (ask) h.set('Cache-Control', 'no-cache'); /* sekmenin kendi bellek önbelleği de sormadan eski kopyayı kullanmasın */
       h.set('Cross-Origin-Embedder-Policy', COEP);
       h.set('Cross-Origin-Opener-Policy', 'same-origin');
       h.set('Cross-Origin-Resource-Policy', 'cross-origin');

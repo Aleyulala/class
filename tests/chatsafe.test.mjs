@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAT_MAX, CHAT_SPILL, CHAT_WIN, HIST_MAX, storable, splitOverflow, windowStart, restoreRemoved, sameChat, retryIntent, capHist, saveGap, heavyBytes } from '../docs/chatsafe.js';
+import { CHAT_MAX, CHAT_SPILL, CHAT_WIN, HIST_MAX, storable, splitOverflow, windowStart, restoreRemoved, sameChat, undoOnce, retryIntent, capHist, saveGap, heavyBytes } from '../docs/chatsafe.js';
 
 const mk = (n, extra = () => ({})) => Array.from({ length: n }, (_, i) => ({ id: 'm' + i, role: i % 2 ? 'assistant' : 'user', text: 'mesaj ' + i, ...extra(i) }));
 
@@ -125,4 +125,12 @@ test('saveGap / heavyBytes: yazı ağırlıklı sohbette ara kayıt 3 sn; medya 
   const list = [{ id: 'a', text: 'x'.repeat(5000) }, { id: 'b', blob: { size: 2000000 } }, { id: 'c', img: 'data:image/png;base64,' + 'A'.repeat(1000) }, { id: 'd', img: 'blob:http://x/1' }, { id: 'e', img: 'https://ornek.test/a.png' }, null];
   assert.equal(heavyBytes(list), 2000000 + 'data:image/png;base64,'.length + 1000);
   assert.equal(heavyBytes([]), 0); assert.equal(heavyBytes(null), 0);
+});
+
+test('undoOnce: iş iki yoldan (düğme, "geri al") yalnız bir kez geri alınır; hata verirse yeniden denenebilir', async () => {
+  let n = 0; const f = undoOnce(() => { n++; });
+  assert.equal(f.done, false); await f(); await f(); assert.equal(n, 1); assert.equal(f.done, true);
+  assert.equal(undoOnce(f), f, 'yeniden sarılmaz'); assert.equal(undoOnce(null), null); assert.equal(undoOnce(undefined), null);
+  let bad = true; const g = undoOnce(async () => { if (bad) throw new Error('olmadı'); n++; });
+  await assert.rejects(g(), /olmadı/); assert.equal(g.done, false, 'hata veren geri alma harcanmaz'); bad = false; await g(); assert.equal(n, 2); assert.equal(g.done, true);
 });

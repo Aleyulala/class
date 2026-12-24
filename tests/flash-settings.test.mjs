@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { swfKind, isSwf, isSwfName, swfInfo, infoLine, compatNote, flashIntent, swfUrlOf, swfNameOf, RUFFLE_VER, RUFFLE_BASE } from '../docs/flash.js';
-import { settingsIntent, findSetting, strictSetting, numIn, SECTIONS, CLASS_VER, ONOFF } from '../docs/setchat.js';
+import { settingsIntent, findSetting, strictSetting, numIn, SECTIONS, CLASS_VER, ONOFF, quickItem, quickSetting, maybeSetting } from '../docs/setchat.js';
 import { makeSwf } from './e2e/fixtures/swf.mjs';
 
 /* ---------- SWF başlığı ---------- */
@@ -130,4 +130,32 @@ test('strictSetting: sohbet cümlesi ayar sanılmaz', () => {
   for (const [t, id] of [['tema koyu', 'theme'], ['yazı büyük', 'zoom'], ['sıcaklık 1,2', 'temp'], ['yedek al lütfen', 'down'], ['tema', 'theme'], ['animasyonları kapat', 'motion']]) assert.equal(s(t), id, t);
   for (const t of ['bu yazı hakkında ne düşünüyorsun', 'temanın rengi bence güzel ama koyu olsa daha iyi olur', 'yazı yazmayı öğret', 'sıcaklık 9', 'tema neden değişmiyor acaba'])
     assert.equal(s(t), null, t);
+});
+
+/* ---------- kart açmadan, tek cümleyle (v2.1.31) ---------- */
+test('quickItem: yedek, sürüm, depolama… kart açmadan; başka cümle değil', () => {
+  const id = (t) => quickItem(t)?.id || null;
+  for (const [t, want] of [
+    ['yedek al', 'down'], ['Yedek al.', 'down'], ['yedek alır mısın?', 'down'], ['yedeği indir', 'down'], ['yedeği indirir misin', 'down'], ['verilerimi yedekle', 'down'], ['defterlerimi yedekler misin', 'down'], ['lütfen yedek al', 'down'],
+    ['yedeği geri yükle', 'up'], ['yedekten dön', 'up'], ['yedeği yükler misin', 'up'],
+    ['sürüm', 'ver'], ['sürüm kaç?', 'ver'], ['hangi sürümdesin?', 'ver'], ['depolama', 'usage'], ['ne kadar yer kaplıyorsun?', 'usage'],
+    ['tüm verileri sil', 'wipe'], ['her şeyi sil', 'wipe'], ['uygulama olarak kur', 'install'], ['uygulamayı kurar mısın', 'install'], ['ana ekrana ekle', 'install'],
+    ['kurulum sihirbazı', 'setup'], ['klavye kısayolları', 'keys'], ['cihaz bilgileri', 'diag'],
+  ]) assert.equal(id(t), want, t);
+  for (const t of ['yedek al?', 'yedek nedir', 'yedek almalı mıyım', 'yedek alma nasıl yapılır', 'her şeyi sil?', 'hangi sürüm?', 'ne kadar yer kaplıyor?', 'python sürüm kaç', 'bu dosyanın yedeğini al ve bana özetle', 'yedek\nal', 'depolama nedir', '', null])
+    assert.equal(id(t), null, String(t));
+});
+
+test('quickSetting: ayar + değer; konuşma cümlesi ayar değildir', () => {
+  const X = [...ITEMS.map((x) => (x.id === 'zoom' ? { ...x, say: ['yazi boyutu', 'yazi', 'arayuz boyutu', 'zoom'] } : x.id === 'motion' ? { ...x, say: ['animasyon', 'animasyonlar', 'animasyonlari', 'hareket'] } : x)),
+    { id: 'rtl', label: 'Ayna (sağdan sola)', say: ['ayna', 'sagdan sola'], choices: ONOFF }, { id: 'enter', label: 'Enter ile gönder', say: ['enter', 'enter ile gonder'], choices: ONOFF }];
+  const f = (t) => { const r = quickSetting(t, X); return r && [r.item.id, r.choice[0]]; };
+  for (const [t, want] of [
+    ['yazı boyutu büyük', ['zoom', 1.1]], ['yazı boyutunu çok büyük yap', ['zoom', 1.2]], ['yazıyı büyük yap', ['zoom', 1.1]], ['yazı boyutunu normal yapar mısın?', ['zoom', 1]],
+    ['animasyonları kapat', ['motion', 'off']], ['animasyonlar açık olsun', ['motion', 'on']], ['animasyonları kapatır mısın', ['motion', 'off']],
+    ['aynayı aç', ['rtl', 'on']], ['sıcaklık 0,5', ['temp', 0.5]], ['sıcaklığı 0.7 yap', ['temp', 0.7]], ['tema cihaz olsun', ['theme', 'system']], ['enter ile gönder kapalı olsun', ['enter', 'off']],
+  ]) assert.deepEqual(f(t), want, t);
+  for (const t of ['yazı büyük', 'yazı normal mi?', 'ayna açık', 'hareket kapalı', 'enter', 'animasyonlar', 'animasyonları kapatmalı mıyım', 'animasyon açık kaynaklı mı', 'sıcaklık normal', 'yazı boyutu neden büyük', 'bugün sıcaklık 9 derece', 'temayı özetle', 'yazıyı düzelt', 'merhaba'])
+    assert.equal(f(t), null, t);
+  assert.equal(maybeSetting('fotosentez nedir'), false); assert.equal(maybeSetting('animasyonları kapat'), true); assert.equal(maybeSetting('animasyonları kapat?'), false);
 });

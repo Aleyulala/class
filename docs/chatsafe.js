@@ -77,6 +77,13 @@ export function sameChat(list, idsAfterRemoval) {
   return (list || []).some((m) => m.id && ids.has(m.id));
 }
 
+/** Bir kez çalışan geri alma: düğmeyle geri alınan iş, sonradan sohbete yazılan "geri al"da yeniden sayılmaz (done). Hata verirse yeniden denenebilir. */
+export function undoOnce(fn) {
+  if (!fn || fn.once) return fn || null;
+  const f = async () => { if (f.done) return; await fn(); f.done = true; };
+  f.once = true; f.done = false; return f;
+}
+
 const RETRY = /^(?:lutfen\s+)?(?:yeniden|tekrar|bir\s+daha)\s+(?:dene|gonder)(?:r\s+misin|sene|yelim|yin)?(?:\s+lutfen)?$/;
 /** "yeniden dene", "tekrar dene", "bir daha dener misin", "tekrar gönder": son cevap hata verdiyse aynı soru yeniden gönderilir. */
 export function retryIntent(text) {

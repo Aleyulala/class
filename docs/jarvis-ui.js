@@ -4,6 +4,8 @@
    - Kare değişmediyse yeniden kodlanmaz (değişim algılama 48×27 gri kare üzerinden), böylece soru anında gider.
    - Telefon tarayıcılarının çoğunda ekran paylaşımı yoktur; kamera çalışır. Bu açıkça söylenir. */
 import { HELP, timeText, dateText, fmtNum, fmtDuration, frameDiff, toGray, memAdd, memFind, memoryPrompt, describe } from './jarvis.js';
+import { APP_ACTS } from './appcmd.js';
+import { undoOnce } from './chatsafe.js';
 
 const A = () => window.defterApp;
 const $ = (s) => document.querySelector(s);
@@ -105,7 +107,13 @@ async function memSave(list) { mem = list; await A()?.db?.set('jarvis:memory', l
 (function warm(k = 0) { if (A()?.db) memLoad().catch(() => {}); else if (k < 150) setTimeout(() => warm(k + 1), 100); })();
 
 /* ---------- işlem geçmişi ve geri alma (bu oturumda) ---------- */
-const history = []; /* { at, said, steps: [{ act, label, ok, undo }], undone } */
+const history = []; /* { at, said, by, steps: [{ act, label, ok, undo }], tried, skip } · undo.done: geri alındı · skip: geri alınamıyor, sıradan çıktı */
+const canUndo = (h) => !h.skip && h.steps.some((x) => x.ok && x.undo && !x.undo.done);
+const wasUndone = (h) => { const u = h.steps.filter((x) => x.ok && x.undo); return u.length > 0 && u.every((x) => x.undo.done); };
+function keep(e) { history.push({ at: Date.now(), ...e, said: String(e.said || '').slice(0, 140) }); if (history.length > 30) history.shift(); }
+/** Jarvis dışında yapılan geri alınabilir iş (tek cümleyle ayar, mesaj silme, nota kaydetme): "geri al" yazınca daha eski bir iş değil bu geri gelir.
+    Dönen işlev bildirimdeki "Geri al" düğmesinindir; ikisi aynı işi iki kez geri almaz (undoOnce). */
+function record({ said = '', label = '', undo = null, by = '' }) { const u = undoOnce(undo); keep({ said, by, steps: [{ act: 'app', label, ok: true, undo: u }] }); return u; }
 const hhmm = (t) => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 let epoch = 0; /* "dur" her seferinde artırır; süren plan kalan adımları atlar */
 
@@ -126,7 +134,7 @@ function startTimer(seconds, label) {
 const dlgOpen = (id) => !!document.getElementById(id)?.open;
 
 /* ---------- komutları yap ---------- */
-async function run(c, { voice = false } = {}) {
+async function run(c, { voice = false, by = '' } = {}) {
   const app = A();
   switch (c.act) {
     case 'stop': {
@@ -177,34 +185,43 @@ async function run(c, { voice = false } = {}) {
     }
     case 'memClear': {
       const l = await memLoad(); if (!l.length) return { text: 'Hafızam zaten boş.' };
-      if (!confirm(`Hafızadaki ${l.length} bilgi silinsin mi?`)) return { text: 'Hafıza silinmedi.', ok: false };
-      await memSave([]); return { text: `${l.length} bilgi silindi.`, undo: () => memSave(l) };
+      /* tarayıcının onay penceresi yok: iş "geri al" ile geri gelir (kaynak ve not silmeyle aynı kural) */
+      await memSave([]); return { text: `Hafıza temizlendi (${l.length} bilgi). Geri getirmek için “geri al” yaz.`, ok: !(await memLoad()).length, undo: async () => { const now = await memLoad(); await memSave([...l, ...now.filter((x) => !l.some((y) => y.id === x.id))]); } };
     }
     case 'undo': {
-      const e = [...history].reverse().find((h) => !h.undone && h.steps.some((x) => x.ok && x.undo));
-      if (!e) return { text: 'Geri alınacak bir işim yok. Gezinme, saat, hesap gibi işler zaten geri alınmaz.', ok: false };
-      const done = [], no = [];
-      for (const x of [...e.steps].reverse()) {
-        if (!x.ok) continue;
-        if (!x.undo) { no.push(x.label); continue; }
-        try { await x.undo(); done.push(x.label); } catch (er) { no.push(`${x.label} (${er?.message || er})`); }
+      const cant = []; /* bir önceki "geri al"da da olmayanlar: sıradan çıkar, ondan önceki işe geçilir */
+      for (;;) {
+        const e = [...history].reverse().find(canUndo);
+        if (!e) return { text: cant.length ? `Geri alınamadı: ${cant.join(', ')}. Ondan önce geri alınacak bir iş yok.` : 'Geri alınacak bir işim yok. Gezinme, saat, hesap gibi işler zaten geri alınmaz.', ok: false };
+        /* model yalnız kendi yaptığı son işi geri alır; araya kullanıcının işi girdiyse ona dokunmaz */
+        if (by === 'model' && e.by !== 'model') return { text: 'Son iş kullanıcının kendi işi; onu yalnız kullanıcı “geri al” yazarak geri alabilir.', ok: false };
+        const done = [], no = []; let later = false;
+        for (const x of [...e.steps].reverse()) {
+          if (!x.ok || x.undo?.done) continue;
+          if (!x.undo) { no.push(x.label); continue; }
+          try { await x.undo(); done.push(x.label); } catch (er) { later ||= !!er?.later; no.push(`${x.label} (${er?.message || er})`); }
+        }
+        if (done.length) { if (!later) e.skip = true; return { text: `Geri aldım (“${e.said}”): ${done.join(', ')}.${no.length ? ` Geri alınamayanlar: ${no.join(', ')}.` : ''}${cant.length ? ` Şunu geri alamadım, atladım: ${cant.join(', ')}.` : ''}`, ok: true }; }
+        /* hiçbiri olmadı: iş harcanmaz. later: engel geçici (başka defter açık, yanıt sürüyor) */
+        if (later) return { text: `Geri alamadım: ${no.join(', ')}. Sonra yeniden “geri al” yaz.`, ok: false };
+        if (!e.tried) { e.tried = true; return { text: `Geri alamadım: ${no.join(', ')}. Bir daha “geri al” yazarsan bundan önceki işe geçerim.`, ok: false }; }
+        e.skip = true; cant.push(...no);
       }
-      e.undone = true;
-      return { text: `Geri aldım (“${e.said}”): ${done.join(', ') || 'hiçbiri'}.${no.length ? ` Geri alınamayanlar: ${no.join(', ')}.` : ''}`, ok: done.length > 0 };
     }
     case 'log': {
       const xs = history.slice(-10).reverse();
       if (!xs.length) return { text: 'Bu oturumda henüz bir iş yapmadım.' };
-      return { text: `**Son yaptıklarım** (bu oturumda, yeniden eskiye):\n${xs.map((h) => `- ${hhmm(h.at)} · “${h.said}”: ${h.steps.map((x) => `${x.ok ? '✓' : '✗'} ${x.label}`).join(', ')}${h.undone ? ' (geri alındı)' : ''}`).join('\n')}` };
+      return { text: `**Son yaptıklarım** (bu oturumda, yeniden eskiye):\n${xs.map((h) => `- ${hhmm(h.at)} · “${h.said}”: ${h.steps.map((x) => `${x.ok ? '✓' : '✗'} ${x.label}`).join(', ')}${wasUndone(h) ? ' (geri alındı)' : ''}`).join('\n')}` };
     }
-    default: return null;
+    /* defter, kaynak, not, sohbet, görünüm: işi uygulama yapar (app.js appOp; ayrıştırıcı appcmd.js) */
+    default: return APP_ACTS.has(c.act) ? ((await app?.appOp?.(c, { voice })) || { text: 'Bu iş şu an yapılamıyor.', ok: false }) : null;
   }
 }
 
 /* ---------- plan: adımları sırayla yap, her adımı kontrol et, geçmişe yaz ----------
    onStep(rows): her durum değişiminde çağrılır (sohbetteki canlı plan kartı için).
    Satır durumu: wait (bekliyor) · run (yapılıyor) · ok (yapıldı, kontrol edildi) · err (yapılamadı) · skip ("dur" dendi). */
-async function runPlan(steps, { voice = false, said = '', onStep } = {}) {
+async function runPlan(steps, { voice = false, said = '', by = '', onStep } = {}) {
   let my = epoch;
   const rows = steps.map((c) => ({ act: c.act, label: describe(c), st: 'wait', note: '', heard: c.heard || '' }));
   const recs = [];
@@ -212,15 +229,15 @@ async function runPlan(steps, { voice = false, said = '', onStep } = {}) {
     if (epoch !== my) { for (let k = i; k < rows.length; k++) rows[k].st = 'skip'; onStep?.(rows); break; }
     rows[i].st = 'run'; onStep?.(rows);
     let out;
-    try { out = await run(steps[i], { voice }); } catch (e) { out = { text: String(e?.message || e), ok: false }; }
+    try { out = await run(steps[i], { voice, by }); } catch (e) { out = { text: String(e?.message || e), ok: false }; }
     if (!out) out = { text: 'Bu komutu yapamadım.', ok: false };
     if (steps[i].act === 'stop') my = epoch; /* "dur" planın kendi adımıysa kalanlar sürer */
     const ok = out.ok !== false;
     Object.assign(rows[i], { st: ok ? 'ok' : 'err', note: out.text || '', quiet: !!out.quiet, extra: out.extra || null });
-    recs.push({ act: steps[i].act, label: rows[i].label, ok, undo: out.undo || null });
+    recs.push({ act: steps[i].act, label: rows[i].label, ok, undo: undoOnce(out.undo) });
     onStep?.(rows);
   }
-  if (!steps.every((c) => c.act === 'log' || c.act === 'undo')) { history.push({ at: Date.now(), said: String(said || '').slice(0, 140), steps: recs }); if (history.length > 30) history.shift(); }
+  if (!steps.every((c) => c.act === 'log' || c.act === 'undo')) keep({ said, by, steps: recs });
   return rows;
 }
 
@@ -242,5 +259,5 @@ css.textContent = `#jvBox{position:fixed;right:12px;bottom:150px;z-index:60;disp
 @media (max-width:520px){#jvBox{left:12px;right:12px}#jvBox video{width:88px;height:50px}#jvBox .jvBtns{flex-direction:row;flex-wrap:wrap}}`;
 document.head.append(css);
 
-window.defterJarvis = { run, runPlan, watch, unwatch: () => unwatch(true), watching: () => !!stream, kind: () => kind, frame, timers: () => timers.size,
-  memory: () => memLoad(), memoryText: () => memoryPrompt(mem || []), history: () => history.map((h) => ({ ...h, steps: h.steps.map(({ undo, ...x }) => ({ ...x, undoable: !!undo })) })) };
+window.defterJarvis = { run, runPlan, record, watch, unwatch: () => unwatch(true), watching: () => !!stream, kind: () => kind, frame, timers: () => timers.size,
+  memory: () => memLoad(), memoryText: () => memoryPrompt(mem || []), history: () => history.map((h) => ({ ...h, undone: wasUndone(h), steps: h.steps.map(({ undo, ...x }) => ({ ...x, undoable: !h.skip && !!undo && !undo.done })) })) };

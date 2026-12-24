@@ -186,11 +186,14 @@ test('NotebookLM Toolkit istekleri doğru ajanlara yönlenir', () => {
     ['rss içe aktar https://example.com/feed', 'nlm.rss'],
     ['youtube ara fizik', 'nlm.ytSearch'],
     ['kanal tara https://youtube.com/@x', 'nlm.channelScan'],
-    ['defterlerde ara ısı', 'nlm.search'],
+    ['notebooklarda ara ısı', 'nlm.search'],
+    ['notebooklm defterlerinde ısı ara', 'nlm.search'],
     ['mükerrer tara', 'nlm.duplicates'],
-    ['yedek al', 'nlm.backup'],
+    ['notebooklm yedek al', 'nlm.backup'],
   ];
   for (const [text, id] of cases) assert.equal(agents.match(text, { files: [] })?.pluginId, id, text);
+  /* Class'ın kendi defterleriyle ilgili sözler NotebookLM ajanını çağırmaz (v2.1.31) */
+  for (const text of ['yedek al', 'defterlerimi yedekle', 'defterlerde ısı ara', 'tüm defterlerde ara: ısı']) assert.ok(!/^nlm\./.test(agents.match(text, { files: [] })?.pluginId || ''), text);
 });
 
 test('denetim kaydı aynı anda yazılan olaylarda da zinciri korur', async () => {
