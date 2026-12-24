@@ -144,6 +144,9 @@ test('yüklemeden sonra eklenenler geri almada kaybolmaz; içinde çalışılan 
   let y = r.now; y = apply(y, { puts: [{ s: 'kv', row: { key: 'chat:b', value: [...kv(y, 'chat:b'), M('sonra', 'user', 99)] } }, { s: 'kv', row: { key: 'chat:y1', value: [...kv(y, 'chat:y1'), M('sonra2', 'user', 99)] } }, { s: 'notes', row: { ...y.notes.find((x) => x.id === 'n'), title: 'elle değişti' } }, { s: 'notebooks', row: { ...y.notebooks[0], updatedAt: 77 } }] });
   const u = undoMerge(y, r.log), z = apply(y, u); assert.deepEqual(u.kept, ['Kimya']); assert.deepEqual(z.notebooks.map((n) => n.id), ['b', 'y1']); assert.equal(ids(kv(z, 'chat:b')), 'q2 sonra'); assert.equal(ids(kv(z, 'chat:y1')), 'w sonra2');
   assert.deepEqual(z.notes.map((n) => [n.id, n.title, n.text]), [['n', 'elle değişti', 'eldeki'], ['n3', 'a', 'a']]); assert.equal(kv(z, 'todo:b'), undefined); assert.equal(z.notebooks[0].updatedAt, 77);
+  /* gelen defterde yalnız komut yazıldıysa içinde çalışılmış sayılmaz: geride sahipsiz kayıt kalmadan kalkar */
+  const only = apply(r.now, { puts: [{ s: 'kv', row: { key: 'chat:y1', value: [...kv(r.now, 'chat:y1'), M('k', 'user', 9, 'saat kaç', { cmd: true }), M('k2', 'assistant', 9, '15:34', { via: 'Jarvis' })] } }, { s: 'kv', row: { key: 'chats:y1', value: [] } }, { s: 'notebooks', row: { ...r.now.notebooks[1], updatedAt: 99 } }] });
+  const uo = undoMerge(only, r.log); assert.deepEqual(uo.kept, []); assert.deepEqual(sorted(apply(only, uo)), sorted(now));
 });
 
 test('yeni cihazda iki Genel sohbet olmaz; içeriği bu cihazdakine gelir', () => {

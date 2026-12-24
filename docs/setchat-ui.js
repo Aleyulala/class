@@ -276,7 +276,7 @@ async function downloadBackup() {
   const o = await X.exportAll(); const text = JSON.stringify(o); const name = `class-yedek-${new Date().toISOString().slice(0, 10)}.json`;
   const u = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
-  return `Yedek indirildi: ${name} (${mb(text.length)}). API anahtarları yedeğe girmez.${hasFiles(o) ? ' Fotoğraf, ses ve üretilen görseller de yedekte yok; onlar yalnız bu cihazda.' : ''}`;
+  return `Yedek indirildi: ${name} (${mb(text.length)}). API anahtarları yedeğe girmez.${hasFiles([o.outputs, o.kv]) ? ' Fotoğraf, ses ve üretilen görseller de yedekte yok; onlar yalnız bu cihazda.' : ''}`;
 }
 function uploadBackup() {
   if (!gesture()) return 'Dosya penceresi yalnız dokununca açılır: “Yedeği yükle”ye dokun.';

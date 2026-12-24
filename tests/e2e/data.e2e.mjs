@@ -88,6 +88,18 @@ test('“Yedeği yükle” hiçbir şey silmez, birleştirir; “geri al” yük
     await say('neleri hatırlıyorsun', { wait: 'msg' }); assert.doesNotMatch((await lastMsg()).text, /Haziran/);
     await page.reload(); await page.waitForFunction(() => window.defterApp?.current?.() && window.defterJarvis?.runPlan); assert.match(await text(), /mitoz nedir/);
   });
+  await t.test('ayarlar kartından da aynı: sonuç kartta görünür, açık defterin adı yenilenir', async () => {
+    await page.evaluate(() => { const i = document.querySelector('#nbTitle'); i.value = 'Yeni ad'; i.dispatchEvent(new Event('change')); }); await until(async () => (await titles(page)).includes('Yeni ad'), 'ad');
+    await send('veri ve yedek'); const row = page.locator('#msgs .ccCard').last().getByRole('button', { name: /Yedeği yükle/ }).first(); await row.waitFor(); const [fc] = await Promise.all([page.waitForEvent('filechooser'), row.click()]);
+    await fc.setFiles({ name: 'class-yedek.json', mimeType: 'application/json', buffer: Buffer.from(yedek) }); await page.waitForFunction(() => /geri geldi|hâline geldi/.test([...document.querySelectorAll('#msgs .ccCard')].at(-1)?.innerText || ''), null, { timeout: 8000 });
+    assert.equal(await page.inputValue('#nbTitle'), 'Biyoloji'); assert.deepEqual(await titles(page), ['Biyoloji', 'Kimya']); await send('vazgeç'); await page.waitForTimeout(300);
+  });
+  await t.test('yedekle gelen defterin içinden “geri al”: defter kalkar, yüklemenin yapıldığı deftere dönülür, ileti orada görünür', async () => {
+    const at = Date.now(), y = { app: 'Class', version: 1, notebooks: [{ id: 'cog', title: 'Coğrafya', createdAt: at, updatedAt: at }], notes: [{ id: 'cn', nbId: 'cog', title: 'Dağ', text: 'Ağrı', addedAt: at }], kv: [{ key: 'chat:cog', value: [{ id: 'c1', role: 'user', text: 'en yüksek dağ', at }] }] };
+    const r = await restore(page, send, JSON.stringify(y)); assert.match(r, /1 defter geri geldi/); await go('cog'); assert.match(await text(), /en yüksek dağ/); await say('neleri hatırlıyorsun', { wait: 'msg' }); await send('geri al');
+    await page.waitForFunction((id) => window.defterApp.current()?.id === id && /Geri aldım/.test([...document.querySelectorAll('#msgs > .msg')].at(-1)?.innerText || ''), biyo, { timeout: 8000 });
+    assert.deepEqual(await titles(page), ['Biyoloji', 'Kimya']); const d = await dump(page); assert.ok(!Object.keys(d).some((k) => /cog|\|cn$/.test(k)));
+  });
   await t.test('aynı yedek ikinci kez yüklenince hiçbir şey değişmez', async () => {
     await restore(page, send, yedek); const a = await dump(page); const r = await restore(page, send, yedek); const b = await dump(page);
     assert.match(r, /zaten/); assert.deepEqual(calm(b, chatIds(a)), calm(a));

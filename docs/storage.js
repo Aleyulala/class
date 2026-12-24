@@ -243,7 +243,7 @@ export function mergeBackup(now, bak, { todoText = null } = {}) {
     if (/^chats?:/.test(k)) continue;
     if (k === 'usage') { if (!((a?.total || 0) >= (v?.total || 0))) set(k, v); continue; } /* sayaç geriye gitmez */
     if (k === 'lastModel') { if (!a) set(k, v); continue; } /* bu cihazda inmiş olan model */
-    if (!LISTS.test(k)) { if (set(k, v) && a !== undefined) stat.more++; continue; }
+    if (!LISTS.test(k)) { if (set(k, carry(v, a)) && a !== undefined) stat.more++; continue; }
     const A = list(a), L = mergeItems(A, list(v)), n = L.length - A.length; if (L.length > list(v).length) stat.kept = true;
     if (k.startsWith('todo:')) { todo.set(id, L); if (!fresh.has(id)) stat.todo += n; } else if (k === 'jarvis:memory') stat.mem += n;
     if (set(k, L) && !n) stat.more++;
@@ -292,10 +292,12 @@ export function undoMerge(now, log) {
   for (const e of log) {
     const c = cur.get(`${e.s}|${e.k}`), id = nbOf(e.s, e.after); if (!c) continue; /* sonradan silinmiş */
     if (used.has(id)) { if (e.s === 'notebooks') used.set(id, c.title); continue; }
+    if (fresh.has(id)) continue; /* aşağıda bütün kayıtlarıyla kalkar */
     if (e.s === 'notebooks' && e.before) puts.push({ s: e.s, row: backRow(c, e.before, { ...e.after, updatedAt: e.before.updatedAt }) });
-    else if (same(c, e.after) || e.s === 'notebooks') { if (e.before) puts.push({ s: e.s, row: e.before }); else dels.push({ s: e.s, k: e.k }); }
+    else if (same(c, e.after)) { if (e.before) puts.push({ s: e.s, row: e.before }); else dels.push({ s: e.s, k: e.k }); }
     else if (e.s === 'kv' && LISTS.test(e.k)) { const v = backList(list(c.value), list(e.before?.value), list(e.after.value), /^chat:/.test(e.k) ? msgKey : /^chats:/.test(e.k) ? (h) => h.id : itemKey); if (v.length || e.before) puts.push({ s: 'kv', row: { key: e.k, value: v } }); else dels.push({ s: 'kv', k: e.k }); }
     else if (e.before) puts.push({ s: e.s, row: backRow(c, e.before, e.after) });
   }
+  for (const [key, r] of cur) { const s = key.slice(0, key.indexOf('|')), id = nbOf(s, r); if (fresh.has(id) && !used.has(id)) dels.push({ s, k: keyOf(s, r) }); }
   return { puts, dels, kept: [...used.values()].filter(Boolean) };
 }
