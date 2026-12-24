@@ -2556,7 +2556,7 @@ async function jarvisForModel(command) {
   };
 }
 const singleAgent = createAgent({
-  CFG, engine, chatStream, chatTask, studyMaterial, addSource, saveNote, toast: (t) => toast(t),
+  CFG, engine, chatStream, chatTask, studyMaterial, addSource, saveNote, toast: (t) => toast(t), nbId: () => nb?.id,
   routed: () => engine.kind === 'openai' && CFG.api.provider === ROUTER_ID, routeMulti: () => engine.kind === 'openai' && CFG.api.provider === ROUTER_ID && routeMulti(), routedFetch: (body, o) => routedResponse(body, o), routeDone: (out, text, u) => routeDone(out, text, u),
   sources: () => enabledSources(),
   searchMore: (q, n) => search(q, enabledSources(), n),
@@ -3107,7 +3107,7 @@ const q = $('#q');
 q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 140) + 'px'; });
 /* Taslak: yazı kutusundaki yarım mesaj defter başına bu cihazda saklanır; sayfa yenilenince ya da başka deftere gidip dönünce geri gelir. */
 const draftKey = (id) => 'class-draft:' + id;
-function saveDraft() { const id = nb?.id; if (!id) return; try { const v = q.value; if (v.trim()) localStorage.setItem(draftKey(id), v.slice(0, 20000)); else localStorage.removeItem(draftKey(id)); } catch { /* depolama kapalı */ } }
+function saveDraft() { const id = nb?.id; if (!id) return; try { const v = q.value; if (v.trim() && !keyIn(v)) /* yazılıp gönderilmeyen API anahtarı taslakta kalmaz */ localStorage.setItem(draftKey(id), v.slice(0, 20000)); else localStorage.removeItem(draftKey(id)); } catch { /* depolama kapalı */ } }
 function loadDraft() { let v = ''; try { v = (nb && localStorage.getItem(draftKey(nb.id))) || ''; } catch { /* depolama kapalı */ } if (q.value === v) return; q.value = v; q.dispatchEvent(new Event('input')); }
 q.addEventListener('input', saveDraft);
 q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && (CFG.enterSend || e.ctrlKey || e.metaKey)) { e.preventDefault(); if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return; } $('#composer').requestSubmit(); } });

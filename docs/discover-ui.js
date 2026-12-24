@@ -98,7 +98,7 @@ function mount() {
   add.onclick = async () => {
     const pick = picked(); if (!pick.length) return;
     if (!A()?.current?.()) { say('Kaynak eklemek için önce bir not defteri aç.', 'err'); return; }
-    ctl?.abort(); ctl = new AbortController(); const signal = ctl.signal;
+    ctl?.abort(); ctl = new AbortController(); const signal = ctl.signal, nbId = A().current().id; /* okuma sürerken başka deftere geçilirse kaynaklar yine buraya düşer */
     busy = true; go.disabled = true; render(); let n = 0, part = 0;
     const batch = A().srcBatch || ((f) => f());
     try {
@@ -107,7 +107,7 @@ function mount() {
         say(`Ekleniyor ${n + 1}/${pick.length}: ${r.title}`);
         const { text, note } = await fullText(r, signal); if (signal.aborted) break;
         if (!String(text).trim()) continue;
-        await A().addSource(r.title, sourceBody(r, text, note), 'Web');
+        if (!await A().addSource(r.title, sourceBody(r, text, note), 'Web', '', { nbId, signal })) continue;
         r.added = true; r.checked = false; n++; if (note) part++;
         render();
       } });

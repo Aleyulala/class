@@ -522,11 +522,11 @@ function tDoc() {
   const fmt = chips([['md', 'Markdown'], ['txt', 'Düz metin'], ['html', 'HTML'], ['print', 'Yazdır / PDF']], 'md');
   const addSrc = check('Ayrıca açık not defterine kaynak olarak ekle', false);
   return tool('Belgeleri metin, Markdown ya da HTML’e çevir; “Yazdır / PDF” ile tarayıcının PDF olarak kaydet seçeneğini kullan. Düzen ve görseller korunmaz, metin korunur.', pick, sec('Ayarlar', field('Çıktı', fmt), addSrc), 'Dönüştür', async ({ files, st, pb, out }) => {
-    let printed = '';
+    let printed = ''; const nbId = A()?.current?.()?.id;
     for (const [i, f] of files.entries()) {
       st.set(`${i + 1}/${files.length}: ${f.name}`); pb.set((i / files.length) * 100);
       const t = (await docText(f)).trim(); if (!t) { st.set(`${f.name}: metin bulunamadı.`, 'err'); continue; }
-      if (addSrc.checked) { try { await A().addSource(base(f.name), t, 'Dönüştür'); } catch (e) { st.set(e.message, 'err'); } }
+      if (addSrc.checked) { try { await A().addSource(base(f.name), t, 'Dönüştür', '', { nbId }); } catch (e) { st.set(e.message, 'err'); } }
       if (fmt.value === 'print') { printed += (printed ? '\n\n---\n\n' : '') + (files.length > 1 ? `# ${base(f.name)}\n\n` : '') + t; continue; }
       const type = { md: 'text/markdown', txt: 'text/plain', html: 'text/html' }[fmt.value];
       out.add(`${base(f.name)}.${fmt.value}`, new Blob([fmt.value === 'html' ? htmlDoc(base(f.name), t) : t], { type: type + ';charset=utf-8' }), { text: t, note: `${t.length.toLocaleString('tr')} karakter` });

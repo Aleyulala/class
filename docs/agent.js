@@ -133,8 +133,8 @@ export function createAgent(d) {
       params: { url: ['string', 'http(s) ile başlayan adres'], add_as_source: ['boolean', 'Kaynak olarak eklensin mi'] }, need: ['url'], avail: () => true,
       run: async ({ url, add_as_source }, x) => {
         const u = str(url, 600).trim(); if (!/^https?:\/\//i.test(u)) return 'Geçerli bir http(s) adresi ver.';
-        const p = await H().gen.page(u, { signal: x.signal });
-        if (add_as_source) { await d.addSource(p.title, `Kaynak: ${u}\n\n${p.text}`, 'Web', '', { silent: true }); x.steps.push(`Kaynak eklendi: ${str(p.title, 60)}`); } else x.steps.push(`Sayfa okundu: ${str(p.title, 60)}`);
+        const nbId = d.nbId?.(), p = await H().gen.page(u, { signal: x.signal });
+        if (add_as_source) { const ok = await d.addSource(p.title, `Kaynak: ${u}\n\n${p.text}`, 'Web', '', { silent: true, nbId, signal: x.signal }); x.steps.push(`${ok ? 'Kaynak eklendi' : 'Kaynak eklenemedi'}: ${str(p.title, 60)}`); } else x.steps.push(`Sayfa okundu: ${str(p.title, 60)}`);
         return `${p.title}\n\n${str(p.text, 6000)}`;
       } },
     { name: 'app_control', label: 'Jarvis', desc: 'Uygulamada iş yapar: tema, yazı boyutu, ayar/model ekranı, zamanlayıcı, not, yapılacaklara ekleme, hafızaya ekleme; defter/kaynak/not listeleme ve arama, kaynak seçimi. command: kısa Türkçe komut; birkaç iş virgülle. Ör: "koyu temaya geç, 10 dakika sonra su içmeyi hatırlat" · "süt al yapılacaklara ekle" · "hatırla: adı Ali" · "kaynakları listele". Silme, temizleme, ad değiştirme, indirme, adres açma ve defter açma sende yok; “geri al” yalnız kendi yaptığın son işi geri alır: kullanıcıya yazacağı cümleyi söyle (ör. “Hücre kaynağını sil”). Yapılamayan adımı dürüstçe söyle.',

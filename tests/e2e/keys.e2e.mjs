@@ -57,6 +57,11 @@ test('API anahtarı sızmaz, reddedilen kaydedilmez', { skip: !pw && 'playwright
   const srv = await serve(); t.after(() => srv.close()); const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
 
+  await t.test('kutuya yazılıp gönderilmeyen anahtar taslakta kalmaz; düz yazının taslağı kalır', async (s) => {
+    const A = await open(s, browser, base, geminiCfg()); await A.page.fill('#q', `anahtarım ${NEW}`); assert.ok(!(await A.trace(NEW)).includes('depo'));
+    await A.page.fill('#q', 'yarım kalan sorum'); assert.ok(await A.page.evaluate(() => Object.entries({ ...localStorage }).some(([k, v]) => k.startsWith('class-draft:') && v === 'yarım kalan sorum')));
+  });
+
   await t.test('ortasında boşluk olan anahtar kart beklerken sohbet kutusuna yapıştırılır: anahtar olur, iz bırakmaz', async (s) => {
     const A = await open(s, browser, base, geminiCfg());
     await A.say('gemini anahtarımı değiştir'); await A.waitCard(/Gemini anahtarını yapıştır/);
