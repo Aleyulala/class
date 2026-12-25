@@ -6,6 +6,7 @@
 /* ---------- yatay telefon: solda ayrı, koyu şerit ---------- */
 @media (pointer:coarse) and (max-height:500px) and (min-width:560px) and (max-width:1100px){
 html body#pk#pk,html body:not(#pk){--pkRay:72px!important}
+plus-panel{--pp-sol:calc(72px + env(safe-area-inset-left,0px))} /* yorum paneli menünün yanından başlar */
 html body{--pt-ray:color-mix(in srgb,var(--contentB) 38%,#000)}
 html:not(.drK) body{--pt-ray:#e6e9ee}
 html body .mobM.mobM,html body .mobM .mobC.mobC{background:var(--pt-ray)!important;backdrop-filter:none!important}
@@ -56,7 +57,7 @@ html body #advSearchModal.pt-ara a.pt-s.pt-s{display:grid!important;grid-templat
 html body #advSearchModal.pt-ara a.pt-s.pt-s:is(.is-selected,:active){background:var(--pt-s)!important}
 @media (hover:hover){html body #advSearchModal.pt-ara a.pt-s.pt-s:hover{background:var(--pt-s)!important}html body #advSearchModal.pt-ara :is(.adv-pill.adv-pill,.adv-banner-chip.adv-banner-chip):hover,.pt-x:hover,.pt-c:hover{border-color:var(--pt-ac)!important}}
 .pt-rs{position:relative;display:grid;place-items:center;height:54px;border-radius:4px;background:var(--pt-s);color:var(--pt-mu);overflow:hidden}.pt-rs img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.pt-y{min-width:0}.pt-y b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:15px;font-weight:600;line-height:1.35}.pt-y mark{padding:0;background:none;color:var(--pt-ac);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}.pt-y small{display:block;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pt-mu);font-size:13px}
+.pt-y{min-width:0}.pt-y b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:15px;font-weight:600;line-height:1.35}.pt-y mark{padding:0;background:none;color:inherit;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}.pt-y small{display:block;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pt-mu);font-size:13px}
 .pt-et{display:flex;flex-wrap:wrap;gap:6px;padding:12px 8px 4px}.pt-et>span{flex-basis:100%;margin-bottom:2px;color:var(--pt-mu);font-size:13px;font-weight:500}
 .pt-c{display:inline-flex;align-items:center;min-height:38px;padding:0 12px;border:1px solid transparent;border-radius:4px;background:var(--pt-s);color:inherit;font:inherit;font-size:14px;text-decoration:none;cursor:pointer}
 .pt-yok{margin:6px 8px 0;color:var(--pt-mu);font-size:15px}

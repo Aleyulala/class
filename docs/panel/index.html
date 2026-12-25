@@ -47,17 +47,18 @@ dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin
 <button type="button" class="ana" data-plus-ac>Paneli dene</button>
 <p class="not">Buradaki deneme yalnız senin tarayıcında durur, kimse görmez.</p>
 
-<h2>1. Mesajların duracağı yer</h2>
-<p>Google, Blogger’a dışarıdan yorum yazılmasına izin vermiyor. Bu yüzden mesajlar senin Google E-Tablonda durur. Bunu bir kez yaparsın; bilgisayarda yapmak daha kolay, telefonda tarayıcının menüsünden <b>Masaüstü sitesi</b>’ni aç.</p>
+<h2>1. Mesaj yerini kur (bir kez, birkaç dakika)</h2>
+<p>Kurunca yorumlar senin Google E-Tablonda durur: herkes bağlantı paylaşabilir, gönderince sayfa yenilenmez, Google hesabı istenmez. Bilgisayarda daha kolay; telefonda tarayıcının menüsünden <b>Masaüstü sitesi</b>’ni aç.</p>
 <ol>
-<li><button type="button" id="kodAl">Kodu kopyala</button></li>
-<li><a href="https://script.google.com" target="_blank" rel="noopener">script.google.com</a> adresinde <b>Yeni proje</b> aç. İçindekini sil, kodu yapıştır, kaydet.</li>
-<li><b>Dağıt → Yeni dağıtım</b> de. “Tür seçin” yazısının yanındaki dişliden <b>Web uygulaması</b>’nı seç. Yürüten (Execute as) <b>Ben</b>, erişimi olan (Who has access) <b>Herkes</b> olsun, “Google hesabı olan herkes” değil. Dağıt’a bas.</li>
-<li>Google izin ister. “Google bu uygulamayı doğrulamadı” derse <b>Gelişmiş</b>’e, sonra altındaki <b>projesine git</b> bağlantısına bas ve izin ver. İzin yazısında bütün E-Tabloların geçer; kod yalnız kendi açtığı “Plus Sohbet mesajları” tablosunu kullanır.</li>
-<li>Çıkan adresi buraya yapıştır:
+<li><button type="button" id="kodAl" class="ana">Kodu kopyala, Google’ı aç</button> <a id="gAc" href="https://script.new" target="_blank" rel="noopener" hidden>Açılmadıysa buraya bas</a></li>
+<li>Açılan sayfada yazan her şeyi sil, <b>yapıştır</b>, <b>kaydet</b>.</li>
+<li>Sağ üstte <b>Dağıt → Yeni dağıtım</b>. Dişliye bas, <b>Web uygulaması</b>’nı seç. “Erişimi olan” satırını <b>Herkes</b> yap, <b>Dağıt</b>’a bas.</li>
+<li>İzin iste derse izin ver. “Google bu uygulamayı doğrulamadı” yazısı çıkarsa <b>Gelişmiş</b>’e, altındaki <b>projesine git</b>’e bas; kod senin kodun.</li>
+<li>Çıkan <b>Web uygulaması</b> adresini buraya yapıştır, kendisi dener:
 <div class="kutu"><input id="adres" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Web uygulaması adresi" placeholder="https://script.google.com/macros/s/…/exec"><button type="button" id="dene">Dene</button></div>
 <p id="sonuc" role="status"></p></li>
 </ol>
+<p class="not">Yürüten (Execute as) <b>Ben</b> kalsın. Erişim “Google hesabı olan herkes” değil, düz <b>Herkes</b> olsun. İzin yazısında bütün E-Tabloların geçer; kod yalnız kendi açtığı “Plus Sohbet mesajları” tablosunu kullanır.</p>
 <p class="not">Kodda sonradan bir şey değiştirirsen (şifre dahil) kaydetmek yetmez: <b>Dağıt → Dağıtımları yönet → kalem → Yeni sürüm → Dağıt</b>. “Yeni dağıtım” deme, adres değişir.</p>
 <details id="kodD"><summary>Kodu burada göster</summary><textarea id="kod" readonly aria-label="Kod.gs"></textarea></details>
 
@@ -96,9 +97,9 @@ dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin
     const eski = (d.dataset.ad ||= d.textContent); let t = null; try { t = await metin; await navigator.clipboard.writeText(t); d.textContent = 'Kopyalandı'; } catch { d.textContent = t == null ? 'Kod inmedi, sayfayı yenile' : 'Kopyalanamadı, elle seç'; if (t != null) yedek(); }
     clearTimeout(d.sure); d.sure = setTimeout(() => { d.textContent = eski; }, 2200);
   }
-  $('kodAl').onclick = (e) => kopyala(e.currentTarget, kod, () => { $('kodD').open = true; $('kod').select(); });
+  $('kodAl').onclick = async (e) => { let oldu = true; await kopyala(e.currentTarget, kod, () => { oldu = false; $('kodD').open = true; $('kod').select(); }); $('gAc').hidden = false; if (oldu) window.open('https://script.new', '_blank', 'noopener'); }; /* önce kopyala: yeni sekme açılınca pano izni gider */
   $('satirAl').onclick = (e) => kopyala(e.currentTarget, $('satir').textContent, () => getSelection().selectAllChildren($('satir')));
-  $('adres').oninput = () => { const s = $('sonuc'); s.sira = (s.sira || 0) + 1; s.textContent = ''; }; /* süren denemenin cevabı artık kutudaki adresin değil */
+  $('adres').oninput = () => { const s = $('sonuc'); s.sira = (s.sira || 0) + 1; s.textContent = ''; if (GECER.test($('adres').value.trim())) $('dene').click(); }; /* süren denemenin cevabı artık kutudaki adresin değil */
   $('dene').onclick = async () => {
     const u = $('adres').value.trim(), s = $('sonuc'), bu = (s.sira = (s.sira || 0) + 1); if (!GECER.test(u)) { s.textContent = 'Adres https://script.google.com/macros/s/ ile başlamalı, /exec ile bitmeli.'; return; }
     s.textContent = 'Deneniyor…'; /* yeni adres denenirken eskisinin geç gelen cevabı sayılmaz */
