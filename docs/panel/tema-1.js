@@ -6,7 +6,7 @@
   const D = document, K = D.documentElement, W = window; if (W.plusTema) return; W.plusTema = { surum: 1 };
   const $ = (s, k = D) => k.querySelector(s), $$ = (s, k = D) => [...k.querySelectorAll(s)];
   const h = (ad, oz = {}, ...ic) => { const e = D.createElement(ad); for (const [a, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (typeof v === 'function') e.addEventListener(a, v); else if (a in e && !/^(aria-|data-|for$)/.test(a)) e[a] = v; else e.setAttribute(a, v); } e.append(...ic.flat().filter((x) => x != null && x !== false)); return e; };
-  const YOL = { x: 'M6 6l12 12M18 6L6 18', ara: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.200 16.200L20.500 20.500', yazi: 'M7 3.500h7l4.500 4.500v11a1.500 1.500 0 0 1-1.500 1.500H7A1.500 1.500 0 0 1 5.500 19V5A1.500 1.500 0 0 1 7 3.500zM14 3.500V8h4.500M9 12.500h6M9 16h4', git: 'M7 17L17 7M9 7h8v8' };
+  const YOL = { x: 'M6 6l12 12M18 6L6 18', ara: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.200 16.200L20.500 20.500', yazi: 'M7 3.500h7l4.500 4.500v11a1.500 1.500 0 0 1-1.500 1.500H7A1.500 1.500 0 0 1 5.500 19V5A1.500 1.500 0 0 1 7 3.500zM14 3.500V8h4.500M9 12.500h6M9 16h4', git: 'M7 17L17 7M9 7h8v8', yukari: 'M12 21c-6.500 0-9.040-.460-9.460-2.800-.410-2.330 2.230-6.720 3.050-8.170C8.300 5.180 10.160 3 12 3s3.690 2.180 6.410 7.030c.820 1.450 3.460 5.840 3.050 8.170C21.040 20.540 18.500 21 12 21z' };
   const ikon = (ad) => { const N = 'http://www.w3.org/2000/svg', s = D.createElementNS(N, 'svg'), p = D.createElementNS(N, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'pt-i'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', YOL[ad]); s.append(p); return s; };
   const kucult = (s) => String(s).toLocaleLowerCase('tr').normalize('NFKD').replace(/\p{M}/gu, '').replace(/ı/g, 'i');
   const bolum = (ad, is) => { try { is(); } catch (e) { console.warn('plus teması: ' + ad, e); } };
@@ -17,6 +17,7 @@
     const ul = $('.mobM .mobC ul'); if (!ul || $('.pt-li', ul)) return;
     const ad = ($('.headN,.headTtl,.Header .headT,header h1,header h2')?.textContent || D.querySelector('meta[property="og:site_name"]')?.content || D.title || 'P').trim(), harf = ad.split(/\s+/).slice(0, 2).map((x) => [...x][0]).join('').toLocaleUpperCase('tr');
     const prf = h('li', { className: 'pt-li pt-prf' }, h('button', { type: 'button', 'aria-label': 'Yazarlar', title: 'Yazarlar', textContent: harf, click: () => { const k = $('#forProfile'); if (k) k.click(); else location.href = '/#profil'; } }));
+    const yk = ikon('yukari'); yk.setAttribute('class', 'line'); if (ul.children.length < 5) ul.append(h('li', { className: 'mS' }, h('button', { type: 'button', 'aria-label': 'Yukarı', 'data-text': 'Yukarı', click: () => scrollTo({ top: 0 }) }, yk))); /* etiket ve arama sayfasında da ana sayfadaki beş kutu */
     ul.append(prf); if (ana()) $('li.mH', ul)?.classList.add('pt-secili');
     if (location.hash === '#profil') { history.replaceState(history.state, '', location.pathname + location.search); $('#forProfile')?.click(); }
   });
@@ -339,5 +340,39 @@
     /* tema aynı düğmeye tuş listesini bağlıyor: basış en önde yakalanır */
     const bas = (e) => { if (!e.target.closest?.('#postGreeting') || (e.type === 'keydown' && !/^(Enter| )$/.test(e.key))) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) ac(e.type === 'keydown'); };
     W.addEventListener('click', bas, true); W.addEventListener('keydown', bas, true);
+  });
+
+  /* gizli duran iletişim sayfası, renk ya da koyu/açık değişince (ilk dokunuşta da) temaca yeniden yükleniyor. Yüklü çerçevenin adresi değişince geçmişe
+     kayıt eklenir ve Geri bir kez boşa gider; yerinden alınıp yeni adresle geri konan çerçeve kayıt eklemez */
+  bolum('iletişim çerçevesi', () => {
+    const f = $('#bttContactWidgetIframe'), o = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src'); if (!f || !o?.set) return;
+    Object.defineProperty(f, 'src', { configurable: true, enumerable: true, get: () => o.get.call(f), set: (v) => { const u = f.parentNode, y = f.nextSibling; if (!u || !f.isConnected) return o.set.call(f, v); f.remove(); o.set.call(f, v); u.insertBefore(f, y); } });
+  });
+
+  /* ---------- Geri tuşu açık pencereyi kapatır, sayfadan çıkmaz ----------
+     Pencere açılınca geçmişe bir kayıt eklenir (history.state.ptGeri = kaçıncı pencere); Geri basılınca en üstteki kapanır. Pencere çarpıyla kapanırsa
+     kayıt durur ve sıradaki pencerede yeniden kullanılır: kendiliğinden geri gidilmez, çünkü o anda yüklenen bir çerçeve (iframe) araya kayıt sokarsa
+     sayfadan çıkılırdı. Boş kayıttan Geri basılınca bir adım daha gidilir, okur tek basışta çıkar. Tam ekran medya (ptTam) ve ortak pencere (ptPencere) kendi kaydını tutar */
+  bolum('geri', () => {
+    if (!history.pushState) return; const oku = () => history.state || {}, ust = (d = oku()) => d.ptGeri | 0, baska = (d) => !!(d?.ptTam || d?.ptPencere), dar = matchMedia('(max-width:896px)');
+    const kabukta = () => { try { return !!(W.__bttShellActive || W.top.__bttShellActive); } catch { return false; } };
+    const kutu = (id) => ({ acik: () => !!D.getElementById(id)?.checked && (id !== 'offNav' || dar.matches), kapat: () => { const k = D.getElementById(id); k.checked = false; k.dispatchEvent(new Event('change', { bubbles: true })); } }); /* geniş ekranda sol menü pencere değil, sayfanın parçası */
+    const panel = (s) => W.plusPanel?.kok?.querySelector(s), K1 = ['offNav', 'forAppearance', 'forTheme', 'forProfile', 'forTranslate', 'forBookmark', 'forShare', 'offQEdit'].map(kutu), P = [...K1,
+      { acik: () => !!$('#advSearchModal.is-open'), kapat: () => W.closeAdvSearch?.() }, { acik: () => !!panel('dialog[open]'), kapat: () => W.plusPanel.kapat() }, { acik: () => !!panel('dialog[open] .pp-so'), kapat: () => panel('.pp-so .pu-top button')?.click() }];
+    let sira = [], son = oku(), yer = location.href, tik = 0; const gor = () => { son = oku(); yer = location.href; };
+    const acik = () => (sira = [...sira.filter((x) => x.acik()), ...P.filter((x) => !sira.includes(x) && x.acik())]); /* açılış sırasıyla */
+    const temizle = (l) => { for (const x of l.reverse()) x.kapat(); };
+    const esitle = () => { if (!kabukta() && !baska(oku())) for (let i = ust() + 1, n = acik().length; i <= n; i++) history.pushState({ ...oku(), ptGeri: i }, ''); gor(); };
+    const sonra = () => { setTimeout(esitle, 60); setTimeout(esitle, 400); };
+    W.addEventListener('popstate', (e) => {
+      const once = son, ayni = yer === location.href && Date.now() - tik > 400; gor(); if (kabukta() || baska(e.state)) return; const v = ust(e.state || {}), l = acik();
+      if (!ayni) return sonra(); /* sayfa içi bağlantı (#…) da bu olayı verir: o Geri değildir */
+      if (l.length > v) { e.stopImmediatePropagation(); temizle(l.slice(v)); } else if (ust(once) > v && !baska(once)) { e.stopImmediatePropagation(); history.back(); }
+    }, true);
+    W.addEventListener('click', (e) => { const a = e.target.closest?.('a[href]'); if (a && a.hash && a.href.split('#')[0] === location.href.split('#')[0]) tik = Date.now(); }, true);
+    for (const t of ['click', 'change', 'keydown', 'pointerup']) W.addEventListener(t, sonra, { capture: true, passive: true });
+    if (W.plusPanel?.kok) new MutationObserver(sonra).observe(W.plusPanel.kok, { subtree: true, attributes: true, attributeFilter: ['open'] }); /* yorumlar basmadan da açılabilir (adresteki #comment) */
+    /* başka sayfadan dönünce tarayıcı menüyü açık hatırlıyor: kapalı başlar */
+    W.addEventListener('pageshow', (e) => { if (e.persisted) temizle(acik()); sonra(); }); if (performance.getEntriesByType?.('navigation')[0]?.type !== 'navigate') temizle(K1.filter((x) => x.acik())); sonra();
   });
 })();

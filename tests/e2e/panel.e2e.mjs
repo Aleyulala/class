@@ -532,6 +532,31 @@ test('tema eki: telefonda yan çevrilince menü solda ayrı şerittir — "+" d�
     assert.equal(await p.locator('.pt-prf').innerText(), 'DB'); await p.locator('.pt-prf button').click(); assert.equal(await p.evaluate(() => document.querySelector('#forProfile').checked), true); assert.deepEqual(E.hatalar, []);
   } finally { await E.bitir(); }
 });
+test('tema eki: Geri tuşu açık pencereyi kapatır, sayfadan çıkmaz; çarpıyla kapanınca yerinde durur ve sıradaki tek Geri çıkarır; iletişim çerçevesi geçmişe adım eklemez', T, async () => {
+  const PEN = '<style>.w{display:none;position:fixed;inset:auto 0 60px;height:80px;background:#333}#forTheme:checked~#wt,#offNav:checked~#wn{display:block}</style><input id="offNav" type="checkbox" hidden><input id="forTheme" type="checkbox" hidden><p style="margin:60px 0 0 90px"><label id="lt" for="forTheme">Tema</label> <label id="ln" for="offNav">Menü</label></p><div class="w" id="wt"><label id="xt" for="forTheme">çarpı</label> <a id="bag" href="/bagli.html">yazı</a> <a id="ici" href="#asagi">aşağı</a></div><div class="w" id="wn">menü</div><p style="height:2400px"></p><p id="asagi">son</p><div id="ContactForm2"><iframe id="bttContactWidgetIframe" src="/cerceve.html?t=0"></iframe></div>';
+  const E = await ortam({ govde: (u) => (u.pathname === '/' ? TEMAEK + PEN : '<p>' + u.pathname + '</p>') }); try {
+    const p = await E.ac('/once.html'); const ac = async () => { await p.goto(E.SITE + '/'); await hazir(); }, hazir = () => p.waitForFunction(() => window.plusTema?.pencere && window.plusPanel && document.querySelector('.pt-prf')), yol = () => new URL(p.url()).pathname, isaretli = (id) => p.evaluate((i) => document.getElementById(i).checked, id), n = () => p.evaluate(() => history.length);
+    const geri = async () => { await p.goBack({ waitUntil: 'commit' }).catch(() => {}); await p.waitForTimeout(500); }, kapali = (id) => p.waitForFunction((i) => !document.getElementById(i).checked, id), bekle = () => p.waitForTimeout(500); await ac();
+    /* alt menü her sayfada beş kutu: dört olan sayfaya "Yukarı" eklenir */
+    assert.deepEqual(await p.evaluate(() => [document.querySelectorAll('.mobM li:not(.pt-li)').length, document.querySelectorAll('.mobM [aria-label="Yukarı"]').length]), [5, 1]); await p.evaluate(() => { scrollTo(0, 900); document.querySelector('.mobM [aria-label="Yukarı"]').click(); }); await p.waitForFunction(() => scrollY === 0);
+    /* aç → Geri */
+    await p.locator('#lt').click(); await bekle(); await geri(); await kapali('forTheme'); assert.equal(yol(), '/', 'sayfada kalır');
+    /* aç → çarpı, üç kez: geçmiş bir adımdan çok büyümez, kendiliğinden geri gidilmez; sonra tek Geri çıkarır */
+    const n0 = await n(); for (let i = 0; i < 3; i++) { await p.locator('#lt').click(); await bekle(); await p.locator('#xt').click(); await bekle(); assert.equal(yol(), '/'); assert.equal(await isaretli('forTheme'), false); } assert.ok(await n() <= n0 + 1, 'fazladan kayıt yok'); await geri(); await p.waitForURL('**/once.html');
+    /* üst üste iki pencere: önce üstteki */
+    await ac(); await p.locator('#lt').click(); await bekle(); await p.evaluate(() => document.querySelector('.mobM .mS button').click()); await bekle(); const arama = () => p.evaluate(() => document.querySelector('#advSearchModal').classList.contains('is-open')); assert.equal(await arama(), true); const alt = await isaretli('forTheme'); await geri(); assert.deepEqual([await arama(), await isaretli('forTheme'), yol()], [false, alt, '/']); if (alt) { await geri(); await kapali('forTheme'); assert.equal(yol(), '/'); }
+    /* yorum paneli */
+    await p.evaluate(() => plusPanel.ac()); await p.waitForFunction(() => plusPanel.kok.querySelector('dialog')?.open); await bekle(); await geri(); await p.waitForFunction(() => !plusPanel.kok.querySelector('dialog').open); assert.equal(yol(), '/');
+    /* penceredeki yazıya git, dön: pencere kapalı gelir */
+    await p.locator('#lt').click(); await bekle(); await p.locator('#bag').click(); await p.waitForURL('**/bagli.html'); await geri(); await p.waitForURL(E.SITE + '/'); await hazir(); await kapali('forTheme'); await bekle(); await geri(); await p.waitForURL('**/once.html');
+    /* sayfa içi bağlantı Geri sayılmaz */
+    await ac(); await p.locator('#lt').click(); await bekle(); await p.locator('#ici').click(); await bekle(); assert.equal(await isaretli('forTheme'), true); assert.equal(new URL(p.url()).hash, '#asagi');
+    /* sol menü telefonda pencere, geniş ekranda sayfanın parçası */
+    await ac(); await p.locator('#ln').click(); await bekle(); await geri(); if (phone) { await kapali('offNav'); assert.equal(yol(), '/'); } else await p.waitForFunction(() => location.pathname !== '/' || location.hash);
+    /* gizli iletişim çerçevesi yeni adresle yüklenir, geçmiş uzamaz */
+    await ac(); await p.waitForFunction(() => document.querySelector('#bttContactWidgetIframe').contentDocument?.readyState === 'complete'); const f0 = await n(); await p.evaluate(() => { const f = document.querySelector('#bttContactWidgetIframe'); window.__f = f; f.src = f.src.replace('t=0', 't=1'); }); await p.waitForFunction(() => { const f = document.querySelector('#bttContactWidgetIframe'); return f === window.__f && f.contentWindow.location.search === '?t=1' && f.contentDocument.readyState === 'complete' && f.parentNode.id === 'ContactForm2'; }); assert.equal(await n(), f0); assert.deepEqual(E.hatalar, []);
+  } finally { await E.bitir(); }
+});
 
 /* 4. görünüm (blog-4.js/.css): temanın öne çıkanlar kaydırıcısı, yazı kartları ve alt bölümünün küçük bir benzeri */
 const KART = (n, l) => `<article class="ntry"><div class="iThmb"><a class="thmb" aria-label="${n}" href="/y"><img class="imgThm" alt="${n}" src="/yok/${n}.png" onerror="0"></a></div><div class="iCtnt"><div class="pLbls"><a href="/search/label/${l}" data-text="${l}"></a></div><h3 class="pTtl"><a href="/y">${n}</a></h3></div></article>`;
