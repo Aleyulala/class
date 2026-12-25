@@ -184,7 +184,13 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(
 .pp-fab{position:fixed;z-index:2147483000;inset:auto calc(18px + env(safe-area-inset-right,0px)) calc(var(--pp-alt,18px) + env(safe-area-inset-bottom,0px)) auto;width:56px;height:56px;background:var(--pu-ac);color:var(--pu-on);box-shadow:var(--pu-sh);transition:bottom .2s,transform .16s}.pp-fab svg{width:26px;height:26px}
 @media (max-height:500px) and (min-width:560px){.pp .pu-box.tall{grid-template:"n n n n n" auto "x x x x x" auto "p c t m s" auto/auto auto minmax(0,1fr) auto auto}.pp .pu-box textarea,.pp .pu-box.tall textarea{max-height:88px;padding:8px}.pp .pu-msg.cm{position:relative}.pp .pu-msg.cm .pu-who{padding-right:120px}.pp .pu-msg.cm>.pu-acts{position:absolute;top:-8px;right:0;margin:0}}
 @media (pointer:coarse) and (max-height:500px) and (min-width:560px){dialog.pp .sheet{height:min(calc(var(--ph) - 8px),calc(var(--pv,var(--ph)) - 4px));border-radius:22px 22px 0 0}.pp-tabs .pu-chip{min-height:36px}}
-@media (prefers-reduced-motion:reduce){dialog.pp .sheet{animation:none}.pp-fab{transition:none}}` }), kap, fab);
+.pp .pu-list{overflow-anchor:none}.pu-acts .pu-ib.emin{display:inline-flex;align-items:center;gap:6px;width:auto;padding:0 14px 0 11px;border-radius:18px;background:#c5221f;color:#fff;font:inherit;font-size:13.5px;font-weight:600;white-space:nowrap}
+.pp .pu-foot{position:relative}.pp .pp-yeni{position:absolute;z-index:1;inset-inline:0;width:max-content;margin-inline:auto;min-height:38px;background:var(--pu-s2);color:var(--pu-tx);font-weight:600;white-space:nowrap;box-shadow:0 2px 12px rgb(0 0 0/.28)}.pp .pp-yeni:hover{background:var(--pu-s3)}.pu-foot>.pp-yeni{bottom:calc(100% + 6px)}.pu-top>.pp-yeni{top:calc(100% + 8px)}
+.pp-ali{flex:1;min-width:0;display:grid;margin:2px 0;padding:1px 0 1px 10px;border:0;border-inline-start:3px solid var(--pu-ac);border-radius:0;background:none;color:inherit;font:inherit;line-height:1.4;text-align:start;cursor:pointer}.pp-ali b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pu-ac)}
+.pp-bak>.pu-tx{border-radius:3px;animation:pp-bak 1.6s}@keyframes pp-bak{0%,40%{background:var(--pu-tint);box-shadow:0 0 0 6px var(--pu-tint)}}.pu-msg.gidiyor{animation:pp-an .22s cubic-bezier(.2,.8,.2,1)}@keyframes pp-an{from{opacity:0;transform:translateY(16px)}}
+dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,overlay .2s allow-discrete}dialog.pp .sheet{transition:transform .2s cubic-bezier(.3,.7,.3,1)}dialog.pp:not([open]){pointer-events:none}dialog.pp:not([open]) .sheet{transform:translateY(105%)}dialog.pp:not([open])::backdrop{opacity:0;pointer-events:none}
+@media (max-height:500px){.pp-ali{display:flex;gap:8px}.pp-ali b{flex:none;max-width:45%}}@media (max-height:500px) and (min-width:560px){.pu-acts.sor .pu-ib:not(.emin){display:none}}
+@media (prefers-reduced-motion:reduce){dialog.pp .sheet,.pu-msg.gidiyor{animation:none}.pp-fab,dialog.pp,dialog.pp::backdrop,dialog.pp .sheet{transition:none}}` }), kap, fab);
 
   /* ---------- veri ---------- */
   let sunucu = [], eskiL = [], eskiAlindi = false, eskiYolda = null, bekleyen = [], yanit = null, yukleniyor = null, hata = '', eskiHata = false, saat = 0, acik = false;
@@ -205,13 +211,14 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(
         sunucu = [...l, ...[...taze.values()].filter((x) => x.oda === o.id).map((x) => x.m)].filter((m) => !silinen.has(m.id)); hata = '';
         /* cevabı yolda kaybolmuş ya da öteki sekmede yazılmış mesajım: "gönderilmedi" diye ikinci kez görünmez, silebilirim. Numara listede herkese açık: yalnız ilki benimdir */
         kumele('benim', benim); kumele('nolar', nolar); const ilk = new Set(); for (const m of sunucu) if (nolar.has(m.no) && !ilk.has(m.no)) { ilk.add(m.no); if (!benim.has(m.id)) benimYap(m.id); const b1 = bekleyen.find((y) => y.no === m.no && y.durum === 'kaldi'); if (b1) { bekleyen = bekleyen.filter((y) => y !== b1); kuyruk(b1); } }
+        if (bilinen) for (const m of sunucu) if (!bilinen.has(m.id) && !benim.has(m.id)) yeniler.add(m.id); bilinen = new Set(sunucu.map((m) => m.id));
       }
     } catch (e) { if (o === oda) hata = neden(e); } finally { if (yukleniyor === o) yukleniyor = null; if (o === oda) { ciz(); kur(); } }
   }
   /* Blogger'ın eski yorumları ayrı gelir: gecikirse yeni mesajları bekletmez */
   async function eskiOku(o) { if (eskiYolda === o) return; eskiYolda = o; let l = null; try { l = await eskiler(); } catch { /* aşağıda söylenir */ } if (eskiYolda !== o) return; eskiYolda = null; if (o !== oda) return; eskiHata = !l; if (l) { eskiL = l; eskiAlindi = true; } ciz(); }
   const kur = () => { clearTimeout(saat); if (acik && !D.hidden && depo?.bekle) saat = setTimeout(() => tazele(true), hata ? 60000 : depo.bekle); };
-  function odaya(o) { if (o === oda) return; mem.set('taslak:' + oda.id, yaziK.value.trim() ? yaziK.value : null); oda = o; sunucu = []; eskiL = []; eskiAlindi = eskiHata = false; eskiYolda = null; hata = ''; yanitla(null); odaYukle(); tazele(); }
+  function odaya(o) { if (o === oda) return; mem.set('taslak:' + oda.id, yaziK.value.trim() ? yaziK.value : null); oda = o; yeniler.clear(); bilinen = null; sunucu = []; eskiL = []; eskiAlindi = eskiHata = false; eskiYolda = null; hata = ''; yanitla(null); odaYukle(); tazele(); }
   function odaYukle() { bekleyen = mem.get('bekleyen:' + oda.id, []).filter((m) => m && m.no && m.metin).map((m) => yolda.get(m.no) || { ...m, durum: 'kaldi', neden: 'Gönderilemedi.' }); yaziK.value = mem.get('taslak:' + oda.id, '') || ''; boy(); ciz(); }
 
   /* ---------- çizim ---------- */
@@ -221,7 +228,7 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(
     const av = h('span', { className: 'pu-av', 'aria-hidden': 'true', textContent: harf(m.ad) });
     if (m.resim) { const i = h('img', { alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', load: () => av.replaceChildren(i), src: m.resim }); av.style.overflow = 'hidden'; if (i.complete && i.naturalWidth) av.replaceChildren(i); }
     const kisi = benim.has(m.id) || m.durum, yazar = m.ustAd ? [h('span', { className: 'pp-kim', textContent: '@' + m.ustAd }), ' '] : [];
-    const is = m.durum ? [] : [depo?.yazilir && !m.eski ? dugme('rep', 'Yanıtla: ' + m.ad, () => yanitla(m)) : null, dugme('copy', 'Kopyala', (e) => kopyala(m, e.currentTarget)), silebilir(m) ? dugme('del', 'Sil', () => sil(m)) : null];
+    const is = m.durum ? [] : [depo?.yazilir && !m.eski ? dugme('rep', 'Yanıtla: ' + m.ad, () => yanitla(m)) : null, dugme('copy', 'Kopyala', (e) => kopyala(m, e.currentTarget)), silebilir(m) ? dugme('del', 'Sil', (e) => silSor(m, e.currentTarget)) : null];
     return h('article', { className: 'pu-msg cm' + (m.durum ? ' ' + m.durum : ''), 'data-id': m.id || m.no }, av,
       h('div', { className: 'pu-who' }, h('b', { textContent: m.ad }), m.sahip ? h('span', { className: 'pu-tag', textContent: 'Yazar' }) : kisi ? h('span', { className: 'pu-tag', textContent: 'Sen' }) : null, h('time', { dateTime: new Date(m.z).toISOString(), 'data-z': m.durum ? null : String(m.z), title: new Date(m.z).toLocaleString('tr'), textContent: m.durum === 'gidiyor' ? 'gönderiliyor…' : m.durum ? 'gönderilmedi' : once(m.z) })),
       h('div', { className: 'pu-tx pp-tx' }, yazar, zengin(m.metin)),
@@ -236,7 +243,7 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(
     kucuk.textContent = hepsi.length ? `${hepsi.length} ${oda.sayfa ? 'yorum' : 'mesaj'}` : ''; const gor = ODALAR.map((o) => o === oda || !depo || acilir(o)); [...sekme.children].forEach((b, i) => { b.hidden = !gor[i]; b.setAttribute('aria-selected', String(ODALAR[i] === oda)); }); sekme.hidden = gor.filter(Boolean).length < 2;
     const yazar = depo?.yazilir, cv = !yazar && (depo || hata) && oda.eski && cerceve(); kutu.hidden = !yazar; cerD.hidden = !cv || !cer.hidden; yaziK.placeholder = oda.sayfa ? 'Yorum yaz' : 'Bir şey yaz';
     const not = uyari || depo?.not || (depo && !yazar && !cv ? 'Burada şimdilik yazılamıyor: mesaj yeri bağlanmadı.' : ''); durum.textContent = not; durum.hidden = !not || !cer.hidden;
-    const dip = enAlt(), odak = root.activeElement, od = odak?.closest?.('.pu-msg')?.dataset.id, et = odak?.getAttribute?.('aria-label') || odak?.textContent;
+    const dip = enAlt(), yeri = dip ? null : okunan(), odak = root.activeElement, od = odak?.closest?.('.pu-msg')?.dataset.id, et = odak?.getAttribute?.('aria-label') || odak?.textContent;
     const cocuk = [], kalan = new Set(), koy = (k, s, yap) => { let d = dugum.get(k); if (!d || d.s !== s) dugum.set(k, (d = { s, el: yap() })); kalan.add(k); cocuk.push(d.el); };
     const h1 = hata ? hata + ' Mesajlar alınamadı.' : eskiHata ? 'Eski yorumlar alınamadı.' : ''; if (h1) koy('hata', h1, () => hataSatir(h1));
     for (const m of kok) { const k = m.id || m.no, a = alt.get(k) || []; koy(k, JSON.stringify([m, a, yazar, [m, ...a].map(silebilir)]), () => satir(m, a)); }
@@ -245,19 +252,32 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(
     const kal = new Set(cocuk); for (const c of [...liste.children]) if (!kal.has(c)) c.remove(); cocuk.forEach((c, i) => { if (liste.children[i] !== c) liste.insertBefore(c, liste.children[i] || null); });
     if (od && et && !odak.isConnected) [...liste.querySelectorAll('.pu-msg')].find((x) => x.dataset.id === od)?.querySelectorAll('button').forEach((x) => { if ((x.getAttribute('aria-label') || x.textContent) === et) x.focus({ preventScroll: true }); });
     if (odak && !odak.isConnected && !root.activeElement) liste.focus({ preventScroll: true }); /* silinen satırdaki düğmeyle birlikte klavye odağı sayfaya düşmesin */
-    if (dip) liste.scrollTop = liste.scrollHeight; /* eski mesajları okuyanın yeri değişmez */
-    const d = [kutu.hidden, sekme.hidden, durum.hidden || durum.textContent].join(); if (d !== duzen) { duzen = d; boy(); }
+    if (dip) liste.scrollTop = liste.scrollHeight; else if (yeri) { const e = bul(yeri[0]); if (e) liste.scrollTop += basi(e).top - yeri[1]; }
+    const d = [kutu.hidden, sekme.hidden, durum.hidden || durum.textContent].join(); if (d !== duzen) { duzen = d; boy(); } yeniBak();
   }
   let duzen = '', sonda = true, boyu = 0; const enAlt = () => liste.scrollHeight - liste.scrollTop - liste.clientHeight < 60;
   /* klavye açılınca, kutu büyüyünce, telefon dönünce liste kısalır: en alttaysak en altta kalırız, yukarıda okuyanın yeri değişmez */
-  liste.addEventListener('scroll', () => { if (liste.clientHeight === boyu) sonda = enAlt(); }, { passive: true });
-  new ResizeObserver(() => { boyu = liste.clientHeight; if (sonda) liste.scrollTop = liste.scrollHeight; }).observe(liste);
+  liste.addEventListener('scroll', () => { if (liste.clientHeight === boyu) sonda = enAlt(); yeniBak(); }, { passive: true });
+  new ResizeObserver(() => { boyu = liste.clientHeight; if (sonda) liste.scrollTop = liste.scrollHeight; yeniBak(); }).observe(liste);
+  /* okunan: başlığı görünen ilk mesaj. Üstüne eski yorumlar ya da bir yanıt gelse de aynı yükseklikte kalır (Safari bunu kendisi yapmıyor, en üstte Chrome da) */
+  const bul = (id) => [...liste.querySelectorAll('.pu-msg')].find((x) => x.dataset.id === id), basi = (e) => e.querySelector('.pu-who').getBoundingClientRect();
+  const okunan = () => { const t = liste.getBoundingClientRect().top; for (const e of liste.querySelectorAll('.pu-msg')) { const y = basi(e); if (y.bottom > t + 4) return [e.dataset.id, y.top]; } return null; };
+  const gotur = (e) => { liste.scrollTop += basi(e).top - liste.getBoundingClientRect().top - liste.clientHeight / 3; e.classList.remove('pp-bak'); void e.offsetWidth; e.classList.add('pp-bak'); };
+  /* Yukarıda okurken gelen mesaj sessiz kalmaz: "↓ 2 yeni yorum". Ekrana giren mesaj yeni olmaktan çıkar */
+  const yeniler = new Set(); let bilinen = null; /* null: oda yeni açıldı, gelenler "yeni" sayılmaz */
+  const yeniD = h('button', { type: 'button', className: 'pu-chip pp-yeni', hidden: true, mousedown: (e) => e.preventDefault(), click: () => { const e = yeniBak(); if (root.activeElement === yeniD) liste.focus({ preventScroll: true }); if (e) gotur(e); } });
+  function yeniBak() {
+    if (!yeniler.size || !acik || liste.clientHeight < 90) { yeniD.hidden = true; return null; } const l = liste.getBoundingClientRect();
+    const k = [...liste.querySelectorAll('.pu-msg')].filter((e) => yeniler.has(e.dataset.id)).filter((e) => { const y = basi(e), gor = y.top > l.top - 4 && y.bottom < l.bottom; if (gor) yeniler.delete(e.dataset.id); return !gor; });
+    yeniD.hidden = !k.length; if (!k.length) return null; const yukari = basi(k[0]).top < l.top, yer = yukari ? ust : durum.parentElement, s = `${yukari ? '↑' : '↓'} ${k.length} yeni ${oda.sayfa ? 'yorum' : 'mesaj'}`;
+    if (yeniD.parentElement !== yer) yer.append(yeniD); if (yeniD.textContent !== s) yeniD.textContent = s; return k[0];
+  }
   const saatler = () => { for (const e of liste.querySelectorAll('time[data-z]')) { const s = once(+e.dataset.z); if (e.textContent !== s) e.textContent = s; } };
   const hataSatir = (s) => h('div', { className: 'pp-hata' }, h('span', { textContent: s }), h('button', { type: 'button', className: 'pu-chip', textContent: 'Yeniden dene', click: () => tazele() }));
   const dibe = () => requestAnimationFrame(() => { sonda = true; liste.scrollTop = liste.scrollHeight; });
   /* yazdığım mesaj görünsün: yanıtsa listenin ortasındadır */
   const goster = (no) => requestAnimationFrame(() => {
-    const k = sunucu.find((x) => x.no === no)?.id || no, e = [...liste.querySelectorAll('.pu-msg')].find((x) => x.dataset.id === k); if (!e) return; const r = e.getBoundingClientRect(), l = liste.getBoundingClientRect();
+    const k = sunucu.find((x) => x.no === no)?.id || no, e = bul(k); if (!e) return; const r = e.getBoundingClientRect(), l = liste.getBoundingClientRect();
     if (r.top < l.top + 8) liste.scrollTop += r.top - l.top - 12; else if (r.bottom > l.bottom - 8) liste.scrollTop += Math.min(r.bottom - l.bottom + 24, r.top - l.top - 12); sonda = enAlt();
   });
 
@@ -271,7 +291,7 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(
   }
   let adSonra = false, geriAlinan = null, uyari = '', uyariS = 0;
   const uyar = (s) => { uyari = s; clearTimeout(uyariS); uyariS = setTimeout(() => { uyari = ''; ciz(); }, 6000); ciz(); };
-  function yanitla(m) { yanit = m; bilgi.hidden = !m; bilgi.replaceChildren(...(m ? [h('span', { textContent: 'Yanıt: ' + m.ad }), dugme('x', 'Yanıttan vazgeç', () => yanitla(null))] : [])); if (m) yaziK.focus(); boy(); }
+  function yanitla(m) { yanit = m; bilgi.hidden = !m; bilgi.replaceChildren(...(m ? [h('button', { type: 'button', className: 'pp-ali', 'aria-label': `Yanıt: ${m.ad}. Mesaja git`, mousedown: (e) => e.preventDefault(), click: () => { const e = bul(m.id); if (e) gotur(e); } }, h('b', { textContent: 'Yanıt: ' + m.ad }), h('span', { textContent: [...m.metin.replace(/\s+/g, ' ')].slice(0, 140).join('') })), dugme('x', 'Yanıttan vazgeç', () => yanitla(null))] : [])); if (m) yaziK.focus(); boy(); }
   function gonder() {
     const metin = temizMetin(yaziK.value); if (!metin || !depo?.yazilir) return;
     if (!adSatir.hidden && adKutu.value.trim()) { adSonra = true; adKaydet(); return; } /* adını yazıp doğrudan Gönder'e basan */ if (!ad()) { adSor(true); adSonra = true; return; }
@@ -294,6 +314,12 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(
   function vazgec(m) {
     bekleyen = bekleyen.filter((y) => y.no !== m.no); kuyruk(m); ciz();
     if (!yaziK.value.trim()) { yaziK.value = m.metin; mem.set('taslak:' + oda.id, m.metin); geriAlinan = m; yanitla(sunucu.find((x) => m.ust && x.id === m.ust) || null); boy(); } yaziK.focus();
+  }
+  /* Yazan kişi sildiğini geri alamaz: ilk dokunuş aynı yerde sorar, ikincisi siler; dokunulmazsa 4 saniyede eski hâline döner */
+  function silSor(m, d) {
+    if (d.classList.contains('emin')) { if (Date.now() - d.t > 350) sil(m); return; } /* yanlışlıkla çift dokunuş silmez */
+    const sor = (v) => { d.classList.toggle('emin', v); d.parentElement?.classList.toggle('sor', v); d.setAttribute('aria-label', v ? 'Silinsin mi? Silmek için yeniden bas' : 'Sil'); d.querySelector('span')?.remove(); if (v) d.append(h('span', { textContent: 'Silinsin mi?' })); };
+    d.t = Date.now(); sor(true); setTimeout(sor, 4000, false);
   }
   async function sil(m) {
     const o = oda, i = sunucu.findIndex((x) => x.id === m.id), eski = sunucu[i]; if (i < 0) return; sunucu.splice(i, 1); silinen.add(m.id); ciz();
@@ -344,8 +370,8 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(
   if (!ic) {
     let basilan = null; kap.addEventListener('pointerdown', (e) => { basilan = e.target; }, true); /* yazı seçerken fare dışarıda bırakılırsa tıklama pencereye gelir: içeride basılmışsa kapanmaz */
     kap.addEventListener('close', kapandi); kap.addEventListener('click', (e) => { if (e.target === kap && basilan === kap && e.detail < 2) kapat(); /* çift tıklamayla açanın ikinci tıklaması kapatmasın */ }); vv?.addEventListener('resize', sigdir); vv?.addEventListener('scroll', sigdir);
-    let y0 = 0, dy = 0, tutan = 0; const bas = (e) => { if (e.target.closest('button') || e.pointerType === 'mouse') return; tutan = e.pointerId; y0 = e.clientY; dy = 0; panel.style.transition = 'none'; e.currentTarget.setPointerCapture?.(tutan); };
-    const cek = (e) => { if (e.pointerId !== tutan) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = dy ? `translateY(${dy}px)` : ''; }, birak = (e) => { if (e.pointerId !== tutan) return; tutan = 0; panel.style.transition = ''; panel.style.transform = ''; if (dy > 90) kapat(); };
+    let y0 = 0, dy = 0, t0 = 0, tutan = 0; const bas = (e) => { if (e.target.closest('button') || e.pointerType === 'mouse') return; tutan = e.pointerId; y0 = e.clientY; dy = 0; t0 = e.timeStamp; panel.style.transition = 'none'; e.currentTarget.setPointerCapture?.(tutan); };
+    const cek = (e) => { if (e.pointerId !== tutan) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = dy ? `translateY(${dy}px)` : ''; }, birak = (e) => { if (e.pointerId !== tutan) return; tutan = 0; panel.style.transition = ''; panel.style.transform = ''; if (e.type === 'pointerup' && (dy > 90 || (dy > 30 && dy / Math.max(1, e.timeStamp - t0) > .5))) kapat(); }; /* hızlı itme de kapatır; telefonun yarıda kestiği hareket kapatmaz */
     for (const el of [tut, ust]) { el.addEventListener('pointerdown', bas); el.addEventListener('pointermove', cek); el.addEventListener('pointerup', birak); el.addEventListener('pointercancel', birak); }
   }
   D.addEventListener('visibilitychange', () => { if (acik && !D.hidden) tazele(true); else clearTimeout(saat); });
