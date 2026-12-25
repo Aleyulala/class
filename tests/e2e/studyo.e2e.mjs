@@ -140,7 +140,7 @@ test('S8: yarım gelen quiz kurtarılır; kota, anahtar ve cevapsızlık tek ist
   });
   await t.test('kota ve geçersiz anahtar: bir istek, sebebi ve çözümü Türkçe', async () => {
     const n = (await outs(page)).length;
-    assert.equal(await run('quota'), 1); let x = await errText(page); assert.match(x, /Quiz hazırlanamadı/); assert.match(x, /sınır|kota/i); assert.doesNotMatch(x, /exceeded|quota|daha büyük/i);
+    assert.equal(await run('quota'), 1); let x = await errText(page); assert.match(x, /Quiz hazırlanamadı/); assert.match(x, /meşgul/); assert.doesNotMatch(x, /exceeded|quota|daha büyük/i);
     assert.equal(await run('key'), 1); x = await errText(page); assert.match(x, /anahtar/i); assert.doesNotMatch(x, /API key|daha büyük/i);
     assert.equal((await outs(page)).length, n, 'bozuk çıktı kaydedilmez');
   });

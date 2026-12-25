@@ -1,5 +1,5 @@
 /* Akıl yürüten (düşünen) modeller ve takılan istekler için saf yardımcılar.
-   - DeepSeek R1, Qwen3, QwQ, gpt-oss, Groq/OpenRouter "reasoning" modelleri cevaptan önce düşünür.
+   - DeepSeek R1, Qwen3, QwQ, gpt-oss gibi modeller cevaptan önce düşünür.
      Düşünce ya ayrı alanda gelir (delta.reasoning_content / reasoning / thinking / reasoning_details)
      ya da metnin içinde <think>…</think> etiketleriyle. Kullanıcıya cevap gösterilir, düşünce gösterilmez;
      düşünürken "Düşünüyor… · N karakter" ilerlemesi görünür.
@@ -106,9 +106,9 @@ export function thinkLabel({ chars = 0, secs = 0 } = {}) {
 /* Öğütler yalnız gerçekten işe yarayan adımları söyler. "Sohbeti sıkıştır" burada önerilmez: modele her istekte zaten yalnız son birkaç
    mesaj gider; sıkıştırma isteği kısaltmaz (üstüne özeti ekler) ve yerel modelde kendisi de uzun sürer. */
 const KIND_TIP = {
-  openai: 'Sağlayıcı şu an yoğun olabilir ya da bağlantı kopmuş olabilir. Yeniden gönder; sürerse başka bir model seç (“model seç” yaz).',
-  server: 'Yerel sunucudaki model hâlâ yükleniyor ya da takılmış olabilir. Sunucu penceresine bak; gerekirse sunucuyu yeniden başlat.',
-  wllama: 'Tarayıcıdaki model bu cihazda çok yavaş çalışıyor olabilir. Daha kısa bir soru dene; soru kaynaklarla ilgili değilse Kaynaklar’da “Tümünü seç” işaretini kaldır. Sürerse “model seç” yaz: daha küçük bir model varsa onu, yoksa çevrimiçi bir modeli seç.',
+  openai: 'Sunucu meşgul olabilir ya da bağlantı kopmuş olabilir. Yeniden gönder; sürerse sunucu programını yeniden başlat ya da daha küçük bir model seç (“model seç” yaz).',
+  server: 'Class sunucusundaki model hâlâ yükleniyor ya da takılmış olabilir. Sunucu penceresine bak; gerekirse sunucuyu yeniden başlat.',
+  wllama: 'Tarayıcıdaki model bu cihazda çok yavaş çalışıyor olabilir. Daha kısa bir soru dene; soru kaynaklarla ilgili değilse Kaynaklar’da “Tümünü seç” işaretini kaldır. Sürerse “model seç” yaz: daha küçük bir model ya da bilgisayarındaki Ollama / LM Studio daha hızlı olabilir.',
 };
 /** Zaman aşımı açıklaması (markdown). got: önceden bir şey gelmiş miydi. */
 export function timeoutText({ kind, secs, got, thinkChars = 0 }) {
@@ -124,13 +124,13 @@ export function emptyAnswerText({ thinkChars = 0, finish = '', maxTokens = 0 } =
   if (thinkChars > 0 && (f === 'length' || f === 'max_tokens')) return `**Model cevap yazmaya başlamadan sınırına ulaştı.** Bu model önce düşünüyor; izin verilen${maxTokens ? ` ${maxTokens}` : ''} token’ın hepsi düşünmeye (${fmtK(thinkChars)} karakter) gitti, cevaba sıra gelmedi.\n\nNe yapabilirsin:\n- ${raise} ve yeniden gönder,\n- ya da düşünmeyen, daha hızlı bir model seç (“model seç” yaz).`;
   if (thinkChars > 0) return `**Model düşündü (${fmtK(thinkChars)} karakter) ama cevap yazmadı.** Soruyu yeniden gönder; sürerse başka bir model seç (“model seç” yaz).`;
   if (f === 'length' || f === 'max_tokens') return `**Cevap sınırı doldu ama metin gelmedi.** ${raise} ve yeniden gönder.`;
-  if (f === 'content_filter' || f === 'safety') return '**Sağlayıcı cevabı içerik süzgecine takıldığı için göndermedi.** Soruyu farklı yaz ya da başka bir sağlayıcı dene.';
+  if (f === 'content_filter' || f === 'safety') return '**Sunucu cevabı içerik süzgecine takıldığı için göndermedi.** Soruyu farklı yaz ya da başka bir model seç (“model seç” yaz).';
   return '**Model boş cevap döndürdü.** Soruyu yeniden göndermeyi ya da başka bir model seçmeyi dene (“model seç” yaz).';
 }
 /** "Gecikiyor" notu (henüz hiçbir şey gelmediyse, hint saniyesinde) */
 export function hintText(kind) {
   return kind === 'openai'
-    ? 'Sağlayıcıdan henüz yanıt gelmedi. Biraz daha bekleyebilir ya da **Durdur**’a basıp başka bir model seçebilirsin.'
+    ? 'Sunucudan henüz yanıt gelmedi; modeli yüklüyor olabilir. Biraz daha bekleyebilir ya da **Durdur**’a basıp daha küçük bir model seçebilirsin.'
     : kind === 'wllama'
       ? 'İlk sözcük gecikiyor: model önce soruyu, son mesajları ve kaynak parçalarını okur; işlemciyle çalışırken bu yavaş olabilir. Bekleyebilir ya da **Durdur** ile iptal edebilirsin. Soru kaynaklarla ilgili değilse Kaynaklar’da “Tümünü seç” işaretini kaldırmak okunacak yazıyı azaltır.'
       : 'İlk sözcük gecikiyor. Model hâlâ yükleniyor ya da işlemciyle çalışıyor olabilir; **Durdur** ile iptal edip daha küçük bir model deneyebilirsin.';

@@ -63,7 +63,7 @@ function commands() {
     { t: 'Web’de kaynak ara', s: 'Web araması ve adresten kaynak ekle', run: () => window.defterHub?.open('web') },
     { t: 'Model Merkezi', s: 'Model indir, ara, sil', run: () => window.defterHub?.open('models') },
     { t: 'Sistem', s: 'Güncelleme, temizlik, Hugging Face anahtarı', run: () => window.defterHub?.open('system') },
-    { t: 'Kurulum sihirbazı', s: 'İlk kurulum adımları', run: () => window.defterSettings?.setup() },
+    { t: 'Kurulumu yeniden başlat', s: 'Sana uygun modeli yeniden öner', run: () => window.defterSettings?.setup() },
     ...(window.defterDock?.wide() ? [
       { t: window.defterDock.enabled() ? 'Pencere düzenini kapat' : 'Pencere düzenini aç', s: 'Krita gibi sekmeli, sürüklenebilir, yüzen pencereler', run: () => window.defterDock.toggle() },
       ...Object.entries(window.defterDock.WS).map(([k, w]) => ({ t: 'Çalışma alanı: ' + w.t, s: w.d, run: () => window.defterDock.setWs(k) }))] : []),

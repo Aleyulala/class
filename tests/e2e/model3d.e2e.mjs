@@ -22,7 +22,7 @@ test('3D model: sohbetten sand3d ile model, görüntüleyici, kurulum', { skip: 
   const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const ctx = await appContext(browser, { phone });
-  await ctx.addInitScript(() => localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'https://llm.test/v1', key: 'test', model: 'test-coder' } })));
+  await ctx.addInitScript(() => localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:8080/v1', key: 'test', model: 'test-coder' } })));
   const S = { server: false, status: { ok: true, available: true, python: 'python3.13', version: '1.7.0', bpy: '5.2.5 LTS' }, llm: [], builds: [], installs: 0 };
   await ctx.route('**/api/**', (r) => {
     const u = new URL(r.request().url()); const p = u.pathname;
@@ -38,7 +38,7 @@ test('3D model: sohbetten sand3d ile model, görüntüleyici, kurulum', { skip: 
     }
     return r.fulfill({ status: 404, contentType: 'application/json', body: '{"ok":false}' });
   });
-  await ctx.route('https://llm.test/**', async (r) => { const body = JSON.parse(r.request().postData() || '{}'); S.llm.push(body); await r.fulfill(sse(S.llm.length === 1 ? BAD : GOOD)); });
+  await ctx.route('http://localhost:8080/**', async (r) => { const body = JSON.parse(r.request().postData() || '{}'); S.llm.push(body); await r.fulfill(sse(S.llm.length === 1 ? BAD : GOOD)); });
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(`${base}/index.html?nocoi`); await page.waitForFunction(() => window.defterApp?.createNb && window.defterHub?.refreshServer);

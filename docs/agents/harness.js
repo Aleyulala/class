@@ -23,7 +23,7 @@ export function createHarnesses(options = {}) {
     id: 'llm',
     label: () => {
       const kind = bridge?.engine?.kind;
-      return ({ wllama: 'wllama · cihazda', server: 'yerel sunucu LLM', openai: 'OpenAI uyumlu API', demo: 'Demo motor' })[kind] || 'Model motoru';
+      return ({ wllama: 'wllama · cihazda', server: 'Class sunucusu', openai: 'Bilgisayarındaki sunucu', demo: 'Demo motor' })[kind] || 'Model motoru';
     },
     offline: () => ['wllama', 'demo'].includes(bridge?.engine?.kind),
     available: () => !!bridge?.complete && ['wllama', 'server', 'openai', 'demo'].includes(bridge?.engine?.kind),
@@ -52,7 +52,7 @@ export function createHarnesses(options = {}) {
 
   register({
     id: 'server',
-    label: 'Yerel Class sunucusu',
+    label: 'Class sunucusu',
     offline: false,
     available: async () => !!(await detect()).server,
     complete: async (messages, opts = {}) => {
@@ -62,7 +62,7 @@ export function createHarnesses(options = {}) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: alternateRoles(messages), stream: false, temperature: opts.temperature, max_tokens: opts.maxTokens }),
       });
-      if (!res.ok) throw new Error(`Yerel sunucu yanıtı: HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`Class sunucusu yanıtı: HTTP ${res.status}`);
       const data = await res.json();
       return data.choices?.[0]?.message?.content || data.text || '';
     },
@@ -72,7 +72,7 @@ export function createHarnesses(options = {}) {
       if (!res.ok) {
         let detail = '';
         try { detail = (await res.json()).error || ''; } catch {}
-        throw new Error(detail || `Yerel sunucu yanıtı: HTTP ${res.status}`);
+        throw new Error(detail || `Class sunucusu yanıtı: HTTP ${res.status}`);
       }
       const type = res.headers?.get?.('content-type') || '';
       return /json/i.test(type) ? res.json() : res.text();

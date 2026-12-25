@@ -9,7 +9,6 @@
    - "tool" ve bilinmeyen roller kullanıcı mesajı sayılır,
    - boş mesajlar atılır, art arda gelen aynı rol mesajları birleştirilir,
    - ileti her zaman kullanıcıyla başlar ve kullanıcıyla biter. */
-import { localAddress } from './localonly.js';
 
 const asText = (c) => (Array.isArray(c) ? c.filter((p) => p && p.type === 'text').map((p) => p.text || '').join('\n') : c == null ? '' : String(c));
 const join = (a, b) => {
@@ -43,7 +42,4 @@ export function alternateRoles(messages, { foldSystem = true } = {}) {
   return out;
 }
 
-/* Yerel bir OpenAI uyumlu sunucu mu (LM Studio, Ollama, llama-server)? Bunlar da şablonu yerelde uygular. Kural: localonly.js */
-export const isLocalBase = (base) => localAddress(base);
-
-if (typeof window !== 'undefined') window.ClassRoles = { alternateRoles, isLocalBase };
+if (typeof window !== 'undefined') window.ClassRoles = { alternateRoles };

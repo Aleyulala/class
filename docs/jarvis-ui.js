@@ -58,7 +58,7 @@ async function watch(k) {
   clearInterval(tick); tick = setInterval(sample, 1200);
   paintBox();
   const sees = A()?.visionOk?.();
-  return { text: `${k === 'cam' ? 'Kamerayı' : 'Ekranını'} görüyorum. ${sees ? 'Ne sorarsan o anki kareye bakarak cevaplarım; konuşmak için “Konuş”a dokun ya da “sesli sohbeti aç” de.' : 'Ama şu anki model görüntü göremiyor: Modeller’den **Gemma 3 4B IT · Görür** modelini seç (tarayıcıda, yerelde çalışır) ya da görüntü girişi doğrulanmış bir çevrimiçi model bağla.'} Bitirmek için “${k === 'cam' ? 'kamerayı kapat' : 'ekran paylaşımını kapat'}” de.` };
+  return { text: `${k === 'cam' ? 'Kamerayı' : 'Ekranını'} görüyorum. ${sees ? 'Ne sorarsan o anki kareye bakarak cevaplarım; konuşmak için “Konuş”a dokun ya da “sesli sohbeti aç” de.' : 'Ama şu anki model görüntü göremiyor: Modeller’den **Gemma 3 4B IT · Görür** modelini seç (tarayıcıda çalışır) ya da bilgisayarındaki sunucudan görüntü görebilen bir model kullan.'} Bitirmek için “${k === 'cam' ? 'kamerayı kapat' : 'ekran paylaşımını kapat'}” de.` };
 }
 function unwatch(quiet) {
   clearInterval(tick); tick = 0;

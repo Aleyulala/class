@@ -54,7 +54,7 @@ export const isFinish = (text) => /^(kurulumu (bitir|atla|gec|kapat)|hepsini (at
 export const STEPS = {
   model: { title: 'Sana uygun model', options: [
     { v: 'get', label: 'İndir ve başla', words: ['indir', 'indir ve basla', 'evet', 'tamam', 'olur', 'basla', 'baslat', 'baslayalim', 'hadi'] },
-    { v: 'pick', label: 'Başka model seç', words: ['baska', 'baska model', 'baska model sec', 'model sec', 'diger', 'diger modeller', 'modeller', 'farkli', 'farkli model'] },
+    { v: 'pick', label: 'Başka model seç', words: ['baska', 'baska model', 'baska model sec', 'model sec', 'model indir', 'diger', 'diger modeller', 'modeller', 'farkli', 'farkli model'] },
     { v: 'server', label: 'Bilgisayarımdaki Ollama / LM Studio', words: ['ollama', 'lm studio', 'lmstudio', 'sunucu', 'sunucum', 'yerel sunucu', 'bilgisayarimdaki', 'bilgisayarimda', 'bilgisayarimdaki sunucu', 'bilgisayarimdaki model'] },
     { v: 'later', label: 'Şimdi değil', words: ['hayir', 'simdi degil', 'sonra', 'daha sonra', 'istemiyorum', 'gerek yok', 'yok', 'bos ver', 'bosver', 'vazgec', 'indirme'] },
   ] },

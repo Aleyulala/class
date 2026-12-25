@@ -1,4 +1,4 @@
-/* Tarayıcıda görsel üretimi (WebGPU): yerel sunucu, Ollama ya da API anahtarı gerekmez.
+/* Tarayıcıda görsel üretimi (WebGPU); başka program gerekmez.
    Model: DeepSeek Janus-Pro-1B, ONNX sürümü (onnx-community/Janus-Pro-1B-ONNX), transformers.js 3.8.1 ile; çıktı 384×384.
    Lisans: kitaplık Apache-2.0; Janus kodu MIT; model ağırlıkları DeepSeek Model License (ticari kullanıma izin verir, kullanım kısıtları var).
    İlk kullanımda model bir kez indirilir (1 GB'tan büyük) ve tarayıcı önbelleğinde kalır; sonraki görseller internetsiz de üretilir.

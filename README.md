@@ -12,8 +12,8 @@ Yeni sürümde eklenen ajan altyapısı, [SoduWork](https://github.com/mdiri-ai/
 - Fakir interneti olan ya da interneti olmayan çocuklar için tasarlanmıştır: kaynaklar, notlar, sohbet ve ajan çıktıları cihazda kalır.
 - SoduWork benzeri bir ajan/altyapı katmanı vardır; fakat SoduWork'ü ayrıca kurmana gerek yoktur.
 - Yerel Class sunucusu varsa görsel üretimi, ses/video dönüştürme, yazıya dökme ve web araması ek araçlarla genişler; yoksa tarayıcıdaki çevrimdışı araçlar devreye girer.
-- Model olarak cihazda wllama/WASM, yerel sunucu ya da OpenAI uyumlu API kullanılabilir. Model yoksa çoğu ajan yine çalışır.
-- Mobil cihazlarda varsayılan olarak Qwen2.5 1.5B, 2048 bağlam, 420 token ve CPU modu seçilir; WebGPU kapalı başlar.
+- Yapay zekâ modeli senin cihazında çalışır: tarayıcının içinde (wllama / WASM), Class sunucusunda ya da bilgisayarındaki Ollama / LM Studio'da. İnternetteki bir yapay zekâ servisine bağlanmaz; hesap ya da anahtar gerekmez. Model yoksa çoğu ajan yine çalışır.
+- İlk açılışta tek bir kart cihazına uygun modeli boyutuyla önerir (telefonda Gemma 3 270M, ≈240 MB). Sen istemeden hiçbir model inmez. Telefonda 2048 bağlam, 420 token ve CPU modu seçilir; WebGPU kapalı başlar.
 - Sohbet varsayılan olarak doğrudan modelle çalışır; araçlar düz yazıyla tetiklenir (`görsel üret`, `özet çıkar`, `seslendir`, `web’de ara`, `dosya dönüştür`). `/` komut kutusu kaldırıldı; yazdığın cümle ilgili ajana yönlenir. Aynı anda yalnızca tek işlem çalışır; stüdyo/ajan işleri de aynı sıraya girer. 180 saniye ilerleme olmadan iş otomatik iptal eder; bekleme göstergesi olarak Class mesajının başlığında, “Class” adının hemen yanında küçük dairesel spinner ve saniye sayacı döner (“Yanıt” / ajan etiketi sağda, ⋮ düğmesinin yanında durur), yazının üstüne binmez. Model cevabında sayaç son sözcükten beri geçen süreyi, araç / ajan işinde işin başından beri geçen süreyi sayar. **Durdur** askıda kalan akışı anında bitirir (iOS/Android/macOS/Linux/Windows dâhil); yerel model ilk sözcükte takıldıysa worker güvenle sonlandırılır ve bir sonraki mesajda modeli yeniden yüklemen gerekir. Sayfa kapatılırken veya geri tuşuna basılırken açık işler iptal edilir.
 - **Komutlar ve Konular sohbetin içinde:** sabit bir şerit yok.
   - “komutlar” yazınca, üstteki **Konular**’a dokununca ya da “konular” yazınca sohbete kaydırmalı bir şerit mesajı düşer. Üst şeritte ayrıca bir Komutlar sekmesi yoktur. Görünümü Konular şeridiyle aynıdır; istek de sohbette görünür, modele gitmez, onay sorulmaz.
@@ -60,10 +60,10 @@ Sonra tarayıcıdan `http://localhost:1420` adresini aç. GitHub Pages üzerinde
 
 ### Sohbetten yönet: ajan onayı ve ayarlar
 
-- Yazdığın ya da söylediğin cümle bir ajana gidecekse (görsel, müzik, video, seslendirme, quiz, web…) ajan çalışmadan önce **“Görsel ajanını çağırayım mı?”** kartı çıkar. Kart işi kimin yapacağını da söyler: yerel sunucu, API (hangi model) ya da “bağlı motor yok”. **“tamam”** yazmak ya da Tamam'a dokunmak yeter. Sesli sohbette soru sesli sorulur, “tamam” demen yeter. “hayır” dersen cümle sıradan bir soru olarak sohbet modeline gider.
-- Ayarlar yazıyla değişir: “gemini anahtarımı kaydet”, “sağlayıcıyı openrouter yap”, “gemini'ye geç”, “modeli gemini-3.8-flash yap”, “görsel modelini … yap”, “anahtarımı sil”, “sıcaklığı 0.5 yap”, “yanıt uzunluğunu 1200 yap”, “kalıcı depolamayı aç”, “ayarlarımı göster”.
-- **API anahtarı sohbete yazılmaz.** Anahtar karttaki parola alanına girilir. Yalnız bu tarayıcıda saklanır; yerel sunucu açıksa onun `app/config/api-providers.json` dosyasına da yazılır. Kaydedince sağlayıcıya sorulup doğrulanır. Sohbet kutusuna yanlışlıkla bir anahtar yapıştırırsan (Gemini `AIza…`, OpenAI `sk-…`, OpenRouter `sk-or-…`, Groq `gsk_…`, Hugging Face `hf_…`) mesaj modele gönderilmez. Geçmişe “[gizli anahtar]” olarak geçer ve anahtar kayıt kartına taşınır.
-- Gemini 2.5 modelleri yeni anahtarlara kapalı (HTTP 404). Böyle bir modelde istek bir kez `gemini-3.8-flash` ile yinelenir ve sana söylenir. Görsel için `gemini-3.1-flash-image` kullanılır.
+- Yazdığın ya da söylediğin cümle bir ajana gidecekse (görsel, müzik, video, seslendirme, quiz, web…) ajan çalışmadan önce **“Görsel ajanını çağırayım mı?”** kartı çıkar. Kart işi hangi modelin yapacağını da söyler. **“tamam”** yazmak ya da Tamam'a dokunmak yeter; sesli sohbette soru sesli sorulur. “hayır” dersen cümle sıradan bir soru olarak sohbet modeline gider. Açık model yoksa aynı kart cihazına uygun olanı boyutuyla önerir; “indir” demeden inmez, inince iş kendiliğinden başlar.
+- Ayarlar yazıyla değişir: “model seç”, “sunucu seç”, “ollama'ya bağlan”, “modeli gemma3:1b yap”, “görsel modelini … yap”, “sıcaklığı 0.5 yap”, “yanıt uzunluğunu 1200 yap”, “kalıcı depolamayı aç”, “ayarlarımı göster”.
+- **Yapıştırılan anahtar sohbete yazılmaz.** Sohbet kutusuna yanlışlıkla bir anahtar yapıştırırsan (`AIza…`, `sk-…`, `gsk_…`, `hf_…`) mesaj modele gönderilmez, geçmişe “[gizli anahtar]” olarak geçer. Hugging Face anahtarı yalnız Class sunucusu açıkken, sen onaylarsan ona kaydedilir (model indirmek için); ötekiler kaydedilmez.
+- Bilgisayarındaki sunucu anahtar istiyorsa “sunucu anahtarı kaydet” yaz. Anahtar karttaki parola alanına girilir, yalnız bu tarayıcıda saklanır ve yalnız o sunucuya gider; “sunucu anahtarını sil” ile silinir.
 
 ### SoduWork esintili ajanlar
 
@@ -71,7 +71,7 @@ Sohbete doğal dilde yazman yeterli:
 
 | Yazdığın şey | Çalışan ajan | Çevrimdışı davranış |
 | :--- | :--- | :--- |
-| `görsel üret`, `kayık resmi çiz` | Görsel ajanı | Yerel SD sunucusu yoksa SVG poster motoru çalışır |
+| `görsel üret`, `kayık resmi çiz` | Görsel ajanı | Class sunucusu yoksa görsel tarayıcıda üretilir (WebGPU; model bir kez iner) |
 | `dosya dönüştür` ve bir dosya ekle | Dosya dönüştürme ajanı | CSV/JSON, JSON/Markdown, HTML/metin, kod dosyaları ve görsel biçimleri tarayıcıda dönüşür |
 | `kodunu incele`, `kod analizi` | Kod inceleme ajanı | Ruby, Python, Java, JavaScript ve Go için satır/tanım istatistiği çıkarır |
 | `kaynaklardan özet çıkar` | Özet ajanı | Model yoksa metinden çıkarımsal özet üretir |
@@ -145,7 +145,7 @@ Kullanılabilir araçları `window.defterAgents.tools()` ile, aktif motorları `
 ## Motorlar ve çevrimdışı davranış
 
 - `browser`: her zaman var, hiçbir kurulum istemez. Metin dönüşümleri, SVG poster, tarayıcı TTS, IndexedDB ve yerel kaynak araması burada çalışır.
-- `llm`: wllama/WASM, demo veya OpenAI uyumlu API olabilir. wllama/demo çevrimdışıdır; API internet ister.
+- `llm`: tarayıcıdaki model (wllama/WASM), Class sunucusu, bilgisayarındaki başka bir model sunucusu (Ollama, LM Studio…) ya da demo olabilir. Hepsi yereldir: internetteki bir adrese model isteği gitmez (`docs/localonly.js`).
 - `server`: `GET /api/health` ile algılanır. Varsa `POST /api/llm/chat`, `POST /sdapi/v1/txt2img`, `POST /api/convert/media`, `POST /api/web-search` ve ses servisleri kullanılır.
 - `rust`: `GET /api/perf/health` ile algılanır. Varsa token sayımı, bağlam sıkıştırma ve hızlı kaynak sıralaması bu serviste yapılır; yoksa aynı iş tarayıcıda JavaScript ile yapılır.
 
@@ -153,33 +153,20 @@ Yerel sunucu yoksa bu servisler çağrılmaz; ilgili ajan çevrimdışı yedeğe
 
 ## Görsel üretimi (“dağ resmi çiz”)
 
-Sohbete “dağ resmi çiz” gibi bir istek yazınca Görsel ajanı çalışır ve sonuç sohbette görsel olarak görünür. Görsel şu sırayla üretilir:
+Sohbete “dağ resmi çiz” gibi bir istek yazınca Görsel ajanı çalışır ve sonuç sohbette görsel olarak görünür. İnternetteki bir servise sorulmaz; sıra şöyle:
 
-1. **Yerel sunucu açıksa** (`windows.bat` / `linux.sh` / `mac.sh`): `POST /api/images/generate`.
-   - Önce yerel Stable Diffusion (sd.cpp) ya da OpenVINO modeli kullanılır; model Stüdyo › Modeller'den indirilir (SD-Turbo ≈1.6 GB).
-   - Yerel model yoksa `.env` dosyasında tanımlı **OpenAI uyumlu bulut sağlayıcı** kullanılır. Anahtar yalnız sunucuda kalır.
-2. **Sunucu yoksa:** Ayarlar › Yapay zekâ motoru › API'de seçilen görsel modeli (tarayıcıdan çağrılır).
-3. **Hiçbiri yoksa:** sahte görsel üretilmez; sohbette ne gerektiğini söyleyen bir hata çıkar. Çevrimdışı SVG poster yalnız açıkça “… posteri hazırla” denince yapılır.
+1. **Class sunucusu açıksa** (`windows.bat` / `linux.sh` / `mac.sh`) ve bir görsel modeli inmişse: `POST /api/images/generate`. Stable Diffusion (sd.cpp) ya da OpenVINO modeli kullanılır; model Stüdyo › Modeller'den indirilir (SD-Turbo ≈1.6 GB).
+2. **Bilgisayarındaki sunucuda görsel modeli varsa** (ör. LocalAI): “görsel modelini … yap” ile seçtiğin model.
+3. **Tarayıcıda WebGPU varsa:** Janus-Pro 1B tarayıcının içinde çalışır; ilk seferde sen onaylayınca bir kez iner (1 GB'tan büyük). Model listesinde bunu seçersen sunucu açıkken de kullanılır.
+4. **Hiçbiri yoksa:** sahte görsel üretilmez; sohbette ne gerektiğini söyleyen bir hata çıkar. Çevrimdışı SVG poster yalnız açıkça “… posteri hazırla” denince yapılır.
 
-Bulut sağlayıcıyı açmak için `.env.example` dosyasını `.env` olarak kopyala ve sunucuyu yeniden başlat. `.env` okuma Node 20.12+ ister; daha eski Node'da aynı değişkenleri ortamda tanımla.
-
-| Değişken | Gerekli | Açıklama |
-| --- | --- | --- |
-| `CLASS_IMAGE_API_KEY` | evet | Sağlayıcı anahtarı (yalnız sunucuda; yanıtlara ve loglara yazılmaz) |
-| `CLASS_IMAGE_MODEL` | evet | Ör. `gpt-image-1`, `dall-e-3` |
-| `CLASS_IMAGE_API_BASE` | hayır | Varsayılan `https://api.openai.com/v1` |
-| `CLASS_IMAGE_SIZE` | hayır | Varsayılan `1024x1024` |
-| `CLASS_IMAGE_TIMEOUT_MS` | hayır | Varsayılan `120000` |
+Sunucuda yerel görsel modeli yoksa Class sunucuya görsel isteği göndermez. `.env` içindeki eski `CLASS_IMAGE_*` ayarlarını uygulama kullanmaz; boş bırak.
 
 **Sunucunun davranışı:**
 
 - **Doğrulama:** boş, 1000 karakterden uzun ya da denetim karakteri içeren istem 400 alır.
 - **Eşzamanlılık:** aynı anda tek üretim yapılır; ikinci istek 429 alır.
-- **Sağlayıcı hataları:**
-  - Zaman aşımı 504 döner.
-  - Hız sınırında (429) kısa bekleme süresinde bir kez yeniden denenir; değilse `Retry-After` ile 429 döner.
-  - Anahtar reddi, içerik reddi ve diğer sağlayıcı hataları kullanıcıya anlaşılır Türkçe mesajla döner. Sağlayıcının ham yanıtı yalnız sunucu loguna, anahtar maskelenerek yazılır.
-- **Sağlayıcı yoksa:** `503 NO_IMAGE_PROVIDER` döner.
+- **Görsel modeli yoksa:** `503 NO_IMAGE_PROVIDER` döner.
 
 ## Rust hızlandırma (opsiyonel)
 
@@ -331,21 +318,20 @@ Bu sayede upstream güncellemeleri gelse bile Class'ın temel davranışı bozul
 | --- | --- |
 | `godmode: soru` · `tüm modellere sor: soru` · `modelleri karşılaştır: soru` | Önce onay kartı ("GodMode ajanını çağırayım mı?", kimlerin katılacağı yazar), sonra yanıtlar tek kartta yan yana (telefonda sekmeli) |
 | `godmode aç` / `godmode kapat` | Açıkken (onaydan sonra) sesli sohbet dışındaki her mesaj bütün modellere gider |
-| `godmode modelleri: gemini, groq, yerel` · `godmode modelleri: hepsi` | Hangi modellerin katılacağı (bu tarayıcıda hatırlanır) |
+| `godmode modelleri: yerel, ollama` · `godmode modelleri: hepsi` | Hangi modellerin katılacağı (bu tarayıcıda hatırlanır) |
 | `godmode` · `godmode nedir` | Durum: bağlı modeller, seçim, kullanım |
 
-**Sahte yanıt yok.** Yalnız gerçekten bağlı modeller katılır:
+**Sahte yanıt yok.** Yalnız gerçekten bağlı yerel modeller katılır; internetteki servislere sorulmaz:
 
-1. açık model (tarayıcıdaki GGUF, yerel sunucu ya da seçili API sağlayıcısı); Demo kipi katılmaz,
-2. bu tarayıcıda anahtarı kayıtlı çevrimiçi sağlayıcılar ("gemini anahtarımı kaydet"). İstek doğrudan o sağlayıcıya gider, anahtar sunucuya, sohbet kaydına ya da başka bir sağlayıcıya gönderilmez,
-3. yerel sunucu (`serve.cjs`) açıksa, `.env` içinde anahtarı olan sağlayıcılar. Anahtarlar sunucuda kalır, tarayıcıya yalnızca "anahtar var/yok" bilgisi gelir. Ağ geçidinin yerel sunucuları (Ollama, Colibri) yalnızca `godmode modelleri: ollama` gibi adıyla seçilirse katılır.
+1. açık model (tarayıcıdaki GGUF, Class sunucusu ya da bilgisayarındaki Ollama / LM Studio); Demo kipi katılmaz,
+2. Class sunucusu (`serve.cjs`) açıksa onun ulaştığı yerel sunucular (Ollama, Colibri); yalnızca `godmode modelleri: ollama` gibi adıyla seçilirse katılır.
 
-Hiç model bağlı değilse GodMode bunu açıkça söyler. Bir model hata verirse kartında nedeni ve gerçek çözüm yazar ("… anahtarımı kaydet", "bu modeli çıkar"); sahte bir yanıta geçilmez. Tarayıcıdaki GGUF aynı anda tek iş yapabildiği için sıraya en sona konur.
+Hiç model bağlı değilse GodMode bunu açıkça söyler; tek model bağlıysa karşılaştırma için ikinci bir yerel model gerektiğini yazar. Bir model hata verirse kartında nedeni ve gerçek çözüm yazar; sahte bir yanıta geçilmez. Tarayıcıdaki GGUF aynı anda tek iş yapabildiği için sıraya en sona konur.
 
-Sunucu tarafında sahte (mock) sağlayıcı yoktur. Bu uçlar (`/api/godmode/*`, `/api/deepgram/tts`, `/api/m3u/*`) Node sunucusunun içinde çalışır; ayrı bir Python süreci gerekmez. Sunucunun bunları kullanması için anahtarı `.env` dosyasına yazman yeter:
+Bu uçlar (`/api/godmode/*`, `/api/m3u/*`) Node sunucusunun içinde çalışır; ayrı bir Python süreci gerekmez. Ollama ya da Colibri başka bir adresteyse ya da başka bir model kullanacaksan `.env` dosyasına yaz:
 
 ```bash
-cp .env.example .env    # istediğin sağlayıcının anahtarını yaz; boş bırakılanlar katılmaz
+cp .env.example .env    # OLLAMA_BASE_URL, OLLAMA_MODEL, COLIBRI_BASE_URL, COLIBRI_MODEL
 node scripts/server/serve.cjs
 ```
 

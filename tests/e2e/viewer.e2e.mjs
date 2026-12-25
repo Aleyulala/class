@@ -8,7 +8,7 @@
    - arşiv: içindeki dosya aynı ekranda açılır, Geri listeye döner
    - ses: medya kartından vitrinde çalar; ⋮ → Önizle ve ayrıntılar bilgilerle açar
    - video: vitrinde oynar, döndürülür; kayan pencerede oynamaya devam eder, yeni mesaj gelince durmaz; oynarken Esc kayan pencereye küçültür
-   - açık pencere (dialog) yok, yatay taşma yok, sayfa hatası yok. Ağ TEST TAKLİDİ (Gemini). */
+   - açık pencere (dialog) yok, yatay taşma yok, sayfa hatası yok. Ağ TEST TAKLİDİ (yerel model: Ollama). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
@@ -16,7 +16,6 @@ import { pw, serve, appContext } from './helpers.mjs';
 
 const phone = process.env.E2E_DEVICE === 'phone';
 const SHOTS = process.env.E2E_SHOTS || '';
-const GKEY = 'AIzaTEST_not_a_real_key_000000000000';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
 const json = (status, obj) => ({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(obj) });
 const reply = (text) => json(200, { choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 20, completion_tokens: 4, total_tokens: 24 } });
@@ -75,15 +74,15 @@ test('Sohbette medya vitrini', { skip: !pw && 'playwright yok', timeout: 300000 
   const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const ctx = await appContext(browser, { phone });
-  await ctx.addInitScript((g) => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: g, model: 'gemini-3.5-flash-lite', provider: 'gemini' }, apiKeys: { gemini: g } })); }, GKEY);
+  await ctx.addInitScript(() => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' } })); });
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
-  await ctx.route(/^http:\/\/(localhost|127\.0\.0\.1):(11434|1234)\//, (r) => r.abort('failed'));
+  await ctx.route(/^http:\/\/(localhost|127\.0\.0\.1):1234\//, (r) => r.abort('failed'));
   let n = 0;
-  await ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
+  await ctx.route('http://localhost:11434/**', (r) => {
     const req = r.request();
     if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
-    if (new URL(req.url()).pathname.endsWith('/models')) return r.fulfill(json(200, { data: [{ id: 'gemini-3.5-flash-lite' }] }));
-    n++; return r.fulfill(reply(`Gemini cevabı ${n}.`));
+    if (new URL(req.url()).pathname.endsWith('/models')) return r.fulfill(json(200, { data: [{ id: 'gemma3:1b' }] }));
+    n++; return r.fulfill(reply(`Model cevabı ${n}.`));
   });
 
   const page = await ctx.newPage(); const errs = [];
@@ -119,7 +118,7 @@ test('Sohbette medya vitrini', { skip: !pw && 'playwright yok', timeout: 300000 
   await t.test('resim eki: vitrinde açılır; araçlar, sayaç, yakınlaştır, kopyala, indir, Ayrıntılar', async () => {
     await page.setInputFiles('#chatFile', [{ name: 'gecis.png', mimeType: 'image/png', buffer: png() }]);
     await page.fill('#q', 'bu resme bak'); await page.press('#q', 'Enter');
-    await page.waitForFunction(() => /Gemini cevabı 1/.test(document.querySelector('#msgs')?.innerText || ''), null, { timeout: 15000 });
+    await page.waitForFunction(() => /Model cevabı 1/.test(document.querySelector('#msgs')?.innerText || ''), null, { timeout: 15000 });
     await page.click('#msgs .msg.me .attCard');
     await page.waitForSelector('#vtr .vtrStage:not(.loading) .vtrImg', { timeout: 10000 });
     assert.deepEqual(await openDialogs(), [], 'alttan açılan pencere yok');
@@ -271,7 +270,7 @@ test('Sohbette medya vitrini', { skip: !pw && 'playwright yok', timeout: 300000 
     await page.waitForSelector('#vtrFl:not([hidden]) .vtrVid');
     const t0 = await page.$eval('#vtrFl .vtrVid', (v) => v.currentTime);
     await page.fill('#q', 'ikinci soru'); await page.press('#q', 'Enter');
-    await page.waitForFunction(() => /Gemini cevabı 2/.test(document.querySelector('#msgs')?.innerText || ''), null, { timeout: 15000 });
+    await page.waitForFunction(() => /Model cevabı 2/.test(document.querySelector('#msgs')?.innerText || ''), null, { timeout: 15000 });
     await page.waitForTimeout(400);
     const fl = await page.$eval('#vtrFl .vtrVid', (v) => ({ paused: v.paused, t: v.currentTime }));
     assert.equal(fl.paused, false, 'kayan pencerede video oynuyor');

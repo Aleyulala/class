@@ -208,7 +208,7 @@ const nlmUrl = (input) => String(input.url || input.text || input.query || '').m
 const nlmImport = (r) => r?.imported ? `\n\n**İçe aktarma:** ${r.imported.added} eklendi, ${r.imported.failed} başarısız (toplam ${r.imported.total}).` : '';
 
 /* model cevap vermeyince çıktı kaynaktan seçilen cümlelerdir: nedeni sonuçla birlikte söylenir (ham hata metni değil) */
-const NO_MODEL = { quota: 'kullanım sınırı doldu', key: 'anahtar geçersiz', credit: 'kredi bitti', network: 'bağlantı kurulamadı', server: 'servis yanıt vermedi', long: 'kaynaklar çok uzun', model: 'model bulunamadı', perm: 'izin verilmedi', region: 'bu bölgede kullanılamıyor', safety: 'içerik süzgecine takıldı', empty: 'boş cevap geldi' };
+const NO_MODEL = { busy: 'sunucu meşgul', key: 'sunucu anahtar istiyor', network: 'bağlantı kurulamadı', local: 'Class sunucusu çalışmıyor', server: 'sunucu yanıt vermedi', long: 'kaynaklar çok uzun', model: 'model bulunamadı', empty: 'boş cevap geldi' };
 const whyPlain = (kind) => `Model cevap vermedi${NO_MODEL[kind] ? ` (${NO_MODEL[kind]})` : ''}; bu çıktı kaynaktan seçilen cümlelerden oluşuyor.`;
 
 export function registerCoreTools(tools) {
@@ -308,7 +308,7 @@ export function registerCoreTools(tools) {
       const fmt = target || (['mp3', 'wav', 'm4a', 'flac', 'opus'].includes(ext) ? 'mp3' : 'mp4');
       return tools.run('convert.media', { file, options: { kind: ['mp3', 'wav', 'm4a', 'flac', 'opus'].includes(fmt) ? 'audio' : 'video', format: fmt, quality: 'balanced' } }, ctx);
     }
-    if (!textTypes.includes(ext)) throw new Error(`".${ext}" dosyası tarayıcıda dönüştürülemiyor. Metin, CSV/JSON, HTML ve görseller çevrimdışı çalışır; ses/video için yerel sunucu gerekir.`);
+    if (!textTypes.includes(ext)) throw new Error(`".${ext}" dosyası tarayıcıda dönüştürülemiyor. Metin, CSV/JSON, HTML ve görseller çevrimdışı çalışır; ses/video için Class sunucusu gerekir.`);
     const raw = typeof file.text === 'function' ? await file.text() : String(input.text || '');
     if (ext === 'csv') return tools.run('convert.csvToJson', { text: raw, filename: name }, ctx);
     if (ext === 'json') {
@@ -355,12 +355,12 @@ export function registerCoreTools(tools) {
     const hasApiImage = Boolean(hubGen?.apiCaps?.()?.image);
     const server = Boolean(hubGen?.image) && (await ctx.harnesses.pick('server', 'api'));
 
-    /* Sağlayıcı yoksa sahte görsel üretilmez. Yalnız açıkça poster istenirse çevrimdışı SVG poster yapılır. */
+    /* Üretecek yol yoksa sahte görsel verilmez. Yalnız açıkça poster istenirse çevrimdışı SVG poster yapılır. */
     /* WebGPU'lu tarayıcı: sunucusuz, cihazda üretim (docs/webimage.js, hubGen.image içinden) */
     const hasWebImage = Boolean(hubGen?.image) && !!(await hubGen?.browserImage?.());
     if (!server && !hasApiImage && !hasWebImage) {
       if (/poster/i.test(request)) return tools.run('image.poster', { ...input, prompt: imageSubject(request) || prompt }, ctx);
-      throw Object.assign(new Error('Görsel üretilemedi: bu tarayıcıda WebGPU (ekran kartı erişimi) yok ve bağlı bir görsel modeli de yok, bu yüzden sahte görsel gönderilmedi. Seçenekler: güncel Chrome ya da Edge’de aç (görsel tarayıcının içinde üretilir, kurulum gerekmez); ya da Class’ı PC’de yerel sunucuyla aç; ya da sohbete “sağlayıcı seç” yazıp Gemini anahtarını gir.'), { off: true });
+      throw Object.assign(new Error('Görsel üretilemedi: bu tarayıcıda WebGPU (ekran kartı erişimi) yok ve bağlı bir görsel modeli de yok, bu yüzden sahte görsel gönderilmedi. Seçenekler: güncel Chrome ya da Edge’de aç (görsel tarayıcının içinde üretilir, kurulum gerekmez); ya da Class’ı PC’de kendi yerel sunucusuyla (başlatıcı) açıp bir görsel modeli indir.'), { off: true });
     }
 
     const res = await hubGen.image({
@@ -457,10 +457,10 @@ export function registerCoreTools(tools) {
       const ext = r.blob.type === 'image/jpeg' ? 'jpg' : 'png';
       return { type: 'blob', mime: r.blob.type, filename: `${base}-duzenlendi.${ext}`, blob: r.blob, size: r.blob.size, note: describeEdits(req.ops), width: r.width, height: r.height };
     }
-    /* üretken düzenleme: yalnız yerel sunucu (ajan) */
+    /* üretken düzenleme: yalnız Class sunucusu */
     const server = await ctx.harnesses.pick('server');
-    if (!server) throw Object.assign(new Error('Bu düzenleme (arka plan, nesne silme / ekleme, tarz değiştirme) bir görsel modeli ister; bu cihazda yok, bu yüzden sahte sonuç gönderilmedi. Ajanla yapmak için Class’ı PC’de yerel sunucuyla aç ve bir görsel modeli (ör. SD-Turbo) indir. Modelsiz yapılabilenler: döndür, aynala, kırp, boyutlandır, parlaklık, kontrast, renk, siyah beyaz, sepya, bulanık, keskin; nesne ya da yazı silme, yazı değiştirme ve genişletme (yeri sen işaretlersin).'), { off: true });
-    ctx.onPhase?.('Ajan (yerel sunucu) fotoğrafı düzenliyor…');
+    if (!server) throw Object.assign(new Error('Bu düzenleme (arka plan, nesne silme / ekleme, tarz değiştirme) bir görsel modeli ister; bu cihazda yok, bu yüzden sahte sonuç gönderilmedi. Yapmak için Class’ı PC’de başlatıcıyla aç ve bir görsel modeli (ör. SD-Turbo) indir. Modelsiz yapılabilenler: döndür, aynala, kırp, boyutlandır, parlaklık, kontrast, renk, siyah beyaz, sepya, bulanık, keskin; nesne ya da yazı silme, yazı değiştirme ve genişletme (yeri sen işaretlersin).'), { off: true });
+    ctx.onPhase?.('Fotoğraf görsel modeliyle düzenleniyor…');
     /* model 512–768 px ile çalışır: fotoğraf önce küçültülür, kenarlar 64'ün katına yuvarlanır */
     const small = await editImage(file.file || file, [], { maxSide: 768, mime: 'image/png' });
     const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.onerror = () => rej(new Error('Fotoğraf okunamadı.')); fr.readAsDataURL(small.blob); });
@@ -477,13 +477,13 @@ export function registerCoreTools(tools) {
 
   tools.register('convert.media', async (input, ctx) => {
     const server = await ctx.harnesses.pick('server', 'api');
-    if (!server) throw new Error('Ses/video dönüştürme yerel sunucu ister. Tarayıcıda yalnızca metin, CSV/JSON, HTML ve görsel dönüşümleri çevrimdışı çalışır.');
+    if (!server) throw new Error('Ses/video dönüştürme Class sunucusu ister. Tarayıcıda yalnızca metin, CSV/JSON, HTML ve görsel dönüşümleri çevrimdışı çalışır.');
     const q = new URLSearchParams({ name: input.file?.name || input.filename || 'dosya', opts: JSON.stringify(input.options || {}) });
     const result = await server.fetchApi(`/api/convert/media?${q}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: input.file });
     return { type: 'url', mime: '', filename: result.name || 'output', url: result.url, size: result.size || 0 };
   });
 
-  /* Video ve Müzik ajanları: Stüdyo'daki üreticileri (yerel sunucu) çalıştırır; sonuç sohbette oynatıcı kartıyla görünür */
+  /* Video ve Müzik ajanları: Stüdyo'daki üreticileri (Class sunucusu) çalıştırır; sonuç sohbette oynatıcı kartıyla görünür */
   const cleanMediaPrompt = (raw) => String(raw || '')
     .replace(/^\s*(?:bana\s+|bir\s+)?(?:video|animasyon|klip|müzik|şarkı|melodi|beste|ses efekti)\s+(?:üret|oluştur|yap|çek|bestele|hazırla)\s*[:,-]?\s*/i, '')
     .replace(/\s+(?:videosu(?:nu)?|animasyonu(?:nu)?|klibi(?:ni)?|müziği(?:ni)?|şarkısı(?:nı)?|melodisi(?:ni)?|bestesi(?:ni)?)\s+(?:üret|oluştur|yap|çek|bestele|hazırla)\s*[.!]*$/i, '')
@@ -505,7 +505,7 @@ export function registerCoreTools(tools) {
     return { type: 'media', kind: 'audio', url: r.audio, filename: r.name || 'class-muzik.wav', prompt };
   });
 
-  /* Seslendirme: Ses stüdyosunun üreticisi (yerel sunucudaki Türkçe sesler ya da API TTS) → sohbette oynatıcı.
+  /* Seslendirme: Ses stüdyosunun üreticisi (Class sunucusundaki Türkçe sesler ya da bağlı sunucunun ses modeli) → sohbette oynatıcı.
      İkisi de yoksa tarayıcının kendi sesiyle okunur ve bu açıkça yazılır. */
   const plainText = (t) => String(t || '').replace(/\[(\d+)\]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[*_`#>|]/g, '').replace(/\s+/g, ' ').trim();
   tools.register('audio.speak', async (input, ctx) => {
@@ -521,16 +521,16 @@ export function registerCoreTools(tools) {
         if (r?.blob) return { type: 'media', kind: 'audio', blob: r.blob, filename: r.name || 'class-ses.mp3', prompt: r.text || text.slice(0, 120) };
       } catch (err) { if (ctx.signal?.aborted) throw err; }
     }
-    if (typeof speechSynthesis === 'undefined') throw new Error('Ses üretilemedi: yerel sunucu ya da API seslendirme modeli yok ve tarayıcı sesli okumayı desteklemiyor.');
+    if (typeof speechSynthesis === 'undefined') throw new Error('Ses üretilemedi: Class sunucusu ya da bağlı bir ses modeli yok ve tarayıcı sesli okumayı desteklemiyor.');
     speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = input.language || 'tr-TR';
     speechSynthesis.speak(utter);
-    return artifactText(`Tarayıcının kendi sesiyle okundu (yerel sunucu ya da API seslendirme modeli bağlı değil):\n\n${text}`, 'class-ses.txt');
+    return artifactText(`Tarayıcının kendi sesiyle okundu (Class sunucusu ya da bağlı bir ses modeli yok):\n\n${text}`, 'class-ses.txt');
   });
 
   tools.register('audio.transcribe', async (input, ctx) => {
-    if (!ctx.bridge?.transcribe) throw new Error('Yazıya dökme için Class yerel sunucusu gerekir.');
+    if (!ctx.bridge?.transcribe) throw new Error('Yazıya dökme için Class sunucusu gerekir.');
     const text = await ctx.bridge.transcribe(input.file, { language: input.language || 'auto', name: input.file?.name || 'ses.wav', onPhase: input.onPhase });
     return artifactText(text, 'class-yaziya-dokum.md');
   });
@@ -548,12 +548,12 @@ export function registerCoreTools(tools) {
       const rows = relevantRows(result?.results || result?.sources || [], topic); /* konu sözcükleri geçmeyen sayfa atılır */
       return { type: 'web', mime: '', filename: '', query, content: rows, text: rows.length ? `“${query}” için ${rows.length} web kaynağı` : `“${query}” için web’de sonuç yok.`, size: 0, via: 'server' };
     }
-    /* yerel sunucu yok: tarayıcıdan Vikipedi (CORS açık, anahtar gerekmez). Tüm web değil; bunu cevapta açıkça söyleriz. */
+    /* Class sunucusu yok: tarayıcıdan Vikipedi (CORS açık, anahtar gerekmez). Tüm web değil; bunu cevapta açıkça söyleriz. */
     const search = input.searchFn || (typeof globalThis.fetch === 'function' ? (q) => browserSearch(q, { signal: ctx.signal }) : null);
     if (search && input.browser !== false) {
       try {
         const rows = await search(query);
-        if (rows?.length) return { type: 'web', mime: '', filename: '', query, content: rows, text: `“${query}” için Vikipedi’de ${rows.length} kaynak (yerel sunucu yokken yalnız Vikipedi aranır)`, size: 0, via: 'wikipedia' };
+        if (rows?.length) return { type: 'web', mime: '', filename: '', query, content: rows, text: `“${query}” için Vikipedi’de ${rows.length} kaynak (Class sunucusu yokken yalnız Vikipedi aranır)`, size: 0, via: 'wikipedia' };
       } catch (err) { if (ctx.signal?.aborted) throw err; }
     }
     const local = retrieve(ctx, query, 5);
@@ -565,7 +565,7 @@ export function registerCoreTools(tools) {
     const search = input.search || {};
     const sources = (input.sources || search.content || []).filter((r) => r && (r.content || r.snippet)).slice(0, 6);
     const question = searchTerms(input.query || search.query || '');
-    const note = search.via === 'wikipedia' ? '\n\n_Yerel sunucu bağlı değil: tüm web yerine Vikipedi arandı._' : search.via === 'local' ? '\n\n_İnternete ulaşılamadı: yalnız defterdeki kaynaklara bakıldı._' : '';
+    const note = search.via === 'wikipedia' ? '\n\n_Class sunucusu bağlı değil: tüm web yerine Vikipedi arandı._' : search.via === 'local' ? '\n\n_İnternete ulaşılamadı: yalnız defterdeki kaynaklara bakıldı._' : '';
     const done = (text) => ({ type: 'web', mime: '', filename: '', content: sources, text: text + note, size: 0 });
     if (!sources.length) return done(sourceDigest(question, []));
     const isDemo = ctx.bridge?.engine?.kind === 'demo';

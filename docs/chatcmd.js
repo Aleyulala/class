@@ -68,7 +68,7 @@ export function keyIn(text, { card = false } = {}) {
   if (one.length >= 24 && ws.length < 5 && ws.every((w) => w.length > 3 && piece(w))) return { provider: '', value: one };
   return ws.some(opaque) ? { provider: '', value: '' } : null;
 }
-/** Anahtarı göstermeden iz bırakmak için: yalnız sağlayıcı adı, uzunluk yok, karakter yok. Bölünmüş ya da öneksiz anahtarda metnin bütünü gizlenir. */
+/** Anahtarı göstermeden iz bırakmak için: “[gizli anahtar]” yazılır; uzunluk yok, karakter yok. Bölünmüş ya da öneksiz anahtarda metnin bütünü gizlenir. */
 export function redactSecrets(t) {
   const s = String(t || ''), k = keyIn(s);
   if (k && (!k.value || !s.includes(k.value) || !findSecret(s))) return '[gizli anahtar]';
@@ -142,7 +142,8 @@ export function parseSettingCommand(text) {
   m = t.match(new RegExp(`^(?:sohbet\\s+)?model(?:i|imi)?\\s*(?:[:=]\\s*|\\s+)(\\S+)\\s+(?:yap|olsun|seç)${END}`, 'i'))
     || t.match(new RegExp(`^(?:sohbet\\s+)?model\\s*[:=]\\s*(\\S+)${END}`, 'i'));
   if (!ask && m) return nameOf(m[1]) ? { op: 'model', model: nameOf(m[1]) } : pick('chat', m[1]);
-  if (!ask && new RegExp(`^(?:sohbet\\s+)?model(?:i|imi|ini)?\\s+(?:seç|değiştir)${END}`, 'i').test(t)) return { op: 'pickModel', cat: 'chat' };
+  /* "model indir" de listeyi açar; hangi modelin ineceğini kullanıcı orada seçer */
+  if (!ask && /^(?:(?:bana|bir|yeni|baska|yerel|uygun|sohbet) )*model(?:i|imi|ini)? (?:sec|degistir|indir|yukle)(?:y?elim|y?eyim|mek istiyorum)?(?: lutfen)?$/.test(fold(t))) return { op: 'pickModel', cat: 'chat' };
   if (new RegExp(`^(?:ayarlar(?:ım)?(?:ı)?(?:\\s+(?:göster|neler|ne))?|ayarlarımı\\s+göster|hangi\\s+(?:model(?:i)?|sağlayıcı(?:yı)?|motoru?)\\s+kullanıyorum|şu\\s+an(?:ki)?\\s+(?:model|motor)\\s+ne|motor\\s+durumu|bağlı\\s+(?:model|motor)\\s+ne)${END}`, 'i').test(t)) return { op: 'show' };
   m = t.match(new RegExp(`^(?:sıcaklı(?:k|ğı)|temperature)\\s*(?:[:=]\\s*|\\s+)(\\d+(?:[.,]\\d+)?)(?:\\s+(?:yap|olsun))?${END}`, 'i'));
   if (m) return { op: 'temperature', value: clamp(num(m[1]), 0, 2) };

@@ -29,8 +29,8 @@ export function createBrowserChat(X) {
   const stick = () => { const b = box(); const near = b && b.scrollHeight - b.scrollTop - b.clientHeight < 240; return () => { if (near) b.scrollTop = b.scrollHeight; }; };
   async function api(path, body, signal) {
     const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : { signal });
-    if (r.status === 404) throw new Error('Yerel sunucu tarayıcı ajanını tanımıyor (eski sürüm). Class’ı güncelleyip yeniden başlat.');
-    if (!r.ok) throw new Error(`Yerel sunucu hata verdi (HTTP ${r.status}).`);
+    if (r.status === 404) throw new Error('Class sunucusu tarayıcı ajanını tanımıyor (eski sürüm). Class’ı güncelleyip yeniden başlat.');
+    if (!r.ok) throw new Error(`Class sunucusu hata verdi (HTTP ${r.status}).`);
     return r.json();
   }
   /** bu sohbette açık oturum: kapatılmamış en son sayfa mesajı */

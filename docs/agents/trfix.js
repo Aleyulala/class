@@ -1,6 +1,6 @@
 /* Komut sözcüklerinde Türkçe karakter onarımı (saf, DOM'suz; Node'da test edilir).
-   Telefonda çoğu kişi "gorsel ciz", "fotoyu siyah beyaz yap", "ozet cikar" diye yazar; yönlendirici kuralları ise
-   "görsel çiz" bekler. Bu modül yalnız yönlendirmede geçen sözcükleri (kök + bilinen ekler) onarır:
+   Telefonda çoğu kişi "gorsel ciz", "fotoyu siyah beyaz yap", "ozet cikar" diye yazar; komut kuralları ise
+   "görsel çiz" bekler. Bu modül yalnız komutlarda geçen sözcükleri (kök + bilinen ekler) onarır:
    - Sözlükte olmayan sözcüklere dokunmaz ("dondurma", özel adlar, konu sözcükleri olduğu gibi kalır).
    - Zaten Türkçe karakter içeren sözcüğe dokunmaz (kullanıcı Türkçe klavyeyle yazmış demektir).
    - Sık yazım hatalarını da düzeltir: "deistir" → "değiştir", "olsutur" → "oluştur".

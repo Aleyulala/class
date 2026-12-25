@@ -1,7 +1,5 @@
 /* Bilgisayardaki model sunucusu: Ollama, LM Studio ya da kendi ağındaki başka bir adres (OpenAI uyumlu).
    Burada adlar, varsayılan adresler ve çalışan modelin etiketi durur; bir adresin yerel olduğuna yalnız localonly.js karar verir. */
-import { isLocalBase } from './roles.js';
-export { isLocalBase }; /* tek tanım roles.js'te */
 
 /** Sunucu kartı ve sohbet komutları aynı listeyi kullanır. model: listede varsa önerilen */
 export const PROVIDER_PRESETS = [

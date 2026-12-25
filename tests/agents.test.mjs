@@ -101,7 +101,7 @@ test('perf araçları Rust olmadan da çalışır', async () => {
   assert.equal(hits.content.results[0].id, '1');
 });
 
-/* Sağlayıcı yokken çizim isteği artık sahte poster döndürmez (aşağıdaki testler); açık poster isteği çevrimdışı çalışır */
+/* Görsel modeli yokken çizim isteği sahte poster döndürmez (aşağıdaki testler); açık poster isteği çevrimdışı çalışır */
 test('görsel ajanı model ve sunucu olmadan açıkça istenen posteri üretir', async () => {
   const { agents } = setup();
   assert.equal(agents.match('gün batımında kağıt kayık posteri hazırla')?.pluginId, 'image.generate');
@@ -209,14 +209,15 @@ test('denetim kaydı aynı anda yazılan olaylarda da zinciri korur', async () =
   assert.equal((await audit.verify()).ok, false);
 });
 
-/* ---------- Görsel ajanı: sağlayıcı yoksa sahte görsel üretmez ---------- */
-test('görsel ajanı: sağlayıcı yokken "dağ resmi çiz" poster uydurmaz, ne gerektiğini söyleyen hata verir', async () => {
+/* ---------- Görsel ajanı: üretecek model yoksa sahte görsel üretmez ---------- */
+test('görsel ajanı: üretecek model yokken "dağ resmi çiz" poster uydurmaz, ne gerektiğini söyleyen hata verir', async () => {
   const { agents } = setup();
   const match = agents.match('dağ resmi çiz');
   assert.equal(match?.pluginId, 'image.generate');
   const job = await agents.run(match, { text: 'dağ resmi çiz' });
   assert.equal(job.status, 'failed');
-  assert.match(job.error, /yerel sunucu|API görsel modeli/i);
+  assert.match(job.error, /güncel Chrome ya da Edge/); assert.match(job.error, /bir görsel modeli indir/);
+  assert.doesNotMatch(job.error, /sağlayıcı|anahtar|API/i, 'çevrimiçi servis önerilmez');
   assert.ok(!(job.artifacts || []).length, 'sahte görsel artefaktı olmamalı');
 });
 

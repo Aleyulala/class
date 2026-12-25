@@ -389,7 +389,7 @@ async function readPdf(file) {
   return out;
 }
 /* Yerel sunucu Whisper: ses/video → yazı (gerekirse konuşma motorunu başlatır) */
-async function srvJSON(url, opt) { const r = await fetch(url, opt); const t = await r.text(); let j = {}; try { j = JSON.parse(t || '{}'); } catch { throw new Error('Yerel sunucu yok ya da geçersiz yanıt (Class’ı başlatıcıyla açın).'); } if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`); return j; }
+async function srvJSON(url, opt) { const r = await fetch(url, opt); const t = await r.text(); let j = {}; try { j = JSON.parse(t || '{}'); } catch { throw new Error('Class sunucusu yok ya da geçersiz yanıt verdi (Class’ı başlatıcıyla aç).'); } if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`); return j; }
 async function transcribe(blob, { language = 'auto', name = 'ses.wav', onPhase } = {}) {
   const H = window.defterHub;
   if ((await H?.gen?.route?.('stt')) === 'api') { onPhase?.('Yazıya dökülüyor…'); return H.gen.transcribe(blob, { language, name }); }
@@ -445,16 +445,15 @@ try {
 async function streamSSE(url, headers, body, { signal, onToken, onThink, onFinish, onAct }) {
   const res = await sendFit(`${url}|${body.model || ''}`, body, (b) => modelFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(b), signal }, b.model));
   if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status, model: body.model }); }
-  return readSSE(res, onToken, undefined, { onThink, onFinish, onAct });
+  return readSSE(res, onToken, { onThink, onFinish, onAct });
 }
-/** Yanıt gövdesi (SSE ya da JSON) → onToken; sunucu token sayısını bildirirse onUsage({ prompt_tokens, completion_tokens }) */
+/** Yanıt gövdesi (SSE ya da JSON) → onToken */
 /* onThink: akıl yürüten modellerin ayrı alandaki düşüncesi (reasoning_content / reasoning…), onFinish: bitiş nedeni ("length"…),
    onAct: herhangi bir bayt geldi (sunucunun ": ping" satırları dahil) — bekçi zaman aşımını buna göre sayar */
-async function readSSE(res, onToken, onUsage, { onThink, onFinish, onAct } = {}) {
+async function readSSE(res, onToken, { onThink, onFinish, onAct } = {}) {
   if (typeof res.body?.getReader !== 'function' || !/event-stream/i.test(res.headers.get('content-type') || '')) {
     const j = await res.json().catch((e) => { if (e?.name === 'SyntaxError') return {}; throw e; }); /* yarıda kopan gövde "boş cevap" sayılmasın */
     const bad = streamFault(j); if (bad) throw bad;
-    if (j?.usage) onUsage?.(j.usage);
     const c = j?.choices?.[0]; const th = reasoningOf(c?.message || c?.delta); if (th) onThink?.(th);
     const t = c?.message?.content ?? c?.delta?.content ?? c?.text ?? j?.content ?? j?.response ?? '';
     if (t) onToken(typeof t === 'string' ? t : '');
@@ -466,7 +465,7 @@ async function readSSE(res, onToken, onUsage, { onThink, onFinish, onAct } = {})
     const data = ev.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n').trim();
     if (!data) return false; if (data === '[DONE]') return (fin = true);
     try {
-      const j = JSON.parse(data); if ((fault = streamFault(j))) return true; if (streamEnd(j)) fin = true; if (j.usage) onUsage?.(j.usage); const c = j.choices?.[0];
+      const j = JSON.parse(data); if ((fault = streamFault(j))) return true; if (streamEnd(j)) fin = true; const c = j.choices?.[0];
       const th = reasoningOf(c?.delta || c?.message); if (th) onThink?.(th);
       const t = c?.delta?.content ?? c?.message?.content ?? c?.text ?? j.content ?? j.response ?? ''; if (t) { some = true; onToken(typeof t === 'string' ? t : ''); }
       if (c?.finish_reason) onFinish?.(c.finish_reason);
@@ -521,7 +520,7 @@ function hardStopWllama(w = engine.wllama) {
 
 /* Hata → sohbet mesajı: sunucunun ham İngilizce metni ya da kod yerine ne olduğu + ne yapılacağı (errtext.js);
    ham mesaj "Teknik ayrıntı" altında katlı durur. */
-const engineCtx = (e) => ({ kind: engine.kind, provider: engine.kind === 'openai' ? CFG.api.provider : '', base: engine.kind === 'openai' ? CFG.api.base : '', model: e?.model || (engine.kind === 'openai' ? CFG.api.model : '') });
+const engineCtx = (e) => ({ kind: engine.kind, provider: engine.kind === 'openai' ? CFG.api.provider : '', base: engine.kind === 'openai' ? CFG.api.base : '', model: e?.model || (engine.kind === 'openai' ? CFG.api.model : ''), key: CFG.api.key });
 function errInto(m, e, ctx = engineCtx(e)) {
   const x = explainError(e, ctx); m.err = true; m.text = errorMarkdown(x);
   if (x.detail) m.errDetail = x.detail; else delete m.errDetail;
@@ -1595,7 +1594,7 @@ function retryErr(m) {
   } catch (e) { console.warn('Yeniden deneme:', e); back(); }
   return true;
 }
-/* Komut balonunun yeniden denenmesi: komut, yazı kutusundan gönderilmiş gibi kendi yolundan geçer. Önceden doğrudan ajan yönlendiricisine
+/* Komut balonunun yeniden denenmesi: komut, yazı kutusundan gönderilmiş gibi kendi yolundan geçer. Önceden doğrudan ajan eşleştiricisine
    veriliyordu; "sohbeti sıkıştır", "çevir: …" gibi komutlar orada tanınmadığından modele soru diye gidiyordu (çeviri ajanına verilen metin
    sohbet modeline). Düğmeyle başlatılan Stüdyo işleri (balonda araç adı yazar) doğrudan çalışır. Kutudaki yarım
    yazı ve bekleyen ekler komuta karışmaz: yazı, komut kutudan alınınca; ekler, iş bitince geri gelir. */
@@ -1832,7 +1831,7 @@ function attachCmd(said) {
 function renderPending() { const box = $('#attList'); box.replaceChildren(...pending.map((f, i) => attCard(f, () => { if (f.url) URL.revokeObjectURL(f.url); pending.splice(i, 1); renderPending(); }, () => openVitrin(pending.map((p, j) => ({ key: 'pend|' + j, blob: p.file, name: p.name, title: p.name })), i)))); box.hidden = !pending.length; }
 /* Sohbet ekleri Kaynaklar paneliyle aynı dosyaları okur (belge, kod, PDF, ses/video → Whisper).
    Görseller ancak görüntü girişi doğrulanmış bir modele gider; yoksa bu açıkça yazılır. */
-const visionKey = () => (engine.kind === 'openai' ? `openai:${CFG.api.model || 'API modeli'}` : '');
+const visionKey = () => (engine.kind === 'openai' ? `openai:${CFG.api.model}` : '');
 const localSees = () => { try { return engine.kind === 'wllama' && !!engine.wllama?.supportInputModality?.('image'); } catch { return false; } };
 const visionOk = () => { if (localSees()) return true; try { const k = visionKey(); return !!(k && JSON.parse(localStorage.getItem('class-model-verified') || '{}')[k]?.image); } catch { return false; } };
 const isImageFile = (f) => /^image\//.test(f.type || '') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name || '');
@@ -2504,7 +2503,7 @@ function buildChatMessages(question, { voice, fileCtx, raw = question } = {}) {
   const files = fileCtx ? `\n\nKULLANICININ BU MESAJLA EKLEDİĞİ DOSYALAR (türü dosyanın kendi baytlarından tanındı, uzantıdan değil):\n${fileCtx}\nKullanıcı "bu dosya", "bunu", "ekteki" derse bu dosyaları kastediyor. İçeriği verilmeyen dosyanın içeriğini uydurma; yalnız türünü ve bilinenleri söyle.` : '';
   /* Sıra önemli: sistem notu bağlama sığmazsa sondan kırpılır (fitSystem, fitMessages). Bu yüzden çalışma kuralları, sohbet özeti,
      kullanıcının kendi talimatı ve hafıza başta durur; uzun kaynak parçaları en sonda (önceden talimat ve hafıza sonda kalıp kırpılabiliyordu). */
-  const extra = rulesFor({ kind: engine.kind, nctx: engine.nctx, local: engine.kind === 'openai' }) + summaryNote(ctxSummary())
+  const extra = rulesFor(engine) + summaryNote(ctxSummary())
     + (CFG.sys.trim() ? `\n\nKullanıcının ek talimatı: ${CFG.sys.trim().slice(0, 1200)}` : '') + (window.defterJarvis?.memoryText?.() || '') + (voice ? VOICE_HINT : '') + files;
   if (!on.length) return { messages: [{ role: 'system', content: 'Yardımsever bir asistansın. Türkçe, kısa ve net cevap ver.' + hint + extra }, ...hist, { role: 'user', content: question }], cites: [] };
   const histChars = hist.reduce((n, h) => n + h.content.length, 0);
@@ -3038,7 +3037,7 @@ const presetLabel = (p) => p.name.replace(/\s*\(.*\)$/, '');
 /* kartlarda kısa ad ve katalogdaki boyut: "Gemma 3 270M" · "≈240 MB" */
 const presetShort = (p) => presetLabel(p).replace(/ IT\b/, ''), presetSize = (p) => (p.note.match(/≈[\d.,]+\s*[MG]B/g) || []).join(' + ');
 /* önerilen: bu cihazda hazır olan; yoksa telefonda / düşük bellekte en küçüğü, bilgisayarda 1B */
-const bestPreset = () => PRESETS.find((p) => !p.vision && presetCached(p)) || PRESETS[MOBILE ? 0 : 1];
+const FIRST_PRESET = PRESETS[MOBILE ? 0 : 1], bestPreset = () => PRESETS.find((p) => !p.vision && presetCached(p)) || FIRST_PRESET;
 const presetDl = () => DLQ.list().find((j) => j.meta?.preset && ['queued', 'downloading'].includes(j.state));
 /** Yazılan model adı ("gemma 1b", "270m olanı indir") → hazır model · birden çoğuna uyuyorsa 'many' · yoksa null */
 function presetByText(t) {
@@ -3143,6 +3142,8 @@ async function onSend() {
   if (t && !pending.length && window.defterModels?.inChat?.()) { /* açık model listesi: numara, ad, "sen seç"; tanımadığı söz listeyi açan karta kalır. İlk açılışta "şimdi değil" yalnız listeyi değil soruyu da kapatır */
     const r = onbAlive() && /^(şimdi değil|(daha )?sonra)\W*$/i.test(t) ? '' : await window.defterModels.answer(t); if (r) { clearQ(); userSaid(t); classSay(r, 'Model'); return; }
     if (!/^\d+$/.test(t) && stepAnswer(t, true)) { clearQ(); return; }
+    const id = isQuestion(t) ? '' : providerName(t); /* listede yalnız ad yazıldı: "ollama" sunucu kartını açar, "gemini" kısa cevap alır */
+    if (id && id !== 'hf') { clearQ(); if (presetOf(id)) serverCard({ said: t, id }); else { userSaid(t); classSay(NO_CLOUD, 'Model'); } return; }
   }
   if (t && !pending.length) { const sc = shortcutFind(await scList(), t); if (sc) { toast(`Kısayol: “${sc.name}” → ${sc.cmd}`); t = sc.cmd; } } /* kısayol: kısa ad → uzun komut */
   /* Tarayıcı ajanı (agent-browser): "tarayıcıda aç example.com", "e3’e tıkla", "e2’ye Ayşe yaz", "ekran görüntüsü al"… doğrudan;
@@ -3461,7 +3462,7 @@ function mtAskNone(job, from, to, plan) {
     who: [`${pairLabel(from, to)}`, ...plan.notes].join(' · '),
     opts: [
       ...(dl ? [{ label: 'Çeviri modelini indir ve çevir', rec: true, sub: `${MT_MODEL.name} · 200 dil · büyük bir dosya (yüzlerce MB), bir kez iner, sonra internetsiz · metnin hiçbir yere gitmez`, say: ['indir', 'evet', 'tamam'], run: () => { card.chose('Çeviri modelini indir ve çevir'); card.drop(); return run(); } }] : []),
-      { label: 'Yerel sohbet modeli seç', rec: !dl, sub: 'Cihazında çalışan model (GGUF) ya da Ollama / LM Studio · metin dışarı çıkmaz', say: ['yerel', 'ajan', 'model sec'], run: () => { card.end('Yerel model listesi açıldı. Modeli seçince isteğini yeniden yaz; çeviri cihazında yapılır.'); window.defterModels?.open('chat', { task: 'çeviri', side: 'local' }); } },
+      { label: 'Yerel sohbet modeli seç', rec: !dl, sub: 'Cihazında çalışan model (GGUF) ya da Ollama / LM Studio · metin dışarı çıkmaz', say: ['yerel', 'ajan', 'model sec'], run: () => { card.end('Yerel model listesi açıldı. Modeli seçince isteğini yeniden yaz; çeviri cihazında yapılır.'); window.defterModels?.open('chat', { task: 'Çeviri' }); } },
       ...(mtPref() !== 'auto' ? [{ label: 'Motoru otomatiğe al', sub: 'Hazır olan çevirmen kullanılır: tarayıcı, çeviri modeli, yerel model', say: ['otomatik'], run: () => { CFG.mt = 'auto'; saveCfg(); card.end('Çeviri motoru: **otomatik**. İsteğini yeniden yaz.'); } }] : []),
     ],
     tip: dl ? 'Wi-Fi önerilir. İndirme sürerken Durdur’a basabilirsin. Chrome 138 ve üstü (bilgisayar) kendi çevirmeniyle de cihazda çevirir.' : 'Chrome 138 ve üstü (bilgisayar) kendi çevirmeniyle model indirmeden cihazda çevirir.',
@@ -4662,7 +4663,7 @@ function findSources(topic, raw) {
     let srv = false; try { srv = !!(await window.defterHub?.server?.())?.ok; } catch {}
     const rows = await G.web(q, set, signal);
     const m = G.webMsg(q, rows); const meta = rows.meta; const shownQ = meta?.query || q;
-    let where = srv ? '' : '\n\n_Yerel sunucu bağlı değil: tüm web yerine Vikipedi’de arandı._';
+    let where = srv ? '' : '\n\n_Class sunucusu bağlı değil: tüm web yerine Vikipedi’de arandı._';
     if (meta) {
       const hidden = meta.channels.filter((c) => c.found > c.shown).reduce((n, c) => n + c.found - c.shown, 0);
       if (rows.some((r) => r.third)) where += '\n\n_Bazı sayfaları Class’ın kendi okuyucusu açamadı; üçüncü taraf yedek okuyucuyla okundu (sonucun altında yazıyor). Kapatmak için: “yedek okuyucuları kapat”._';
@@ -4687,7 +4688,7 @@ function reachCmd(ri, raw) {
     let srv = false; try { srv = !!(await window.defterHub?.server?.())?.ok; } catch {}
     if (!srv) return { text: 'Kaynak kanalları Class’ın **yerel sunucusunda** çalışır. Sunucu bağlı değilken “kaynak bul” yalnız Vikipedi’de arar (tarayıcıdan). Class’ı bilgisayarda başlatıcıyla açınca GitHub, arXiv, Hacker News, Reddit, YouTube ve tüm web de aranır.' };
     let j = null; try { const r = await fetch('/api/reach/channels'); if (r.ok) j = await r.json(); } catch {}
-    if (!j?.channels) return { text: 'Yerel sunucu kaynak kanallarını tanımıyor (eski sürüm). Class’ı güncelleyip yeniden başlat; o zamana kadar yalnız tek yoldan (DuckDuckGo) aranır.' };
+    if (!j?.channels) return { text: 'Class sunucusu kaynak kanallarını tanımıyor (eski sürüm). Class’ı güncelleyip yeniden başlat; o zamana kadar yalnız tek yoldan (DuckDuckGo) aranır.' };
     const on = (G?.reachThird?.() ?? true) && j.thirdParty !== false;
     const rows = j.channels.map((c) => `- **${c.label}**${c.ready ? '' : ' _(eksik)_'} — arama: ${c.searchLabels.join(' → ')} · okuma: ${c.readLabels.join(' → ')}${c.note ? `\n  _${c.note}_` : ''}`);
     return { text: `**Kaynak kanalları** · her site için yollar sırayla denenir, biri olmazsa sıradakine geçilir.\n\n${rows.join('\n')}\n\n`
@@ -4702,8 +4703,8 @@ function reachCmd(ri, raw) {
 const M3D_NO_SERVER = '3D model için Class’ın yerel sunucusu gerekiyor: modeli bilgisayarındaki Blender motoru (sand3d) kurar, bu iş tarayıcıda ya da telefonda yapılamaz. Class’ı bilgisayarda başlatıcıyla aç, sonra yeniden iste.';
 async function m3dJson(path, body, signal) {
   const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : { signal });
-  if (r.status === 404) throw Object.assign(new Error('Yerel sunucu 3D modeli tanımıyor (eski sürüm). Class’ı güncelleyip yeniden başlat.'), { old: true });
-  if (!r.ok) throw new Error(`Yerel sunucu hata verdi (HTTP ${r.status}).`);
+  if (r.status === 404) throw Object.assign(new Error('Class sunucusu 3D modeli tanımıyor (eski sürüm). Class’ı güncelleyip yeniden başlat.'), { old: true });
+  if (!r.ok) throw new Error(`Class sunucusu hata verdi (HTTP ${r.status}).`);
   return r.json();
 }
 function make3D(subject, raw) {
@@ -5215,7 +5216,7 @@ function askAgentCard(t, plan) {
     stage = 'need'; card.chose('');
     const p = !text || capabilityNote().blocked ? null : kind === 'vision' ? (MOBILE ? null : PRESETS.find((x) => x.vision)) : bestPreset(), here = presetCached(p);
     offer = p ? { run: () => get(p), here } : kind === 'image' && st?.how === 'webimg' ? { run: getImage } : null;
-    const other = { label: offer ? 'Başka model seç' : 'Model seç', rec: !offer && text, say: ['model sec', 'baska', 'baska model', 'modeller'], run: list };
+    const other = { label: offer ? 'Başka model seç' : 'Model seç', rec: !offer && text, say: ['model sec', 'model indir', 'baska', 'baska model', 'modeller'], run: list };
     card.ask({ cancel: false, title: offer || text ? 'Bu iş için model yok' : 'Class sunucusu bağlı değil', short: 'Model',
       who: text ? (offer ? 'Bu cihaza uygun olanı önerdim; model açılınca iş kendiliğinden başlar.' : 'Bir model seç; açılınca iş kendiliğinden başlar.') : offer ? 'Görseller bu tarayıcıda üretilir; model inince iş kendiliğinden başlar.' : 'Bu iş bilgisayarındaki Class sunucusuyla yapılır: Class’ı başlatıcıyla (windows.bat / linux.sh / mac.sh) aç, sonra yeniden dene.',
       opts: [p ? { label: `${presetShort(p)} ${here ? 'aç' : 'indir'}`, rec: true, sub: here ? 'Bu cihazda hazır' : `${presetSize(p)} · bir kez iner, sonra internetsiz çalışır`, say: ['indir', 'indir ve basla'], run: offer.run }
@@ -6002,8 +6003,8 @@ async function richAsk(messages, { signal, onToken, onWait, ...opts }) {
   } catch (e) { throw late && !signal?.aborted ? Object.assign(new Error(late), { late: true }) : e; }
   finally { clearInterval(tick); document.removeEventListener('visibilitychange', away); signal?.removeEventListener('abort', off); }
 }
-/* Başka biçimle yeniden denemek yalnız biçim yüzünden düşen istekte işe yarar; anahtar, izin ve bağlantı hatası aynı sonucu verir */
-const richRetry = (e) => !e.late && !['key', 'quota', 'credit', 'perm', 'region', 'network', 'aborted'].includes(errorKind(e));
+/* Başka biçimle yeniden denemek yalnız biçim yüzünden düşen istekte işe yarar; anahtar, meşgul ve bağlantı hatası aynı sonucu verir */
+const richRetry = (e) => !e.late && !['far', 'key', 'busy', 'network', 'aborted'].includes(errorKind(e));
 /* İleti sohbete olduğu gibi yazılır (makeRich ve araç yolu chatTask): ne oldu, ne yapmalı. Ham hata "Teknik ayrıntı"da durur. */
 function richErr(type, e) {
   const m = { text: e?.late ? e.message : '' };
@@ -6419,10 +6420,9 @@ async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
 window.defterApp = { chatBox: () => chatScr(), pickProvider: () => { if (!nb) return false; serverCard(); return true; }, modelPickCard, onboard: { start: (o) => startOnboarding(o), alive: () => onbAlive() }, askInstall, onModelLoad: (f) => { dlSubs.add(f); return () => dlSubs.delete(f); }, downloads: { add: (id, o) => downloadPreset(id, o), use: (id) => usePreset(id), cancel: (jid) => DLQ.cancel(jid), get: (jid) => DLQ.get(jid), list: () => DLQ.list(), on: (f) => DLQ.on(f), whenDone: (jid) => DLQ.whenDone(jid), cached: (force) => cachedModelMap(force), presetCached: (id) => presetCached(PRESETS.find((x) => x.id === id)), job: presetJob, webImage: { add: (o) => downloadWebImage(o), use: () => useWebImage(), cached: () => webImgCached(), job: WEBIMG_JOB } }, noteText,
-  /* Model listesindeki "Bağla": o sunucunun kartı açılır; bulut adı yalnız kısa bir cevap alır */
-  connectProvider: (id) => { if (!nb) return false; setTab('chat'); if (presetOf(id)) serverCard({ id }); else classSay(NO_CLOUD, 'Ayarlar'); return true; },
+  linked: { ask: () => askServer(CFG.api, 8000), why: (r) => srvWhy(CFG.api, r), use: (id) => useServer({ ...CFG.api, model: id }) }, /* model listesi: bağlı sunucunun modelleri */
   /* room: kart ya da cevap sohbette görünecek (defter açık değilse Genel sohbet açılır). general: ana sayfadaki "Genel sohbet" düğmesi */
   room: cardRoom, general: async () => { const n = await generalNb(); await openNb(n.id); if (nb?.id === n.id && !matchMedia('(pointer: coarse)').matches) q.focus({ preventScroll: true }); },
-  chatTask, chatFiles, newChat, compact: { run: (o) => compactChat(o), intent: compactIntent, summary: () => ctxSummary(), folded: () => foldOld && lastSumIndex(chat) > 0, lastFit: () => lastFit, lastRun: () => lastRun }, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, appOp, openNote: (id) => { const n = notes.find((x) => x.id === id); if (n) openNote(n); return !!n; }, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, settingsChat, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
+  chatTask, chatFiles, newChat, compact: { run: (o) => compactChat(o), intent: compactIntent, summary: () => ctxSummary(), folded: () => foldOld && lastSumIndex(chat) > 0, lastFit: () => lastFit, lastRun: () => lastRun }, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, appOp, openNote: (id) => { const n = notes.find((x) => x.id === id); if (n) openNote(n); return !!n; }, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, firstPreset: FIRST_PRESET, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, settingsChat, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));
 setTimeout(gcAtts, 8000);

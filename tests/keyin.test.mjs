@@ -37,6 +37,17 @@ test('öneki tanınmayan anahtar: tek başına yazılınca anahtar sayılır; ka
   assert.deepEqual(keyIn(`anahtarım ${RAW}`, { card: true }), { provider: '', value: '' });
 });
 
+test('anahtar nerede geçerse geçsin yakalanır ve silinir: komut satırı, ayar dosyası, adres, kod, uzun yazı, görünmez karakter', () => {
+  const uzun = 'Fotosentez bitkilerin ışıkla besin üretmesidir. '.repeat(20), IZ = /AIza|gsk_|sk-|xai-|hf_/;
+  const S = [[`export GEMINI_API_KEY=${GEM}`, 'export GEMINI_API_KEY=[gizli anahtar]'], [`{"apiKey":"${GROQ}"}`, '{"apiKey":"[gizli anahtar]"}'], [`https://ornek.com/v1/models?key=${GEM}`, 'https://ornek.com/v1/models?key=[gizli anahtar]'],
+    [`Authorization: Bearer ${OR}`, 'Authorization: Bearer [gizli anahtar]'], [`const key = '${GEM}';`, "const key = '[gizli anahtar]';"], [`${GEM} ve ${GROQ}`, '[gizli anahtar] ve [gizli anahtar]'], [`${uzun}${GEM} ${uzun}`, `${uzun}[gizli anahtar] ${uzun}`],
+    [`anahtarım AI\u200bza${GEM.slice(4)} tamam mı`, '[gizli anahtar]']];
+  for (const [s, out] of S) { assert.equal(P(s)?.op, 'secret', s.slice(0, 60)); assert.equal(R(s), out); assert.doesNotMatch(R(s), IZ); }
+  for (const [k, id] of [['sk-svcacct-' + 'Zx9'.repeat(10), 'openai'], ['sk-ant-api03-' + 'aB3_'.repeat(9), 'anthropic'], ['xai-' + 'q7W'.repeat(12), 'xai'], ['hf_' + 'aB3'.repeat(11), 'hf']]) {
+    assert.deepEqual(keyIn(k), { provider: id, value: k }); assert.deepEqual(keyIn(k, { card: true }), { provider: id, value: k }); assert.equal(R(`şunu dene: ${k}`), 'şunu dene: [gizli anahtar]');
+  }
+});
+
 test('sıradan yazı anahtar değildir (kart beklerken de sohbete gider)', () => {
   for (const s of ['2024 yılında dünya nüfusu ne kadardı?', 'gemini-3.5-flash-lite modeli nasıl?', 'gpt-4o-mini-2024-07-18 iyi mi', 'sk-learn nedir?', 'hf_hub_download ne işe yarar?', 'iPhone15 ile GalaxyS24 karşılaştır', 'IMG_20240506_123456.jpg dosyasını özetle', 'https://aistudio.google.com/apikey nedir', 'AIza kısa', 'merhaba', '3b1f0c9e8d7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c', '123e4567-e89b-12d3-a456-426614174000']) {
     assert.equal(keyIn(s), null, s); assert.equal(R(s), s);

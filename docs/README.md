@@ -79,7 +79,7 @@ Listedeki dosya adları Hugging Face'teki depolara işaret eder; bir ad değişm
 - **Çok çekirdekli mod:** GitHub Pages `COOP/COEP` başlığı gönderemediği için `coi-sw.js` (service worker) bu başlıkları ekler; sayfa ilk açılışta bir kez yenilenir.
 - **WebGPU:** Chrome / Edge (yeni sürümler). Ekran kartı seçeneği kapatılırsa yalnızca işlemci kullanılır (yavaştır).
 - **Bağlam:** Varsayılan 4096 token. Kaynaklar uzunsa soruyla en alakalı parçalar (BM25 araması) modele verilir; Stüdyo düğmeleri her kaynağı baştan kısaltır.
-- **Kalite:** 3B–7B yerel modeller Gemini gibi büyük bulut modelleri kadar iyi değildir; atıfları kontrol et.
+- **Kalite:** 3B–7B yerel modeller yanılabilir; atıfları kontrol et.
 - **Görsel, ses, müzik, video üretimi, yazıya dökme ve web araştırması** yerel sunucu gerektirir (aşağıda *Stüdyolar*). GitHub Pages sürümünde bu paneller “yerel sunucuyla açın” bilgisini gösterir; sohbet, kaynaklar ve Stüdyo çıktıları sunucusuz çalışır.
 - Tarayıcı verilerini temizlersen kaynaklar, notlar ve indirilen modeller silinir. Ayarlar > Veri > **Klasör seç** ile Windows/Linux/Android Chrome/Edge’de istediğin klasörü kalıcı alan yapabilirsin (klasör tanıtıcısı IndexedDB’de saklanır, yazma izni istenir, tarayıcıdan kalıcılık istenir). iOS Safari ve Firefox keyfi klasör seçemez; **OPFS kullan** ile tarayıcıya ait kalıcı alana geçilir. Seçili alana `class-yedek.json` yazılır; **Klasöre yedekle** / **Klasörden yedeği yükle** ile geri alınır.
 - **Blogger / başka site:** `docs/` statik klasörü taşınabilir; giriş için tek kapsayıcı ve `app.js` yeterlidir. Arayüz metinleri ve ajan tetikleyicileri düz Türkçe olduğundan çeviri doğrudan yapılabilir; yerel sunucu uçları yoksa tarayıcı içi yedekler devreye girer.
@@ -90,13 +90,13 @@ Listedeki dosya adları Hugging Face'teki depolara işaret eder; bir ad değişm
 
 ## Ayarlar ve yapay zekâ motorları (v24)
 
-Sağ üstteki dişli **Ayarlar** panelini açar. İlk açılışta kısa bir **Kurulum** sihirbazı (görünüm → cihaz kontrolü → motor seçimi) çıkar; Ayarlar > Hakkında'dan yeniden başlatılabilir.
+Sağ üstteki dişli **Ayarlar** panelini açar. İlk açılışta tek bir kart cihazına uygun modeli boyutuyla önerir: **İndir ve başla**, **Başka model seç**, **Bilgisayarımdaki Ollama / LM Studio** ya da **Şimdi değil**. Ayarlar > Hakkında > **Kurulumu yeniden başlat** ile yeniden çıkar.
 
 | Motor | Nasıl | Not |
 |---|---|---|
 | Tarayıcıda model | Ayarlar > Motor > *Model seç ve yükle* | İnternetsiz; model bir kez indirilir (WebAssembly / WebGPU). |
-| Yerel sunucu | Class'ı `windows.bat` / `linux.sh` / `mac.sh` ile aç → *Sunucuya bağlan* | Sunucunun llama.cpp motorunu (GPU) kullanır; `app/llm-models` içindeki `.gguf` modelleri listeler. Yalnızca aynı kaynaktan (localhost) çalışır. |
-| OpenAI uyumlu API | Adres + (isteğe bağlı) anahtar + model | LM Studio `http://localhost:1234/v1`, Ollama `http://localhost:11434/v1` (`OLLAMA_ORIGINS` ile), OpenRouter vb. Anahtar yalnızca bu tarayıcıda saklanır. |
+| Class sunucusu | Class'ı `windows.bat` / `linux.sh` / `mac.sh` ile aç → Ayarlar > Motor > *Class sunucusu* | Sunucunun llama.cpp motorunu (GPU) kullanır; `app/llm-models` içindeki `.gguf` modelleri listeler. Yalnızca aynı kaynaktan (localhost) çalışır. |
+| Bilgisayarındaki sunucu | “sunucu seç” yaz ya da Ayarlar > Motor > *Bilgisayarındaki sunucu* | Ollama `http://localhost:11434/v1` (`OLLAMA_ORIGINS` ile), LM Studio `http://localhost:1234/v1` ya da kendi ağındaki bir adres. İnternetteki adresler kabul edilmez. Sunucu anahtar istiyorsa yalnızca bu tarayıcıda saklanır. |
 
 Diğer ayarlar: tema ve tema rengi, yazı/arayüz boyutu, animasyonlar, ayna (RTL), sıcaklık, en uzun cevap, bağlam, ek sistem talimatı, Enter ile gönder, depolama kullanımı, kalıcı depolama (klasör seçimi / OPFS), **yedeği indir / yükle (.json)**, tüm verileri sil, cihaz tanılama.
 
