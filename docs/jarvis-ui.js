@@ -249,15 +249,15 @@ async function runPlan(steps, { voice = false, said = '', by = '', onStep } = {}
 
 /* ---------- görünüm ---------- */
 const css = document.createElement('style');
-css.textContent = `#jvBox{position:fixed;right:12px;bottom:150px;z-index:60;display:flex;gap:10px;align-items:center;max-width:min(420px,calc(100vw - 24px));padding:8px;border-radius:12px;background:var(--btn,#2a2a2a);color:inherit;box-shadow:0 6px 24px rgba(0,0,0,.28)}
-#jvBox video{width:112px;height:63px;object-fit:cover;border-radius:8px;background:#000;flex:none}
+css.textContent = `#jvBox{position:fixed;right:12px;bottom:150px;z-index:60;display:flex;gap:10px;align-items:center;max-width:min(420px,calc(100vw - 24px));padding:8px;border-radius:4px;background:var(--btn,#2a2a2a);color:inherit;box-shadow:0 6px 24px rgba(0,0,0,.28)}
+#jvBox video{width:112px;height:63px;object-fit:cover;border-radius:4px;background:#000;flex:none}
 #jvBox .jvInfo{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;font-size:13px}
 #jvBox .jvInfo b{display:flex;align-items:center;gap:6px;font-weight:600}
 #jvBox .jvS{opacity:.75;line-height:1.3}
 #jvBox .jvDot{width:8px;height:8px;border-radius:50%;background:#d93025;flex:none;animation:vcPulse 1.4s ease-in-out infinite}
 #jvBox .jvBtns{display:flex;flex-direction:column;gap:6px}
 .todoList{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
-.todoList label{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:10px;cursor:pointer}
+.todoList label{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:4px;cursor:pointer}
 .todoList label:hover{background:var(--btn,rgba(127,127,127,.12))}
 .todoList input{margin-top:3px;width:18px;height:18px;flex:none;accent-color:currentColor}
 .todoList .todoN{opacity:.55;min-width:1.6em}

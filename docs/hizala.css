@@ -10,10 +10,10 @@
 @media (min-width:896px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
   .top{padding-left:20px!important;padding-right:15px!important}
   .top .tl{gap:0}
-  .top #menuBtn,.top #backBtn{width:30px;height:30px;min-width:30px;border-radius:10px} /* v2.1.23: düğmeler “Yeni not defteri” gibi köşeli */
+  .top #menuBtn,.top #backBtn{width:30px;height:30px;min-width:30px;border-radius:4px} /* v2.1.23: düğmeler “Yeni not defteri” gibi köşeli */
   .top #menuBtn svg,.top #backBtn svg{width:16px;height:16px}
   .top .tr{gap:4px}
-  .top .tr>.ib,.top .tr>button.ib{width:30px;height:30px;min-width:30px;border-radius:10px}
+  .top .tr>.ib,.top .tr>button.ib{width:30px;height:30px;min-width:30px;border-radius:4px}
   .top .tr .ib svg{width:18px;height:18px}
 }
 
@@ -35,7 +35,7 @@
 /* Etiketler: tek satır yatay kaydırma + başlıkta çizgi göstergeler (Saved .lbL + .car-nav) */
 #homeTags.lbL{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth;padding-bottom:4px;cursor:grab}
 #homeTags.lbL::-webkit-scrollbar{display:none}
-#homeTags .lbPill{flex:none;height:36px;align-items:center;padding:0 12px;border-radius:12px;border:0;background:color-mix(in srgb,var(--tx) 7%,transparent);color:var(--tx);font-size:13px;font-weight:500}
+#homeTags .lbPill{flex:none;height:36px;align-items:center;padding:0 12px;border-radius:4px;border:0;background:color-mix(in srgb,var(--tx) 7%,transparent);color:var(--tx);font-size:13px;font-weight:500}
 #homeTags .lbPill small{font-size:12px;opacity:1;color:var(--mu)}
 #homeTags .lbPill:hover,#homeTags .lbPill:focus-visible{background:color-mix(in srgb,var(--tx) 12%,transparent);color:var(--tx);border-color:transparent}
 .nsWTitle.hasCar{display:flex;align-items:center}

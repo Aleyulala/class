@@ -175,7 +175,7 @@ const setTheme = (t) => { try { localStorage.setItem('defter-theme', t); } catch
 applyTheme(getTheme());
 try { if (localStorage.getItem('class-dir') === 'rtl') document.documentElement.dir = 'rtl'; } catch {}
 
-let openMenu = null;
+let openMenu = null, inPlace = false; /* inPlace: “Diğer…” / “Geri” — pencere kapanıp açılmaz, içi değişir */
 function closeMenu() { document.querySelector('.menuScrim')?.remove(); if (openMenu) { openMenu.el.remove(); openMenu.anchor.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', openMenu.out, true); document.removeEventListener('keydown', openMenu.key, true); openMenu = null; } }
 function showMenu(anchor, items, { align = 'right', title, body } = {}) {
   const same = openMenu && openMenu.anchor === anchor; closeMenu(); if (same) return;
@@ -185,10 +185,10 @@ function showMenu(anchor, items, { align = 'right', title, body } = {}) {
     if (it === '-') { m.append(el('hr')); return; }
     const b = el('button', { type: 'button', role: 'menuitem', className: it.danger ? 'danger' : '' }, el('span', { className: 'mi', innerHTML: it.icon ? IC[it.icon] : '' }), el('span', { className: 'ml' }, it.label, it.sub ? el('small', { textContent: it.sub }) : ''), it.check ? el('span', { className: 'mc', innerHTML: IC.check }) : '');
     if (it.disabled) b.disabled = true;
-    b.onclick = () => { closeMenu(); anchor.focus({ preventScroll: true }); it.run(); }; m.append(b); /* klavyeyle gezinen kaldığı yerden devam eder; odağı kendisi taşıyan iş (Bu sohbette ara) sonra çalışır */
+    b.onclick = () => { closeMenu(); anchor.focus({ preventScroll: true }); inPlace = !!it.page; try { it.run(); } finally { inPlace = false; } }; m.append(b); /* klavyeyle gezinen kaldığı yerden devam eder; odağı kendisi taşıyan iş (Bu sohbette ara) sonra çalışır */
   });
   if (body) m.append(body);
-  const scrim = el('div', { className: 'menuScrim', onclick: closeMenu });
+  const scrim = el('div', { className: 'menuScrim', onclick: closeMenu }); if (inPlace) for (const e of [scrim, m]) e.classList.add('stay');
   document.body.append(scrim, m);
   anchor.setAttribute('aria-expanded', 'true');
   const out = (e) => { if (!m.contains(e.target) && !anchor.contains(e.target)) closeMenu(); };
@@ -992,7 +992,7 @@ const noteEnd = () => {
 };
 function toEnd() { const b = chatScr(); b.scrollTop = b.scrollHeight; atEnd = true; off = false; }
 /* "En alta in": sohbette yukarıdayken yazı kutusunun üstünde çıkar; altta cevap yazılıyorsa noktası yanar */
-const endBtn = el('button', { type: 'button', id: 'endBtn', className: 'pu-ib', title: 'En alta in', 'aria-label': 'En alta in', hidden: true, innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>', onclick: () => { toEnd(); endSync(); } });
+const endBtn = el('button', { type: 'button', id: 'endBtn', className: 'pu-ib', title: 'En alta in', ariaLabel: 'En alta in', hidden: true, innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>', onclick: (e) => { toEnd(); endSync(); if (!e.detail && !matchMedia('(pointer: coarse)').matches) $('#q').focus({ preventScroll: true }); } }); /* klavyeyle (Enter) basılınca düğme gizlenir: odak kaybolmasın, kutuya geçsin */
 const endSync = (b = chatScr()) => { const far = pane === 'chat' && gap(b) > 320; endBtn.hidden = !far; endBtn.classList.toggle('new', far && chat.some((m) => m.live)); };
 endBtn.onmousedown = (e) => e.preventDefault(); /* odak yazı kutusunda kalır: telefonda klavye kapanıp açılmaz */
 $('#composer').append(endBtn);
@@ -1200,13 +1200,13 @@ function chatMenuItems() {
     { label: 'Neler yapabilirim?', sub: 'Örnek komutlar', icon: 'help', run: () => railCmd('neler yapabilirsin') },
     '-',
     { icon: 'share', label: 'Sohbeti indir (.md)', run: () => $('#expChat').click() },
-    { icon: 'more', label: 'Diğer…', sub: 'Yapılacaklar, hafıza, son işlemler, başlık', run: () => showMenu($('#moreBtn'), moreMenuItems(), { title: 'Diğer' }) },
+    { icon: 'more', label: 'Diğer…', sub: 'Yapılacaklar, hafıza, son işlemler, başlık', run: () => showMenu($('#moreBtn'), moreMenuItems(), { title: 'Diğer' }), page: true },
     '-', { icon: 'trash', label: 'Not defterini sil', danger: true, run: () => nb && deleteNb(nb) },
   ];
 }
 function moreMenuItems() {
   return [
-    { icon: 'back', label: 'Geri', run: () => openMore() },
+    { icon: 'back', label: 'Geri', page: true, run: () => openMore() },
     '-',
     ...(nb?.general ? [] : [{ label: 'Yapılacaklar', sub: 'Bu defterin listesi', icon: 'todo', run: () => railCmd('yapılacaklar') },
       { label: 'Hafıza', sub: '“hatırla: …” dediklerin', icon: 'brain', run: () => railCmd('neleri hatırlıyorsun') }]),
@@ -1215,8 +1215,8 @@ function moreMenuItems() {
     nb?.general ? { icon: 'edit', label: 'Defterin adını değiştir', sub: nb.title, run: () => renameNb(nb) }
       : { icon: 'edit', label: 'Başlığı düzenle', run: () => { $('#nbTitle').focus(); $('#nbTitle').select(); } },
     { icon: 'share', label: 'Notları indir (.md)', run: () => $('#expNotes').click() },
-    { label: 'En üste çık', icon: 'up', run: () => { setPane('chat'); chatScr().scrollTo({ top: 0, behavior: 'smooth' }); } },
-    { label: 'En alta in', icon: 'down', run: () => { setPane('chat'); const s = chatScr(); s.scrollTo({ top: s.scrollHeight, behavior: 'smooth' }); } },
+    { label: 'En üste çık', icon: 'up', run: () => { setPane('chat'); chatScr().scrollTo({ top: 0, behavior: busy ? 'auto' : 'smooth' }); } }, /* yumuşak kaymayı akan cevap yarıda kesiyordu */
+    { label: 'En alta in', icon: 'down', run: () => { setPane('chat'); toEnd(); endSync(); } },
     ...(window.defterShell?.wide?.() ? [{ icon: 'win', label: 'Pencere düzeni', check: window.defterShell?.dockOn?.(), run: () => window.defterShell?.toggleWm?.() }] : []),
     ...(nb?.general ? ['-', { icon: 'trash', label: 'Genel sohbeti tümüyle sil', sub: 'Bütün sohbetler, dosyalar ve notlar', danger: true, run: () => nb && deleteNb(nb) }] : []),
   ];
@@ -1236,7 +1236,7 @@ function genMenuItems() {
     { icon: 'win', label: 'Görünüm', sub: dark ? 'Koyu tema' : 'Açık tema', run: () => $('#themeBtn')?.click() },
     ...($('#transBtn') ? [{ icon: 'link', label: 'Dili çevir', run: () => $('#transBtn').click() }] : []),
     ...($('#authorsBtn') ? [{ icon: 'smile', label: 'Yazarlar', run: () => $('#authorsBtn').click() }] : []),
-    { icon: 'more', label: 'Diğer…', sub: 'Son işlemler, notları indir', run: () => showMenu(moreAt(), moreMenuItems(), { title: 'Diğer' }) },
+    { icon: 'more', label: 'Diğer…', sub: 'Son işlemler, notları indir', run: () => showMenu(moreAt(), moreMenuItems(), { title: 'Diğer' }), page: true },
   ];
 }
 /** ⋮ menüsünün bağlı olduğu düğme: Genel sohbette kendi üst çubuğundaki. */
@@ -1484,7 +1484,7 @@ function flashMsg(id) {
   if (m && !$('#msgs').querySelector(`[data-mid="${CSS.escape(id)}"]`)) { const r = thRoot(m); if (r) openThread(r); else if (thr) closeThread(); }
   if (m && foldOld && !$('#msgs').querySelector(`[data-mid="${CSS.escape(id)}"]`)) { foldOld = false; renderChat(); } /* sıkıştırmayla katlanmış eski mesaj */
   const t = $('#msgs').querySelector(`[data-mid="${CSS.escape(id)}"]`); if (!t) { toast('Yanıtlanan mesaj artık sohbette yok.'); return; }
-  t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 3200);
+  t.scrollIntoView({ behavior: busy ? 'auto' : 'smooth', block: 'center' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 3200);
 }
 const LK = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 10.9c2.3 2.3 2.3 5.9 0 8.1s-5.9 2.3-8.1 0c-2.2-2.2-2.2-5.8 0-8.1"/><path d="M10.6 13.4c-2.3-2.3-2.3-6.1 0-8.5s6.1-2.3 8.5 0c2.3 2.3 2.3 6.1 0 8.5"/></svg>';
 /* mesaj satırında kısa saat: bugünse yalnız "13:08", değilse "9 Ara 2026 • 13:08"; tam tarih title'da (basılı tut / üzerine gel) */
@@ -2569,6 +2569,8 @@ function livePaint(draw) {
   const frame = () => { tm = 0; raf = requestAnimationFrame(go); };
   return () => { if (raf || tm) return; const w = next - performance.now(); if (w > 16) tm = setTimeout(frame, w); else frame(); };
 }
+/* bekleme yazısı: öğe yeniden yapılmaz, yalnız yazısı değişir (yoksa soluklaşma her parçada baştan başlar) */
+const waitIn = (n, t) => { if (!n) return; let w = n.querySelector('.agThink'); if (!w) { n.innerHTML = '<span class="agThink"></span>'; w = n.firstChild; } w.textContent = t; };
 async function run({ userText, shownText, messages, cites, title, maxTokens, demo, reply: rq, atts, cmd }) {
   if (busy) return;
   const ctl = beginTask('sohbet'); if (!ctl) return;
@@ -2592,8 +2594,8 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
       if (idle >= 180 && !timedOut) { timedOut = { secs: 180, got: !!reply.text || thinkN > 0 }; stoppedAt = Date.now(); ctl.abort('Zaman aşımı'); reply.note = 'Model 180 saniye yanıt vermedi; iş iptal edildi.'; paintNote(); }
     }, 1000);
     /* düşünen model: düşünce gösterilmez, "akıl yürütüyor (N karakter)" ilerlemesi görünür ve canlılık sayılır */
-    const onThink = (t) => { bumpActivity(); setSec(0); thinkN += t.length; if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } if (!reply.text) node().innerHTML = `<span class="agThink">${thinkLabel({ chars: thinkN })}</span>`; };
-    const onProgress = (p) => { bumpActivity(); hinted = true; if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } if (!reply.text && !thinkN) node().innerHTML = `<span class="agThink">${readingLabel(p)}</span>`; };
+    const onThink = (t) => { bumpActivity(); setSec(0); thinkN += t.length; if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } if (!reply.text) waitIn(node(), thinkLabel({ chars: thinkN })); };
+    const onProgress = (p) => { bumpActivity(); hinted = true; if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } if (!reply.text && !thinkN) waitIn(node(), readingLabel(p)); };
     const stream = chatStream(messages, { maxTokens, signal, demo, onThink, onProgress, speed: true, turnAt: messages.at(-1)?.role === 'user' ? messages.length - 1 : -1 /* soru: kaynak parçalarından önce kırpılmaz */, onFinish: (f) => { finish = f || finish; }, onToken: (t) => { bumpActivity(); setSec(0); if (reply.note && !timedOut && !signal.aborted) { delete reply.note; paintNote(); } reply.text = dropThinkHead(reply.text + t); paint(); liveEmit(reply, 'update'); persistSoon(); }, onUsage: demo ? undefined : (u) => usage.add({ ...u, kind: cmd ? 'komut' : 'sohbet', label: title || engine.label || CFG.engine }) });
     await raceAbort(stream, signal);
   } catch (e) { fail = e; }
@@ -2746,11 +2748,11 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
     if (m.note && near) toEnd();
   };
   const paint = livePaint(() => { const m = cur, n = m?.live && node(m); if (!n) return; const near = nearEnd(); n.innerHTML = md(m.text); if (near) toEnd(); else endSync(); });
-  const paintThink = (m) => { if (m.text) return; const n = node(m); if (!n) return; let th = n.querySelector('.agThink'); if (!th) { n.innerHTML = '<span class="agThink"></span>'; th = n.firstChild; } th.textContent = thinkLabel({ chars: thinkN }); };
+  const paintThink = (m) => { if (!m.text) waitIn(node(m), thinkLabel({ chars: thinkN })); };
   const onLive = {
     start: () => { const m = { id: uid(), role: 'assistant', text: '', live: true, at: Date.now() }; chat.push(m); renderStay(); paintThink(m); liveEmit(m, 'start'); cur = m; act(); got = false; hinted = false; reading = false; thinkN = 0; finish = ''; return m; },
     /* yerel model soruyu okurken: gerçek ilerleme ("Model soruyu okuyor… %N · yaklaşık M sn kaldı"); "gecikiyor" notu gerekmez */
-    progress: (m, p) => { act(); reading = true; if (m.note) { delete m.note; paintNote(m); } if (m.text || thinkN) return; const n = node(m); if (!n) return; let th = n.querySelector('.agThink'); if (!th) { n.innerHTML = '<span class="agThink"></span>'; th = n.firstChild; } th.textContent = readingLabel(p); },
+    progress: (m, p) => { act(); reading = true; if (m.note) { delete m.note; paintNote(m); } if (!m.text && !thinkN) waitIn(node(m), readingLabel(p)); },
     update: (m) => { act(); got = true; if (m.note) { delete m.note; paintNote(m); } paint(); liveEmit(m, 'update'); persistSoon(); },
     close: (m) => { cur = null; toolsRan = true; delete m.live; delete m.note; liveEmit(m, 'close'); if (!m.text.trim()) { const i = chat.indexOf(m); if (i >= 0) chat.splice(i, 1); } renderStay(); },
     think: (m, t) => { act(); got = true; thinkN += String(t || '').length; if (m.note) { delete m.note; paintNote(m); } paintThink(m); },
