@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseSettingCommand as P, findSecret, redactSecrets, findProvider, YES_RX, NO_RX, AGENT_RX, AI_RX, jobName, agentLabel, accusative, agentKind } from '../docs/chatcmd.js';
-import { parseSideSwitch } from '../docs/chatcmd.js';
+import { parseSettingCommand as P, findSecret, redactSecrets, findProvider, providerName, YES_RX, NO_RX, placeAsk, jobName, agentLabel, accusative, agentKind } from '../docs/chatcmd.js';
 
 const FAKE_GEMINI = 'AIza' + 'Sy' + 'X'.repeat(33);
 const FAKE_OR = 'sk-or-v1-' + 'a1'.repeat(32);
 const FAKE_OAI = 'sk-proj-' + 'Ab3_'.repeat(8);
 
-test('yapıştırılan anahtar yakalanır, sağlayıcısı tanınır, metinden silinir', () => {
+test('yapıştırılan anahtar yakalanır, hangi servisin olduğu tanınır, metinden silinir', () => {
   assert.deepEqual(findSecret(`gemini anahtarım ${FAKE_GEMINI}`), { provider: 'gemini', value: FAKE_GEMINI });
   assert.equal(findSecret(FAKE_OR).provider, 'openrouter', 'sk-or- genel sk- kalıbına düşmemeli');
   assert.equal(findSecret(`şunu kullan ${FAKE_OAI} tamam mı`).provider, 'openai');
@@ -23,28 +22,45 @@ test('yapıştırılan anahtar yakalanır, sağlayıcısı tanınır, metinden s
   assert.deepEqual(P(`bunu kaydet ${FAKE_GEMINI}`), { op: 'secret', provider: 'gemini', value: FAKE_GEMINI }, 'uzun cümle içinde bile');
 });
 
-test('anahtar kaydet / sil komutları sağlayıcıyla ya da sağlayıcısız', () => {
+test('anahtar kaydet / sil: sunucunun, Hugging Face’in ya da çevrimiçi bir servisin adı tanınır (çevrimiçi olana “anahtar gerekmiyor” denir)', () => {
+  for (const s of ['sunucu anahtarı kaydet', 'sunucu anahtarı', 'yerel sunucunun anahtarını değiştir', 'sunucu anahtarımı gir']) assert.deepEqual(P(s), { op: 'key', provider: 'server' }, s);
+  assert.deepEqual(P('ollama anahtarı ekle'), { op: 'key', provider: 'ollama' });
+  assert.deepEqual(P('hugging face token kaydet'), { op: 'key', provider: 'hf' });
   assert.deepEqual(P('gemini anahtarımı kaydet'), { op: 'key', provider: 'gemini' });
   assert.deepEqual(P('OpenRouter API anahtarı ekle'), { op: 'key', provider: 'openrouter' });
   assert.deepEqual(P('openai api key gir'), { op: 'key', provider: 'openai' });
-  assert.deepEqual(P('hugging face token kaydet'), { op: 'key', provider: 'hf' });
-  assert.deepEqual(P('api anahtarımı gir'), { op: 'key', provider: '' });
-  assert.deepEqual(P('anahtarımı güncelle.'), { op: 'key', provider: '' });
+  for (const s of ['api anahtarımı gir', 'anahtarımı güncelle.', 'api key']) assert.deepEqual(P(s), { op: 'key', provider: '' }, s);
+  assert.deepEqual(P('sunucu anahtarını sil'), { op: 'forget', provider: 'server' });
   assert.deepEqual(P('gemini anahtarımı sil'), { op: 'forget', provider: 'gemini' });
   assert.deepEqual(P('anahtarı unut'), { op: 'forget', provider: '' });
+  for (const s of ['evin anahtarı', 'başarının anahtarı', 'dairenin anahtarı kimde']) assert.equal(P(s), null, s);
+  for (const s of ['cevap anahtarını sil', 'cevap anahtarını ekle', 'sınavın cevap anahtarını değiştir', 'ev anahtarını değiştir']) assert.equal(P(s), null, s + ': başka bir anahtar');
+  for (const s of ['api anahtarı?', 'api key?', 'openai key?', 'sunucu anahtarı nerede']) assert.equal(P(s), null, s + ': soru');
 });
 
-test('sağlayıcı, sohbet modeli ve görsel modeli değiştirme', () => {
+test('servis adı: bilgisayardaki sunucuya geçilir, çevrimiçi servisin adı da tanınır; soru ve başka konu komut değildir', () => {
+  assert.deepEqual(P("ollama'ya geç"), { op: 'provider', provider: 'ollama' });
+  assert.deepEqual(P('ollama kullan'), { op: 'provider', provider: 'ollama' });
+  assert.deepEqual(P("lm studio'ya bağlan"), { op: 'provider', provider: 'lmstudio' });
   assert.deepEqual(P('sağlayıcıyı openrouter yap'), { op: 'provider', provider: 'openrouter' });
   assert.deepEqual(P("api'yi groq yap"), { op: 'provider', provider: 'groq' });
   assert.deepEqual(P("gemini'ye geç"), { op: 'provider', provider: 'gemini' });
-  assert.deepEqual(P("ollama'ya geç"), { op: 'provider', provider: 'ollama' });
   assert.deepEqual(P('sağlayıcı: openai'), { op: 'provider', provider: 'openai' });
+  assert.deepEqual(P('chatgpt ile devam et'), { op: 'provider', provider: 'openai' });
+  assert.deepEqual(P('claude kullan'), { op: 'provider', provider: 'anthropic' });
+  assert.deepEqual(P('yönlendirici kur'), { op: 'provider', provider: 'omniroute' });
+  for (const [s, id] of [['google gemini kullan', 'gemini'], ['anthropic claude kullan', 'anthropic'], ['openai chatgpt kullan', 'openai'], ['chatgpt ile konuşmak istiyorum', 'openai'], ['chatgpt ile çalışalım', 'openai']]) assert.deepEqual(P(s), { op: 'provider', provider: id }, s);
+  for (const s of ['gemini nedir?', 'openai kimin?', 'openai ne iş yapar', 'gemini burcu kullan', 'gpt oss kullan', 'claude monet tarzını kullan']) assert.equal(P(s), null, s);
+  assert.equal(providerName("gemini'yi"), 'gemini'); assert.equal(providerName('gemini 3 pro'), 'gemini'); assert.equal(providerName("openai api'si"), 'openai'); assert.equal(providerName('bilgisayarımdaki ollama'), 'ollama');
+  for (const s of ['gpt-oss', 'gemini ile gpt', 'gemini burcu', 'merhaba', '']) assert.equal(providerName(s), '', s);
+});
+
+test('sohbet modeli ve görsel modeli değiştirme', () => {
   assert.equal(P('sonraki konuya geç'), null);
   assert.equal(P('derse geç'), null);
-  assert.deepEqual(P('modeli gemini-3.8-flash yap'), { op: 'model', model: 'gemini-3.8-flash' });
-  assert.deepEqual(P('model: gpt-4o-mini'), { op: 'model', model: 'gpt-4o-mini' });
-  assert.deepEqual(P('görsel modelini gemini-3.1-flash-image yap'), { op: 'imageModel', model: 'gemini-3.1-flash-image' });
+  assert.deepEqual(P('modeli gemma3:1b yap'), { op: 'model', model: 'gemma3:1b' });
+  assert.deepEqual(P('model: qwen3:4b'), { op: 'model', model: 'qwen3:4b' });
+  assert.deepEqual(P('görsel modelini flux-schnell yap'), { op: 'imageModel', model: 'flux-schnell' });
   assert.equal(P('qwen modelini kullan'), null, 'yerel sunucu modeli komutu (Modeller) bozulmamalı');
 });
 
@@ -80,12 +96,19 @@ test('onay cevapları ve ajan adları', () => {
   assert.equal(findProvider('LM Studio'), 'lmstudio');
 });
 
-test('Ayarlar’daki API kutusu sohbete taşındı: sağlayıcı kartı, adres, model listesi, medya modelleri', () => {
-  for (const s of ['sağlayıcı seç', 'sağlayıcıyı değiştir', 'api bağla', 'yapay zekâ seç', 'motor seç', 'api ayarları', 'sağlayıcı']) assert.deepEqual(P(s), { op: 'pick' }, s);
+test('bilgisayardaki sunucu sohbetten: seçim kartı, adres, model listesi, medya modelleri', () => {
+  for (const s of ['sunucu seç', 'sunucuyu değiştir', 'yerel sunucuya bağlan', 'bilgisayarımdaki sunucu', 'sağlayıcı seç', 'sağlayıcıyı değiştir', 'api bağla', 'yapay zekâ seç', 'motor seç', 'api ayarları', 'sağlayıcı']) assert.deepEqual(P(s), { op: 'pick' }, s);
+  for (const s of ['class sunucusuna geç', 'class sunucusunu kullan', 'class sunucusuna bağlan', 'class sunucusu']) assert.deepEqual(P(s), { op: 'own' }, s);
+  for (const s of ['demo', 'demo kipi', 'demo kipini aç']) assert.deepEqual(P(s), { op: 'demo' }, s);
+  for (const s of ['yerel sunucuyu kullan', 'yerel sunucuya geç', 'sunucu ayarları']) assert.deepEqual(P(s), { op: 'pick' }, s);
+  assert.deepEqual(P('hangi sunucuyu kullanıyorum'), { op: 'show' });
   for (const s of ['modelleri listele', 'modelleri göster', 'hangi modeller var', 'model listesi', 'bağlantıyı test et']) assert.deepEqual(P(s), { op: 'models' }, s);
   assert.deepEqual(P('ollama adresini http://192.168.1.5:11434/v1 yap'), { op: 'base', provider: 'ollama', url: 'http://192.168.1.5:11434/v1' });
-  assert.deepEqual(P('api adresi: https://example.com/v1/'), { op: 'base', provider: '', url: 'https://example.com/v1' }, 'sondaki / atılır');
-  assert.equal(P('adresi ftp://x.y yap'), null, 'yalnız http(s)');
+  assert.deepEqual(P('ollama adresini 192.168.1.5:11434 yap'), { op: 'base', provider: 'ollama', url: 'http://192.168.1.5:11434' }, 'http:// yazmak gerekmez');
+  assert.deepEqual(P('sunucu adresi 192.168.1.20:8080'), { op: 'base', provider: '', url: 'http://192.168.1.20:8080' });
+  assert.deepEqual(P('sunucu adresi: http://pc.local:8080/v1/'), { op: 'base', provider: '', url: 'http://pc.local:8080/v1' }, 'sondaki / atılır');
+  assert.deepEqual(P('api adresi: https://example.com/v1/'), { op: 'base', provider: '', url: 'https://example.com/v1' }, 'adres internette olsa da komut tanınır: yerel olup olmadığına kapı karar verir (localonly.js)');
+  for (const s of ['adresi ftp://x.y yap', 'okulun adresi ne', 'sunucu adresi nedir', 'ev adresi 12']) assert.equal(P(s), null, s);
   assert.deepEqual(P('ses modelini tts-1 yap'), { op: 'media', kind: 'tts', model: 'tts-1' });
   assert.deepEqual(P('yazıya dök modelini whisper-1 yap'), { op: 'media', kind: 'stt', model: 'whisper-1' });
   assert.deepEqual(P('sesi nova yap'), { op: 'media', kind: 'voice', model: 'nova' });
@@ -95,24 +118,26 @@ test('Ayarlar’daki API kutusu sohbete taşındı: sağlayıcı kartı, adres, 
   for (const s of ['sesi kapat', 'sesi aç', 'sesli özet hazırla', 'ses kaydını yazıya dök', 'bu sesi dinle', 'sağlayıcılar arasındaki fark ne']) assert.equal(P(s), null, s);
 });
 
-test('işi kim yapsın: "ajan" yerel model, "yapay zekâ" çevrimiçi API; cümle içinde geçerse cevap sayılmaz', () => {
-  for (const s of ['ajan', 'Ajan', 'ajana', 'ajan yapsın', 'yerel', 'yerelde', 'cihazda', 'çevrimdışı', 'gguf', 'ajan olsun!']) assert.ok(AGENT_RX.test(s), s);
-  for (const s of ['yapay zekâ', 'yapay zeka', 'Yapay Zekâ yapsın', 'yapayzeka', 'yz', 'AI', 'online', 'çevrimiçi', 'bulutta', 'internetten']) assert.ok(AI_RX.test(s), s);
-  for (const s of ['ajan nedir', 'yapay zekâ nedir?', 'yapay zekâ seç', 'yerel sunucuyu aç', 'tamam']) { assert.ok(!AGENT_RX.test(s), s); assert.ok(!AI_RX.test(s), s); }
+test('"model indir" ve "model seç" listeyi açar (hiçbir şey kendiliğinden inmez); soru ve başka konu açmaz', () => {
+  for (const s of ['model indir', 'Model indir.', 'model indirelim', 'bir model indir lütfen', 'yeni model yükle', 'yerel model indir', 'uygun model seç', 'model seç', 'modeli değiştir', 'model yüklemek istiyorum', 'yapay zeka modeli seç']) assert.deepEqual(P(s), { op: 'pickModel', cat: 'chat' }, s);
+  for (const [s, cat] of [['görsel modeli ekle', 'image'], ['görsel modeli kur', 'image'], ['ses modeli ekle', 'audio']]) assert.deepEqual(P(s), { op: 'pickModel', cat }, s);
+  for (const s of ['model indirme nasıl yapılır', 'model indir mi', 'model indirmek güvenli mi?', 'model uçak yapımı', 'araba modeli seçerken nelere bakılır']) assert.equal(P(s), null, s);
+});
+
+test('"yapay zekâ ile devam et", "ajan yapsın": işin nerede çalışacağı tanınır (cevabı app.js verir); tek söz, soru ve başka cümle sayılmaz', () => {
+  for (const t of ['ajanla değil yapay zekâ ile devam et', 'Ajanla değil, yapay zeka ile devam et.', 'yapay zekâ ile devam et', 'yapay zekayla devam', 'yapay zekaya geç', 'artık çevrimiçi devam et', 'online devam', 'çevrimiçine geç', 'buluttaki modele geç']) assert.equal(placeAsk(t), 'online', t);
+  for (const t of ['yapay zeka değil ajanla devam et', 'ajana geç', 'bundan sonra ajan yapsın', 'gguf ile devam et lütfen', 'yerelde devam et', 'ajan yapsın', 'yerel modele geç', 'çevrimdışı çalış']) assert.equal(placeAsk(t), 'local', t);
+  for (const t of ['yapay zeka ile devam etmek ne demek?', 'ajan nedir', 'yapay zekâ nedir?', 'yapay zekâ', 'ajan', 'yerel', 'çevrimiçi', 'devam et', 'tamam', 'yapay zekâ seç', 'yerel sunucuyu aç', 'ajanla değil ajanla devam et', 'kedi değil yapay zeka ile devam et', 'yapay zeka ile devam et ve özetle', '']) assert.equal(placeAsk(t), '', t);
   assert.ok(!YES_RX.test('ajan') && !NO_RX.test('yapay zekâ'), 'onay / ret kalıplarına karışmaz');
-  assert.deepEqual(P('yapay zekâ seç'), { op: 'pick' }, 'kart yokken "yapay zekâ seç" yine sağlayıcı kartını açar');
+  assert.deepEqual(P('yapay zekâ seç'), { op: 'pick' }, 'kart yokken "yapay zekâ seç" seçim kartını açar');
   assert.equal(jobName('Görsel ajanı'), 'Görsel');
   assert.equal(jobName('Kaynak özeti ajanı'), 'Kaynak özeti');
   assert.equal(jobName(''), 'Bu');
 });
 
-test('taraf değiştirme: "ajanla değil yapay zekâ ile devam et" ve benzerleri', () => {
-  const ai = ['ajanla değil yapay zekâ ile devam et', 'Ajanla değil, yapay zeka ile devam et.', 'yapay zekâ ile devam et', 'yapay zekayla devam', 'yapay zekaya geç', 'artık çevrimiçi devam et', 'online devam'];
-  const local = ['yapay zeka değil ajanla devam et', 'ajana geç', 'bundan sonra ajan yapsın', 'gguf ile devam et lütfen', 'yerelde devam et'];
-  for (const t of ai) assert.equal(parseSideSwitch(t), 'ai', t);
-  for (const t of local) assert.equal(parseSideSwitch(t), 'local', t);
-  /* soru, tek kelime ve anlamsız karşıtlık komut sayılmaz */
-  for (const t of ['yapay zeka ile devam etmek ne demek?', 'ajan nedir', 'yapay zekâ', 'devam et', 'ajanla değil ajanla devam et', 'kedi değil yapay zeka ile devam et', 'yapay zeka ile devam et ve özetle']) assert.equal(parseSideSwitch(t), '', t);
+test('internet sözü tek başına çevrimiçi model istemek değildir', () => {
+  for (const t of ['interneti kullan', 'internetten kullan']) assert.equal(placeAsk(t), '', t);
+  for (const t of ['internetteki modeli kullan', 'internetteki yapay zekâyı kullan', 'internet modeli kullan']) assert.equal(placeAsk(t), 'online', t);
 });
 
 test('sohbete şerit düşüren istekler: "komutlar" / "konular" (modele gitmez), cümleler karışmaz', async () => {
@@ -136,9 +161,10 @@ test('GodMode yalnız yazıyla: soru, aç/kapat, model seçimi, durum', async ()
   for (const t of ['godmode aç', 'GodMode’u aç', "godmode'u başlat", 'god mode aç.']) assert.deepEqual(G(t), { kind: 'on' }, t);
   for (const t of ['godmode kapat', 'godmodeu kapat', 'GodMode’u kapat!']) assert.deepEqual(G(t), { kind: 'off' }, t);
   for (const t of ['godmode', 'godmode nedir?', 'god modu durumu', 'godmode modelleri', 'GodMode yardım']) assert.deepEqual(G(t), { kind: 'status' }, t);
-  assert.deepEqual(G('godmode modelleri: gemini, groq ve yerel'), { kind: 'set', ids: ['gemini', 'groq', 'engine'], unknown: [] });
+  assert.deepEqual(G('godmode modelleri: ollama ve yerel'), { kind: 'set', ids: ['ollama', 'engine'], unknown: [] });
+  assert.deepEqual(G('godmode modelleri: gemini, groq ve yerel'), { kind: 'set', ids: ['engine'], unknown: ['gemini', 'groq'] }, 'çevrimiçi servis katılamaz');
   assert.deepEqual(G('godmode modelleri: hepsi'), { kind: 'set', ids: [], unknown: [] });
-  assert.deepEqual(T('lm studio, chatgpt, xyz'), { ids: ['lmstudio', 'openai'], unknown: ['xyz'] });
+  assert.deepEqual(T('lm studio, colibri, chatgpt, xyz'), { ids: ['lmstudio', 'colibri'], unknown: ['chatgpt', 'xyz'] });
   /* sıradan cümleler GodMode'a gitmez */
   for (const t of ['godmode nasıl bir proje?', 'merhaba godmode', 'modelleri karşılaştır', 'tüm modeller', 'mod aç']) assert.equal(G(t), null, t);
   assert.equal(agentKind('GodMode ajanı'), 'multi');

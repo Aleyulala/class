@@ -3,7 +3,7 @@
    - onay kartı beklerken kutuya yazılan yazı ve eklenen dosya yerinde kalır; kart yalnız kendi dosyasını gönderir
    - dosya okunurken Durdur: soru gitmez, yazı ve dosya kutuya döner; başka deftere geçilirse kaynak başladığı deftere düşer
    - "X defterini aç ve son notu sil": defter açılamazsa hiçbir şey silinmez, kalan soru yanlış deftere gönderilmez
-   - sohbet cihazdaki modelle çalışıyorsa yazılar çevrimiçi servise kendiliğinden gönderilmez; bağlam ayarı "Otomatik"
+   - yazılar yalnız yerel modele gider: seslendirme, görsel, çeviri ve özet işinde internete tek kelime yazı çıkmaz; bağlam ayarı "Otomatik"
    Çalıştırma:  node --test tests/e2e/filesend.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/filesend.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -156,19 +156,27 @@ test('gidilecek defter açılamazsa hiçbir şey silinmez, soru yanlış deftere
 });
 
 test('gizlilik ve bağlam', { skip: !pw && 'playwright yok', timeout: 120000 }, async (t) => {
-  const A = await setup(t); const { page, mk, say, bodies, send, addSrc, asked } = A; await mk('Biyoloji');
-  await t.test('sohbet çevrimiçiyken izin var; cihazdaki modelde yok, kullanıcı o iş için çevrimiçini seçtiyse var', async () => {
-    const r = await page.evaluate(() => {
-      const D = window.defterApp, e = D.engine, k = e.kind, C = D.cfg || D.CFG, out = { ai: D.cloudOk('tts') };
-      e.kind = 'wllama'; out.local = D.cloudOk('tts'); if (C) { const rt = C.route; C.route = { ...(rt || {}), tts: 'ai' }; out.chosen = D.cloudOk('tts'); out.other = D.cloudOk('image'); C.route = rt; } e.kind = k; return out;
-    });
-    assert.equal(r.ai, true); assert.equal(r.local, false); if ('chosen' in r) { assert.equal(r.chosen, true); assert.equal(r.other, false); }
+  const A = await setup(t); const { page, mk, say, bodies, send, addSrc, asked, idle } = A;
+  const all = []; page.context().on('request', (r) => all.push({ how: r.method(), url: r.url(), body: r.postData() || '' }));
+  await t.test('soru, seslendirme, görsel, çeviri ve özet: yazı yalnız yerel modele gider, internete tek kelimesi çıkmaz', async () => {
+    const cards = () => page.evaluate(() => [...document.querySelectorAll('.ccAsk .ccTitle')].map((x) => x.textContent)), wide = (r) => !/^(127\.0\.0\.1|localhost)$/.test(new URL(r.url).hostname);
+    await mk('Masallar'); await addSrc(['Masal', `Zümrüdüanka kuşu Kafdağı ardında yaşar. ${HUCRE}`]);
+    await send('Zümrüdüanka nerede yaşar?'); await asked(1);
+    for (const s of ['bunu seslendir', 'zümrüdüanka kuşu resmi çiz', 'bunu ingilizceye çevir', 'özetle']) {
+      await send(s); await page.waitForFunction(() => /çağırayım mı/.test(document.querySelector('.ccAsk .ccTitle')?.textContent || '')); await send('tamam'); await page.waitForTimeout(700);
+      assert.ok(!(await cards()).some((x) => /çağırayım mı/.test(x)), `${s}: iş başladı`);
+    }
+    await idle();
+    assert.ok(all.some((r) => r.url.startsWith('http://localhost:11434/') && /Kafdağı/.test(r.body)), 'kaynak yerel modele gitti (kayıt çalışıyor)');
+    assert.deepEqual(all.filter((r) => wide(r) && (r.how !== 'GET' || /zümrüdüanka|kafdağı|mitokondri|fotosentez/i.test(decodeURIComponent(r.url) + r.body))).map((r) => `${r.how} ${r.url}`), []);
   });
-  await t.test('bağlam "Otomatik" iken çevrimiçi modele kaynağın büyük bölümü gider; kullanıcının seçtiği boy ezilmez', async () => {
+  await t.test('bağlam "Otomatik": sunucudaki modele cihazın boyuna göre kaynak gider; kullanıcının seçtiği boy ezilmez', async () => {
+    await mk('Biyoloji');
     await addSrc(['Uzun', Array.from({ length: 900 }, (_, i) => `Satır ${i}: hücre zarı seçici geçirgendir ve madde alışverişini düzenler.`).join('\n')]);
     const size = async () => { const n = bodies.length; await send('özetle'); await page.waitForSelector('.ccAsk'); await send('tamam'); await asked(n + 1); return sent(bodies.at(-1)).length; };
     const auto = await size(); await say('bağlamı 4k yap'); const small = await size(); await say('bağlamı otomatik yap'); const again = await size();
-    assert.ok(auto > 40000, `otomatikte geniş (${auto})`); assert.ok(small < 16000, `4K seçilince dar (${small})`); assert.ok(Math.abs(again - auto) < 2000, `yeniden otomatik (${again})`);
+    /* otomatik boy bilgisayarda 8192 (4K'dan geniş), telefonda 2048 (4K'dan dar) */
+    assert.ok(phone ? auto < small - 3000 : auto > small + 6000, `otomatik boy cihaza göre (${auto}, 4K: ${small})`); assert.ok(small < 10000, `4K seçilince dar (${small})`); assert.ok(Math.abs(again - auto) < 300, `yeniden otomatik (${again}, önce ${auto})`);
   });
   assert.deepEqual(A.errs, []);
 });

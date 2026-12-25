@@ -8,11 +8,10 @@ const S = { cur: null, pointer: false, held: {}, padOn: false, prevPressed: {}, 
 
 /* ---- görünürlük / kapsam ---- */
 const visible = (e) => { const r = e.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return false; const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) return false; return !e.closest('[hidden],[inert]'); };
-function scope() {
-  const menu = $('.menu'); if (menu) return menu;
-  const dlgs = [...document.querySelectorAll('dialog[open]')]; if (dlgs.length) return dlgs[dlgs.length - 1];
-  return document.body;
-}
+/* En üstteki açık katman: oklar, kol ve Tab yalnız onun içinde gezer (eskiden karartmanın arkasındaki düğmeye geçip onu çalıştırabiliyordu) */
+const first = (l) => l.map((s) => $(s)).find(Boolean);
+const scope = () => first(['#vtr:not([hidden])', '#cpFs:not([hidden])', '.menu', '.aprPop', '.tcPop', '.popX']) || [...document.querySelectorAll('dialog[open]')].pop()
+  || first(['.sheetWrap .sheet', 'body.genOpen #genSide.over', '.drWrap.in .drawer', '#hubSheet.on']) || document.body;
 function list() { const sc = scope(); return [...sc.querySelectorAll(FOCUSABLE)].filter((e) => visible(e) && !(e.tagName === 'INPUT' && e.type === 'checkbox' && getComputedStyle(e).opacity === '0')); }
 const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 
@@ -47,7 +46,9 @@ function updateDot(e) {
 }
 function pick(e) { if (!e) return false; S.cur = e; try { e.focus({ preventScroll: true }); } catch {} e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); S.pointer = false; updateDot(e); announce(label(e)); return true; }
 function move(dir) {
-  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox') { try { a.blur(); } catch {} }
+  const a = document.activeElement;
+  if (a?.type === 'range' && (dir === 'left' || dir === 'right')) { a[dir === 'right' ? 'stepUp' : 'stepDown'](); for (const t of ['input', 'change']) a.dispatchEvent(new Event(t, { bubbles: true })); return true; } /* oyun kolu kaydırıcıyı ayarlar */
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox') { try { a.blur(); } catch {} }
   let from = S.cur && document.contains(S.cur) && visible(S.cur) ? S.cur : (a && a !== document.body ? a : null);
   const next = from ? findNext(dir, from) : firstVisible();
   if (next) return pick(next);
@@ -63,12 +64,37 @@ function scrollable(from) { let n = from; while (n && n !== document.body) { con
 
 /* ---- geri / kısayollar ---- */
 function click(sel) { const e = $(sel); if (e && !e.hidden && !e.disabled) { e.click(); return true; } return false; }
-function goBack() {
+/* Pencere sayılmayan küçük açılırlar: menü, +, Görünüm, tema rengi, Çeviri, Yazarlar, tepki ve kaynak balonu */
+const POPS = '.menu, #plusPop:not([hidden]), .aprPop, .tcPop, .popX, .rxBub, .chatBub, .qeI:checked';
+/** En üstteki açık katmanı kapatır (vitrin, oynatıcı, menü, pencere, sohbet listesi, alttan sayfa). Dönen: kapattıysa true. */
+function closeLayer() {
   if (window.classVitrin?.back()) return true; /* ana sayfa fotoğraf vitrini (tam ekran) kapanır */
   if (window.classPlayer?.back()) return true; /* tam ekran oynatıcı: ses/video kayan pencereye küçülür */
-  if ($('.menu')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; }
+  if ($(POPS)) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; } /* her biri kendi Esc'ini dinler */
   const dlg = [...document.querySelectorAll('dialog[open]')].pop(); if (dlg) { dlg.close(); return true; }
+  if (click('.sheetWrap .sheetScrim')) return true; /* "uygulama olarak kur" sorusu */
+  if (window.defterGen?.back()) return true; /* telefonda açık sohbet listesi */
+  if (window.defterShell?.closeMenu?.()) return true; /* sol çekmece */
   if (window.defterSlide?.back()) return true; /* telefonda açık kayan panel / stüdyo sayfası */
+  return false;
+}
+window.defterNav = { closeLayer };
+/* Telefonun Geri tuşu, geçmiş boşken (uygulama yeni açılmış, ana sayfada): popstate hiç gelmez, Geri uygulamadan çıkarırdı.
+   Chrome'un "kapat isteği" (CloseWatcher) açık katman varken Geri'yi bize verir. Yalnız dokunmatikte; bilgisayarda Esc yolu aynı kalır. */
+const LAYER = POPS + ', .sheetWrap, .drWrap, body.genOpen #genSide.over, #hubSheet.on, #vtr:not([hidden]), #cpFs:not([hidden])';
+let closing = null;
+function watchBack() {
+  const on = !!$(LAYER);
+  if (on && !closing) { closing = new CloseWatcher(); closing.onclose = () => { closing = null; closeLayer(); watchBack(); }; }
+  else if (!on && closing) { closing.destroy(); closing = null; }
+}
+if (window.CloseWatcher && matchMedia('(pointer:coarse)').matches) {
+  const at = { attributes: true, attributeFilter: ['class', 'data-hs'] }, mo = new MutationObserver(watchBack);
+  mo.observe(document.body, { childList: true, ...at }); mo.observe(document.documentElement, at);
+  for (const t of ['click', 'keyup']) document.addEventListener(t, () => setTimeout(watchBack), true); /* + balonu ve hızlı menü sınıf değiştirmeden açılır */
+}
+function goBack() {
+  if (closeLayer()) return true;
   if (click('#backBtn')) return true;
   if (!$('#searchBar')?.hidden && click('#searchClose')) return true;
   return false;
@@ -99,19 +125,28 @@ const editable = (e) => e && (e.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$
 document.addEventListener('keydown', (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const a = document.activeElement; const k = ev.key;
-  if (k === 'Tab') { S.pointer = false; setTimeout(() => { const n = document.activeElement; if (n && n !== document.body) { S.cur = n; updateDot(n); } }, 0); return; }
+  if (k === 'Escape' && closing && !$('dialog[open]')) ev.preventDefault(); /* katmanı aşağıdaki yol kapatır; tarayıcının kapat isteği aynı Esc'te ikinciyi kapatmasın */
+  if (k === 'Tab') {
+    S.pointer = false; const sc = scope();
+    if (sc !== document.body && sc.tagName !== 'DIALOG') { const f = list(), i = f.indexOf(a); if (f.length && (i < 0 || i === (ev.shiftKey ? 0 : f.length - 1))) { ev.preventDefault(); pick(f[ev.shiftKey ? f.length - 1 : 0]); return; } }
+    setTimeout(() => { const n = document.activeElement; if (n && n !== document.body) { S.cur = n; updateDot(n); } }, 0); return; }
   if (editable(a)) {
-    if (k === 'Escape') { if (a.closest && a.closest('dialog')) return; ev.preventDefault(); a.blur(); return; }
-    if (a.tagName === 'SELECT') return;
-    const d = DIRS[k]; if (d && (a.tagName === 'INPUT' || !a.value)) { ev.preventDefault(); S.pointer = false; S.cur = a; a.blur(); move(d); }
+    if (k === 'Escape') { if (a.closest?.('dialog') || a.matches('.pu-in')) return; ev.preventDefault(); a.blur(); return; } /* pu-in: yerinde ad yazma; Esc'i kendisi "vazgeç" sayar */
+    if (a.tagName === 'SELECT' || a.isContentEditable) return;
+    const d = DIRS[k], side = d === 'left' || d === 'right';
+    if (d && (/^(number|date|time)$/.test(a.type) || (a.type === 'range' && side) || (a.getAttribute('role') === 'combobox' && !side))) return; /* sayı ve kaydırıcı okla değişir, aramada ↑ ↓ sonuç seçer */
+    if (side && a.value && /^(text|search|url|email|tel|password)$/.test(a.type)) return; /* yazının içinde imleç gezer */
+    if (d && (a.tagName === 'INPUT' || !a.value)) { ev.preventDefault(); S.pointer = false; S.cur = a; a.blur(); move(d); }
     return; /* yazı yazmak klavyeyle gezinme sayılmaz (dokunup yazan kişide odak noktası çıkmasın) */
   }
   S.pointer = false;
   const now = Date.now(); if (now - S.last < CFG.keyRepeat) return;
-  if (DIRS[k]) { if (a && /^(SELECT)$/.test(a.tagName)) return; ev.preventDefault(); S.last = now; move(DIRS[k]); return; }
-  if (k === 'Backspace' || (k === 'Escape' && !document.querySelector('dialog[open]') && !$('.menu'))) { if (goBack()) ev.preventDefault(); return; }
+  if (DIRS[k]) { if (a && /^(SELECT)$/.test(a.tagName)) return;
+    if (/^Arrow(Left|Right)$/.test(k) && (a?.closest?.('[data-yan]') || $('dialog[open] [data-yan]'))) return; /* ← → burada sayfa/kart çevirir: aynı tuş odağı da taşımasın */
+    ev.preventDefault(); S.last = now; move(DIRS[k]); return; }
+  if (k === 'Backspace' || (k === 'Escape' && !document.querySelector('dialog[open]') && !$(POPS))) { if (goBack()) ev.preventDefault(); return; }
   if ((k === 'Enter' || k === ' ') && a && a !== document.body && /^(A|BUTTON|SUMMARY|INPUT)$/.test(a.tagName)) return; // yerel davranış
-  if (k === 'Enter' || k === ' ') { if (S.cur) { ev.preventDefault(); activate(); } return; }
+  if (k === 'Enter' || k === ' ') { if (a && a !== document.body) { S.cur = a; ev.stopPropagation(); } /* öğenin kendi Enter dinleyicisi aynı işi ikinci kez yapmasın (kaynak balonu açılıp kapanıyordu) */ if (S.cur) { ev.preventDefault(); activate(); } return; }
   if (document.querySelector('dialog[open]') && k !== '?') return;
   const map = { '/': 'search', s: 'search', S: 'search', m: 'menu', M: 'menu', d: 'theme', D: 'theme', h: 'home', H: 'home', t: 'top', T: 'top', n: 'create', N: 'create' };
   if (k === '?' || k === 'F1') { ev.preventDefault(); help(); return; }

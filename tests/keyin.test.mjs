@@ -37,6 +37,28 @@ test('öneki tanınmayan anahtar: tek başına yazılınca anahtar sayılır; ka
   assert.deepEqual(keyIn(`anahtarım ${RAW}`, { card: true }), { provider: '', value: '' });
 });
 
+test('anahtar nerede geçerse geçsin yakalanır ve silinir: komut satırı, ayar dosyası, adres, kod, uzun yazı, görünmez karakter', () => {
+  const uzun = 'Fotosentez bitkilerin ışıkla besin üretmesidir. '.repeat(20), IZ = /AIza|gsk_|sk-|xai-|hf_/;
+  const S = [[`export GEMINI_API_KEY=${GEM}`, 'export GEMINI_API_KEY=[gizli anahtar]'], [`{"apiKey":"${GROQ}"}`, '{"apiKey":"[gizli anahtar]"}'], [`https://ornek.com/v1/models?key=${GEM}`, 'https://ornek.com/v1/models?key=[gizli anahtar]'],
+    [`Authorization: Bearer ${OR}`, 'Authorization: Bearer [gizli anahtar]'], [`const key = '${GEM}';`, "const key = '[gizli anahtar]';"], [`${GEM} ve ${GROQ}`, '[gizli anahtar] ve [gizli anahtar]'], [`${uzun}${GEM} ${uzun}`, `${uzun}[gizli anahtar] ${uzun}`],
+    [`anahtarım AI\u200bza${GEM.slice(4)} tamam mı`, '[gizli anahtar]']];
+  for (const [s, out] of S) { assert.equal(P(s)?.op, 'secret', s.slice(0, 60)); assert.equal(R(s), out); assert.doesNotMatch(R(s), IZ); }
+  for (const [k, id] of [['sk-svcacct-' + 'Zx9'.repeat(10), 'openai'], ['sk-ant-api03-' + 'aB3_'.repeat(9), 'anthropic'], ['xai-' + 'q7W'.repeat(12), 'xai'], ['hf_' + 'aB3'.repeat(11), 'hf']]) {
+    assert.deepEqual(keyIn(k), { provider: id, value: k }); assert.deepEqual(keyIn(k, { card: true }), { provider: id, value: k }); assert.equal(R(`şunu dene: ${k}`), 'şunu dene: [gizli anahtar]');
+  }
+});
+
+test('sahibi yazılan anahtar, LM Studio, yeni Gemini ve GitHub / Slack biçimi: yakalanır, komut olur, iz kalmaz', () => {
+  const LM = 'sk-lm-fuA8a3yg:u01ctkW1DlIF4IB0EGlH', AQ = 'AQ.Ab8RN6KxY_z0abcdefghijkl'; /* uydurma */
+  for (const [s, id, k] of [['sunucu anahtarı kaydet lms-abc12345', 'server', 'lms-abc12345'], ['sunucu anahtarı: evdeki-sunucu42', 'server', 'evdeki-sunucu42'], ['sunucu anahtarım lm9f8e7d6c5b', 'server', 'lm9f8e7d6c5b'], [LM, 'lmstudio', LM], [`sunucu anahtarı kaydet ${LM}`, 'server', LM],
+    [AQ, 'gemini', AQ], [`gemini anahtarım ${AQ}`, 'gemini', AQ], ['github token ghp_16C7e42F292c6912E7710c838347Ae178B4a', '', 'ghp_16C7e42F292c6912E7710c838347Ae178B4a'], ['xoxb-123456789012-abcdefABCDEF', '', 'xoxb-123456789012-abcdefABCDEF'], [GEM, 'gemini', GEM], [OR, 'openrouter', OR], [GROQ, 'groq', GROQ], [RAW, '', RAW]]) {
+    assert.deepEqual(keyIn(s), { provider: id, value: k }, s); assert.deepEqual(P(s), { op: 'secret', provider: id, value: k }, s);
+    const r = R(s); for (let i = 0; i + 6 <= k.length; i++) assert.ok(!r.includes(k.slice(i, i + 6)), `${s} → ${r}`);
+  }
+  assert.deepEqual(keyIn(`sunucu anahtarı ${LM}`, { card: true }), { provider: 'server', value: '' }, 'kart yalnız anahtarı ister');
+  for (const s of ['cevap anahtarı: 1A2B3C4D', 'cevap anahtarı 1A2B3C4D5E', 'AQ. kısa', 'sk-lm nedir?']) { assert.equal(keyIn(s), null, s); assert.equal(R(s), s); }
+});
+
 test('sıradan yazı anahtar değildir (kart beklerken de sohbete gider)', () => {
   for (const s of ['2024 yılında dünya nüfusu ne kadardı?', 'gemini-3.5-flash-lite modeli nasıl?', 'gpt-4o-mini-2024-07-18 iyi mi', 'sk-learn nedir?', 'hf_hub_download ne işe yarar?', 'iPhone15 ile GalaxyS24 karşılaştır', 'IMG_20240506_123456.jpg dosyasını özetle', 'https://aistudio.google.com/apikey nedir', 'AIza kısa', 'merhaba', '3b1f0c9e8d7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c', '123e4567-e89b-12d3-a456-426614174000']) {
     assert.equal(keyIn(s), null, s); assert.equal(R(s), s);

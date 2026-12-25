@@ -1,7 +1,7 @@
 /* Her şey sohbetten (v2.1.31): defter, kaynak, not, sohbet ve görünüm işleri yazıyla.
    "Biyoloji defterini aç", "defterin adını … yap", "defteri sil" (sohbette onay kartı), "yalnız Hücre kaynağını kullan",
    "Fotosentez kaynağını kaldır" + "geri al", "son notu sil", "sohbeti indir", "sohbette … ara", "yazıları büyüt", "tema rengini mavi yap"…
-   Ağa çıkılmaz: model taklit edilir (Gemini adresi yerel cevapla doldurulur; sahte cevap yalnız testte görünür).
+   Ağa çıkılmaz: model taklit edilir (bilgisayardaki Ollama adresi yerel cevapla doldurulur; sahte cevap yalnız testte görünür).
    Çalıştırma:  node --test tests/e2e/appcmd.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/appcmd.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +14,7 @@ test('Defter, kaynak, not, sohbet ve görünüm işleri sohbetten yapılır', { 
   const A = await open(t, { model }); const { page, errs, dialogs, bodies, closeDlgs, mk, cur, nbs, srcs, notes, count, lastMsg, note, say, pick } = A;
   await mk('Fizik 101'); await mk('Fizik 102'); await mk('Biyoloji');
   await page.evaluate(async ([a, b]) => { const X = window.defterApp; await X.addSource('Hücre', a, 'Metin'); await X.addSource('Fotosentez', b, 'Metin'); await X.saveNote('Mitokondri notu', 'Mitokondri enerji üretir.'); await X.saveNote('Sınav tarihi', 'Yarın sınav var.'); }, [HUCRE, FOTO]);
+  await page.waitForFunction(() => /2 kaynak eklendi/.test(document.querySelector('#msgs').textContent)); /* toplu kaynak notu gecikmeli düşer: ilk komutun cevabıyla karışmasın */
   await closeDlgs(); if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
   assert.deepEqual(await nbs(), ['Biyoloji', 'Fizik 101', 'Fizik 102']);
 
@@ -38,7 +39,7 @@ test('Defter, kaynak, not, sohbet ve görünüm işleri sohbetten yapılır', { 
     assert.match(m.text, /“Fizik” adına uyan 2 not defteri var/); assert.deepEqual(m.picks.slice().sort(), ['Fizik 101', 'Fizik 102']);
     assert.equal((await cur()).title, 'Biyoloji', 'belirsiz adda defter değişmez');
     await say('Kimya defterini aç', { wait: 'msg' });
-    m = await lastMsg(); assert.match(m.text, /“Kimya” adında bir not defteri bulamadım/); assert.equal(m.picks.length, 4); assert.equal(m.picks.at(-1), 'Bunu modele sor');
+    m = await lastMsg(); assert.match(m.text, /“Kimya” adında bir not defteri bulamadım/); assert.equal(m.picks.length, 5); assert.equal(m.picks[0], 'Yeni defter: Kimya', 'o adda defter açmayı da önerir'); assert.equal(m.picks.at(-1), 'Bunu modele sor');
     await say('Fizik 102 defterini aç'); assert.equal((await cur()).title, 'Fizik 102');
     await say('son defteri aç'); assert.equal((await cur()).title, 'Biyoloji', '“son defter”: en son kullanılan başka defter');
   });
@@ -195,9 +196,10 @@ test('Defter, kaynak, not, sohbet ve görünüm işleri sohbetten yapılır', { 
     await say('tema rengini mavi yap', { note: /Tema rengi: Mavi/ }); assert.equal(await color(), '#4285f4');
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ac').trim()), '#4285f4');
     await say('tema rengi', { wait: 'msg' });
-    const m = await lastMsg(); assert.match(m.text, /Tema rengi · şu an: Mavi/); assert.equal(m.picks.length, 17);
+    const m = await lastMsg(); assert.match(m.text, /Tema rengi · şu an: Mavi/); assert.equal(m.picks.length, 18); assert.equal(m.picks[0], 'Varsayılan (mavi)');
     await A.pick('Yeşil'); await page.waitForFunction(() => JSON.parse(localStorage.getItem('class-theme-color') ?? 'null') === '#1e8e3e', null, { timeout: 8000 });
     await say('tema rengini eflatun yap', { wait: 'msg' }); assert.match((await lastMsg()).text, /“eflatun” adında bir tema rengi yok/); assert.equal(await color(), '#1e8e3e');
+    await say('tema rengini varsayılan yap', { note: /Tema rengi: Varsayılan/ }); assert.equal(await color(), '');
     await say('iletişimi aç', { note: /İletişim açıldı/ }); assert.ok(await page.locator('dialog[open]').count() >= 1, 'iletişim penceresi açık'); await closeDlgs();
     await say('arama aç', { note: /Arama açıldı/ }); assert.ok(await page.locator('dialog[open]').count() >= 1, 'arama penceresi açık'); await closeDlgs();
   });
@@ -249,6 +251,18 @@ test('Defter, kaynak, not, sohbet ve görünüm işleri sohbetten yapılır', { 
     await say('2', { wait: 'msg' }); await until(() => bodies.length > n0);
     await page.waitForFunction(() => /ışıkla besin üretmesidir/.test([...document.querySelectorAll('#msgs > .msg')].at(-1).innerText), null, { timeout: 15000 });
     assert.match(String(bodies.at(-1).messages.at(-1).content), /bu defteri paylaş/);
+  });
+
+  await t.test('saatli hatırlatma: yanlış süre kurulmaz, modele gitmez; süreli örnek kutuya gelir ve çalışır', async () => {
+    const n0 = bodies.length;
+    await say("yarın saat 10'da toplantıyı hatırlat", { wait: 'msg' }); const m = await lastMsg();
+    assert.match(m.text, /Saatli hatırlatmayı henüz kuramıyorum/); assert.match(m.text, /Hiçbir şey kurulmadı/); assert.match(m.text, /“30 dakika sonra toplantıyı hatırlat”/); assert.equal(await page.evaluate(() => window.defterJarvis.timers()), 0, 'zamanlayıcı kurulmadı');
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/appcmd-saatli-${phone ? 'phone' : 'pc'}.png` });
+    await page.fill('#q', 'süreyle kur'); await page.press('#q', 'Enter'); await page.waitForFunction(() => document.querySelector('#q').value === '30 dakika sonra toplantıyı hatırlat', null, { timeout: 8000 });
+    await say('45 dakika sonra toplantıyı hatırlat', { wait: 'msg' }); assert.match((await lastMsg()).text, /45 dakika sonra haber vereceğim \(toplantıyı\)/); assert.equal(await page.evaluate(() => window.defterJarvis.timers()), 1);
+    await say('zamanlayıcıyı iptal et', { wait: 'any' }); assert.equal(await page.evaluate(() => window.defterJarvis.timers()), 0);
+    assert.match(await page.evaluate(() => window.defterApp.submitText("akşam 8'e alarm kur", { voice: true })), /Saatli hatırlatmayı henüz kuramıyorum/i, 'sesle de'); assert.equal(bodies.length, n0, 'modele istek gitmedi');
+    await say('2', { wait: 'msg' }); await until(() => bodies.length > n0); assert.match(String(bodies.at(-1).messages.at(-1).content), /akşam 8'e alarm kur/); await page.waitForFunction(() => /ışıkla besin üretmesidir/.test([...document.querySelectorAll('#msgs > .msg')].at(-1).innerText), null, { timeout: 15000 });
   });
 
   await t.test('sesli yol aynı işleri yapar: defter adı, ayar, sürüm, tanınmayan emir', async () => {

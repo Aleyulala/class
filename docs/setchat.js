@@ -5,11 +5,11 @@ import { fold } from './translate-chat.js';
 import { plainOrder } from './appcmd.js';
 
 /** Uygulama sürümü (Hakkında). version.json ile aynı olmalı — Node testi denetler. */
-export const CLASS_VER = '2.1.32';
+export const CLASS_VER = '2.1.33';
 
 export const SECTIONS = [
   { id: 'look', label: 'Görünüm', sub: 'tema, yazı boyutu, animasyonlar', say: ['gorunum', 'gorunus', 'tema ayarlari', 'gorunum ayarlari'] },
-  { id: 'engine', label: 'Yapay zekâ motoru', sub: 'model, API sağlayıcısı, yerel sunucu', say: ['motor', 'yapay zeka', 'yapay zeka motoru', 'model ayarlari', 'motor ayarlari', 'yapay zeka ayarlari'] },
+  { id: 'engine', label: 'Yapay zekâ motoru', sub: 'model, bilgisayarındaki sunucu', say: ['motor', 'yapay zeka', 'yapay zeka motoru', 'model ayarlari', 'motor ayarlari', 'yapay zeka ayarlari'] },
   { id: 'chat', label: 'Sohbet', sub: 'yaratıcılık, cevap uzunluğu, ek talimat', say: ['sohbet', 'sohbet ayarlari', 'cevap ayarlari'] },
   { id: 'data', label: 'Veri ve yedek', sub: 'yedek indir / yükle, depolama, silme', say: ['veri', 'yedek', 'veri ve yedek', 'yedek ayarlari', 'veri ayarlari', 'depolama', 'depolama ayarlari'] },
   { id: 'about', label: 'Hakkında ve cihaz', sub: 'sürüm, uygulama olarak kur, tanılama', say: ['hakkinda', 'cihaz', 'surum', 'tanilama', 'cihaz bilgisi', 'hakkinda ve cihaz'] },
@@ -64,6 +64,7 @@ export function findSetting(t, items) {
     const m = rest.match(/-?\d+(?:[.,]\d+)?/); const n = numIn(rest, best.it.num[0], best.it.num[1]);
     if (n != null) { choice = [n, String(n).replace('.', ','), []]; used = m[0]; }
   }
+  if (!choice && best.it.step) { const m = / (artir|arttir|yukselt|azalt|dusur) /.exec(rest); if (m) { const v = best.it.step(/^[ay]r?[tu]/.test(m[1]) ? 1 : -1); choice = [v, String(v).replace('.', ','), []]; used = m[1]; } } /* "yaratıcılığı artır": bugünkü değerden bir basamak */
   if (used) rest = rest.replace(used, ' ');
   const left = rest.split(' ').filter((w) => w && !FILL.has(w) && !/^[.,]+$/.test(w)).length;
   return { item: best.it, choice, left, word: best.w };
@@ -100,7 +101,7 @@ export function quickItem(t) {
 /* tek başına başka anlama da gelebilen adlar: değer yetmez, "yap / olsun / aç / kapat" gibi açık bir istek ya da sayı da gerekir */
 const WEAK = new Set(['yazi', 'yazilar', 'buyukluk', 'renk modu', 'hareket', 'gecisler', 'paneller', 'pencereler', 'calisma alani', 'serit', 'ust serit', 'class saved', 'class saved seridi', 'sicaklik', 'sicakligi', 'sicakligini', 'temperature', 'token', 'baglam', 'context', 'enter', 'ayna']);
 const ASKS = /(?:^| )(?:yap|yapar|olsun|ayarla|ac|kapat|gec|gecir|sec|getir|degistir)(?: |$)/;
-const HINT = /(?:^| )(?:tema|renk modu|yazi|yazilar|arayuz|buyukluk|zoom|pencere duzen|pencereler|calisma alani|paneller|telefonda paneller|kayan|animasyon|hareket|gecisler|ayna|sagdan sola|rtl|serit|bildirim serid|ust serit|class saved|sicakli|yaraticilik|temperature|cevap uzunlu|yanit uzunlu|en uzun cevap|token|max token|baglam|context|enter)/;
+const HINT = /(?:^| )(?:tema|renk modu|yazi|yazilar|arayuz|buyukluk|zoom|pencere duzen|pencereler|calisma alani|paneller|telefonda paneller|kayan|animasyon|hareket|gecisler|ayna|sagdan sola|rtl|serit|bildirim serid|ust serit|class saved|sicakli|yaraticili[kg]|temperature|cevap uzunlu|yanit uzunlu|en uzun cevap|token|max token|baglam|context|enter)/;
 /** Ucuz ön denetim: kart kodu yalnız gerekebilecekse yüklensin. */
 export const maybeSetting = (t) => { const s = norm(t); return !!s && s.length <= 60 && HINT.test(s) && (!/\?\s*$/.test(String(t)) || !!plainOrder(t)); };
 /** Kart kapalıyken yazılan "ayar + değer" cümlesi ("animasyonları kapat", "yazı boyutu büyük olsun"). Karttakinden sıkı: değer şart, fazladan sözcük yok. */

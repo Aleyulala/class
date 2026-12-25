@@ -1,11 +1,10 @@
 /* Kart beklerken yazılan soru cevaplanır (seçenek sayılıp yutulmaz); "ses nedir?" ayarı bozmaz, "modeli sen seç" önerileni, "görsel modeli seç" kartı açar.
-   Ağa çıkılmaz: Gemini taklit.  Çalıştırma:  node --test tests/e2e/setwords.e2e.mjs   (telefon: E2E_DEVICE=phone) */
+   Ağa çıkılmaz: yerel model sunucusu (Ollama) taklit.  Çalıştırma:  node --test tests/e2e/setwords.e2e.mjs   (telefon: E2E_DEVICE=phone) */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pw, serve, appContext } from './helpers.mjs';
 
 const phone = process.env.E2E_DEVICE === 'phone';
-const KEY = 'AIzaTEST_not_a_real_key_000000000000';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
 const json = (o) => ({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(o) });
 
@@ -13,12 +12,12 @@ test('Sorular ayar sanılmaz', { skip: !pw && 'playwright yok', timeout: 240000 
   const srv = await serve(); t.after(() => srv.close());
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const ctx = await appContext(browser, { phone });
-  await ctx.addInitScript((k) => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: k, model: 'gemini-baska', provider: 'gemini' }, apiKeys: { gemini: k } })); }, KEY);
+  await ctx.addInitScript(() => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma-baska', provider: 'ollama' } })); });
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
   const asked = [];
-  await ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
+  await ctx.route('http://localhost:11434/**', (r) => {
     const q = r.request(); if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
-    if (q.method() === 'GET') return r.fulfill(json({ data: [{ id: 'gemini-3.5-flash-lite' }] }));
+    if (q.method() === 'GET') return r.fulfill(json({ data: [{ id: 'nomic-embed-text' }, { id: 'qwen3:4b' }, { id: 'gemma3:1b' }] }));
     const b = JSON.parse(q.postData() || '{}'); asked.push(b);
     return r.fulfill(json({ choices: [{ index: 0, message: { role: 'assistant', content: `Cevap ${asked.length} burada.` }, finish_reason: 'stop' }] }));
   });
@@ -43,11 +42,11 @@ test('Sorular ayar sanılmaz', { skip: !pw && 'playwright yok', timeout: 240000 
     await page.evaluate(() => window.defterApp.onboard.start({ again: true })); await say('kurulumu bitir'); await page.waitForFunction(() => !document.querySelector('#msgs .ccOnb'));
   });
 
-  await t.test('sağlayıcı kartı beklerken sorulan soru cevaplanır, sağlayıcı değişmez', async () => {
+  await t.test('sunucu kartı beklerken sorulan soru cevaplanır, sunucu değişmez', async () => {
     await page.evaluate(() => window.defterApp.pickProvider()); await page.waitForSelector('#msgs .ccProv');
     await answered('google ne zaman kuruldu?'); await answered('bana başka bir örnek ver');
     assert.doesNotMatch(await page.innerText('#msgs'), /Sohbet artık|Sunucunun adresi ne/);
-    assert.equal((await cfg()).api.model, 'gemini-baska');
+    const { api } = await cfg(); assert.equal(api.model, 'gemma-baska'); assert.equal(api.base, 'http://localhost:11434/v1');
   });
 
   await t.test('“ses nedir?” ve “görsel modeli hangisi?” soru olarak cevaplanır, ayar değişmez', async () => {
@@ -56,13 +55,13 @@ test('Sorular ayar sanılmaz', { skip: !pw && 'playwright yok', timeout: 240000 
   });
 
   await t.test('“modeli sen seç” önerilen modeli seçer; “seç / değiştir” seçim kartını açar', async () => {
-    await say('modeli sen seç'); await page.waitForFunction(() => window.defterApp.CFG.api.model === 'gemini-3.5-flash-lite', null, { timeout: 8000 });
-    assert.match(await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1).innerText), /gemini-3\.5-flash-lite oldu/);
+    await say('modeli sen seç'); await page.waitForFunction(() => window.defterApp.CFG.api.model === 'gemma3:1b', null, { timeout: 8000 });
+    assert.match(await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1).innerText), /Sohbet modeli gemma3:1b oldu \(Ollama\)/);
     for (const [x, re] of [['görsel modeli seç', /Görsel/], ['modeli hızlı olsun', /Sohbet/], ['ses modelini değiştir', /Ses/]]) {
       await say(x); await page.waitForFunction((s) => window.defterModels.inChat() && new RegExp(s).test(document.querySelector('#msgs .ccPick')?.innerText || ''), re.source, { timeout: 8000 });
       await say('kapat'); await page.waitForFunction(() => !document.querySelector('#msgs .ccPick'));
     }
-    const c = await cfg(); assert.equal(c.api.model, 'gemini-3.5-flash-lite'); assert.equal(c.media?.image || '', ''); assert.equal(c.media?.tts || '', '');
+    const c = await cfg(); assert.equal(c.api.model, 'gemma3:1b'); assert.equal(c.media?.image || '', ''); assert.equal(c.media?.tts || '', '');
   });
   assert.deepEqual(errs, []);
 });

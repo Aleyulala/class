@@ -7,13 +7,13 @@ import { WIPES } from './jarvis.js';
 
 /** Defter açan adımlar: ardındaki adımlar o defterde yapılır ("Biyoloji defterini aç ve notlarımı göster"). */
 const INTO = new Set(['nbOpen', 'nbCreate', 'newNb']);
-export const HOME_HERE = new Set(['stop', 'help', 'theme', 'time', 'date', 'calc', 'timer', 'timerOff', 'home', 'newNb', 'fullscreen', 'exitFullscreen', 'openUrl',
+export const HOME_HERE = new Set(['stop', 'help', 'modelInfo', 'theme', 'time', 'date', 'calc', 'timer', 'timerOff', 'home', 'newNb', 'fullscreen', 'exitFullscreen', 'openUrl',
   'memAdd', 'memList', 'memDel', 'memClear', 'undo', 'log', 'top', 'bottom', 'voiceOff', 'screenOff', 'camOff',
   'nbOpen', 'nbList', 'nbCreate', 'nbSort', 'dataSearch', 'zoom', 'themeSys', 'themeFlip', 'accent', 'open', 'usage', 'cant']);
 export const HOME_ASK = new Set(['sources', 'readLast', 'copyLast', 'todoList', 'todoDone', 'todoDel', 'todoClear',
   'srcAdd', 'srcAddText', 'srcBib', 'srcAll', 'srcOnly', 'srcRename', 'srcSearch', 'srcDel', 'srcToggle', 'srcOpen', 'srcList',
-  'noteList', 'noteExport', 'noteDel', 'noteOpen', 'chatExport', 'chatSearch', 'pane', 'pins', 'pinLast', 'regen', 'delLast', 'editLast']);
-export const HOME_CHAT = new Set(['settings', 'models', 'newChat', 'chat', 'note', 'noteNew', 'todoAdd', 'todoPlan', 'screenOn', 'camOn', 'voiceOn']);
+  'noteList', 'noteExport', 'noteDel', 'noteOpen', 'chatDel', 'chatExport', 'chatSearch', 'pane', 'pins', 'pinLast', 'regen', 'delLast', 'editLast']);
+export const HOME_CHAT = new Set(['settings', 'models', 'newChat', 'chat', 'chatList', 'chatOpen', 'chatNew', 'chatRename', 'chatFind', 'note', 'noteNew', 'todoAdd', 'todoPlan', 'screenOn', 'camOn', 'voiceOn']);
 /** Adıyla yazılınca belli olan, adsız yazılınca hangi defter olduğu sorulan işler. Adıyla silme sohbete gider: onay kartı orada çıkar. */
 export const HOME_NAMED = new Set(['nbRename', 'nbPin', 'nbDelete']);
 

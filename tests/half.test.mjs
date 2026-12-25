@@ -28,19 +28,18 @@ test('cevabın sonu: metin varsa hata "yarım" sayılır, metin yoksa hata; tama
 test('akış içindeki hata iletisi nedeniyle birlikte okunur; olağan parça hata sayılmaz', () => {
   for (const j of [{ choices: [{ delta: { content: 'a' } }] }, { error: null, choices: [] }, {}, null, { error: '' }]) assert.equal(A.streamFault(j), null, JSON.stringify(j));
   const q = A.streamFault({ error: { message: 'Rate limit reached for requests', code: 429 } });
-  assert.equal(q.status, 429); assert.equal(errorKind(q), 'quota');
+  assert.equal(q.status, 429); assert.equal(errorKind(q), 'busy');
   assert.equal(errorKind(A.streamFault({ error: { code: 'server_error', message: 'Provider disconnected' }, choices: [{ delta: { content: '' }, finish_reason: 'error' }] })), 'unknown');
   assert.equal(errorKind(A.streamFault([{ error: { code: 503, message: 'The model is overloaded.', status: 'UNAVAILABLE' } }])), 'server');
   assert.match(A.streamFault({ error: 'model crashed' }).message, /model crashed/);
   assert.equal(errorKind(A.dropped()), 'network');
 });
 
-test('uzunluk sınırı: dokunulmamış ayarda sağlayıcıya göre geniş, dar kotalı sağlayıcıda ve elle seçilen değerde aynı', () => {
-  assert.equal(A.outLimit(420, 'gemini'), 8192); assert.equal(A.outLimit(700, 'gemini'), 8192);
-  assert.equal(A.outLimit(700, 'openai'), 4096); assert.equal(A.outLimit(700, 'openrouter'), 2048);
-  for (const p of ['groq', 'cerebras', 'router', 'other', 'ollama', '']) assert.equal(A.outLimit(700, p), 900, p);
-  assert.equal(A.outLimit(1024, 'gemini'), 1024); assert.equal(A.outLimit(512, 'gemini'), 900); assert.equal(A.outLimit(4096, 'groq'), 4096);
-  assert.equal(A.outLimit(512, 'openai', 0), 512); assert.equal(A.outLimit(700, '', 0), 700);
+test('uzunluk sınırı: dokunulmamış ayar sunucuda geniş, tarayıcıdaki modelde dar; elle seçilen değer aynı kalır', () => {
+  for (const n of [0, 420, 700, undefined]) { assert.equal(A.outLimit(n, true), 2048); assert.equal(A.outLimit(n, false), 900); }
+  assert.equal(A.outLimit(1024, true), 1024); assert.equal(A.outLimit(512, true), 900); assert.equal(A.outLimit(4096), 4096);
+  assert.equal(A.outLimit(512, true, 0), 512); assert.equal(A.outLimit(700, false, 0), 700);
+  assert.deepEqual(['openai', 'server', 'wllama', 'demo', 'none'].map(A.onServer), [true, true, false, false, false]);
 });
 
 test('"devam et": son sözler gider; dar bağlamda baş + son eski sınırı aşmaz', () => {
@@ -62,10 +61,10 @@ test('hangi sözler "devam et" sayılır', () => {
 /* ---------- ajanın kendi akış okuyucusu (araçlı istek) ---------- */
 const ev = (o) => `data: ${typeof o === 'string' ? o : JSON.stringify(o)}\n\n`;
 const parca = (content, fin = null) => ev({ choices: [{ delta: { content }, finish_reason: fin }] });
-async function sor(govde, { provider = 'groq', maxTokens = 700, type = 'text/event-stream', ek = {} } = {}) {
+async function sor(govde, { maxTokens = 700, type = 'text/event-stream', ek = {} } = {}) {
   const old = globalThis.fetch, sira = [].concat(govde); const bodies = []; let live = null; const fins = [];
   globalThis.fetch = async (_u, o) => { bodies.push(JSON.parse(o.body)); return new Response(sira.length > 1 ? sira.shift() : sira[0], { status: 200, headers: { 'content-type': type } }); };
-  const agent = A.createAgent({ CFG: { api: { base: 'https://api.example.test/v1', key: 'test', model: 'm', provider }, temperature: 0.3, maxTokens }, engine: { kind: 'openai' }, sources: () => [], searchMore: () => [], chatTask: async () => ({}), studyMaterial: async () => ({}), saveNote: async () => {}, addSource: async () => {}, chatStream: async () => { throw new Error('buraya düşmemeli'); }, ...ek });
+  const agent = A.createAgent({ CFG: { api: { base: 'http://localhost:1234/v1', key: 'test', model: 'm', provider: 'lmstudio' }, temperature: 0.3, maxTokens }, engine: { kind: 'openai' }, sources: () => [], searchMore: () => [], chatTask: async () => ({}), studyMaterial: async () => ({}), saveNote: async () => {}, addSource: async () => {}, chatStream: async () => { throw new Error('buraya düşmemeli'); }, ...ek });
   try {
     await agent.run('soru', { messages: [{ role: 'system', content: 's' }, { role: 'user', content: 'soru' }], cites: [], onLive: { start: () => (live = { text: '' }), update: () => {}, close: () => {}, finish: (_m, f) => fins.push(f) } });
     return { text: live.text, fins, bodies };
@@ -92,7 +91,7 @@ test('araçlı istekte: akış içi hata nedeniyle çıkar, gelen metin durur; b
 });
 test('araçlı istekte: giden max_tokens', async () => {
   const n = async (o) => (await sor(parca('a', 'stop'), o)).bodies[0].max_tokens;
-  assert.equal(await n({ provider: 'gemini' }), 8192); assert.equal(await n({ provider: 'gemini', maxTokens: 1024 }), 1024); assert.equal(await n({ provider: 'groq' }), 900);
+  assert.equal(await n(), 2048); assert.equal(await n({ maxTokens: 1024 }), 1024); assert.equal(await n({ maxTokens: 512 }), 900);
 });
 /* yarım araç çağrısı: argümanları eksik araç boş argümanla çalıştırılmaz */
 test('araçlı istekte: bitiş işareti gelmeden kopan araç çağrısı çalıştırılmaz', async () => {

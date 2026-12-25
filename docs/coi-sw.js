@@ -4,17 +4,16 @@
  */
 if (typeof window === 'undefined') {
   self.addEventListener('install', () => self.skipWaiting());
-  self.addEventListener('activate', (e) => e.waitUntil(Promise.all([
-    self.clients.claim(),
-    /* yalnız eski kabuk önbellekleri silinir; indirilen modeller ('transformers-cache') ve kitaplık önbelleği kalır */
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('defter-shell-') && k !== CACHE).map((k) => caches.delete(k)))).catch(() => {}),
-  ])));
+  self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+  /* Eski kabuk önbellekleri ancak ana sayfa yeni önbelleğe yazılınca silinir: güncellemenin geldiği açılışta sayfayı henüz eski sürüm saklamıştır;
+     hemen silinseydi bir sonraki açılış internetsizse Class açılmazdı. İndirilen modeller ('transformers-cache') ve kitaplık önbelleği kalır. */
+  const dropOld = () => caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('defter-shell-') && k !== CACHE).map((k) => caches.delete(k))));
   self.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'deregister') {
       self.registration.unregister().then(() => self.clients.matchAll()).then((cs) => cs.forEach((c) => c.navigate(c.url)));
     }
   });
-  const CACHE = 'defter-shell-v52';
+  const CACHE = 'defter-shell-v53';
   /* Chromium ve Firefox'ta COEP "credentialless": başka sitelerin resimleri (yazar avatarları, alt bilgi fotoğrafı,
      site simgeleri) CORP başlığı olmadan da yüklenir, sayfa yine çapraz köken yalıtımlı kalır (SharedArrayBuffer çalışır).
      Safari bunu desteklemez; orada require-corp kalır ve resimler CORS ile istenir. */
@@ -56,7 +55,7 @@ if (typeof window === 'undefined') {
       (ask ? fetch(r, { cache: 'no-cache' }) : fetch(r))
         .then((res) => {
           if (same && res.ok && !/\.(wasm|gguf|bin)$/i.test(url.pathname) && !url.pathname.startsWith('/api/')) {
-            const c = res.clone(); caches.open(CACHE).then((k) => k.put(r, c)).catch(() => {});
+            const c = res.clone(), page = r.mode === 'navigate'; e.waitUntil(caches.open(CACHE).then((k) => k.put(r, c)).then(() => (page ? dropOld() : null)).catch(() => {}));
           }
           return wrap(res, ask);
         })

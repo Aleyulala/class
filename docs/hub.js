@@ -2,7 +2,10 @@
    Görsel (Stable Diffusion), Ses (Kokoro/EMA TTS), Yazıya dök (Whisper), Müzik, Video, Web (arama + adres), Modeller, Sistem.
    Her panel bir kez oluşturulur; hem "Stüdyolar" penceresinde hem çalışma alanında (dock) aynı öğe kullanılır. */
 import { pi } from './icons.js';
-import { isGeminiBase, isOpenRouterBase, isLocalBase, geminiFallback, cloudErrorMessage, GEMINI_IMAGE_MODEL } from './providers.js';
+import { phone } from './ekran.js';
+import { cloudErrorMessage, ownLabel } from './providers.js';
+import { localAddress, modelFetch, localModels, mustLocal, learnRemote } from './localonly.js';
+import { hide } from './errtext.js';
 import { pConvert, ICON as CONVERT_ICON } from './convert.js';
 import { pageText, decodePage } from './extract.js';
 
@@ -21,11 +24,11 @@ const isLocal = () => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|
 async function J(url, opt = {}) {
   const o = { ...opt }; if (o.body && typeof o.body !== 'string' && !(o.body instanceof Blob)) { o.body = JSON.stringify(o.body); o.headers = { 'Content-Type': 'application/json', ...(o.headers || {}) }; }
   const r = await fetch(url, o); const t = await r.text(); let j = {};
-  try { j = JSON.parse(t || '{}'); } catch { throw new Error('Yerel sunucu yanıt vermedi ya da bu uç yok.'); }
+  try { j = JSON.parse(t || '{}'); } catch { throw Object.assign(new Error('Class sunucusu yanıt vermedi ya da bu işi tanımıyor.'), { old: true }); }
   if (!r.ok || j.ok === false) throw Object.assign(new Error(j.error || j.detail || `HTTP ${r.status}`), { code: j.code || '', status: r.status }); return j;
 }
 let srvState = null, srvCheckedAt = 0;
-const OFF = 'Yerel sunucu bağlı değil';
+const OFF = 'Class sunucusu bağlı değil';
 const clearServer = () => { srvState = null; srvCheckedAt = 0; };
 async function server(force = false) {
   if (!force && srvState?.ok) return srvState;
@@ -49,7 +52,8 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
 /* ---------- ortak arayüz parçaları ---------- */
 const btn = (label, onclick, cls = '') => el('button', { type: 'button', className: 'btn ' + cls, textContent: label, onclick });
 const sec = (title, ...k) => el('section', { className: 'hbSec' }, el('h4', { textContent: title }), ...k);
-const field = (label, ctrl, sub) => el('label', { className: 'hbF' }, el('span', {}, label, sub ? el('small', { textContent: sub }) : null), ctrl);
+/* düğmelerden oluşan seçim <label> içine konmaz: tarayıcı etikete dokunmayı içindeki ilk düğmeye basmak sayar, "Süre" yazısına dokununca ilk süre seçiliyordu */
+const field = (label, ctrl, sub) => { const seg = ctrl.classList?.contains('stSeg'); if (seg) { ctrl.setAttribute('aria-label', label); if (!ctrl.hasAttribute('role')) ctrl.setAttribute('role', 'group'); } return el(seg ? 'div' : 'label', { className: 'hbF' }, el('span', {}, label, sub ? el('small', { textContent: sub }) : null), ctrl); };
 const input = (p) => el('input', { className: 'stIn', ...p });
 const area = (p) => el('textarea', { className: 'stIn', rows: 3, ...p });
 const select = (opts, p = {}) => el('select', { className: 'stIn', ...p }, ...opts.map(([v, l, dis]) => el('option', { value: v, textContent: l, disabled: !!dis })));
@@ -64,7 +68,7 @@ const needSrv = (what) => el('div', { className: 'hbList' }, offBar(), el('p', {
 async function gate(root, what, build, viaApi) {
   const s = await server(); const ui = build();
   if (s.ok) { root.replaceChildren(ui); return; }
-  if (viaApi?.()) { root.replaceChildren(el('div', { className: 'hbOff hbApi', role: 'note' }, el('i', { 'aria-hidden': 'true' }), el('span', {}, el('b', { textContent: 'API ile çalışıyor' }), el('small', { textContent: 'Yerel sunucu yok; bu stüdyo sohbette seçilen API modeliyle çalışır (“ayarlarımı göster”).' }))), ui); return; }
+  if (viaApi?.()) { root.replaceChildren(el('div', { className: 'hbOff hbApi', role: 'note' }, el('i', { 'aria-hidden': 'true' }), el('span', {}, el('b', { textContent: 'Bilgisayarındaki sunucuyla çalışıyor' }), el('small', { textContent: 'Class sunucusu yok; bu stüdyo bağlı sunucudaki modeli kullanır (“ayarlarımı göster”).' }))), ui); return; }
   ui.querySelectorAll('.btn.primary').forEach((b) => { b.disabled = true; b.title = OFF; });
   ui.querySelectorAll('select').forEach((x) => { if (x.options.length === 1 && /yükleniyor/i.test(x.options[0].textContent)) x.options[0].textContent = 'Sunucu bağlanınca listelenir'; });
   ui.querySelectorAll('.hbList:empty, .hbKV:empty').forEach((x) => x.append(el('p', { className: 'muted', textContent: 'Sunucu bağlanınca görünür.' })));
@@ -82,67 +86,44 @@ async function task(cmd, via, label, run, st, pb) {
   return run(local);
 }
 const done = (st, msg = 'Hazır') => st.set(A()?.current?.() ? `${msg} · sonuç sohbete eklendi.` : `${msg}. Sonucun sohbete düşmesi için bir not defteri aç.`, 'ok');
-async function need(what, api) { const s = await server(); if (!s.ok) throw Object.assign(new Error(`Yerel sunucu bağlı değil — ${what} Class yerel sunucuyla (başlatıcı) açılınca${api ? ' ya da sohbette bir API sağlayıcısı seçilince (“sağlayıcı seç” yaz)' : ''} çalışır.`), { off: true }); }
-/* ---------- API üzerinden stüdyolar (yerel sunucu yokken): OpenAI uyumlu /images, /audio uçları ---------- */
-const apiC = () => { const C = A()?.CFG || {}; const mm = A()?.mediaApi?.(); if (mm) return { base: String(mm.base || '').replace(/\/+$/, ''), key: mm.key || '', m: C.media || {} }; /* yönlendirici açıkken: görsel/ses için anahtarı kayıtlı sağlayıcı */ return { base: String(C.api?.base || '').replace(/\/+$/, ''), key: C.api?.key || '', m: C.media || {} }; };
-/* Görsel: seçili görsel modeli ya da (anahtar varsa) Gemini "Nano Banana" / OpenRouter görsel çıktısı */
-export function apiCaps() { const a = apiC(); return { image: !!(a.base && (a.m.image || (a.key && (isGeminiBase(a.base) || isOpenRouterBase(a.base))))), tts: !!(a.base && a.m.tts), stt: !!(a.base && a.m.stt) }; }
-/* Tarayıcıdan, Ayarlar'daki API anahtarıyla görsel üretir. Gemini: generateContent (responseModalities IMAGE);
-   OpenRouter: chat/completions (modalities image); diğerleri: OpenAI uyumlu /images/generations. */
+async function need(what, api) { const s = await server(); if (!s.ok) throw Object.assign(new Error(`Class sunucusu bağlı değil: ${what} Class’ı bilgisayarda başlatıcıyla açınca${api ? ' ya da bağladığın sunucuda (“sunucu seç”) bu iş için bir model olunca' : ''} çalışır.`), { off: true }); }
+/* ---------- Class sunucusu yokken: bilgisayarındaki OpenAI uyumlu sunucunun (LocalAI gibi) /images ve /audio uçları ---------- */
+const apiC = () => { const C = A()?.CFG || {}; return { base: String(C.api?.base || '').replace(/\/+$/, ''), key: C.api?.key || '', m: C.media || {} }; };
+export function apiCaps() { const a = apiC(), on = localAddress(a.base); return { image: !!(on && a.m.image), tts: !!(on && a.m.tts), stt: !!(on && a.m.stt) }; }
 async function apiImage(prompt, signal) {
-  const a = apiC(); const h = a.key ? { Authorization: 'Bearer ' + a.key } : {};
-  const fail = async (r, who) => { let m = `HTTP ${r.status}`; try { m = cloudErrorMessage(await r.text(), r.status); } catch {} if (r.status === 429) m = 'Kota ya da hız sınırı doldu; biraz sonra yeniden dene.'; if (r.status === 401 || r.status === 403) m = 'API anahtarı reddedildi ya da bu model için yetki yok.'; throw new Error(`${who} görsel üretemedi: ${String(m).replace(/sk-[A-Za-z0-9_-]{6,}/g, 'sk-***').slice(0, 220)}`); };
-  /* Gemini: görsel modeli seçilmemişse ya da bir gemini-* görsel modeliyse generateContent; imagen-* ise aşağıdaki /images/generations */
-  if (isGeminiBase(a.base) && (!a.m.image || /^gemini-/i.test(a.m.image))) {
-    const root = a.base.replace(/\/openai\/?$/, '');
-    const call = (model) => fetch(`${root}/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': a.key }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }) });
-    const { res: r } = await geminiFallback(a.base, a.m.image || GEMINI_IMAGE_MODEL, call, GEMINI_IMAGE_MODEL); if (!r.ok) await fail(r, 'Gemini');
-    const j = await r.json(); const part = (j.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data || p.inline_data?.data); const inl = part?.inlineData || part?.inline_data;
-    if (!inl?.data) throw new Error('Gemini görsel döndürmedi (içerik filtresi ya da kota olabilir).');
-    return `data:${inl.mimeType || inl.mime_type || 'image/png'};base64,${inl.data}`;
-  }
-  if (!a.m.image && isOpenRouterBase(a.base)) {
-    const r = await fetch(a.base + '/chat/completions', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify({ model: 'google/gemini-2.5-flash-image', messages: [{ role: 'user', content: prompt }], modalities: ['image', 'text'] }) });
-    if (!r.ok) await fail(r, 'OpenRouter');
-    const img = (await r.json()).choices?.[0]?.message?.images?.[0]; const url = typeof img === 'string' ? img : img?.image_url?.url || img?.image_url || '';
-    if (!url) throw new Error('OpenRouter görsel döndürmedi.');
-    return url;
-  }
-  const m = a.m.image; const body = { model: m, prompt, n: 1 }; if (/^dall-e/i.test(m)) body.response_format = 'b64_json';
-  const r = await fetch(a.base + '/images/generations', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', ...h }, body: JSON.stringify(body) });
-  if (!r.ok) await fail(r, 'API');
-  const it = (await r.json()).data?.[0] || {};
-  const img = it.b64_json ? 'data:image/png;base64,' + it.b64_json : it.url; if (!img) throw new Error('API görsel döndürmedi.');
+  const m = apiC().m.image; const body = { model: m, prompt, n: 1 };
+  const it = (await (await apiFetch('/images/generations', body, null, signal)).json()).data?.[0] || {};
+  const img = it.b64_json ? 'data:image/png;base64,' + it.b64_json : it.url; if (!img) throw new Error('Sunucu görsel döndürmedi.');
   return img;
 }
 async function apiFetch(path, body, form, signal) {
-  const a = apiC(); const h = a.key ? { Authorization: 'Bearer ' + a.key } : {};
-  const r = await fetch(a.base + path, { method: 'POST', headers: form ? h : { 'Content-Type': 'application/json', ...h }, body: form || JSON.stringify(body), signal });
-  if (!r.ok) { let m = `HTTP ${r.status}`; try { const j = await r.json(); m = j.error?.message || j.error || j.message || m; if (typeof m !== 'string') m = JSON.stringify(m); } catch {} throw new Error(`API: ${m}`); }
+  const a = apiC(); await learnRemote(A().CFG.api, { signal }); const h = a.key ? { Authorization: 'Bearer ' + a.key } : {};
+  const r = await modelFetch(a.base + path, { method: 'POST', headers: form ? h : { 'Content-Type': 'application/json', ...h }, body: form || JSON.stringify(body), signal }, form ? form.get('model') : body.model);
+  if (!r.ok) throw new Error(`Sunucu: ${hide(cloudErrorMessage(await r.text().catch(() => ''), r.status), a.key)}`);
   return r;
 }
 const srvOk = async () => !!(await server()).ok;
-/* İşi kim yapsın (sohbetteki onay kartında seçilir, CFG.route[iş] olarak kalır): 'local' = ajan (yerel sunucu ya da
-   yerel adresli API: Ollama / LM Studio), 'ai' = yapay zekâ (çevrimiçi API). Seçilen taraf hazır değilse öteki
-   kullanılır ve ilerleme satırında söylenir. Görselde ajanın üçüncü yolu tarayıcının kendisidir (WebGPU, docs/webimage.js).
-   Dönen: 'server' | 'api' | 'browser' | '' (hiçbiri yok). */
+/* Class sunucusu, yerel görsel modeli yokken isteği kendiliğinden internetteki bir servise veriyor: yerel model olduğu kesin değilse istek gönderilmez.
+   (openvinoNpuAvailable: Intel NPU için indirilmiş görsel modeli) */
+async function srvImageOk() {
+  if (!(await srvOk())) return false;
+  const files = (await J('/api/models').catch(() => ({}))).models || [];
+  return files.length > 0 || !!(await server(true))?.h?.backend?.options?.openvinoNpuAvailable;
+}
+/* İş nerede yapılacak: 'server' Class sunucusu, 'api' bilgisayarındaki başka sunucu, 'browser' (yalnız görsel) tarayıcının kendisi
+   (WebGPU, docs/webimage.js), '' hiçbiri yok. */
 /* Görsel modülü (webimage.js) yüklenemezse (site o an güncelleniyor, bağlantı koptu…) bu yalnız "tarayıcı yolu yok" demektir;
    onay kartı ve yönlendirme hata vermeden öteki yollara bakar. */
 const loadWebImage = () => import('./webimage.js').catch((e) => { throw Object.assign(new Error('Görsel modülü (webimage.js) indirilemedi: site o an güncelleniyor ya da bağlantı koptu. Sayfayı yenileyip yeniden dene.'), { cause: e }); });
 export const browserImageOk = async () => { if (typeof navigator === 'undefined' || !navigator.gpu) return false; try { return !!(await (await loadWebImage()).webImageReady()); } catch { return false; } };
 export async function route(kind) {
-  const srv = await srvOk(); const api = !!apiCaps()[kind]; const apiLocal = api && isLocalBase(apiC().base);
+  const srv = await (kind === 'image' ? srvImageOk() : srvOk()); const api = !!apiCaps()[kind];
   /* model seçiminde tarayıcıdaki görsel modeli "Kullan" denmişse (CFG.imgEngine) sunucu açık olsa da görsel tarayıcıda üretilir */
   const pref = kind === 'image' && A()?.CFG?.imgEngine === 'browser';
   const gpu = kind === 'image' && (!srv || pref) && (await browserImageOk());
   if (pref && gpu) return 'browser';
-  const want = A()?.CFG?.route?.[kind] || '';
-  if (want === 'ai' && api && !apiLocal) return 'api';
-  if (want === 'local') { if (srv) return 'server'; if (apiLocal) return 'api'; if (gpu) return 'browser'; }
   return srv ? 'server' : api ? 'api' : gpu ? 'browser' : '';
 }
-const sideNote = (kind, got) => { const want = A()?.CFG?.route?.[kind]; if (!want || !got) return ''; const isAi = got === 'api' && !isLocalBase(apiC().base); /* 'server' ve 'browser' ajandır */ return (want === 'ai') === isAi ? '' : (want === 'ai' ? ' (yapay zekâ bağlı değil; ajan yapıyor)' : ' (ajan bağlı değil; yapay zekâ yapıyor)'); };
-const apiWho = () => (isLocalBase(apiC().base) ? 'Ajan (yerel API)' : 'Yapay zekâ');
 async function apiSpeech(text, voice, signal) {
   const a = apiC(); const r = await apiFetch('/audio/speech', { model: a.m.tts, input: text, voice: voice || a.m.voice || 'alloy', response_format: 'mp3' }, null, signal);
   const b = await r.blob(); return /^audio\//.test(b.type) ? b : new Blob([b], { type: 'audio/mpeg' });
@@ -156,7 +137,7 @@ export async function apiTranscribe(blob, { language = 'auto', name = 'ses.wav',
    yalnız yedek olarak kullanılır ve sohbette "yedek okuyucuları kapat" ile kapatılır (bu cihazda saklanır). */
 const REACH_THIRD = 'class-reach-third';
 export const reachThird = (on) => { try { if (on !== undefined) localStorage.setItem(REACH_THIRD, on ? '1' : '0'); return localStorage.getItem(REACH_THIRD) !== '0'; } catch { return on !== undefined ? !!on : true; } };
-const noReach = (e) => e?.status === 404 || /bu uç yok/.test(e?.message || '');
+const noReach = (e) => e?.status === 404 || !!e?.old; /* old: JSON yerine sayfa döndü, sunucu bu adresi tanımıyor */
 /* bir web sayfasının metni: yerel sunucu her siteyi okur (sıralı yollarla); yoksa tarayıcı dener (site izin verirse).
    Hata sayfası metin sayılmaz, PDF gibi belgeler dosya gibi okunur. Süre dolunca ya da signal gelince iş biter (kod 'ABORT'). */
 const COPY = 'Sayfadaki yazıyı kopyalayıp “Kaynak ekle” kutusuna yapıştırabilirsin.';
@@ -200,7 +181,7 @@ async function directPage(u, signal, limit) {
   try { return { title: name || u, text: await A().readFile(new File([u8], name || 'sayfa', { type: type.split(';')[0].trim() })) }; }
   catch (e) { throw new Error('Bu adres okunamadı: ' + (e?.message || e)); }
 }
-async function firstModel(url, what, ok = (m) => m.installed !== false, signal) { const ms = (await J(url, { signal })).models || []; const m = ms.find(ok); if (!m) throw new Error(`${what} modeli yok — Stüdyo › Modeller’den indir.`); return m; }
+async function firstModel(url, what, ok = (m) => m.installed !== false, signal) { const ms = localModels((await J(url, { signal })).models); const m = ms.find(ok); if (!m) throw new Error(`${what} modeli yok — Stüdyo › Modeller’den indir.`); return m; }
 
 export async function genImage({ prompt, neg = '', model, w = 512, h = 512, steps = 0, cfg = 0, seed = -1 }, set = () => {}, signal) {
   const via = await route('image');
@@ -208,20 +189,21 @@ export async function genImage({ prompt, neg = '', model, w = 512, h = 512, step
     /* sunucu yok (ya da ajan seçildi ve yalnız tarayıcı var): WebGPU'lu tarayıcıda cihazın kendisinde üret (Janus-Pro 1B; ilk seferde model iner) */
     const wi = await loadWebImage();
     if (!wi.webImageAccepted()) {
-      const go = typeof confirm === 'function' && confirm('Görsel bu cihazda, tarayıcının içinde üretilecek: yerel sunucu, Ollama ya da API anahtarı gerekmez.\n\nİlk seferde Janus-Pro 1B görsel modeli (1 GB’tan büyük) bir kez indirilip tarayıcıda saklanacak; Wi-Fi önerilir. Görsel 384×384 olur.\n\nİndirip başlatılsın mı?');
+      const go = typeof confirm === 'function' && confirm('Görsel bu cihazda, tarayıcının içinde üretilecek; başka program gerekmez.\n\nİlk seferde Janus-Pro 1B görsel modeli (1 GB’tan büyük) bir kez indirilip tarayıcıda saklanacak; Wi-Fi önerilir. Görsel 384×384 olur.\n\nİndirip başlatılsın mı?');
       if (!go) throw Object.assign(new Error('Tarayıcıda görsel üretimi başlatılmadı: model indirmesi onaylanmadı.'), { off: true });
       wi.acceptWebImage();
     }
-    set('Ajan (tarayıcıda, WebGPU) görsel üretiyor…' + sideNote('image', via));
+    set('Görsel tarayıcıda üretiliyor…');
     return { img: await wi.webImage(prompt, set, signal), text: prompt, via: 'browser' };
   }
   if (via === 'api') {
-    set(`${apiWho()} görsel üretiyor…${sideNote('image', via)}`);
+    set('Görsel üretiliyor…');
     return { img: await apiImage(prompt, signal), text: prompt };
   }
+  if (!via && (await srvOk())) throw Object.assign(new Error('Bilgisayarında görsel modeli yok. “model merkezi” yazıp bir görsel modeli indir.'), { off: true });
   if (!via) await need(`Görsel stüdyosu (${typeof navigator !== 'undefined' && navigator.gpu ? 'bu tarayıcıda WebGPU var ama ekran kartına ulaşılamadı' : 'bu tarayıcıda WebGPU yok'}; bu yüzden tarayıcı içinde de üretilemiyor)`, true);
   await need('Görsel stüdyosu');
-  set('Ajan (yerel sunucu) görsel modelini hazırlıyor…' + sideNote('image', via), 2);
+  set('Görsel modeli hazırlanıyor…', 2);
   let over = false;
   const poll = setInterval(async () => {
     if (signal?.aborted) { over = true; clearInterval(poll); return; }
@@ -252,10 +234,6 @@ export async function genImage({ prompt, neg = '', model, w = 512, h = 512, step
     if (!raw) throw new Error('Sunucu görsel döndürmedi.');
     const img = raw.startsWith('data:') ? raw : ('data:image/png;base64,' + raw);
     return { img, text: prompt };
-  } catch (e) {
-    /* sunucuda yerel model ve bulut anahtarı yok: Ayarlar'daki API anahtarıyla tarayıcıdan üret */
-    if (e?.code === 'NO_IMAGE_PROVIDER' && apiCaps().image && !signal?.aborted && A()?.cloudOk?.('image') !== false) { over = true; set(`${apiWho()} görsel üretiyor… (sunucuda görsel modeli yok)`); return { img: await apiImage(prompt, signal), text: prompt }; }
-    throw e;
   } finally { over = true; clearInterval(poll); }
 }
 /* kaynaklardan ya da verilen metinden tek bir İngilizce görsel istemi */
@@ -265,8 +243,8 @@ export async function imagePrompt(text) {
 }
 export async function genSpeech({ text, voice, model, speed = 1 }, set = () => {}, signal) {
   const via = await route('tts');
-  if (via !== 'server') { if (!via) await need('Ses stüdyosu', true); set(`${apiWho()} seslendiriyor…${sideNote('tts', via)}`); return { blob: await apiSpeech(text, voice, signal), text: cut(text, 120), name: 'class-ses.mp3' }; }
-  await need('Ses stüdyosu'); set('Ajan (yerel sunucu) seslendiriyor…' + sideNote('tts', via));
+  if (via !== 'server') { if (!via) await need('Ses stüdyosu', true); set('Seslendiriliyor…'); return { blob: await apiSpeech(text, voice, signal), text: cut(text, 120), name: 'class-ses.mp3' }; }
+  await need('Ses stüdyosu'); set('Seslendiriliyor…');
   const o = await speak(text, { voice: voice || undefined, model: model || undefined, speed, signal });
   return { audio: o.url, text: cut(text, 120), name: o.audioFile || 'class-ses.wav' };
 }
@@ -280,7 +258,7 @@ export async function genMusic({ prompt, model, duration = 10, mode = 'music' },
 export async function genVideo({ prompt, engine, duration = 3, res = '512x512' }, set = () => {}, signal) {
   await need('Video stüdyosu');
   if (!engine) engine = (await firstModel('/api/video/models', 'Video', undefined, signal)).id;
-  set('Video hazırlanıyor…', 0);
+  mustLocal(engine); set('Video hazırlanıyor…', 0);
   await J('/api/video/generate', { method: 'POST', body: { prompt, mode: 't2v', engine, duration, fps: 16, resolution: res }, signal });
   for (let i = 0; i < 3600; i++) {
     await sleep(1500, signal); const s = await J('/api/video/status', { signal });
@@ -293,8 +271,8 @@ export async function genVideo({ prompt, engine, duration = 3, res = '512x512' }
 export async function webSearch(query, set = () => {}, signal) {
   /* istek sözcükleri ("hakkında kaynak bul") aramaya karışmaz; konu sözcükleri geçmeyen sonuç listeye girmez */
   const { browserSearch, searchTerms, relevantRows } = await import('./agents/webanswer.js'); const q = searchTerms(query);
-  /* yerel sunucu yokken: tarayıcıdan Vikipedi (CORS açık, anahtarsız); tüm web değil */
-  if (!(await srvOk())) { set('Vikipedi’de aranıyor (yerel sunucu yok)…'); return browserSearch(q, { signal }); }
+  /* Class sunucusu yokken: tarayıcıdan Vikipedi (CORS açık, anahtarsız); tüm web değil */
+  if (!(await srvOk())) { set('Vikipedi’de aranıyor (Class sunucusu yok)…'); return browserSearch(q, { signal }); }
   set('Kaynak kanallarında aranıyor ve sayfalar okunuyor…');
   let j = null;
   try { j = await J('/api/reach/search', { method: 'POST', body: { query: q, limit: 10, fetchLimit: 4, thirdParty: reachThird() }, signal }); }
@@ -326,7 +304,7 @@ export async function podcastAudio(turns, { va, vb } = {}, set = () => {}, signa
   if ((await route('tts')) === 'api') {
     const m = apiC().m, urls = [];
     try {
-      for (const [k, t] of turns.entries()) { if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError'); set(`${apiWho()} seslendiriyor… ${k + 1}/${turns.length}`, ((k + 1) / turns.length) * 100); urls.push(URL.createObjectURL(await apiSpeech(t.text, t.speaker === 'Can' ? m.voice2 || 'onyx' : m.voice || 'nova', signal))); }
+      for (const [k, t] of turns.entries()) { if (signal?.aborted) throw new DOMException('İptal edildi', 'AbortError'); set(`Seslendiriliyor… ${k + 1}/${turns.length}`, ((k + 1) / turns.length) * 100); urls.push(URL.createObjectURL(await apiSpeech(t.text, t.speaker === 'Can' ? m.voice2 || 'onyx' : m.voice || 'nova', signal))); }
       set('Sesler birleştiriliyor…'); return await window.ClassExtract.joinAudio(urls, 0.35);
     } finally { urls.forEach((u) => URL.revokeObjectURL(u)); }
   }
@@ -445,7 +423,7 @@ function pVideo() {
   gate(root, 'Video üretimi', () => {
     const st = status(), pb = bar(), out = el('div', { className: 'hbOut' }); let dur = 3, res = '512x512';
     const model = select([['', 'Modeller yükleniyor…']]);
-    J('/api/video/models').then((j) => { const ms = j.models || []; model.replaceChildren(...ms.map((m) => el('option', { value: m.id, textContent: `${m.name}${m.tierLabel ? ' · ' + m.tierLabel : ''}${m.installed === false ? ' (indirilmemiş)' : ''}` }))); }).catch((e) => st.set(e.message, 'err'));
+    J('/api/video/models').then((j) => { const ms = localModels(j.models); model.replaceChildren(...ms.map((m) => el('option', { value: m.id, textContent: `${m.name}${m.tierLabel ? ' · ' + m.tierLabel : ''}${m.installed === false ? ' (indirilmemiş)' : ''}` }))); }).catch((e) => st.set(e.message, 'err'));
     const prompt = area({ rows: 4, placeholder: 'ör. a paper boat drifting on a calm lake at sunset' });
     const go = btn('Üret', async () => {
       if (!prompt.value.trim()) { st.set('Bir istem yazın.', 'err'); return; } go.disabled = true; pb.set(0); const p = prompt.value.trim();
@@ -480,7 +458,7 @@ function pWeb() {
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter') search.click(); });
   const addUrl = btn('Sayfayı ekle', async () => {
     const u = url.value.trim(); if (!/^https?:\/\//i.test(u)) { st.set('http(s) ile başlayan bir adres yazın.', 'err'); return; }
-    if (/youtu\.?be/i.test(u) && !(await server()).ok) { st.set('YouTube için Class’ın yerel sunucusu gerekir (videonun altyazısını o okur); ya da videonun sesini “Yazıya dök” sekmesine ekleyin.', 'err'); return; }
+    if (/youtu\.?be/i.test(u) && !(await server()).ok) { st.set('YouTube için Class sunucusu gerekir (videonun altyazısını o okur); ya da videonun sesini “Yazıya dök” sekmesine ekleyin.', 'err'); return; }
     addUrl.disabled = true; st.set('Sayfa okunuyor…');
     try {
       const nbId = A()?.current?.()?.id, { title, text } = await fetchPage(u);
@@ -504,11 +482,10 @@ function pModels() {
     const inst = el('div', { className: 'hbList' }), rec = el('div', { className: 'hbList' }), res = el('div', { className: 'hbList' }), hw = el('div', { className: 'hbKV' }), other = el('div', { className: 'hbList' });
     const fmtB = (b) => (b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(0) + ' MB' : '');
     const loadInst = () => J('/api/llm/models').then((j) => {
-      const rows = (j.models || []).map((m) => {
+      const rows = localModels(j.models).map((m) => {
         const f = typeof m === 'string' ? m : m.filename || m.name;
-        const isCloud = Boolean(m.isCloud) || String(f).startsWith('cloud:');
-        const use = btn('Kullan', async () => { st.set('Model başlatılıyor…'); try { await J('/api/llm/start', { method: 'POST', body: { model: f, contextSize: A().CFG.ctx } }); for (let i = 0; i < 150; i++) { const s = await J('/api/llm/status'); if (s.ready) break; if (s.error) throw new Error(s.error); await sleep(1200); } A().CFG.engine = 'server'; A().saveCfg(); A().setEngine('server', 'Yerel sunucu · ' + (m.displayName || f), A().CFG.ctx); st.set('Sohbet artık bu modelle çalışır.', 'ok'); } catch (e) { st.set(e.message, 'err'); } });
-        const del = isCloud ? null : btn('Sil', async () => { if (!confirm(`${f} silinsin mi?`)) return; try { await J('/api/llm/delete-model', { method: 'POST', body: { filename: f } }); loadInst(); } catch (e) { st.set(e.message, 'err'); } }, 'danger');
+        const use = btn('Kullan', async () => { st.set('Model başlatılıyor…'); try { await J('/api/llm/start', { method: 'POST', body: { model: f, contextSize: A().CFG.ctx } }); for (let i = 0; i < 150; i++) { const s = await J('/api/llm/status'); if (s.ready) break; if (s.error) throw new Error(s.error); await sleep(1200); } A().CFG.engine = 'server'; A().saveCfg(); A().setEngine('server', ownLabel(m.displayName || f), A().CFG.ctx); st.set('Sohbet artık bu modelle çalışır.', 'ok'); } catch (e) { st.set(e.message, 'err'); } });
+        const del = btn('Sil', async () => { if (!confirm(`${f} silinsin mi?`)) return; try { await J('/api/llm/delete-model', { method: 'POST', body: { filename: f } }); loadInst(); } catch (e) { st.set(e.message, 'err'); } }, 'danger');
         return el('div', { className: 'hbItem' }, el('span', {}, el('b', { textContent: m.displayName || f }), el('small', { textContent: m.size || fmtB(m.sizeBytes) || '' })), el('span', { className: 'stBtns' }, use, del));
       });
       inst.replaceChildren(...(rows.length ? rows : [el('p', { className: 'muted', textContent: 'Henüz model yok.' })]));
@@ -589,7 +566,7 @@ function hubDialog() {
   d.append(el('div', { className: 'dlg stBody hbWrap' }, tabs, body), bar2); document.body.append(d);
   PANELS.forEach((p) => { const b = el('button', { type: 'button', className: 'hbTab', role: 'tab', 'data-id': p.id, innerHTML: p.icon }, el('span', { textContent: p.title })); b.onclick = () => show(p.id); tabs.append(b); });
   function show(id) { try { localStorage.setItem('class-hub-tab', id); } catch {} tabs.querySelectorAll('.hbTab').forEach((b) => { const on = b.dataset.id === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }); const pe = panelEl(id); if (pe.isConnected && pe.closest('#dkWrap')) { body.replaceChildren(el('p', { className: 'hint', textContent: 'Bu stüdyo pencere düzeninde açık.' })); return; } body.replaceChildren(pe); }
-  server().then((s) => { chip.lastChild.textContent = s.ok ? 'Yerel sunucu bağlı' : 'Sunucu yok'; chip.classList.toggle('off', !s.ok); });
+  server().then((s) => { chip.lastChild.textContent = s.ok ? 'Sunucu bağlı' : 'Sunucu yok'; chip.classList.toggle('off', !s.ok); });
   H = { d, show }; return H;
 }
 export function openHub(id) {
@@ -598,7 +575,7 @@ export function openHub(id) {
   const [pid, sub] = String(t || '').split(':'); t = pid; if (sub && pid === 'convert') window.ClassConvert?.showTool?.(sub);
   if (!PANELS.some((p) => p.id === t)) t = 'image';
   if (window.defterDock?.openHub(t)) { try { localStorage.setItem('class-hub-tab', t); } catch {} return; } /* pencere düzeni açıksa sekme olarak açılır */
-  if (innerWidth <= 900 && window.defterSlide?.openHub(t)) return; /* telefonda alttan docker sayfası */
+  if (phone() && window.defterSlide?.openHub(t)) return; /* telefonda alttan docker sayfası */
   /* PC: Stüdyo sütunu kaldırıldı; "ses stüdyosunu aç" gibi yazınca stüdyonun ayar paneli pencerede açılır */
   const h = hubDialog(); h.show(t); if (!h.d.open) h.d.showModal();
 }
@@ -613,7 +590,7 @@ const mSize = (m) => m.size || m.approxSize || (m.sizeBytes > 1e9 ? (m.sizeBytes
 const mNorm = (x) => String(x || '').toLocaleLowerCase('tr').replace(/\.gguf$/, '').replace(/[^a-z0-9ğüşıöç.]+/g, ' ').trim();
 const pickModel = (q, list) => { const w = mNorm(q).split(' ').filter(Boolean); if (!w.length) return null; return list.find((m) => { const h = mNorm(`${m.name} ${m.filename || ''} ${m.key || ''}`); return w.every((x) => h.includes(x)); }) || null; };
 const mLine = (m) => `- **${m.name}**${m.size ? ` · ${m.size}` : ''}`;
-const installedModels = async (signal) => ((await J('/api/llm/models', { signal })).models || []).map((m) => (typeof m === 'string' ? { name: m, filename: m } : { name: m.displayName || m.filename || m.name, filename: m.filename || m.name, size: mSize(m) }));
+const installedModels = async (signal) => localModels((await J('/api/llm/models', { signal })).models).map((m) => (typeof m === 'string' ? { name: m, filename: m } : { name: m.displayName || m.filename || m.name, filename: m.filename || m.name, size: mSize(m) }));
 async function chatModels(set, signal) {
   await need('Model Merkezi'); set('Modeller listeleniyor…');
   const [inst, rec, comp] = await Promise.all([installedModels(signal).catch(() => []), J('/api/llm/recommend?useCase=chat&limit=8', { signal }).catch(() => ({})), J('/api/compatible-models', { signal }).catch(() => ({}))]);
@@ -648,8 +625,8 @@ async function chatUse(q, set, signal) {
   set(`${m.name} başlatılıyor…`);
   await J('/api/llm/start', { method: 'POST', body: { model: m.filename, contextSize: A().CFG.ctx }, signal });
   for (let i = 0; i < 150; i++) { const s = await J('/api/llm/status', { signal }); if (s.ready) break; if (s.error) throw new Error(s.error); await sleep(1200, signal); }
-  A().CFG.engine = 'server'; A().saveCfg(); A().setEngine('server', 'Yerel sunucu · ' + (m.name || m.filename), A().CFG.ctx);
-  return { text: `**${m.name} hazır.** Sohbet artık bu modelle (yerel sunucu) çalışıyor.` };
+  A().CFG.engine = 'server'; A().saveCfg(); A().setEngine('server', ownLabel(m.name || m.filename), A().CFG.ctx);
+  return { text: `**${m.name} hazır.** Sohbet artık bu modelle (Class sunucusu) çalışıyor.` };
 }
 async function chatUpdateCheck(set, signal) {
   await need('Sistem'); set('Güncelleme denetleniyor…');
@@ -658,7 +635,7 @@ async function chatUpdateCheck(set, signal) {
 }
 async function chatUpdateApply(set, signal) {
   await need('Sistem');
-  if (!confirm('Class güncellemesi indirilip uygulanacak; yerel sunucu yeniden başlayabilir. Devam edilsin mi?')) return { text: 'Güncelleme uygulanmadı (onay verilmedi).' };
+  if (!confirm('Class güncellemesi indirilip uygulanacak; Class sunucusu yeniden başlayabilir. Devam edilsin mi?')) return { text: 'Güncelleme uygulanmadı (onay verilmedi).' };
   set('Güncelleme uygulanıyor…');
   const j = await J('/api/updater/apply', { method: 'POST', body: {}, signal });
   return { text: j.message || 'Güncelleme başlatıldı.' };

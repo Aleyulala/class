@@ -2,6 +2,8 @@
    (setchat.js + setchat-ui.js, app.js → settingsChat). Burada yalnız açılışta gerekenler kaldı:
    görünüm tercihleri (yazı boyutu, hareket), son motoru geri yükleme ve eski çağrılar için defterSettings köprüsü.
    Her şey yalnızca bu tarayıcıda saklanır. */
+import { serverLabel, ownLabel } from './providers.js';
+
 const A = () => window.defterApp;
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -21,21 +23,26 @@ async function getJSON(url) { const r = await fetch(url); const j = await r.json
 async function serverStatus() { if (!isLocalHost()) return null; try { return await getJSON('/api/llm/status'); } catch { return null; } }
 async function restoreEngine() {
   const C = A().CFG;
-  if (C.engine === 'openai' && C.api.base) A().setEngine('openai', C.api.provider === 'router' ? `Yönlendirici · ${C.router?.route || 'auto'}` : `API · ${C.api.model || new URL(C.api.base, location.href).host}`, C.ctx);
-  else if (C.engine === 'server') { const s = await serverStatus(); if (s?.ready) A().setEngine('server', 'Yerel sunucu · ' + String(s.settings?.model || '').split(/[\\/]/).pop(), C.ctx); }
+  if (C.engine === 'openai' && C.api.base) A().setEngine('openai', serverLabel(C.api), C.ctx);
+  else if (C.engine === 'server') {
+    const s = await serverStatus();
+    /* sunucuda internetteki bir model seçiliydi: bağlanılmaz; neden gittiği bir kez söylenir (app.js localNoteOnce) */
+    if (s?.settings?.isCloud) try { if (!localStorage.getItem('class-cloud-srv')) { localStorage.setItem('class-cloud-srv', '1'); localStorage.setItem('class-local-note', '0'); } } catch { /* yok say */ }
+    if (s?.ready && !s.settings?.isCloud) A().setEngine('server', ownLabel(String(s.settings?.model || '').split(/[\\/]/).pop()), C.ctx);
+  }
   /* tarayıcı modeli: son indirilen GGUF önbellekteyse yeniden indirmeden açılır (?nomodel ile atlanır) */
   else if (C.engine === 'wllama' && A().engine.kind === 'none' && !new URLSearchParams(location.search).has('nomodel')) A().restoreLastModel?.({ quiet: true });
 }
 
 /* ---------- Kurulum (ilk açılış) ----------
-   Sorular sohbette sorulur ve yazıyla cevaplanır (app.js → startOnboarding).
-   "Kurulumu yeniden başlat" soruları baştan sorar (açık defterde, yoksa son defterde). */
+   Tek kart sohbette açılır: "Sana uygun model" (app.js → startOnboarding).
+   "Kurulumu yeniden başlat" aynı kartı yeniden gösterir (açık defterde, yoksa son defterde). */
 function openSetup() { return A().onboard?.start({ again: true }); }
 
 /* ---------- başlangıç ---------- */
 function boot() {
   restoreEngine();
   /* open(bölüm): eski "Ayarlar penceresini aç" çağrıları artık sohbetteki Ayarlar kartını açar */
-  window.defterSettings = { open: (section = '') => A().settingsChat?.(section), setup: openSetup, applyPrefs, zoom: (v) => { lsSet('class-zoom', v); applyPrefs(); } };
+  window.defterSettings = { open: (section = '') => A().settingsChat?.(section), setup: openSetup, applyPrefs, zoom: (v) => { lsSet('class-zoom', v); applyPrefs(); dispatchEvent(new Event('resize')); } };
 }
 if (window.defterApp) boot(); else document.addEventListener('defter-ready', boot, { once: true });

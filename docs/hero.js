@@ -77,6 +77,7 @@ function build() {
   w.addEventListener('mouseenter', () => pause(true));
   w.addEventListener('mouseleave', () => { x0 = null; pause(false); });
   w.addEventListener('dragstart', (e) => e.preventDefault());
+  w.dataset.yan = ''; /* nav.js: ← → sayfayı çevirir */
   w.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); show(cur - 1, -1); }

@@ -6,7 +6,7 @@
 import { OUTS, cleanName, suggestName, pickSources, allowedSources, permText, agentMessages, parseMail, parsePlan, splitFallback, planMessages, mergeMessages, runLimited, reservedName } from './miniagents.js';
 import { fold } from './translate-chat.js';
 
-let X = null; /* app.js bağlamı: stepCard, userSaid, classSay, el, toast, agents, saveAgents, sources, search, budgetChars, complete, chatTask, saveNote, askAgentCard, hasModel, needModel, parallel, engineLabel */
+let X = null; /* app.js bağlamı: stepCard, userSaid, classSay, el, toast, agents, saveAgents, sources, search, budgetChars, complete, chatTask, saveNote, askAgentCard, hasModel, needModel, engineLabel */
 const VIA = 'Mini ajanlar';
 const TEAM_VIA = 'Ekip işi';
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -219,9 +219,8 @@ async function teamCard(task0, said) {
       : job.how === 'cümle' ? 'Model işi bölemedi; cümlendeki virgül, “;” ve “ve sonra”lardan böldüm.' : 'Alt görevleri sen yazdın.' });
   function srcStep() { askSources(card, { title: 'Ekip hangi kaynakları görebilsin?', done: (src) => { job.src = src; askOut(card, 'chat', (o) => { job.out = o; go(); }); } }); }
   function go() {
-    const par = X.parallel();
-    card.end(`Ekip işi başladı: ${job.subs.length} alt görev, ${par > 1 ? `aynı anda en çok ${par}` : 'sırayla'}.`);
-    runTeam(job, par);
+    card.end(`Ekip işi başladı: ${job.subs.length} alt görev, sırayla.`);
+    runTeam(job);
   }
   const ask = (t) => { job.task = cut(t, 1500); split(); };
   async function split() {
@@ -238,13 +237,13 @@ async function teamCard(task0, said) {
     free: (t) => { if (t.trim().length < 6) return false; card.chose(cut(t, 80)); ask(t); return true; },
     tip: 'Ör. “ekip işi: kaynaklardan bir özet, 5 soru ve bir sözlük hazırla”.' });
 }
-function runTeam(job, par) {
+function runTeam(job) {
   const mail = job.out === 'mail';
   const ICON = { bekliyor: '○', yazıyor: '◐', bitti: '✓', hata: '✕' };
   X.chatTask({ via: TEAM_VIA, label: 'Ekip işi', run: async (set, signal) => {
     const all = X.sources(); const allowed = allowedSources({ src: job.src }, all);
     const st = job.subs.map(() => ({ s: 'bekliyor', ms: 0, err: '' }));
-    const mode = par > 1 ? `aynı anda en çok ${par} (çevrimiçi model)` : 'sırayla (yerel model aynı anda tek iş yapar)';
+    const mode = 'sırayla (yerel model aynı anda tek iş yapar)';
     const paint = (extra = '') => set([
       `**Ekip işi** · ${job.subs.length} alt görev · ${mode}`,
       job.subs.map((x, i) => `${i + 1}. ${ICON[st[i].s]} **${x.title}** — ${st[i].s}${st[i].ms ? ` (${secs(st[i].ms)})` : ''}${st[i].err ? `: ${cut(st[i].err, 120)}` : ''}`).join('\n'),
@@ -252,9 +251,9 @@ function runTeam(job, par) {
     ].filter(Boolean).join('\n\n'));
     paint();
     const member = { name: 'Ekip üyesi', task: `Ana iş: ${job.task}. Sana verilen alt görevi yap; yalnız kendi parçanı yaz.` };
-    const share = Math.round(X.budgetChars(1500) / Math.min(par, job.subs.length));
+    const share = X.budgetChars(1500);
     const t0 = Date.now();
-    const results = await runLimited(job.subs, par, async (sub, i) => {
+    const results = await runLimited(job.subs, 1, async (sub, i) => {
       if (signal.aborted) return { title: sub.title, text: '' };
       st[i].s = 'yazıyor'; paint(); const s0 = Date.now();
       try {
@@ -269,7 +268,7 @@ function runTeam(job, par) {
     });
     const ok = results.filter((r) => r.text);
     if (!ok.length) throw new Error('Alt görevlerin hiçbiri yapılamadı. ' + (st.find((x) => x.err)?.err || ''));
-    const wall = Date.now() - t0, sum = st.reduce((n, x) => n + x.ms, 0);
+    const wall = Date.now() - t0;
     let merged = '', note = '';
     if (ok.length === 1) merged = ok[0].text;
     else {
@@ -281,7 +280,7 @@ function runTeam(job, par) {
     const failed = st.filter((x) => x.s === 'hata').length;
     const hidden = all.length - allowed.length;
     const foot = [
-      `_${job.subs.length} alt görev${failed ? ` (${failed} tanesi yapılamadı)` : ''} · ${mode} · süre ${secs(wall)}${par > 1 ? ` (alt görevlerin toplamı ${secs(sum)})` : ''} · görebildiği kaynaklar: ${permText({ src: job.src }, all)}${hidden > 0 ? `, görmediği: ${hidden}` : ''} · ${X.engineLabel()}_`,
+      `_${job.subs.length} alt görev${failed ? ` (${failed} tanesi yapılamadı)` : ''} · ${mode} · süre ${secs(wall)} · görebildiği kaynaklar: ${permText({ src: job.src }, all)}${hidden > 0 ? `, görmediği: ${hidden}` : ''} · ${X.engineLabel()}_`,
       job.subs.map((x, i) => `${i + 1}. ${ICON[st[i].s]} ${x.title}`).join('\n'),
       note, where,
     ].filter(Boolean).join('\n\n');

@@ -42,8 +42,8 @@ Görevler Class'ın mevcut model seçimini kullanır (Ayarlar → Yapay zekâ mo
 
 | Motor | Uygulayıcı | İnceleyici |
 | --- | --- | --- |
-| API (OpenAI uyumlu: Gemini, OpenAI, OpenRouter, Groq, Ollama, LM Studio, Diğer = kendi adresin) | Ayarlar'daki model | Görevler ekranında **aynı sağlayıcıdan başka bir model adı** yazılabilir; boşsa aynı model, ayrı bağlam |
-| Yerel sunucu (llama-server) | Sunucudaki model | Aynı model, ayrı ve temiz bağlam |
+| Bilgisayarındaki sunucu (Ollama, LM Studio ya da kendi ağındaki bir adres) | Sohbetteki model | Görevler ekranında **aynı sunucudaki başka bir model adı** yazılabilir; boşsa aynı model, ayrı bağlam |
+| Class sunucusu (llama-server) | Sunucudaki model | Aynı model, ayrı ve temiz bağlam |
 | Tarayıcı (wllama) | Yüklü GGUF | Aynı model, ayrı ve temiz bağlam |
 | Demo / model yok | — | Görev başlatılamaz (ekran açıkça söyler) |
 
@@ -57,20 +57,20 @@ Görevler Class'ın mevcut model seçimini kullanır (Ayarlar → Yapay zekâ mo
 
 ### Yerel model bağlama
 
-- **Yerel sunucu:** `linux.sh` / `mac.sh` / `windows.bat` → Ayarlar → Yerel sunucu → model seç.
-- **OpenAI uyumlu yerel uç nokta** (LM Studio, llama-server, Ollama'nın `/v1` uç noktası): Ayarlar → API → adres `http://127.0.0.1:<port>/v1`. Class yerel adreslerde system mesajını ilk kullanıcı mesajına katlar ve rolleri sıraya sokar (Gemma gibi Jinja şablonlarının “roles must alternate” hatasına karşı, `docs/roles.js`). Tarayıcıdan yerel sunucuya erişim için sunucunun CORS izni vermesi gerekir (ör. Ollama'da `OLLAMA_ORIGINS`). **Bu oturumda Ollama ve LM Studio ile denenmedi**; llama-server ve taklit OpenAI uyumlu API ile denendi.
-- API anahtarları yalnız tarayıcının yerel ayarında (`class-cfg`) durur; görev kayıtlarına, denetim kaydına ya da hata mesajlarına yazılmaz.
+- **Class sunucusu:** `linux.sh` / `mac.sh` / `windows.bat` → Ayarlar → Yapay zekâ motoru → Class sunucusu → model seç.
+- **Bilgisayarındaki sunucu** (Ollama, LM Studio, llama-server; `/v1` uç noktası): sohbete “sunucu seç” yaz ya da Ayarlar → Yapay zekâ motoru → Bilgisayarındaki sunucu; adres `http://127.0.0.1:<port>/v1`. Class system mesajını ilk kullanıcı mesajına katlar ve rolleri sıraya sokar (Gemma gibi Jinja şablonlarının “roles must alternate” hatasına karşı, `docs/roles.js`). Tarayıcıdan yerel sunucuya erişim için sunucunun CORS izni vermesi gerekir (ör. Ollama'da `OLLAMA_ORIGINS`). **Bu oturumda Ollama ve LM Studio ile denenmedi**; llama-server ve taklit bir sunucuyla denendi.
+- Sunucu anahtarı (varsa) yalnız tarayıcının yerel ayarında (`class-cfg`) durur; görev kayıtlarına, denetim kaydına ya da hata mesajlarına yazılmaz.
 
 ## Birden çok modelle karşılaştırma
 
-API motorunda görev formundaki **Karşılaştır** alanına ikinci bir model adı yazılırsa ilk tur iki modelle yapılır:
+Bilgisayarındaki sunucuyla çalışırken görev formundaki **Karşılaştır** alanına ikinci bir model adı yazılırsa ilk tur iki modelle yapılır:
 
 - İki modelin planı ve diff'i yan yana gösterilir; dosyalara henüz dokunulmaz.
 - Hangi model ne üretti açıkça görünür.
 - Seçtiğin aday uygulanır, test edilir ve bağımsız incelemeden geçer.
 - Turda adaylar ve seçilen model kaydedilir; denetim kaydına `round.candidates` ve `round.chosen` yazılır.
 
-Yerel sunucu ve tarayıcı motorunda tek model olduğu için alan kapalıdır ve nedeni yazılıdır.
+Class sunucusunda ve tarayıcıdaki modelde tek model olduğu için alan kapalıdır ve nedeni yazılıdır.
 
 ## Kayıtlar
 
@@ -82,29 +82,29 @@ Yerel sunucu ve tarayıcı motorunda tek model olduğu için alan kapalıdır ve
 
 Google AI Studio'daki model listesi görünümü ve Google Edge Gallery özellikleri:
 
-- **Arama ve kategoriler:** Tümü, Öne çıkan, Sohbet, Yerel, API, Gemma, Canlı, Görsel, Video, Ses, Müzik, Ajanlar.
-- **Kartlar:** ad, kimlik, rozetler, açıklama ve boyut. Fiyat, bağlam ve çıkış tarihi yalnız sağlayıcı verirse görünür (ör. OpenRouter `/models`). Yıldızla, kimliği kopyala, model sayfası.
+- **Arama ve kategoriler:** Tümü, Öne çıkan, Sohbet, Gemma, Canlı, Görsel, Video, Ses, Müzik, Görevler.
+- **Kartlar:** ad, kimlik, rozetler, açıklama ve boyut. Yıldızla, kimliği kopyala, model sayfası.
 - **Kaynaklar:**
   - Tarayıcı GGUF'ları (Edge Gallery hafif paketi, “İndir ve kullan”).
-  - Yerel sunucudaki modeller (“Kullan”).
-  - API sağlayıcısının `/models` listesi (“Kullan”).
+  - Class sunucusundaki modeller (“Kullan”).
+  - Bağlı sunucunun (Ollama, LM Studio…) modelleri (“Kullan”).
   - Stüdyo modelleri ve ajanlar.
 - **Hızı ölç:** seçili modelle gerçek bir istek gönderir, token/sn'yi bu cihazda ölçer ve kaydeder.
-- **Görüntü girişini test et:** yalnız API modelinde çalışır. “73” yazan bir görsel gönderilir; model okursa görüntü girişi doğrulanır. Ancak o zaman sohbete eklenen görseller (kamera / ekran karesi dahil) modele gider.
-- **Kendi GGUF dosyamı içe aktar, API sağlayıcısı ekle.**
+- **Görüntü girişini test et:** yalnız bağlı sunucunun modelinde çalışır. “73” yazan bir görsel gönderilir; model okursa görüntü girişi doğrulanır. Ancak o zaman sohbete eklenen görseller (kamera / ekran karesi dahil) modele gider.
+- **Kendi GGUF dosyamı içe aktar, Bilgisayarımdaki Ollama / LM Studio.**
 
 ## Sohbet ekleri
 
 - **Model okur:** Kaynaklar panelinin okuduğu her şey; PDF, TXT/MD/CSV/HTML/JSON, DOCX/PPTX/XLSX/ODT/EPUB ve kod dosyaları.
-- **Ses ve video:** Whisper ile yazıya dökülür; yerel sunucu ya da API'de yazıya dökme modeli gerekir.
-- **Görseller:** yalnız görüntü girişi doğrulanmış bir API modeline gider. Aksi hâlde ekte “model görmez” yazar.
+- **Ses ve video:** Whisper ile yazıya dökülür; Class sunucusu ya da bağlı sunucuda yazıya dökme modeli gerekir.
+- **Görseller:** yalnız görüntü girişi doğrulanmış bir modele gider. Aksi hâlde ekte “model görmez” yazar.
 
 ## Sesli sohbet, kamera ve ekran (sohbet kutusunda mikrofon / ekran / kamera)
 
 - **Mikrofon:** modüler sesli sohbet.
   - Dinler, susunca Whisper'a gönderir. Yazıya dökme yoksa tarayıcının konuşma tanıması (tr-TR) kullanılır.
   - Cümle sohbete yazılmış gibi işlenir; araçlar ve ajanlar da çalışır.
-  - Cevap Türkçe sesle okunur: Ses stüdyosu ya da API TTS, ikisi de yoksa tarayıcı sesi. Sonra yeniden dinler.
+  - Cevap Türkçe sesle okunur: Ses stüdyosu ya da bağlı sunucunun ses modeli, ikisi de yoksa tarayıcı sesi. Sonra yeniden dinler.
   - **Söz kesme:** konuşurken mikrofona ya da “Kes”e bas.
   - **Tam çift yönlü değildir:** konuşurken dinlemez. Çubukta bu yazar ve Canlı kategorisine bağlantı verir.
 - **Kamera / Ekran:** tek kare alınıp sohbet kutusuna ek olarak eklenir; akış hemen kapatılır.
@@ -157,7 +157,7 @@ Bileşenler birbirinden ayrı ve değiştirilebilir:
 
 1. **İzin:** mikrofon/kamera/ekran yalnız kullanıcı düğmeye basınca `getUserMedia` ile istenir; reddedilirse durum “izin reddedildi” olur, sohbet yazıyla sürer.
 2. **Yakalama:** `MediaRecorder` + basit ses etkinliği eşiği; ses yalnız bellekte tutulur, kalıcı kayıt yok.
-3. **STT:** sunucu Whisper (`/api/speech/transcribe`) ya da API'nin `audio/transcriptions` uç noktası.
+3. **STT:** sunucu Whisper (`/api/speech/transcribe`) ya da bağlı sunucunun `audio/transcriptions` uç noktası.
 4. **Yanıt:** mevcut tek sohbet ajanı (aynı model seçimi).
 5. **TTS:** Stüdyo'daki Türkçe ses motorları ya da tarayıcı `speechSynthesis`.
 6. **Söz kesme:** kullanıcı konuşmaya başlayınca oynatma durur, istek iptal edilir (mevcut `abortTasks`).

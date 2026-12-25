@@ -9,18 +9,18 @@ const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement
 const EXT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 
 const css = document.createElement('style');
-css.textContent = `#srcDlg .dsc{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--p2);border:1px solid var(--line)}
+css.textContent = `#srcDlg .dsc{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:4px;background:var(--p2);border:1px solid var(--bl)}
 #srcDlg .dsc[hidden]{display:none}#srcDlg .dscHead{display:flex;flex-direction:column;gap:2px}#srcDlg .dscHead b{font-size:14px}#srcDlg .dscHead small{color:var(--mu);font-size:12px;line-height:1.4}
 #srcDlg .dscRow{display:flex;gap:8px}#srcDlg .dscRow input{flex:1;min-width:0;background:var(--p)}
 #srcDlg .dscSt{font-size:12.5px;color:var(--mu)}#srcDlg .dscSt:empty{display:none}#srcDlg .dscSt.err{color:var(--er)}#srcDlg .dscSt.ok{color:var(--ok)}
 #srcDlg .dscList{display:flex;flex-direction:column;gap:6px;max-height:min(44vh,420px);overflow:auto;overscroll-behavior:contain}#srcDlg .dscList:empty{display:none}
-#srcDlg .dlg label.dscRes{flex-direction:row;align-items:flex-start;gap:10px;padding:9px 8px 9px 10px;border-radius:12px;background:var(--p);border:1px solid var(--line);color:var(--tx);cursor:pointer;font-size:13px}
+#srcDlg .dlg label.dscRes{flex-direction:row;align-items:flex-start;gap:10px;padding:9px 8px 9px 10px;border-radius:4px;background:var(--p);border:1px solid var(--bl);color:var(--tx);cursor:pointer;font-size:13px}
 #srcDlg .dsc input.chk{padding:0;width:22px;height:22px;flex:none;border-radius:7px;background:transparent}#srcDlg .dsc input.chk:checked{background:var(--ac)}#srcDlg .dscRes input.chk{margin-top:1px}#srcDlg .dscRes.done{opacity:.62;cursor:default}
 #srcDlg .dscT{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 #srcDlg .dscT b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #srcDlg .dscT small{color:var(--mu);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #srcDlg .dscS{font-size:12.5px;color:var(--mu);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#srcDlg .dscOpen{color:var(--mu);display:grid;place-items:center;width:30px;height:30px;border-radius:8px;flex:none}#srcDlg .dscOpen:hover{color:var(--ac);background:var(--p2)}
+#srcDlg .dscOpen{color:var(--mu);display:grid;place-items:center;width:30px;height:30px;border-radius:4px;flex:none}#srcDlg .dscOpen:hover{color:var(--ac);background:var(--p2)}
 #srcDlg .dscFoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}#srcDlg .dscFoot[hidden]{display:none}
 #srcDlg .dlg .dscFoot label.chk{color:var(--mu);font-size:13px}
 #srcDlg .dscHead{flex-direction:row;align-items:baseline;justify-content:space-between;gap:8px}#srcDlg .dscX{font-size:12px;color:var(--mu);background:none;border:0;padding:2px 4px;cursor:pointer}#srcDlg .dscX:hover{color:var(--ac)}`;
@@ -63,8 +63,8 @@ function mount() {
   };
   async function refreshWhere() {
     try { srv = !!(await H()?.server?.())?.ok; } catch { srv = false; }
-    where.textContent = srv ? 'Web’de bulunan sayfalar; seçtiklerin okunup kaynak olur (yerel sunucu).'
-      : 'Vikipedi’de bulunan makaleler; seçtiklerin tam metniyle kaynak olur. Tüm web için bilgisayarda yerel sunucuyu başlat.';
+    where.textContent = srv ? 'Web’de bulunan sayfalar; seçtiklerin okunup kaynak olur (Class sunucusu).'
+      : 'Vikipedi’de bulunan makaleler; seçtiklerin tam metniyle kaynak olur. Tüm web için bilgisayarda Class’ı başlatıcıyla aç.';
   }
   const haveUrls = async () => { try { const d = await A().searchData(); const id = A().current()?.id; return existingUrls((d.sources || []).filter((s) => s.nbId === id)); } catch { return new Set(); } };
 

@@ -8,12 +8,11 @@ import assert from 'node:assert/strict';
 import { pw, serve, appContext } from './helpers.mjs';
 import { zipOf, xlsxOf, pdfOf, win1254 } from './fixtures/dosyalar.mjs';
 
-const KEY = 'AIzaTEST_not_a_real_key_000000000000';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, GET, OPTIONS' };
 const say = (text) => ({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 12, completion_tokens: 7 } }) });
 const sse = (text) => ({ status: 200, headers: { ...CORS, 'content-type': 'text/event-stream' }, body: `data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: 'assistant', content: text } }] })}\n\ndata: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 12, completion_tokens: 7 } })}\n\ndata: [DONE]\n\n` });
 const phone = process.env.E2E_DEVICE === 'phone';
-const cfg = { engine: 'openai', api: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: KEY, model: 'gemini-3.5-flash-lite', provider: 'gemini' }, apiKeys: { gemini: KEY } };
+const cfg = { engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' } };
 const html = (body, title = 'Örnek sayfa') => ({ status: 200, headers: { ...CORS, 'content-type': 'text/html; charset=utf-8' }, body: `<!doctype html><title>${title}</title><body>${body}` });
 
 async function openApp(t, { site, clock = false } = {}) {
@@ -24,10 +23,10 @@ async function openApp(t, { site, clock = false } = {}) {
   await ctx.addInitScript((c) => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify(c)); }, cfg);
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
   const asked = [];
-  await ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
+  await ctx.route('http://localhost:11434/**', (r) => {
     const q = r.request();
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
-    if (q.method() === 'GET') return r.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: '{"data":[{"id":"gemini-3.5-flash-lite"}]}' });
+    if (q.method() === 'GET') return r.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: '{"data":[{"id":"gemma3:1b"}]}' });
     const b = JSON.parse(q.postData() || '{}'); asked.push(b.messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n'));
     return r.fulfill(b.stream ? sse('Tamam.') : say('Tamam.')).catch(() => {});
   });

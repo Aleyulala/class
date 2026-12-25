@@ -2,7 +2,7 @@
    Mini ajan = sade dille tanımlanmış küçük bir iş + yalnız izin verilen kaynaklar + sonucun gideceği yer (sohbet, not, e-posta taslağı).
    Defter başına saklanır (kv: "mini:<defter>"), yedeğe girer. Ana asistanın (seçili model) bir parçası olarak çalışır:
    modele YALNIZ izin verilen kaynakların metni gider; diğer kaynaklar istemde hiç yer almaz.
-   Ekip işi: bir iş alt görevlere bölünür, alt görevler (bulut modelde aynı anda, yerel modelde sırayla) yapılır, sonra birleştirilir.
+   Ekip işi: bir iş alt görevlere bölünür, alt görevler sırayla yapılır, sonra birleştirilir.
    Class e-posta göndermez: e-posta taslağı nota yazılır, kopyalayıp kendi e-posta uygulamandan gönderirsin. */
 import { fold } from './translate-chat.js';
 
@@ -129,7 +129,7 @@ export function mergeMessages(task, results, { mail = false } = {}) {
     { role: 'user', content: `Ana iş: ${task}\n\n${body}` },
   ];
 }
-/** Bulutta aynı anda en çok `limit` iş; yerelde 1 (sırayla). fn(item, index) → söz */
+/** Aynı anda en çok `limit` iş (yerel model tek iş yapar: 1). fn(item, index) → söz */
 export async function runLimited(items, limit, fn) {
   const out = new Array(items.length); let next = 0;
   const worker = async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); } };

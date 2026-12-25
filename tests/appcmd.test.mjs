@@ -56,7 +56,36 @@ const YES = [
   [['son cevabı yeniden üret', 'yeniden üret', 'tekrar oluştur', 'cevabı baştan yaz'], { act: 'regen' }],
   [['son mesajı sil'], { act: 'delLast' }], [['son mesajımı sil'], { act: 'delLast', mine: true }], [['son mesajımı düzenle'], { act: 'editLast' }],
   [['son aktiviteler'], { act: 'pane', pane: 'act' }], [['tartışma konuları'], { act: 'pane', pane: 'top' }], [['sohbete dön'], { act: 'chat' }],
-  [['sohbeti sil', 'bu sohbeti sil', 'konuşmayı temizle'], { act: 'newChat' }],
+  [['konuşmayı temizle', 'konuşmayı sıfırla', 'sohbet başlat', 'bir sohbet aç'], { act: 'newChat' }],
+  /* "dosya" ve "belge" kaynağın günlük adıdır; cevap da "dosya" der (file) */
+  [['dosyalarım', 'Dosyalar', 'dosyalarımı göster', 'dosyaları aç', 'hangi dosyalar var?', 'kaç dosyam var?', 'dosya listesi', 'belgelerim', 'belgelerimi göster'], { act: 'srcList', file: true }],
+  [['toplantı.txt dosyasını sil', 'toplantı.txt sil', 'toplantı.txt’yi sil', 'toplantı.txt belgesini kaldır'], { act: 'srcDel', name: 'toplantı.txt', file: true }], [['Ders notu dosyasını sil', 'Ders notu belgesini siler misin?'], { act: 'srcDel', name: 'Ders notu', file: true }],
+  [['toplantı dosyasını aç', 'toplantı belgesini göster', 'toplantı dosyasını açar mısın?'], { act: 'srcOpen', name: 'toplantı', file: true }], [['ders.pdf aç', "ders.pdf'i aç", 'ders.pdf dosyasını aç'], { act: 'srcOpen', name: 'ders.pdf', file: true }],
+  [['2. dosyayı sil'], { act: 'srcDel', n: 2, file: true }], [['son dosyayı sil', 'son yüklediğim dosyayı sil'], { act: 'srcDel', last: true, file: true }], [['son dosyayı aç'], { act: 'srcOpen', last: true, file: true }], [['son kaynağı aç'], { act: 'srcOpen', last: true }],
+  [['dosyayı sil', 'bu dosyayı sil'], { act: 'srcDel', file: true }], [['dosyayı aç', 'bu dosyayı aç'], { act: 'srcOpen', file: true }], [['eski dosya listesi dosyasını sil'], { act: 'srcDel', name: 'eski dosya listesi', file: true }],
+  [['yalnız toplantı dosyasını kullan'], { act: 'srcOnly', name: 'toplantı', file: true }], [['toplantı dosyasını kullanma', 'toplantı dosyasını kapat'], { act: 'srcToggle', on: false, name: 'toplantı', file: true }],
+  [['dosyaları kullanma', 'tüm dosyaları kapat'], { act: 'srcAll', on: false, file: true }], [['tüm dosyaları seç'], { act: 'srcAll', on: true, file: true }],
+  [['toplantı dosyasının adını Gündem yap'], { act: 'srcRename', name: 'toplantı', to: 'Gündem', file: true }], [['dosyanın adını Gündem yap'], { act: 'srcRename', to: 'Gündem', file: true }], [['kaynağın adını Gündem yap'], { act: 'srcRename', to: 'Gündem' }],
+  [['dosyalarda perşembe ara', 'dosyalarımda perşembe ara', 'dosyalarda perşembe geçen yeri bul'], { act: 'srcSearch', q: 'perşembe', file: true }], [['tüm dosyaları sil', 'dosyalarımı sil', 'dosyaları sil'], { act: 'cant', what: 'srcDelAll', file: true }],
+  [['hangi modeli kullanıyorsun?', 'hangi model', 'sen hangi modelsin', 'şu an hangi model açık', 'hangi yapay zekayı kullanıyorsun', 'hangi modelle konuşuyorum', 'seçili model', 'modelin ne?'], { act: 'modelInfo' }],
+  /* sohbetlerin kendisi: liste, geçiş, ad, silme, hepsinde arama, adıyla yeni sohbet */
+  [['sohbetlerim', 'Sohbetler', 'sohbetleri göster', 'sohbetlerimi aç', 'eski sohbetler', 'eski sohbetlerimi göster', 'önceki sohbetler', 'geçmiş sohbetler', 'sohbet geçmişi', 'sohbet geçmişini göster', 'geçmişi göster', 'sohbet listesi',
+    'hangi sohbetlerim var?', 'kaç sohbetim var?', 'kaç eski sohbetim var', 'sohbetlerim neler', 'dünkü sohbeti aç', 'geçen haftaki sohbeti aç', 'eski sohbeti aç'], { act: 'chatList' }],
+  [['Fizik sohbetini aç', 'Fizik sohbetine dön', 'Fizik sohbetine geç', 'Fizik sohbetini tekrar aç', 'Fizik sohbetini açar mısın?', 'Fizik adlı sohbetini aç'], { act: 'chatOpen', name: 'Fizik' }], [['fizik sohbetini ac'], { act: 'chatOpen', name: 'fizik' }],
+  [['Fizik sohbeti aç', 'Fizik sohbeti başlat'], { act: 'chatOpen', name: 'Fizik', make: true }],
+  [['önceki sohbete dön', 'bir önceki sohbete dön', 'son sohbeti aç', 'son sohbete geri dön'], { act: 'chatOpen', recent: true }],
+  [['genel sohbeti aç', 'genel sohbete geç', 'Genel sohbet'], { act: 'nbOpen', general: true }],
+  [['yeni sohbet: Fizik ödevi', 'Fizik ödevi adında yeni sohbet aç', 'Fizik ödevi için yeni bir sohbet başlat', 'yeni sohbet aç, adı Fizik ödevi olsun'], { act: 'chatNew', name: 'Fizik ödevi' }],
+  [['bu sohbetin adını Yemekler yap', 'sohbetin adı Yemekler olsun', 'bu sohbete Yemekler adını ver', 'sohbeti Yemekler olarak adlandır', 'sohbeti Yemekler adıyla kaydet', 'sohbetin adı: Yemekler', 'bu konuşmanın adını Yemekler yap'], { act: 'chatRename', to: 'Yemekler' }],
+  [['Fizik sohbetinin adını Kimya yap'], { act: 'chatRename', name: 'Fizik', to: 'Kimya' }], [['Fizik sohbetinin adını değiştir'], { act: 'chatRename', name: 'Fizik' }],
+  [['sohbetin adını değiştir', 'bu sohbete ad ver', 'sohbeti yeniden adlandır'], { act: 'chatRename' }], [['sohbetin adını “Ne” yap'], { act: 'chatRename', to: 'Ne' }], [['sohbetin adını “Nasıl Yapılır” yap'], { act: 'chatRename', to: 'Nasıl Yapılır' }],
+  [['bu sohbeti sil', 'sohbeti sil', 'açık sohbeti sil', 'şu anki sohbeti sil', 'bu sohbeti kaldır', 'bu konuşmayı sil', 'konuşmayı sil', 'bu sohbeti siler misin?'], { act: 'chatDel', cur: true }],
+  [['Fizik sohbetini sil', 'Fizik sohbetini kaldır'], { act: 'chatDel', name: 'Fizik' }],
+  /* hangi sohbet olduğu belli değilse sorulur, hiçbir şey silinmez */
+  [['son sohbeti sil', 'önceki sohbeti sil', 'eski bir sohbeti sil', '2. sohbeti sil', 'sohbet sil', 'başka sohbeti sil', 'dünkü sohbeti sil'], { act: 'chatDel', pick: true }],
+  [['sohbetlerde mercimek ara', 'eski sohbetlerde mercimek geçen yeri bul', 'tüm sohbetlerde ara: mercimek', 'sohbet geçmişinde mercimek ara', 'mercimek geçen sohbeti bul', 'mercimek hangi sohbette geçiyordu?'], { act: 'chatFind', q: 'mercimek' }],
+  [['mercimek geçen sohbeti aç', 'mercimek hakkındaki sohbeti aç'], { act: 'chatFind', q: 'mercimek', go: true }], [['sohbetlerde ara'], { act: 'chatFind', q: '' }],
+  [['bu sohbette perşembe ara'], { act: 'chatSearch', q: 'perşembe' }], [['bu sohbette ara'], { act: 'chatSearch', ask: true }], [['Fizik sohbetini indir'], { act: 'chatExport', name: 'Fizik' }],
   /* arama, görünüm, pencereler */
   [['defterlerde biyoloji ara', 'tüm defterlerde ara: biyoloji', 'defterlerde ve notlarda biyoloji ara', 'her yerde biyoloji ara'], { act: 'dataSearch', q: 'biyoloji' }],
   [['notlarımda biyoloji ara'], { act: 'dataSearch', q: 'biyoloji', scope: 'note' }],
@@ -67,7 +96,8 @@ const YES = [
   [['ara', 'arama aç', 'aramayı aç'], { act: 'open', what: 'search' }], [['stüdyoları aç'], { act: 'open', what: 'hub' }], [['model merkezi'], { act: 'open', what: 'models' }], [['kodlama görevlerini aç'], { act: 'open', what: 'tasks' }],
   [['kaç token harcadım', 'token kullanımım'], { act: 'usage' }],
   /* toplu silme yapılmaz, açıklanır */
-  [['tüm kaynakları sil'], { act: 'cant', what: 'srcDelAll' }], [['tüm notları sil'], { act: 'cant', what: 'noteDelAll' }], [['tüm sohbetleri sil', 'geçmişi temizle'], { act: 'cant', what: 'chatDelAll' }],
+  [['tüm kaynakları sil', 'kaynakları sil', 'kaynaklarımı sil'], { act: 'cant', what: 'srcDelAll' }], [['tüm notları sil'], { act: 'cant', what: 'noteDelAll' }], [['tüm sohbetleri sil', 'geçmişi temizle', 'eski sohbetleri sil', 'sohbetlerimi sil', 'bütün konuşmaları sil'], { act: 'cant', what: 'chatDelAll' }],
+  [['genel sohbeti sil'], { act: 'cant', what: 'genDel' }],
 ];
 
 /* komut değildir: soru, sohbet, başka bir işin sözü ya da eksik cümle */
@@ -83,6 +113,15 @@ const NO = ['defter nasıl silinir', 'bu defteri sileyim mi', 'defteri silmek do
   /* başka anlamı olan defterler ve ders konusu olan sözcükler */
   'yevmiye defteri oluştur', 'Yevmiye defteri oluştur', 'büyük defter oluştur', 'iletişim', 'iletisim', 'iletişim becerileri',
   'iletişim nedir', 'son mesajı çevir', 'yeniden yaz', 'tekrar yaz bunu daha kısa', 'bunu not al', 'son cevabı not al', 'kaynak ekle: https://example.com/makale', 'kaynak ekle: 10.1000/xyz123', 'kaynak ekle: kısa',
+  /* ad değil, fikir istenir: "ne", "sen koy", "daha kısa" ad olmaz */
+  'defterin adı ne olsun', 'defterin adı ne olsun?', 'defterin adını ne yapayım', 'Hücre kaynağının adı ne olsun', 'sohbetin adı ne olsun', 'sohbetin adını sen koy', 'sohbetin adını daha kısa yap', 'bu sohbete bir ad öner', 'bu sohbetin adını ne koysam?',
+  /* dosya sözü geçen ama listedeki dosyalarla ilgili olmayan cümleler */
+  'bu dosyayı özetle', 'dosyada ne yazıyor', 'word dosyasına çevir', 'bunu pdf dosyası yap', 'yedek dosyasını sil', 'model dosyasını sil', 'yedek dosyasını yükle', 'hosts dosyasını aç', 'dosyaları nasıl silerim', "linux'ta dosyaları listele", 'python ile dosya aç', 'dosyayı satır satır oku',
+  'dosya nedir', 'bu iki dosyayı karşılaştır', 'dosyaları birleştir', 'dosyayı Türkçeye çevir', 'kimlik belgesini kaybettim', 'https://ornek.com/ders.pdf aç', 'hangi model araba almalıyım', 'model nedir', 'hangi modeli önerirsin', 'hangi dosya biçimi daha iyi',
+  /* sohbet sözcüğü geçen ama uygulamaya iş vermeyen cümleler */
+  'sesli sohbeti aç', 'sesli sohbeti ac', 'görüntülü sohbet başlat', 'güzel bir sohbet başlat', 'sohbet etmek istiyorum', 'biraz sohbet edelim', 'bana bir sohbet konusu öner', 'bu sohbeti özetle', 'önceki sohbeti özetle', 'eski sohbetlerin önemi nedir',
+  'son sohbetimizde ne konuşmuştuk', 'bu sohbeti silersem ne olur', 'tüm sohbetleri silmek doğru mu', 'bu sohbeti sileyim mi', 'sohbeti silebilir miyim?', 'bu sohbette geçen tarihleri bul', 'sohbetin konusu ne olsun', 'nutuk konuşmasını göster', 'tarayıcı geçmişini sil',
+  'sohbeti özet olarak kaydet', 'bu sohbeti Biyoloji defterine taşı', 'yeni sohbet: bana şiir yaz', 'yeni sohbet: fotosentez nedir',
   'defteri sil\nsonra da kaynakları özetle', 'Biyoloji defterini aç ' + 'x'.repeat(200)];
 
 test('cümleler beklenen işe çevrilir (Türkçe karaktersiz yazım, rica kipi, "lütfen", seslenme dahil)', () => {
@@ -104,7 +143,7 @@ test('adlar yazıldığı gibi döner; işaret sözcüğü ad sayılmaz', () => 
 });
 
 test('model yalnız zararsız işleri yapabilir', () => {
-  const risky = ['nbOpen', 'nbRename', 'nbCreate', 'nbPin', 'nbDelete', 'nbSort', 'srcAdd', 'srcAddText', 'srcRename', 'srcDel', 'noteNew', 'noteExport', 'noteDel', 'noteOpen', 'chatExport', 'delLast', 'editLast', 'regen', 'pinLast', 'open', 'cant'];
+  const risky = ['nbOpen', 'nbRename', 'nbCreate', 'nbPin', 'nbDelete', 'nbSort', 'srcAdd', 'srcAddText', 'srcRename', 'srcDel', 'noteNew', 'noteExport', 'noteDel', 'noteOpen', 'chatOpen', 'chatNew', 'chatRename', 'chatDel', 'chatFind', 'chatList', 'chatExport', 'delLast', 'editLast', 'regen', 'pinLast', 'open', 'cant'];
   for (const a of risky) { assert.ok(APP_ACTS.has(a), a + ' bilinen iş'); assert.ok(!APP_MODEL_OK.has(a), a + ' modele kapalı'); }
   for (const a of APP_MODEL_OK) assert.ok(APP_ACTS.has(a), a);
   for (const a of APP_MOVES) assert.ok(APP_ACTS.has(a), a);

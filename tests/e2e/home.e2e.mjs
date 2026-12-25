@@ -26,12 +26,12 @@ test('ana sayfada sohbet kutusu yok; Genel sohbet tek dokunuşla açılır', opt
       return { kutu: ['#q', '#attBtn', '#micBtn', '#plusBtn', '#send', '#homeBox', '#hq', '#home textarea'].filter(vis), sonra: document.querySelector('#ntf').nextElementSibling.id, tasma: document.documentElement.scrollWidth - innerWidth };
     });
     assert.deepEqual(r, { kutu: [], sonra: 'sldW', tasma: 0 });
-    const c = await page.evaluate(() => { const b = document.querySelector('#chipChat'), r = b.getBoundingClientRect(), k = document.querySelector('#chips span').getBoundingClientRect(); return { yazi: b.textContent.trim(), boy: Math.round(r.height), komsu: Math.round(k.height), sag: r.right <= innerWidth }; });
-    assert.equal(c.yazi, 'Genel sohbet'); assert.ok(c.boy >= 40 && c.boy === c.komsu && c.sag, JSON.stringify(c));
+    const c = await page.evaluate(() => { const b = document.querySelector('#chipChat'), r = b.getBoundingClientRect(), k = document.querySelector('#newPill').getBoundingClientRect(); return { yazi: b.textContent.trim(), boy: Math.round(r.height), komsu: Math.round(k.height), hiza: Math.abs(r.top - k.top) < 1, sag: r.right <= innerWidth }; });
+    assert.equal(c.yazi, 'Genel sohbet'); assert.ok(c.boy >= 40 && c.boy === c.komsu && c.hiza && c.sag, JSON.stringify(c));
   });
 
   await t.test('düğme sohbeti açar; soru sohbetin kutusuna yazılır, ikinci soru aynı sohbette sürer', async () => {
-    await general(page); assert.deepEqual(await box(page), NB); assert.match(await page.getAttribute('#q', 'placeholder'), /Bir şey sor ya da iş yaptır/);
+    await general(page); assert.deepEqual(await box(page), NB); assert.match(await page.getAttribute('#q', 'placeholder'), /^Sor ya da iş yaptır$/);
     assert.equal(await page.evaluate(() => document.activeElement?.id === 'q'), !phone, 'bilgisayarda yazmaya hazır; telefonda klavye kendiliğinden açılmaz');
     await A.send('fotosentez nedir?'); await idle(page); assert.equal(await A.count(), 2); assert.equal((await A.lastMsg()).text, 'Kısa cevap.');
     await general(page); await A.send('klorofil nedir?'); await idle(page); assert.equal(await A.count(), 4, 'yeni sohbet açılmadı'); assert.deepEqual(await A.nbs(), ['Genel sohbet']);
@@ -54,7 +54,7 @@ test('ana sayfada sohbet kutusu yok; Genel sohbet tek dokunuşla açılır', opt
   await t.test('Genel sohbet “Son Açılan” sayılmaz; adı değişirse düğmede yeni adı yazar', async () => {
     const r = await page.evaluate(() => ({ son: document.querySelector('#pxPinSec .pxTtl')?.textContent, yan: [...document.querySelectorAll('#homePopList .npBody b')].map((x) => x.textContent), liste: [...document.querySelectorAll('#nbGrid .pxTtl')].map((x) => x.textContent) }));
     assert.equal(r.son, 'Biyoloji'); assert.ok(!r.yan.includes('Genel sohbet'), r.yan.join()); assert.ok(r.liste.includes('Genel sohbet'), 'listede durur');
-    await general(page); await page.fill('#nbTitle', 'Günlük'); await page.press('#nbTitle', 'Enter'); await page.waitForTimeout(150); await goHome(page);
+    await general(page); await A.say('defterin adını Günlük yap'); await inNb(page, 'Günlük'); await page.waitForTimeout(150); await goHome(page); /* Genel sohbette başlık kutusu yoktur; adı yazıyla ya da ⋮ › Diğer… ile değişir */
     await page.waitForFunction(() => document.querySelector('#chipChat').textContent.trim() === 'Günlük'); await page.click('#chipChat'); await inNb(page, 'Günlük'); await goHome(page);
     assert.deepEqual(await A.nbs(), ['Biyoloji', 'Günlük'], 'ikinci bir Genel sohbet açılmadı');
   });
@@ -69,7 +69,7 @@ test('Genel sohbet’ten iş yaptırma', opt, async (t) => {
   const where = async () => { await page.waitForSelector('.ccStep .ccOpt'); const c = await A.card(); assert.equal(c.title, 'Hangi defterde?'); return c; };
 
   await t.test('hiç defter yokken: yeni defter kutucuğu durur, düğme yine sohbeti açar', async () => {
-    assert.ok(await page.locator('#nbGrid .nbNew').isVisible()); assert.match(await page.textContent('#nbEmpty'), /Henüz not defterin yok/);
+    assert.ok(await page.locator('#nbGrid .nbNew').isVisible()); assert.match(await page.textContent('#nbGrid .nbNew'), /İlk defterini aç/);
     await general(page); await A.say('koyu temaya geç', { note: /Koyu temaya|Zaten koyu/ }); await goHome(page);
     assert.ok(await page.locator('#nbGrid .nbNew').isVisible(), 'yalnız Genel sohbet varken de “Yeni not defteri” kutucuğu durur');
   });

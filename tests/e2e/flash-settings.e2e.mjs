@@ -162,7 +162,7 @@ test('Ayarlar sohbette ve Flash oynatıcı', { skip: !pw && 'playwright yok', ti
   await t.test('başka kart açan ayar (Model seç): Ayarlar kartı biter, cevaplar model listesine gider', async () => {
     await say('yapay zeka ayarları');
     await waitTitle('.ccSet', /^Yapay zekâ motoru$/);
-    assert.deepEqual(await opts('.ccSet'), ['Model seç', 'API sağlayıcısı', 'Yerel sunucu', 'Demo kipi (model yok)', 'Geri']);
+    assert.deepEqual(await opts('.ccSet'), ['Model seç', 'Bilgisayarındaki sunucu', 'Class sunucusu', 'Demo kipi (model yok)', 'Geri']);
     await say('model seç');
     await page.waitForFunction(() => !document.querySelector('.ccSet') && window.defterModels?.isOpen?.());
     const m = await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].map((x) => x.innerText).filter((x) => /Model seçimi açıldı/.test(x)).at(-1) || '');

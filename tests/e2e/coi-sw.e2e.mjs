@@ -7,6 +7,17 @@ import { pw, serve, appContext } from './helpers.mjs';
 
 const LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/ort-test.mjs';
 
+test('Service worker: güncellemenin geldiği açılıştan sonra internet kesilse de Class açılır; eski önbellek ana sayfa yenisine yazılınca silinir', { skip: !pw && 'playwright yok', timeout: 120000 }, async (t) => {
+  const srv = await serve(); t.after(() => srv.close()); const base = `http://127.0.0.1:${srv.address().port}`;
+  const browser = await pw.chromium.launch(); t.after(() => browser.close()); const ctx = await appContext(browser, {}); const page = await ctx.newPage();
+  const keys = () => page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('defter-shell-'))), open = () => page.waitForFunction(() => !!window.defterApp?.createNb, null, { timeout: 20000 });
+  await page.goto(`${base}/index.html`); await page.waitForFunction(() => !!navigator.serviceWorker?.controller, null, { timeout: 30000 }); await open(); await page.waitForTimeout(600);
+  /* güncellemenin geldiği an: sayfayı ve dosyaları eski önbellek saklamış, yenisi henüz boş; yeni service worker etkinleşti */
+  const now = (await keys())[0]; await page.evaluate(async (k) => { const a = await caches.open(k), b = await caches.open('defter-shell-v1'); for (const r of await a.keys()) await b.put(r, await a.match(r)); await caches.delete(k); }, now); assert.deepEqual(await keys(), ['defter-shell-v1']);
+  await ctx.setOffline(true); await page.reload(); await open(); assert.ok((await keys()).includes('defter-shell-v1'), 'internetsiz açılışta eski önbellek durur');
+  await ctx.setOffline(false); await page.reload(); await open(); await page.waitForFunction(async () => !(await caches.keys()).includes('defter-shell-v1'), null, { timeout: 15000 }); assert.deepEqual(await keys(), [now]);
+});
+
 test('Service worker: model önbelleği korunur, kitaplık internetsiz açılır', { skip: !pw && 'playwright yok', timeout: 120000 }, async (t) => {
   const srv = await serve(); t.after(() => srv.close());
   const base = `http://127.0.0.1:${srv.address().port}`;

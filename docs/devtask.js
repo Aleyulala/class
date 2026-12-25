@@ -362,7 +362,7 @@ export function createTaskRunner({ workspace, implement, review, models = {}, au
         onStep(`Testler çalışıyor: ${task.testCommand}`);
         try { r.tests = await w.test(task.testCommand, { signal }); } catch (e) { if (isAbort(e) || signal?.aborted) throw e; r.tests = { status: 'error', output: String(e?.message || e), command: task.testCommand }; }
       } else {
-        r.tests = { status: 'not_run', reason: !w.canTest ? 'Bu çalışma alanında test çalıştırıcı yok (yerel sunucu bağlı değil).' : 'Test komutu girilmedi.' };
+        r.tests = { status: 'not_run', reason: !w.canTest ? 'Bu çalışma alanında test çalıştırıcı yok (Class sunucusu bağlı değil).' : 'Test komutu girilmedi.' };
       }
       if (r.tests.output) r.tests.output = tail(r.tests.output, 12000);
       await log('round.tested', { round: r.n, command: r.tests.command || task.testCommand || '', status: r.tests.status, exitCode: r.tests.exitCode ?? null, durationMs: r.tests.durationMs ?? null }, task.id);

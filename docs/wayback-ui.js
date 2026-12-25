@@ -28,10 +28,10 @@ export async function wbFetch(url, { signal } = {}) {
   }
   if (await serverUp()) {
     const r = await fetch('/api/wayback?url=' + encodeURIComponent(url), { signal });
-    if (!r.headers.get('x-wayback-url')) { let j = {}; try { j = await r.json(); } catch {} throw new WaybackError(j.code || 'NETWORK', j.error || `Yerel sunucu arşive ulaşamadı (HTTP ${r.status}).`); }
+    if (!r.headers.get('x-wayback-url')) { let j = {}; try { j = await r.json(); } catch {} throw new WaybackError(j.code || 'NETWORK', j.error || `Class sunucusu arşive ulaşamadı (HTTP ${r.status}).`); }
     route[kind] = 'server'; return r;
   }
-  throw new WaybackError('NO_ACCESS', 'Tarayıcı web.archive.org’a doğrudan ulaşamadı (ağ ya da CORS engeli). Bilgisayarda Class yerel sunucusu açıksa arşiv onun üzerinden indirilir.');
+  throw new WaybackError('NO_ACCESS', 'Tarayıcı web.archive.org’a doğrudan ulaşamadı (ağ ya da CORS engeli). Bilgisayarda Class sunucusu açıksa arşiv onun üzerinden indirilir.');
 }
 /* test ve tanılama: hangi yoldan gidildi */
 export const waybackRoute = () => ({ ...route });

@@ -3,7 +3,7 @@
    "dur", "koyu temaya geç", "5 dakika sonra hatırlat", "12 çarpı 7" gibi işler beklemeden yapılır.
    Yalnız kısa ve kalıba tam uyan cümleler komut sayılır; geri kalan her şey sohbete (modele / ajanlara) gider. */
 
-import { parseApp, describeApp, plainOrder } from './appcmd.js';
+import { parseApp, describeApp, plainOrder, isTitle } from './appcmd.js';
 
 const norm = (t) => String(t || '').toLocaleLowerCase('tr').replace(/[’'`]/g, "'").replace(/[.!?…]+\s*$/u, '').replace(/\s+/g, ' ').trim();
 /** "Jarvis, …", "hey class …", "lütfen …" öneklerini ve "lütfen", "rica etsem" eklerini atar. */
@@ -56,16 +56,47 @@ export const fmtNum = (n) => (Number.isInteger(n) ? n.toLocaleString('tr-TR') : 
 /* ---------- zamanlayıcı ---------- */
 const UNIT = { saniye: 1, sn: 1, dakika: 60, dk: 60, saat: 3600 };
 const NUMW = '(\\d+(?:[.,]\\d+)?|yarım|çeyrek|(?:(?:sıfır|bir|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|altmış|yetmiş|seksen|doksan|yüz)\\s*)+)';
-/** "5 dakika sonra çayı hatırlat", "10 saniyelik zamanlayıcı kur", "yarım saat sonra uyar" → { seconds, label } */
+/* Gün ya da saat söyleyen istek süre değildir: "yarın 10'daki toplantıyı 15 dakika önce hatırlat" 15 dakikalık zamanlayıcı kurmasın */
+const NW1 = '(?:bir|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on|on\\s+bir|on\\s+iki)', AYLAR = '(?:ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)';
+const CLOCK = new RegExp(`(?:^|\\s)(?:saat\\s+(?:\\d{1,2}|${NW1}(?:d[ae]|t[ae]|y?[ae]))(?!\\s*(?:saat|dk|dakika))|(?<!\\d)\\d{1,2}[:.]\\d{2}(?!\\d)|(?<!\\d|(?:sayfa|soru|bölüm|madde|ünite|konu|adım|slayt|ders|sınıf)\\s)\\d{1,2}\\s?['’]?(?:d[ae]|t[ae])(?:ki)?(?=\\s|$)|(?<!\\d)\\d{1,2}\\s?['’](?:y?[ae]|s[ıiuü]nd[ae]|[ıiuü]nd[ae])(?=\\s|$)|(?:sabah|akşam|gece|öğlen|öğleden\\s+sonra)\\s+(?:saat\\s+)?\\d{1,2}|(?:çeyrek|\\S+)\\s+(?:kala|geçe)(?=\\s|$))`, 'u');
+const DAYW = new RegExp(`(?:^|\\s)(?:yarın(?:ki)?|öbür\\s+gün|haftaya|bu\\s+(?:akşam|gece|sabah)|öğleden\\s+(?:sonra|önce)|gece\\s+yarısı|ay\\s+sonunda|her\\s+(?:saat|gün|sabah|akşam|gece|öğlen|hafta|ay|yıl)|saat\\s+başı|hafta\\s+(?:içi|sonu)|gün\\s+aşırı|(?:\\d+\\s+|${NW1}\\s+)?(?:dakikada|saatte|günde|haftada|ayda|yılda)\\s+bir|(?:\\d+|${NW1})\\s+(?:saat|gün|hafta|ay|yıl)\\s+sonra|\\d{1,2}\\s+${AYLAR}|(?:pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar)(?:ları|leri|\\s+günü)?)(?=['’\\s]|$)`, 'u');
+const ALERT = /(?:^|\s)(?:(?:hatırlat|uyandır|haber\s+ver|uyar|unutturma|takvime\s+(?:ekle|kaydet|yaz)|(?:alarm|hatırlatma|hatırlatıcı)(?:ı|yı)?\s+(?:kur|ayarla|ekle|oluştur))(?:[ıiae]?r\s*m[ıi]s[ıi]n(?:[ıi]z)?|[ae]bilir\s*m[ıi]s[ıi]n(?:[ıi]z)?|sana|sene|[ıi]n|[ıi]ver)?)$/u;
+const ASKW = /(?:^|\s)(?:ne|nedir|neydi|nasıl|neden|niçin|niye|kim|kimdi|nerede|hangi|kaç)(?=\s|$)/u;
+/** Saatli hatırlatma isteği ("yarın 10'da toplantıyı hatırlat", "her gün 9'da su içmeyi hatırlat", "akşam 8'e alarm kur") → { label } ya da null. Henüz kurulamaz;
+    modele de gitmez: model kuramadığı hatırlatmayı kurmuş gibi anlatabilir. "Fransız İhtilali'nin nedenlerini hatırlat" gibi içerik istekleri buraya girmez. */
+export function clockAsk(text) {
+  const raw = String(text || '').trim(); if (!raw || raw.length > 160 || /\n/.test(raw)) return null;
+  const see = (x) => {
+    const s = x.replace(/^(?:hatırlat|hatırlatma)\s*:\s*/u, '').replace(/[.!?…]+$/u, '').replace(/\s*(?:lütfen|tamam\s+mı)$/u, '').trim(), v = ALERT.exec(s), start = s !== x && /^hatırlat/u.test(x);
+    if (/^(?:bir\s+)?(?:alarm|hatırlatma|hatırlatıcı)\s+(?:kur|ayarla|ekle|oluştur)$/u.test(s)) return { label: '' };
+    if (/(?:^|\s)(?:alarm|hatırlatma|zamanlayıcı)\S*\s(?:.{0,40}\s)?ertele$/u.test(s)) return { label: '' };
+    const mid = !v && (start || /(?:^|\s)(?:hatırlat|uyandır)(?=\s)/u.test(s) || /^alarmı?\s+(?:kur\s+)?\S/u.test(s) && /(?:^|\s)kur(?=\s|$)/u.test(s)); if (!v && !mid) return null;
+    const rest = v ? s.slice(0, v.index) : s, wake = !!v && /uyandır/u.test(v[0]), clock = CLOCK.test(rest), day = DAYW.test(rest);
+    if (!wake && ASKW.test(rest)) return null;
+    const todo = v && /\S+\s+\S*m[ae]y[ıi](?:\s+bana)?$/u.test(rest) && /hatırlat/u.test(v[0]); /* "ilacımı içmeyi hatırlat": zamanı yok ama hatırlatma isteği */
+    if (!(wake || clock || todo || (day && !/,/.test(rest) && !/[dt][ıiuü]ğ[ıiuü]m(?:[ıiuü]z)?(?=\s)/u.test(rest)))) return null;
+    let label = rest; for (let i = 0; i < 4; i++) label = ` ${label} `.replace(CLOCK, ' ').replace(DAYW, ' ').replace(/\s+/gu, ' ').trim();
+    label = ` ${label} `.replace(/\s(?:beni?|bana|bir|saat|hatırlat|uyandır|alarmı?|kur|için|sabah|akşam|gece|öğlen|bugün|günü|ki|ve)(?=\s)/gu, ' ').replace(/\s['’]?\S{0,3}['’](?=\s)|\s['’]\S*/gu, ' ').replace(/\s+/gu, ' ').trim();
+    return { label: label.length < 60 && /^(?!(?:bu|her|de|da|ayın|gelecek|önümüzdeki)\s)\p{L}[\p{L}’' ]*$/u.test(label) ? label : '' };
+  };
+  const s = stripWake(raw); const a = see(s); if (a) return a;
+  const f = s.split(/(\s+)/).map((w) => { const o = options(w); return o.length === 2 ? o[0] : w; }).join(''); return f !== s ? see(f) : null; /* Türkçe karaktersiz: "yarin 10'da toplantiyi hatirlat" */
+}
+/** "5 dakika sonra çayı hatırlat", "10 saniyelik zamanlayıcı kur", "1 saat 30 dakika sonra uyar", "bir buçuk saat sonra uyandır" → { seconds, label } */
 export function parseTimer(text) {
   const s = stripWake(text);
-  const m = new RegExp(`^(?:(.+?)\\s+(?:için\\s+)?)?${NUMW}\\s*(saniye|sn|dakika|dk|saat)\\s*(?:lık|lik|luk|lük)?\\s*(?:sonra\\s+)?(.*)$`, 'u').exec(s);
+  const m = new RegExp(`^(?:(.+?)\\s+(?:için\\s+)?)?${NUMW}\\s*(buçuk\\s+)?(saniye|sn|dakika|dk|saat)\\s*(?:lık|lik|luk|lük)?\\s*(?:sonra(?:ya|sına)?\\s+)?(.*)$`, 'u').exec(s);
   if (!m) return null;
-  const [, pre = '', nRaw, unit, rest] = m;
-  if (!/(?:zamanlayıcı|alarm|hatırlat|uyar|haber\s+ver|söyle|sayaç|geri\s+say)/u.test(`${pre} ${rest}`)) return null;
-  const n = trNumber(nRaw.trim()); if (!(n > 0)) return null;
-  const seconds = Math.round(n * UNIT[unit]); if (seconds > 24 * 3600) return null;
-  let label = `${pre} ${rest}`.replace(/(?:bana\s+)?(?:bir\s+)?(?:zamanlayıcı(?:\s+(?:kur|başlat|ayarla))?|alarm(?:\s+(?:kur|ayarla))?|sayaç(?:\s+(?:kur|başlat))?|geri\s+say(?:ım)?|haber\s+ver|söyle|hatırlat(?:ır\s*mısın)?|uyar)/gu, '').replace(/\s+/g, ' ').trim();
+  let [, pre = '', nRaw, half, unit, rest] = m;
+  if (!/(?:zamanlayıcı|alarm|hatırlat|uyar|uyandır|haber\s+ver|söyle|sayaç|geri\s+say)/u.test(`${pre} ${rest}`) || /(?:^|\s)ertele$/u.test(rest)) return null;
+  let n = trNumber(nRaw.trim()); if (!(n > 0)) return null; if (half) n += 0.5;
+  let seconds = n * UNIT[unit];
+  /* "1 saat 30 dakika sonra": baştaki saat de sayılır */
+  { const h = unit === 'saat' ? null : new RegExp(`(?:^|\\s)${NUMW}\\s*(saat|dakika|dk)(?:\\s+ve)?$`, 'u').exec(pre.trim()); if (h && UNIT[h[2]] > UNIT[unit] && trNumber(h[1].trim()) > 0) { seconds += trNumber(h[1].trim()) * UNIT[h[2]]; pre = pre.trim().slice(0, h.index); } }
+  const later = new RegExp(`${unit}\\s+sonra(?:ya|sına)?(?=\\s|$)`, 'u').test(s);
+  if (!later && (/^(?:önce|evvel|[dt][ae]\s+bir)/u.test(rest) || CLOCK.test(`${pre} ${rest}`) || DAYW.test(`${pre} ${rest}`))) return null;
+  seconds = Math.round(seconds); if (seconds > 24 * 3600) return null;
+  let label = `${pre} ${rest.replace(/^y?[ae]\s+(?=alarm|zamanlayıcı|sayaç)/u, '')}`.replace(/(?:bana\s+|beni\s+)?(?:bir\s+)?(?:zamanlayıcı(?:\s+(?:kur|başlat|ayarla))?|alarm(?:\s+(?:kur|ayarla))?|sayaç(?:\s+(?:kur|başlat))?|geri\s+say(?:ım)?|haber\s+ver|söyle|hatırlat(?:ır\s*mısın)?|uyandır(?:ır\s*mısın)?|uyar)/gu, '').replace(/\s+/g, ' ').trim();
   /* ek atılmaz: "çay-ı" ile "toplantı-yı" kurala bağlanamıyor; söylendiği gibi kalır */
   return { seconds, label };
 }
@@ -76,8 +107,9 @@ export function fmtDuration(sec) {
 
 /* ---------- komutlar ---------- */
 const OPEN = '(?:aç|göster|getir|git|geç|gir)';
-/* Başka deftere ya da sohbete geçiren adımlar. Biri olmazsa planın kalanı yapılmaz: yanlış defterde iş yapılmasın, yanlış yere soru sorulmasın. */
-export const GATES = new Set(['home', 'newNb', 'newChat', 'nbOpen', 'nbCreate']);
+/* Başka deftere ya da sohbete geçiren (ya da açık sohbeti silen) adımlar. Biri olmazsa planın kalanı yapılmaz: yanlış defterde iş yapılmasın, yanlış yere soru
+   sorulmasın. Bu adımlardan biri varsa plan kartı iş bitince, o anda açık olan sohbete yazılır. */
+export const GATES = new Set(['home', 'newNb', 'newChat', 'nbOpen', 'nbCreate', 'chatOpen', 'chatNew', 'chatDel']);
 const RULES = [
   ['stop', /^(?:dur|durdur|sus|kes|yeter|stop|sessiz\s+ol|konuşmayı\s+kes|iptal\s+et|bırak)$/u],
   ['help', /^(?:neler\s+yapabilirsin|ne\s+yapabilirsin|komutlar(?:ı\s+(?:göster|say))?|hangi\s+komutlar\s+var|yardım(?:\s+et)?)$/u],
@@ -88,7 +120,7 @@ const RULES = [
   ['camOff', /^kamera(?:yı)?\s+(?:kapat|durdur|bırak)$/u],
   ['camOn', /^kamera(?:yı)?\s+(?:aç(?:ar\s+mısın|abilir\s+misin|sana|ılsın)?|başlat|izle)$|^kameraya\s+bak$/u],
   ['voiceOff', /^(?:sesli\s+(?:sohbeti?|konuşmayı|modu)|mikrofonu)\s+(?:kapat|bitir|durdur)$/u],
-  ['voiceOn', /^(?:sesli\s+(?:sohbeti?|konuşmayı|modu)|mikrofonu)\s+(?:aç|başlat)$|^(?:benimle\s+)?konuşalım$/u],
+  ['voiceOn', /^(?:sesli\s+(?:sohbeti?|konuşmayı|modu)|mikrofonu)\s+(?:aç|başlat)$|^(?:(?:benimle|seninle|sesli)\s+){0,2}konuşalım$|^sesli\s+sohbet(?:\s+(?:edelim|yapalım|et|başlat|aç))?$|^seninle\s+(?:sesli\s+)?konuşmak\s+istiyorum$/u],
   ['readLast', /^(?:son\s+)?(?:cevabı|yanıtı|mesajı)\s+(?:sesli\s+)?(?:oku|seslendir|söyle)$|^(?:bunu|onu)\s+sesli\s+oku$/u],
   ['copyLast', /^(?:son\s+)?(?:cevabı|yanıtı|mesajı)\s+kopyala$|^(?:bunu|onu)\s+kopyala$/u],
   ['time', /^(?:saat\s+kaç|saati\s+söyle|şu\s+an\s+saat\s+kaç|saat\s+kaç\s+oldu)$/u],
@@ -230,7 +262,7 @@ const CANON = `dur durdur sus kes yeter iptal et bırak · neler yapabilirsin ko
  saat kaç saati şu an oldu bugün günlerden ne ayın kaçı hangi gün günü tarih tarihi bugünün gündeyiz
  ana sayfa sayfaya sayfayı dön git ekrana başa yeni bir defter not oluştur sıfırla temizle ayarlar ayarları ayarlara modeller modelleri modellere model seç modeli değiştir
  kaynaklar kaynakları kaynaklara sohbete göster getir gir en yukarı üste çık aşağı alta sona in kaydır tam ekrandan ekranı
- dakika saniye saat sonra zamanlayıcı zamanlayıcıyı zamanlayıcıları alarm alarmı hatırlat hatırlatma hatırlatmayı uyar haber ver kur ayarla sayaç geri say
+ dakika saniye saat sonra yarın akşam sabah uyandır zamanlayıcı zamanlayıcıyı zamanlayıcıları alarm alarmı hatırlat hatırlatma hatırlatmayı uyar haber ver kur ayarla sayaç geri say
  not al ekle yaz düş notlara yapılacaklar yapılacaklara yapılacakları yapılacaklarımı listesine listesini görevlerim görevlere madde maddeyi bitti tamamlandı tamamla işaretle sil tamamlananları bitenleri listeyi plan için
  hatırla hatırlıyorsun aklında tut unut unutma hafızanı hafızana belleğini hakkımda biliyorsun her şeyi
  geri al işlemi yaptığını yaptın neler işlemler yaptıklarını
@@ -296,8 +328,8 @@ export function parseSmart(text) {
 const SEP = /(\s*[,;]\s*(?:ve\s+|sonra\s+|ardından\s+|bir\s+de\s+)?|\s+(?:ve\s+sonra|ve\s+ardından|ve\s+de|daha\s+sonra|sonra\s+da|ardından|sonra|ayrıca|bir\s+de|ve)\s+)/iu;
 const NO_REST = new Set(['help', 'todoList', 'calc', 'memList', 'log', 'undo', 'home']); /* home: ana sayfada sohbet yok, kalan söz gidecek yer bulamaz */
 /** Veri silen işler (hepsi "geri al" ile döner ya da kartla sorulur). */
-export const WIPES = new Set(['srcDel', 'noteDel', 'delLast', 'nbDelete', 'todoDel', 'todoClear', 'memDel', 'memClear']);
-const NOUNS = new Set(['nbList', 'srcList', 'noteList', 'pins', 'srcBib', 'noteNew', 'pane', 'themeSys', 'accent', 'open', 'usage', 'settings', 'models']);
+export const WIPES = new Set(['srcDel', 'noteDel', 'delLast', 'chatDel', 'nbDelete', 'todoDel', 'todoClear', 'memDel', 'memClear']);
+const NOUNS = new Set(['nbList', 'nbOpen', 'modelInfo', 'srcList', 'noteList', 'chatList', 'pins', 'srcBib', 'noteNew', 'pane', 'themeSys', 'accent', 'open', 'usage', 'settings', 'models']);
 const ORDER = /(?:^|\s)(?:ac|kapat|goster|listele|say|getir|git|gec|gir|cik|don|olustur|cikar|hazirla|yap|ver|yaz|ekle|al|kullan|uydur|birak|bagla|degistir|sec|olsun|gonder|bildir)$/;
 /* emir içermeyen, yalnız ad olan komut mu? */
 const bareNoun = (c) => NOUNS.has(c.act) && !ORDER.test(plainOrder(c.said || '', 120));
@@ -336,7 +368,10 @@ export function parseChain(text, parse = parseSmart) {
     Önce bütünü komut olan zincir; yoksa tek komut (not/hatırla içeriği "ve" ile bölünmesin diye); yoksa komut + sohbet kalanı. */
 /* "… ve son cevabı not al" / "… ve bunu not al": kalan kısım bir gösterimdir (son cevabı kaydet), not içeriği değil */
 const REF_NOTE = /^(?:bunu|şunu|onu|(?:(?:bu|son)\s+)?(?:cevab|yanıt|mesaj)(?:ı|ını))(?:\s+d[ae])?\s+(?:lütfen\s+)?(?:not\s+(?:al|et|düş|olarak)|(?:nota|notlara|notlarıma)\s)/u;
+/* "yeni sohbet: bana şiir yaz": ad değil istektir; yeni sohbet açılır, istek orada sorulur ("yeni sohbet: Fizik" ise addır, appcmd.js chatNew) */
+const NEW_ASK = /^\s*(?:lütfen\s+)?yeni\s+(?:bir\s+)?sohbet(?:\s+(?:aç|başlat|oluştur))?\s*:\s*([\s\S]+)$/iu;
 export function planFor(text) {
+  { const m = NEW_ASK.exec(String(text || '')); if (m && m[1].trim() && !isTitle(m[1])) return { steps: [{ act: 'newChat', said: String(text).slice(0, String(text).indexOf(':')).trim() }], rest: m[1].trim() }; }
   const ch = parseChain(text); if (ch && !ch.rest) return ch;
   /* "koyu temaya geç ve son cevabı not al": bütün cümle "koyu temaya geç ve son cevabı" yazılı tek bir nota dönüşmesin; kalan sohbete (son cevabı kaydetme yoluna) gider */
   if (ch && REF_NOTE.test(ch.rest.toLocaleLowerCase('tr'))) return ch;

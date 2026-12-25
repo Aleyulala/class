@@ -64,9 +64,9 @@ function paint(box, s) {
   kids.push(row('NPU', 'ml' in navigator ? 'WebNN var (deneysel)' : 'erişilemiyor', npuText()));
   if (s.host) {
     const g = s.host.gpu?.[0];
-    kids.push(row('Bilgisayar (yerel sunucu)', `işlemci ${s.host.cpu.pct ?? '—'}% · RAM ${fmtMb(s.host.ram.usedMb)} / ${fmtMb(s.host.ram.totalMb)}`, g ? `${g.name}: yük ${g.utilPct ?? '—'}% · bellek ${g.memUsedMb != null ? fmtMb(g.memUsedMb) : '—'} / ${g.memTotalMb != null ? fmtMb(g.memTotalMb) : '—'}` : s.host.gpuNote));
+    kids.push(row('Bilgisayar (Class sunucusu)', `işlemci ${s.host.cpu.pct ?? '—'}% · RAM ${fmtMb(s.host.ram.usedMb)} / ${fmtMb(s.host.ram.totalMb)}`, g ? `${g.name}: yük ${g.utilPct ?? '—'}% · bellek ${g.memUsedMb != null ? fmtMb(g.memUsedMb) : '—'} / ${g.memTotalMb != null ? fmtMb(g.memTotalMb) : '—'}` : s.host.gpuNote));
     kids.push(meter(s.host.ram.totalMb ? (s.host.ram.usedMb / s.host.ram.totalMb) * 100 : 0, s.host.ram.freeMb < 1024));
-  } else kids.push(row('Yük', 'GPU / NPU yüzdesi ölçülemez', 'Tarayıcı ekran kartı ve NPU doluluğunu vermez. Class yerel sunucuyla açılırsa bilgisayarın gerçek işlemci, RAM ve (NVIDIA’da) ekran kartı yükü burada görünür.', 'dmMuted'));
+  } else kids.push(row('Yük', 'GPU / NPU yüzdesi ölçülemez', 'Tarayıcı ekran kartı ve NPU doluluğunu vermez. Class sunucusu açıksa bilgisayarın gerçek işlemci, RAM ve (NVIDIA’da) ekran kartı yükü burada görünür.', 'dmMuted'));
   kids.push(row('Sayfa belleği', s.pm ? fmtMb(s.pm.mb) : 'ölçülemiyor', s.pm ? s.pm.label : 'Bu tarayıcı sayfa belleğini vermiyor.'));
   kids.push(row('Akıcılık', s.jank ? (s.jank.n ? `son 10 sn: ${s.jank.n} takılma (${s.jank.ms} ms)` : 'son 10 sn: takılma yok') : 'ölçülemiyor', s.jank ? 'Arayüzü 50 ms’den uzun durduran işler sayılır.' : 'Bu tarayıcı uzun görev kaydı tutmuyor.'));
   const tot = memTotals(s.items, s.prof);

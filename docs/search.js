@@ -20,18 +20,18 @@ $('#spGo').innerHTML = I.search; $('#spClr').innerHTML = I.x;
 /* Haplar: önce Class içi kapsamlar (Sayfada = hepsi), sonra web motorları (Saved ile aynı sıra) */
 const LOCAL = [['all', 'Sayfada'], ['nb', 'Defterler'], ['src', 'Kaynaklar'], ['note', 'Notlar'], ['cmd', 'Komutlar']];
 const ENGINES = [
-  ['https://www.google.com/search?udm=50&q=', 'Google AI'], ['https://www.google.com/search?q=', 'Google'],
+  ['https://www.google.com/search?q=', 'Google'],
   ['https://translate.google.com/?sl=auto&tl=tr&text=', 'Google Çeviri'], ['https://www.deepl.com/translator#auto/tr/', 'DeepL'],
   ['https://translate.yandex.com/?source_lang=auto&target_lang=tr&text=', 'Yandex Çeviri'], ['https://music.youtube.com/search?q=', 'YT Music'],
   ['https://www.youtube.com/results?search_query=', 'YouTube'], ['https://github.com/search?q=', 'GitHub'],
   ['https://tr.wikipedia.org/wiki/Özel:Ara?search=', 'Wikipedia'], ['https://duckduckgo.com/?q=', 'DuckDuckGo'],
-  ['https://www.perplexity.ai/search?q=', 'Perplexity'], ['https://archive.org/search?query=', 'Archive'],
+  ['https://archive.org/search?query=', 'Archive'],
 ];
 const SCOPES = [...LOCAL, ...ENGINES];
 const isLocal = (k) => LOCAL.some(([x]) => x === k);
 const engName = (k) => (SCOPES.find(([x]) => x === k) || [, 'Arama motoru'])[1];
 /* Kısayollar: "tr merhaba" → Google Çeviri (Saved ile aynı) */
-const SHORT = { tr: ENGINES[2], ceviri: ENGINES[2], deepl: ENGINES[3], dl: ENGINES[3], ytr: ENGINES[4], ytm: ENGINES[5], music: ENGINES[5], yt: ENGINES[6], youtube: ENGINES[6], gh: ENGINES[7], github: ENGINES[7], wiki: ENGINES[8], g: ENGINES[1], ai: ENGINES[0], ddg: ENGINES[9], px: ENGINES[10] };
+const SHORT = { g: ENGINES[0], tr: ENGINES[1], ceviri: ENGINES[1], deepl: ENGINES[2], dl: ENGINES[2], ytr: ENGINES[3], ytm: ENGINES[4], music: ENGINES[4], yt: ENGINES[5], youtube: ENGINES[5], gh: ENGINES[6], github: ENGINES[6], wiki: ENGINES[7], ddg: ENGINES[8] };
 const CHIPS = [['tr ', 'tr', 'Google Çeviri'], ['deepl ', 'deepl', 'DeepL Çeviri'], ['ytr ', 'ytr', 'Yandex Çeviri'], ['ytm ', 'ytm', 'YouTube Music'], ['yt ', 'yt', 'YouTube'], ['gh ', 'gh', 'GitHub'], ['wiki ', 'wiki', 'Wikipedia'], ['@', '@defter', 'Not defterlerinde ara'], ['>', '>komut', 'Komutlarda ara'], ['!hesap ', '!hesap', 'Hesap makinesi']];
 const TAG = { nb: 'defter', src: 'kaynak', note: 'not', cmd: 'komut', calc: 'hesap' };
 const EK = 'class-search-engine';
@@ -63,7 +63,7 @@ function commands() {
     { t: 'Web’de kaynak ara', s: 'Web araması ve adresten kaynak ekle', run: () => window.defterHub?.open('web') },
     { t: 'Model Merkezi', s: 'Model indir, ara, sil', run: () => window.defterHub?.open('models') },
     { t: 'Sistem', s: 'Güncelleme, temizlik, Hugging Face anahtarı', run: () => window.defterHub?.open('system') },
-    { t: 'Kurulum sihirbazı', s: 'İlk kurulum adımları', run: () => window.defterSettings?.setup() },
+    { t: 'Kurulumu yeniden başlat', s: 'Sana uygun modeli yeniden öner', run: () => window.defterSettings?.setup() },
     ...(window.defterDock?.wide() ? [
       { t: window.defterDock.enabled() ? 'Pencere düzenini kapat' : 'Pencere düzenini aç', s: 'Krita gibi sekmeli, sürüklenebilir, yüzen pencereler', run: () => window.defterDock.toggle() },
       ...Object.entries(window.defterDock.WS).map(([k, w]) => ({ t: 'Çalışma alanı: ' + w.t, s: w.d, run: () => window.defterDock.setWs(k) }))] : []),
@@ -108,14 +108,14 @@ function render() {
   res.hidden = !local;
   cnt.textContent = !raw ? `📖 ${({ nb: 'Not defterleri', src: 'Kaynaklar', note: 'Notlar', cmd: 'Komutlar' })[scope] || 'Son kullanılanlar'} (${results.length})` : `🔍 Eşleşen sonuçlar (${results.length})`;
   items.replaceChildren(...(results.length ? results.map((r, i) => {
-    const b = el('button', { type: 'button', className: 'spItem' + (i === sel ? ' sel' : ''), role: 'option', 'aria-selected': i === sel ? 'true' : 'false' },
+    const b = el('button', { type: 'button', id: 'spO' + i, className: 'spItem' + (i === sel ? ' sel' : ''), role: 'option', 'aria-selected': i === sel ? 'true' : 'false' },
       el('span', { className: 'spItMain' }, el('span', { className: 'spItIco', innerHTML: r.ico }), el('span', { className: 'spItTx' }, el('b', { textContent: r.t }), el('small', { textContent: r.s }))),
       el('span', { className: 'spTag', textContent: TAG[r.k] || 'sonuç' }));
     b.onclick = () => pick(i); b.onmouseenter = () => { sel = i; mark(); }; return b;
   }) : [el('div', { className: 'spEmpty', textContent: raw ? 'Sayfada eşleşen bir şey bulunamadı. Bir motor seçip Enter ile webde arayabilirsiniz.' : 'Henüz not defteri yok. “Yeni not defteri” komutunu deneyin.' })]));
   banner(raw);
 }
-function mark() { [...items.children].forEach((b, i) => { b.classList.toggle('sel', i === sel); b.setAttribute('aria-selected', i === sel); if (i === sel) b.scrollIntoView({ block: 'nearest' }); }); banner(inp.value.trim()); }
+function mark() { inp.setAttribute('aria-activedescendant', sel < 0 ? '' : 'spO' + sel); [...items.children].forEach((b, i) => { b.classList.toggle('sel', i === sel); b.setAttribute('aria-selected', i === sel); if (i === sel) b.scrollIntoView({ block: 'nearest' }); }); banner(inp.value.trim()); }
 function pick(i) { const r = results[i]; if (!r) return; dlg.close(); r.run?.(); }
 /* Enter: hesap → kopyala, kısayol/adres/motor → yeni sekme, Sayfada → seçili (yoksa ilk) sonuç */
 function run() {

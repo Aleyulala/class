@@ -6,7 +6,7 @@
    - dil paketi ilk kez iniyorsa ilerleme gösterilir
    - çevirmen yoksa seçili yerel model (Ollama taklidi) çevirir: istemde yalnız çeviri kuralı, çıktı temizlenir
    - son cevabı / kaynağı çevir (kaynak çevirisi yeni kaynak olur), sözlük sorusu
-   - seçili model çevrimiçiyse metin ona GİTMEZ: çeviri modeli (NLLB-200, işçi taklidi) bir kez indirilir, sonra internetsiz çevirir
+   - çevirmen de yerel model de yoksa çeviri modeli (NLLB-200, işçi taklidi) onayla bir kez indirilir, sonra internetsiz çevirir
    - kaynak dil anlaşılamazsa "Metin hangi dilde?" sorulur; çeviri modelini indir / sil komutları
    - "PDF'e çevir" çeviriye gitmez; sayfa çevirisi çevrimiçi olduğu söylenerek sorulur; yardım; hata yok */
 import test from 'node:test';
@@ -15,7 +15,6 @@ import { pw, serve, appContext } from './helpers.mjs';
 
 const phone = process.env.E2E_DEVICE === 'phone';
 const SHOTS = process.env.E2E_SHOTS || '';
-const GKEY = 'AIzaTEST_not_a_real_key_000000000000';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
 const reply = (text) => ({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }] }) });
 const lastUser = (b) => String([...(b.messages || [])].reverse().find((m) => m.role === 'user')?.content || '');
@@ -27,8 +26,8 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
   const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const ctx = await appContext(browser, { phone });
-  /* sohbet: Ollama (bu bilgisayarda, yerel); Gemini anahtarı kayıtlı (çevrimiçi taraf) */
-  await ctx.addInitScript((k) => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' }, apiKeys: { gemini: k } })); }, GKEY);
+  /* sohbet: Ollama (bu bilgisayarda, yerel) */
+  await ctx.addInitScript(() => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' } })); });
   /* Chrome'un yerleşik çevirmeni (Translator API) ve dil algılayıcısı: taklit. window.__mtOff = true → çevirmen yok sayılır */
   await ctx.addInitScript(() => {
     window.__mtCalls = [];
@@ -46,18 +45,14 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     };
   });
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
-  const seen = { ollama: [], gemini: [] };
+  const seen = []; /* yerel sohbet modeline giden istekler */
   const DICT = { 'Merhaba dünya': 'Translation: Hello world', 'Hello world': 'Hallo Welt', 'Bonjour tout le monde': '"Merhaba herkese"', 'Bonne nuit': 'İyi geceler', 'Hola': 'Merhaba' };
   await ctx.route('http://localhost:11434/**', (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: CORS });
     if (new URL(r.request().url()).pathname.endsWith('/models')) return r.fulfill(reply('x'));
-    const b = JSON.parse(r.request().postData() || '{}'); seen.ollama.push(b);
+    const b = JSON.parse(r.request().postData() || '{}'); seen.push(b);
     const u = between(lastUser(b)); return r.fulfill(reply(DICT[u] || `<think>düşünüyorum</think>Yerel çeviri: ${u}`));
-  });
-  await ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
-    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
-    const b = JSON.parse(r.request().postData() || '{}'); seen.gemini.push(b);
-    const u = between(lastUser(b)); return r.fulfill(reply(DICT[u] || `Bulut çevirisi: ${u}`));
   });
   /* NLLB-200 çeviri modeli işçisi: TEST TAKLİDİ (gerçek model ~yüzlerce MB, bu ortamdan indirilemez).
      load: iki dosya için ilerleme bildirir ve önbelleğe sahte dosyalar yazar; translate: "[hedef_kod] metin" döner */
@@ -138,7 +133,7 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     assert.match(m, /Çeviri ajanı/, 'mesajı çeviri ajanı yazdı');
     assert.equal(await page.locator('#msgs .ccStep').count(), 0, 'onay kartı kalktı');
     assert.deepEqual((await calls()).filter((c) => c[0] === 'create').at(-1), ['create', 'en', 'tr']);
-    assert.equal(seen.ollama.length, 0, 'model çağrılmadı');
+    assert.equal(seen.length, 0, 'model çağrılmadı');
     await shot('cev-1-cihazda');
   });
 
@@ -172,7 +167,7 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     assert.match(m, /Hello world/);
     assert.doesNotMatch(m, /Translation:/, '"Translation:" etiketi temizlendi');
     assert.match(m, /yerel model gemma3:1b · bu bilgisayarda/);
-    const b = seen.ollama.at(-1);
+    const b = seen.at(-1);
     assert.match(sysOf(b), /translation engine/i);
     assert.match(sysOf(b) + lastUser(b), /from Turkish into English/);
     assert.match(lastUser(b), /<text>\nMerhaba dünya\n<\/text>/);
@@ -185,7 +180,7 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     await agent('son cevabı Almancaya çevir');
     await waitLast(/Hallo Welt/);
     assert.match(await lastMsg(), /Çeviri · İngilizce → Almanca/);
-    assert.equal(between(lastUser(seen.ollama.at(-1))), 'Hello world', 'önceki çevirinin yalnız metni gitti (başlık ve dipnot değil)');
+    assert.equal(between(lastUser(seen.at(-1))), 'Hello world', 'önceki çevirinin yalnız metni gitti (başlık ve dipnot değil)');
     const q = await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-2)?.querySelector('.rqRef')?.textContent || '');
     assert.match(q, /Hello world/);
   });
@@ -232,18 +227,19 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     assert.equal(await page.evaluate(() => document.querySelector('#attList').hidden), true, 'ek listesi boşaldı');
   });
 
-  await t.test('çevrimiçi model seçili: metin gitmez, çeviri modeli bir kez iner ve internetsiz çevirir', async () => {
+  let n1 = 0;
+  await t.test('çevirmen de yerel model de yok: çeviri modeli sorularak bir kez iner ve internetsiz çevirir', async () => {
     await page.evaluate(() => { window.__mtOff = true; });
-    await say('yapay zekâ ile devam et');
-    await waitLast(/Yapay zekâ/);
-    const g0 = seen.gemini.length;
+    await say('yapay zeka ayarları'); await waitTitle(/^Yapay zekâ motoru$/); await say('demo kipi'); await page.waitForFunction(() => window.defterApp.engine.kind === 'demo');
+    await say('kapat'); await page.waitForFunction(() => !document.querySelector('#msgs .ccStep'));
+    n1 = seen.length;
     await agent('çevir: Bonjour tout le monde');
     await waitTitle(/Çeviri ajanı internetsiz çalışır\. Bu cihazda hazır çevirmen yok; NLLB-200 çeviri modelini bir kez indireyim mi\?/);
     const card = await page.locator('#msgs .ccStep').last().innerText();
-    assert.match(card, /çeviri ajanı metni internete göndermez/);
+    assert.match(card, /metnin hiçbir yere gitmez/); assert.doesNotMatch(card, /çevrimiçi|bulut|sağlayıcı/i);
     const opts = await page.$$eval('#msgs .ccStep', (cs) => [...cs.at(-1).querySelectorAll('.ccOpt b')].map((x) => x.firstChild.textContent.trim()));
     assert.deepEqual(opts, ['Çeviri modelini indir ve çevir', 'Yerel sohbet modeli seç']);
-    assert.equal(seen.gemini.length, g0, 'çevrimiçi modele bir şey gönderilmedi');
+    assert.equal(workerHits, 0, 'sormadan indirme başlamadı');
     await shot('cev-5-model-indir');
     await say('1');
     await waitLast(/Çeviri modeli iniyor \(NLLB-200, bir kez\)… [\d.]+ (MB|KB) \/ [\d.]+ MB · %\d+/, 10000);
@@ -252,14 +248,13 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     const m = await lastMsg();
     assert.match(m, /Çeviri · Fransızca → Türkçe/);
     assert.match(m, /Çeviren: NLLB-200 çeviri modeli · bu cihazda, internetsiz/);
-    assert.equal(seen.gemini.length, g0, 'çevrimiçi modele hâlâ bir şey gitmedi');
     await shot('cev-7-nllb-sonuc');
     /* ikinci istek: indirme kartı yok, model hazır */
     await agent('Türkçeye çevir: Good night\n- first line\n- second line');
     await waitLast(/\[tur_Latn\] second line/);
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1).querySelectorAll('li').length), 2, 'liste satırları korundu');
     assert.match(await lastMsg(), /\[tur_Latn\] Good night/);
-    assert.equal(seen.gemini.length, g0);
+    assert.equal(seen.length, n1, 'sohbet modeline istek gitmedi');
     assert.equal(workerHits, 1, 'işçi bir kez yüklendi');
   });
 
@@ -291,7 +286,7 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     await say('çeviri ajanı');
     await waitLast(/Çeviri ajanı — yazıyla/);
     assert.match(await lastMsg(), /Çeviri modeli \(NLLB-200, 200 dil\): bu cihazda · internetsiz hazır/);
-    assert.match(await lastMsg(), /seçili model çevrimiçi .*çeviri ajanı onu kullanmaz/);
+    assert.match(await lastMsg(), /Yerel sohbet modeli: deneme motoru \(çeviri yapmaz\)/);
   });
 
   await t.test('motor ayarı: yalnız tarayıcı, yoksa otomatiğe alma seçeneği', async () => {
@@ -313,6 +308,7 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
   });
 
   await t.test('çeviri olmayanlar: "PDF\'e çevir" çeviriye gitmez; sayfa çevirisi sorulur', async () => {
+    await page.evaluate(() => window.defterApp.setEngine('openai', 'Ollama · gemma3:1b')); /* sohbet yeniden yerel modelde */
     const n0 = (await msgs()).length;
     await say("bunu PDF'e çevir");
     await page.waitForTimeout(800);
@@ -321,8 +317,8 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     await page.evaluate(() => { for (const b of document.querySelectorAll('#msgs .ccStep .ccBtns button')) b.click(); });
     await page.waitForTimeout(300);
     await say('sayfayı İngilizceye çevir');
-    await waitTitle(/Sayfanın menüleri ve yazıları İngilizceye çevrilsin mi\?/);
-    assert.match(await page.locator('#msgs .ccStep .ccWho').last().innerText(), /çevrimiçi çalışır/);
+    await waitTitle(/Sayfanın menüleri ve düğmeleri İngilizceye çevrilsin mi\?/);
+    assert.match(await page.locator('#msgs .ccStep .ccWho').last().innerText(), /çevrimiçi çalışır: menü ve düğme yazıları Google’a gider; sohbetin, kaynakların ve notların çevrilmez\./);
     await say('vazgeç');
     await page.waitForTimeout(300);
     assert.equal(await page.locator('#msgs .ccStep').count(), 0);
@@ -331,12 +327,28 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
 
   await t.test('hata yok, yana kayma yok, cihazda çeviride dışarı istek yok', async () => {
     assert.ok(await noHScroll(), 'yana kayma yok');
-    const bad = outside.filter((u) => !/generativelanguage\.googleapis\.com|localhost:11434|images\.unsplash\.com|blogger\.googleusercontent\.com|fonts\.(googleapis|gstatic)\.com/.test(u));
+    const bad = outside.filter((u) => !/localhost:11434|images\.unsplash\.com|blogger\.googleusercontent\.com|fonts\.(googleapis|gstatic)\.com/.test(u));
     assert.deepEqual(bad, []);
-    /* çevrimiçi modele giden tek istek "bunu PDF'e çevir" sohbet mesajı (çeviri değil, normal sohbet; geçmiş de sohbetle gider).
-       Çeviri isteği (çeviri istemi) hiç gitmedi. */
-    assert.deepEqual(seen.gemini.map((b) => lastUser(b).trim()), ["bunu PDF'e çevir"]);
-    assert.ok(seen.gemini.every((b) => !/translation engine/i.test(JSON.stringify(b))), 'hiçbir çeviri isteği çevrimiçi modele gitmedi');
+    /* çeviri modeli indikten sonra sohbet modeline giden tek istek "bunu PDF'e çevir" mesajı (çeviri değil, normal sohbet) */
+    const later = seen.slice(n1); assert.equal(later.length, 1); assert.match(lastUser(later[0]), /bunu PDF'e çevir\s*$/);
+    assert.ok(seen.slice(0, n1).some((b) => /translation engine/i.test(JSON.stringify(b))), 'çeviri istemi yerel modele gitmişti'); assert.doesNotMatch(JSON.stringify(later), /translation engine/i, 'bu istek çeviri değil');
     assert.deepEqual(errs, []);
+  });
+
+  await t.test('“Dili Çevir” menüsü: onaysız Google betiği yüklenmez; onaylanınca sohbet, kaynak ve notlar çeviri dışında kalır; yeniden açılınca kendiliğinden gelmez', async () => {
+    const hits = []; await ctx.route('https://translate.google.com/**', (r) => { hits.push(r.request().url()); return r.fulfill({ contentType: 'text/javascript', body: 'window.googleTranslateElementInit && void 0' }); });
+    const item = (n) => page.locator('.popTrans .popItem', { hasText: n });
+    await page.click('#transBtn'); await item('English').click(); await page.waitForTimeout(300);
+    assert.match(await page.locator('.popTrans').innerText(), /Sayfadaki menü ve düğme yazıları çeviri için Google’a gider\. Sohbetin, kaynakların ve notların çevrilmez\./); if (SHOTS) await page.screenshot({ path: `${SHOTS}/ceviri-onay-${phone ? 'telefon' : 'pc'}.png` });
+    await item('Vazgeç').click(); assert.equal(await page.locator('.popTrans').count(), 0); assert.deepEqual(hits, []);
+    await page.click('#transBtn'); await item('English').click(); await item('Çevir').click(); await page.waitForFunction(() => document.querySelector('#google-translate-script')); await page.waitForTimeout(300); assert.equal(hits.length, 1);
+    for (const s of ['#msgs', '#composer', '#srcList', '#noteList', '#outList', '#nbTitle']) assert.equal(await page.evaluate((x) => { const e = document.querySelector(x); return e.getAttribute('translate') === 'no' && e.classList.contains('notranslate'); }, s), true, s);
+    /* sonradan açılan pencereler ve menü başlığı da: içinde defterin, sohbetin, dosyanın adı olabilir; menünün düğmeleri çevrilir */
+    const off = (s) => page.evaluate((x) => { const e = [...document.querySelectorAll(x)].at(-1); return e ? !!e.closest('[translate="no"].notranslate') : null; }, s);
+    await page.evaluate(() => { const d = document.createElement('dialog'); d.id = 'sonradan'; d.textContent = 'Sohbet adı'; document.body.append(d); }); await page.waitForTimeout(100); for (const s of ['#sonradan', 'title', '#vwDlg', '#srcDlg']) assert.equal(await off(s), true, s);
+    await page.evaluate(() => document.querySelector('#srcList .x, #srcList [aria-label$="seçenekler"]').click()); await page.waitForSelector('.menu [role=menuitem]'); await page.waitForTimeout(100); assert.equal(await off('.menu .cHead'), true, 'menü başlığı: kaynağın adı'); assert.equal(await off('.menu [role=menuitem] .ml'), false, 'menü düğmesi çevrilir'); await page.evaluate(() => window.defterApp.closeMenu());
+    /* Genel sohbet: sohbetin adı (ilk sorusudur) ve sohbet listesi de çevrilmez */
+    await page.evaluate(() => window.defterApp.general()); await page.waitForSelector('#genTop'); await page.waitForTimeout(300); for (const s of ['#genName b', '#genSide .gsList', '#genSide .gsHd']) assert.equal(await off(s), true, s);
+    const p2 = await ctx.newPage(); await p2.goto(page.url().split('#')[0]); await p2.waitForSelector('#transBtn'); await p2.waitForTimeout(800); assert.equal(hits.length, 1, 'eski çerez betiği kendiliğinden getirmez'); assert.equal(await p2.getAttribute('#transBtn', 'title'), 'Dili Çevir'); await p2.close(); assert.deepEqual(errs, []);
   });
 });

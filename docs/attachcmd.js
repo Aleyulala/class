@@ -52,7 +52,7 @@ export function attachHelp({ picker = true } = {}) {
   return [
     picker ? 'Dosya seçme penceresini açtım. Açılmadıysa aşağıdaki **Dosya seç** düğmesine dokun.' : 'Dosya eklemek için aşağıdaki **Dosya seç** düğmesine dokun.',
     '',
-    'Öbür yollar: sohbet kutusunun altındaki ataş düğmesi, dosyayı sohbetin üstüne sürükleyip bırakmak ya da kopyaladığın dosyayı / görseli yapıştırmak.',
+    'Öbür yollar: sohbet kutusundaki ataş düğmesi, dosyayı sohbetin üstüne sürükleyip bırakmak ya da kopyaladığın dosyayı / görseli yapıştırmak.',
     'PDF, Word, sunum, tablo, metin ve kod dosyalarını model okur; eklediğin dosya bu defterin kaynaklarına da kaydedilir. Görselleri yalnız görebilen modeller okur.',
   ].join('\n');
 }

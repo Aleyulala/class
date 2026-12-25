@@ -1,4 +1,4 @@
-/* Sohbet yönlendiricisinin saf parçaları (DOM'suz; Node'da derlemle sınanır: tests/route.test.mjs).
+/* Sohbette yazılanı doğru işe götüren saf parçalar (DOM'suz; Node'da derlemle sınanır: tests/route.test.mjs).
    app.js › routeCmd bu tabloları ve eşleştiricileri kullanır; sıra routeCmd'deki sırayla aynıdır:
    hazır çıktıyı aç ("quizi göster") → bilimsel araştırma → kaynak bul → araç (zihin haritası, quiz…) → model/sistem → stüdyo aç → yazıya dök → adres ekle
    → fotoğraf düzenle → ajanlar (agents/core.js › match) → doğal stüdyo emirleri → sohbet. */
@@ -190,7 +190,7 @@ export function natMatch(t) {
   return null;
 }
 
-/** Yönlendiricinin vereceği kararı söyler (sınamalar ve tanılama için; app.js aynı sırayı izler).
+/** Cümlenin hangi işe gideceğini söyler (sınamalar ve tanılama için; app.js aynı sırayı izler).
  *  ctx: { files: [{name,type,img}], hasChatImage, sciMode: 'off'|'fast'|'deep', match: (t,{files}) => {pluginId,score} }
  *  Dönen: 'sci:fast' | 'tool:map' | 'hub:models' | 'studio:tts' | 'stt' | 'url' | 'edit:chat' | 'agent:<id>' | 'nat:<kind>' | 'chat' */
 export function classify(text, ctx = {}) {

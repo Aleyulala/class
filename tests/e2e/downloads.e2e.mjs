@@ -168,6 +168,74 @@ test('İndirme yöneticisi: kartta çubuk, çoklu arka plan indirme, Hazır / Ku
   assert.deepEqual(errs, []);
 });
 
+/* İki yarış (2.1.32'de de vardı; yüklü makinede bu dosyanın testlerini ara sıra düşürüyordu). Burada sıra elle kurulur, şansa bırakılmaz:
+   1) Model listesi sunucunun cevabını beklerken indirme durur ya da biter: liste eski durumla çiziliyor, kartın düğmesi kayboluyordu.
+   2) Bir model önbellek listesini okurken başka bir indirme biter ve geçici kaydını siler: tarayıcı "dosya bulunamadı" diyor, inmiş model "hata" yazıyordu. */
+test('Aynı anda süren işler birbirini bozmaz: liste yenilenirken duran / biten indirme, önbellek okunurken biten başka indirme', { skip: !pw && 'playwright yok', timeout: 240000 }, async (t) => {
+  const TINY = tinyGguf(); const served = {};
+  const srv = await serve(); t.after(() => srv.close());
+  const browser = await pw.chromium.launch(); t.after(() => browser.close());
+  const ctx = await appContext(browser, { phone }); await hfRoute(ctx, TINY, served);
+  const { page, errs } = await openApp(ctx, `http://127.0.0.1:${srv.address().port}`);
+  const job = (id) => page.evaluate((i) => { const j = window.defterApp.downloads.get(i); return j && { state: j.state, error: String(j.error || '') }; }, 'preset:' + id);
+  const until = (id, ...st) => page.waitForFunction(([i, s]) => s.includes(window.defterApp.downloads.get(i)?.state), ['preset:' + id, st], { timeout: 60000 });
+  const go = (name, label) => cardOf(page, name).locator('button.msGo', { hasText: new RegExp(`^${label}$`) }).click();
+  const speed = (ms) => page.evaluate((d) => { window.__dlDelay = d; }, ms);
+  /* liste yenilenir; sunucunun cevabı bekletilir. Dönen işlev cevabı bırakır ve listenin bitmesini bekler. */
+  let gate = null; await page.route('**/api/llm/models', async (r) => { const g = gate; if (g) { g.asked(); await g.open; } await r.fulfill({ status: 404, body: '' }).catch(() => {}); });
+  const slowList = async () => {
+    const g = {}; const asked = new Promise((r) => { g.asked = r; }); g.open = new Promise((r) => { g.done = r; }); gate = g;
+    await page.evaluate(() => { window.defterModels.open('chat'); }); await asked;
+    return async () => { gate = null; g.done(); await page.waitForFunction(() => { const c = [...document.querySelectorAll('#msgs .ccPick')].at(-1); return c && !/Modeller yükleniyor/.test(c.innerText); }, null, { timeout: 20000 }); await page.waitForTimeout(150); };
+  };
+  /* önbellek listesi, inen modelin geçici kaydına gelince o indirme bitene kadar bekletilir: kayıt silinmiş olur, hatayı tarayıcının kendisi verir */
+  const holdList = (id, file) => page.evaluate(([i, f]) => {
+    const P = FileSystemFileHandle.prototype, real = (window.__getFile ||= P.getFile); window.__held = 0;
+    P.getFile = async function () {
+      if (!window.__held && this.name.startsWith('__metadata____partial__') && this.name.includes(f)) { window.__held = 1; while (window.defterApp.downloads.get(i)?.state === 'downloading') await new Promise((r) => setTimeout(r, 15)); }
+      return real.call(this);
+    };
+  }, ['preset:' + id, file]);
+  const started = (id) => page.waitForFunction((i) => { const j = window.defterApp.downloads.get(i); return j?.state === 'downloading' && j.loaded > 0; }, 'preset:' + id, { timeout: 30000 });
+
+  /* açık bir model olsun: hiç model yokken ilk biten kendiliğinden açılır, liste de yeniden okunurdu */
+  await speed(2); await page.evaluate(() => { window.defterModels.open('chat'); }); await page.waitForSelector('#msgs .ccPick .msCard');
+  await go('Gemma 3 270M IT', 'İndir'); await page.waitForFunction(() => window.defterApp.engine.kind === 'wllama', null, { timeout: 60000 });
+
+  await t.test('liste yenilenirken durdurulan indirme: “Durduruldu” yazar, “İndir” yerinde kalır', async () => {
+    await speed(300); await go('Gemma 3 4B IT', 'İndir'); await until('g4b', 'downloading');
+    const release = await slowList(); await cardOf(page, 'Gemma 3 4B IT').locator('.msDlX', { hasText: 'Durdur' }).click(); await until('g4b', 'cancelled');
+    await release();
+    const c = cardOf(page, 'Gemma 3 4B IT');
+    assert.equal(await c.locator('.msDlT').textContent(), 'Durduruldu'); assert.deepEqual(await c.locator('button.msGo').allTextContents(), ['İndir']);
+  });
+
+  await t.test('liste yenilenirken biten indirme: “Hazır ✓” yazar, “Kullan” görünür', async () => {
+    await speed(20); await go('Qwen2.5 0.5B · Kodlama', 'İndir'); await until('q05', 'downloading');
+    const release = await slowList(); await until('q05', 'done', 'error'); await release();
+    const c = cardOf(page, 'Qwen2.5 0.5B · Kodlama');
+    assert.equal(await c.locator('.msDlT').textContent(), 'Hazır ✓'); assert.deepEqual(await c.locator('button.msGo').allTextContents(), ['Kullan']);
+  });
+
+  await t.test('bir indirme önbellek listesini okurken öteki biterse ikisi de “Hazır ✓” olur', async () => {
+    await speed(60); await go('Gemma 3n E2B IT', 'İndir'); await started('g3n'); await holdList('g3n', 'gemma-3n-E2B');
+    await go('Qwen2.5 1.5B · Kodlama', 'İndir'); await page.waitForFunction(() => window.__held === 1, null, { timeout: 20000 });
+    await until('g3n', 'done', 'error'); await until('q15', 'done', 'error');
+    assert.deepEqual([await job('g3n'), await job('q15')], [{ state: 'done', error: '' }, { state: 'done', error: '' }]);
+    const c = cardOf(page, 'Qwen2.5 1.5B · Kodlama'); await c.locator('.msSt').waitFor();
+    assert.equal(await c.locator('.msDlT').textContent(), 'Hazır ✓'); assert.deepEqual(await c.locator('button.msGo').allTextContents(), ['Kullan']);
+  });
+
+  await t.test('başka bir indirme biterken “Kullan” denen model yine açılır', async () => {
+    await speed(60); await go('Gemma 3 1B IT', 'İndir'); await started('g1b'); await holdList('g1b', 'gemma-3-1b');
+    await go('Qwen2.5 0.5B · Kodlama', 'Kullan'); await page.waitForFunction(() => window.__held === 1, null, { timeout: 20000 });
+    await until('g1b', 'done', 'error'); assert.deepEqual(await job('g1b'), { state: 'done', error: '' });
+    await page.waitForFunction(() => /Qwen2\.5 0\.5B/.test(window.defterApp.engine.label) && window.defterApp.engine.kind === 'wllama', null, { timeout: 60000 });
+    assert.equal(served['qwen2.5-0.5b-instruct-q4_k_m.gguf'], TINY.length, 'yeniden inmedi');
+  });
+  assert.deepEqual(errs, []);
+});
+
 test('Tarayıcıda görsel modeli: model seçiminden indir (çubukla), “Kullan” → görsel sunucusuz, tarayıcıda üretilir', { skip: !pw && 'playwright yok', timeout: 120000 }, async (t) => {
   const srv = await serve(); t.after(() => srv.close());
   const base = `http://127.0.0.1:${srv.address().port}`;

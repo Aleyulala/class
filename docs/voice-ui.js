@@ -63,11 +63,19 @@ async function listenWhisper({ signal }) {
   catch (e) { if (signal.aborted) throw abortErr(); throw transient(`Yazıya dökülemedi: ${e?.message || e}`); }
 }
 
+/* Tarayıcının konuşma tanıması çoğu telefonda internette çalışır: ses ilk kez gitmeden önce söylenir, ikinci basış onaydır. Cihazda çalışabiliyorsa (yeni Chrome) orada çalışır, sorulmaz. */
+const SPEECH_OK = 'class-speech-ok'; let onDevice = false;
+async function speechAsk() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  try { onDevice = (await SR.available?.({ langs: ['tr-TR'], processLocally: true })) === 'available'; } catch { onDevice = false; }
+  try { if (onDevice || localStorage.getItem(SPEECH_OK) === '1') return ''; localStorage.setItem(SPEECH_OK, '1'); } catch { return ''; }
+  return 'Sesin yazıya dökülmek için tarayıcının internetteki konuşma hizmetine gider; cevabı yine cihazındaki model yazar. Kabul ediyorsan mikrofona bir daha bas.';
+}
 async function listenBrowser({ signal, onPartial }) {
   await whenVisible(signal);
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   return new Promise((resolve, reject) => {
-    const r = new SR(); r.lang = 'tr-TR'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+    const r = new SR(); r.lang = 'tr-TR'; if (onDevice) r.processLocally = true; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
     let fin = ''; let mid = ''; let settled = false; let idle = 0;
     const text = () => `${fin} ${mid}`.replace(/\s+/g, ' ').trim();
     const done = (fn) => { if (settled) return; settled = true; clearTimeout(idle); clearTimeout(cap); clearTimeout(kill); signal.removeEventListener('abort', onAbort); fn(); };
@@ -87,8 +95,8 @@ async function listenBrowser({ signal, onPartial }) {
       const c = e.error;
       if (c === 'no-speech' || c === 'aborted') return; /* sessizlik: onend boş metinle biter, yeniden dinlenir */
       if (c === 'not-allowed') return done(() => reject(Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' })));
-      if (c === 'service-not-allowed') return done(() => reject(new Error('Bu tarayıcıda konuşma tanıma hizmeti kapalı. PC’de yerel sunucuyla (Whisper) ya da başka bir tarayıcıyla dene; yazıyla sohbet çalışıyor.')));
-      if (c === 'network') return done(() => reject(transient('Konuşma tanıma internete ulaşamadı. Telefon tarayıcısının konuşma tanıması çevrim içi çalışır; çevrimdışı konuşmak için PC’de yerel sunucuyu (Whisper) kullan.')));
+      if (c === 'service-not-allowed') return done(() => reject(new Error('Bu tarayıcıda konuşma tanıma hizmeti kapalı. PC’de Class sunucusuyla (Whisper) ya da başka bir tarayıcıyla dene; yazıyla sohbet çalışıyor.')));
+      if (c === 'network') return done(() => reject(transient('Konuşma tanıma internete ulaşamadı. Telefon tarayıcısının konuşma tanıması çevrim içi çalışır; çevrimdışı konuşmak için PC’de Class sunucusunu (Whisper) kullan.')));
       if (c === 'audio-capture') return done(() => reject(new Error('Mikrofon bulunamadı ya da başka bir uygulama kullanıyor.')));
       if (c === 'language-not-supported') return done(() => reject(new Error('Bu tarayıcının konuşma tanıması Türkçeyi desteklemiyor.')));
       done(() => reject(transient(`Konuşma tanıma hatası: ${c}`)));
@@ -235,8 +243,9 @@ async function start() {
   unlockAudio(); /* dokunuş anında, beklemeden önce */
   if (!A().current() && !(await A().room?.())) return; /* ana sayfadan başlatıldıysa konuşma Genel sohbet'te sürer */
   const mode = await sttMode();
-  if (!mode) { paint({ state: VSTATE.error, message: 'Yazıya dökme yok: yerel sunucu (Whisper), API yazıya dökme modeli ya da tarayıcının konuşma tanıması gerekir. Yazıyla sohbet çalışıyor.' }); return; }
+  if (!mode) { paint({ state: VSTATE.error, message: 'Yazıya dökme yok: Class sunucusu (Whisper), bağlı sunucuda bir yazıya dökme modeli ya da tarayıcının konuşma tanıması gerekir. Yazıyla sohbet çalışıyor.' }); return; }
   if (mode === 'whisper' && !navigator.mediaDevices?.getUserMedia) { paint({ state: VSTATE.error, message: 'Bu tarayıcı mikrofona erişemiyor.' }); return; }
+  const sor = mode === 'browser' ? await speechAsk() : ''; if (sor) { paint({ state: VSTATE.paused, message: sor }); return; }
   tts = await ttsRoute();
   ensureBar().dataset.mode = mode;
   session = createVoiceSession({
@@ -284,7 +293,7 @@ async function screenToggle() {
 }
 function wire() {
   const att = $('#attBtn'); if (!att || $('#micBtn')) return;
-  const mk = (id, ic, label, run) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'cmpChip cmpIc'; b.innerHTML = ic; b.title = label; b.setAttribute('aria-label', label); b.onclick = run; return b; };
+  const mk = (id, ic, label, run) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'pu-ib' + (id === 'micBtn' ? ' pu-mic' : ''); b.innerHTML = ic; b.title = label; b.setAttribute('aria-label', label); b.onclick = run; return b; };
   /* + balonunda satır: simge + ad + kısa açıklama (Kamera, Ekranı paylaş) */
   const row = (id, ic, name, sub, run) => {
     const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'plusItem'; b.setAttribute('role', 'menuitem'); b.title = `${name} (${sub})`; b.onclick = run;

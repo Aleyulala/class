@@ -6,7 +6,8 @@
    - Sayfa aşağı kaydırınca kapanır: tutamaçtan ya da içerik en üstteyken içerikten aşağı çek.
      Tutamaçla boyu da ayarlanır (yukarı büyür); arka plana dokununca ya da Esc ile de kapanır.
    - Üretim çubuğu (… hazırlanıyor · Durdur) her ekranda sohbetin Tümü / Konular / Tepkiler satırının altında (index.html).
-   Geniş ekranda dock.js (pencere düzeni) devreye girer; bu dosya yalnızca dar ekranda çalışır. */
+   Geniş ekranda dock.js (pencere düzeni) devreye girer; bu dosya yalnızca telefon düzeninde çalışır (ekran.js). */
+import { phone } from './ekran.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-')) e.setAttribute(n, v === true ? '' : v); else e[n] = v; } e.append(...k.filter((x) => x != null && x !== false)); return e; };
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
@@ -14,11 +15,10 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 const sv = (d, n = 18) => `<svg viewBox="0 0 24 24" width="${n}" height="${n}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const KEY = 'class-slide';
 const cols = () => document.getElementById('cols');
-const narrow = () => innerWidth <= 900;
 const enabled = () => lsGet(KEY, 'on') !== 'off';
-const active = () => enabled() && narrow() && !!cols() && !cols().hidden;
+const active = () => enabled() && phone() && !!cols() && !cols().hidden;
 /* Kaynaklar sayfası kapanınca odak alt menüdeki Kaynaklar'a döner */
-const focusMob = (k) => { if (k === 'sources') $('#mobM .mobB[aria-label="Kaynaklar"]')?.focus(); };
+const focusMob = (k) => { if (k === 'sources') $('#mobM .mobB[aria-label="Kaynaklar"], #mobM .mobB[aria-label="Dosyalar"]')?.focus({ preventScroll: true }); };
 const DESC = {
   image: 'Edge SD-Turbo / metinden görsel üret',
   tts: 'Antalia Mini / metni seslendir',
@@ -28,7 +28,7 @@ const DESC = {
   convert: 'Görsel, PDF, ses, video dönüştür',
   web: 'Web araması, adresten kaynak ekle',
   models: 'Google Edge Gallery GGUF modelleri',
-  system: 'Güncelleme, temizlik, anahtarlar',
+  system: 'Güncelleme, temizlik, donanım',
 };
 /* Stüdyo listesi (Görsel, Ses, Yazıya dök…): alttan açılan sayfada gösterilir */
 let TL = null;
@@ -46,7 +46,7 @@ function toolsList() {
 }
 function sync() {
   const c = cols(); if (!c) return;
-  const on = enabled() && narrow();
+  const on = enabled() && phone();
   if (on) c.dataset.slide = 'on'; else delete c.dataset.slide;
   if (c.dataset.tab === 'studio') c.dataset.tab = 'chat'; /* eski kayıt / eklenti: Stüdyo sekmesi yok */
   if (on && c.dataset.tab === 'sources') { c.dataset.tab = 'chat'; showSheet('sources'); }
@@ -126,10 +126,10 @@ function hubSheet() {
     if (!sheet.classList.contains('on')) H.home = id === 'tools'; else if (id === 'tools') H.home = true;
     if (id === 'sources') H.home = false;
     giveBack(); H.cur = id; document.body.dataset.hs = id;
-    const src = id === 'sources', list = id === 'tools';
-    sheet.dataset.v = src ? 'sources' : list ? 'tools' : 'hub'; sheet.setAttribute('aria-label', src ? 'Kaynaklar' : list ? 'Stüdyo' : 'Stüdyolar');
+    const src = id === 'sources', list = id === 'tools', srcT = document.body.classList.contains('gen') ? 'Dosyalar' : 'Kaynaklar';
+    sheet.dataset.v = src ? 'sources' : list ? 'tools' : 'hub'; sheet.setAttribute('aria-label', src ? srcT : list ? 'Stüdyo' : 'Stüdyolar');
     homeB.hidden = src || list || !H.home;
-    barT.textContent = src ? '#Kaynaklar' : list ? '#Stüdyo' : '#' + (P().find((x) => x.id === id)?.title || 'Stüdyolar');
+    barT.textContent = src ? '#' + srcT : list ? '#Stüdyo' : '#' + (P().find((x) => x.id === id)?.title || 'Stüdyolar');
     let pe;
     if (list) pe = toolsList() || el('div', { className: 'hsSrcNotes' }, lend('panelSources'));
     else if (src) pe = el('div', { className: 'hsSrcNotes' }, lend('panelSources')); /* Notlar #panelSources'ın içinde */
@@ -137,7 +137,7 @@ function hubSheet() {
     body.replaceChildren(el('div', { className: 'dlg hsIn' + (list ? ' hsTools' : src ? ' hsSources' : '') }, pe)); body.scrollTop = 0;
     if (!sheet.classList.contains('on')) { sheet.classList.add('on'); back.classList.add('on'); document.addEventListener('keydown', key, true); setTimeout(() => (src || list ? pe.querySelector('button:not([disabled])') : tabs.querySelector('.on'))?.focus({ preventScroll: true }), 60); }
   }
-  function hide() { sheet.classList.remove('on'); back.classList.remove('on'); document.removeEventListener('keydown', key, true); giveBack(); H.cur = ''; delete document.body.dataset.hs; }
+  function hide() { const was = H.cur, inside = sheet.contains(document.activeElement); sheet.classList.remove('on'); back.classList.remove('on'); document.removeEventListener('keydown', key, true); giveBack(); H.cur = ''; delete document.body.dataset.hs; if (inside) focusMob(was); }
   /* Esc: önce dolu bir arama/yazı alanı kendini temizlesin (ör. kaynak arama); boşsa ya da alan dışındaysa sayfa geri gider */
   const key = (e) => { if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return; const t = e.target; if (t?.matches?.('input[type=search],input[type=text],textarea') && t.value) return; e.stopPropagation(); back1(); };
   /* geri: bir stüdyodaysa önce Stüdyo listesine, oradaysa kapat */
@@ -150,7 +150,8 @@ window.defterSlide = {
   enabled, active, take,
   set: (on) => { lsSet(KEY, on ? 'on' : 'off'); sync(); },
   /* hub.js sorar: hem mobil hem PC'de (dock kapalıyken) mobil tarzı temiz Stüdyo sayfası açılır */
-  openHub: (id) => { if (!window.defterHub) return false; if (narrow() && !enabled()) return false; hubSheet().show(id || 'tools'); return true; },
+  /* force: Genel sohbette dosyalar her ayarda sayfada açılır (orada başka yeri yok) */
+  openHub: (id, force = false) => { if (!window.defterHub) return false; if (phone() && !enabled() && !force) return false; hubSheet().show(id || 'tools'); return true; },
   hideHub: () => H?.hide(),
   back: () => { if (!H?.sheet.classList.contains('on')) return false; const was = H.cur; H.back1(); if (!H.cur) focusMob(was); return true; },
 };

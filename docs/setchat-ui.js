@@ -3,6 +3,9 @@
    Eski paneldeki her ayar burada: Görünüm, Yapay zekâ motoru, Sohbet, Veri ve yedek, Hakkında ve cihaz. */
 import { SECTIONS, CLASS_VER, ONOFF, strictSetting, numIn, normSet, quickItem, quickSetting } from './setchat.js';
 import { classStorage, hasFiles } from './storage.js';
+import { phone } from './ekran.js';
+import { localModels } from './localonly.js';
+import { ownLabel } from './providers.js';
 
 let X = null;
 const VIA = 'Ayarlar';
@@ -27,7 +30,7 @@ function items(id) {
     ...(window.defterDock?.wide?.() ? [{ id: 'dock', label: 'Pencere düzeni', say: ['pencere duzeni', 'pencereler', 'calisma alani'], cur: () => (window.defterDock.enabled() ? window.defterDock.ws() : 'off'), hint: 'Krita gibi: sekmeleri sürükle, böl, yüzdür.',
       choices: [['off', 'Klasik', ['klasik', 'kapali', 'kapat']], ...Object.entries(window.defterDock.WS || {}).map(([k, w]) => [k, w.t, []])],
       set: (v) => { if (v === 'off') window.defterDock.setOn(false); else { window.defterDock.setWs(v); window.defterDock.setOn(true); } } }] : []),
-    ...(window.defterSlide && innerWidth <= 900 ? [{ id: 'slide', label: 'Telefonda paneller', say: ['telefonda paneller', 'paneller', 'kayan paneller'], cur: () => (window.defterSlide.enabled() ? 'on' : 'off'), hint: 'Kayan: Kaynaklar ve notlar alttan açılır, aşağı kaydırınca kapanır.',
+    ...(window.defterSlide && phone() ? [{ id: 'slide', label: 'Telefonda paneller', say: ['telefonda paneller', 'paneller', 'kayan paneller'], cur: () => (window.defterSlide.enabled() ? 'on' : 'off'), hint: 'Kayan: Kaynaklar ve notlar alttan açılır, aşağı kaydırınca kapanır.',
       choices: [['on', 'Kayan', ['kayan']], ['off', 'Sekmeler', ['sekmeler', 'sekme']]], set: (v) => window.defterSlide.set(v === 'on') }] : []),
     { id: 'motion', label: 'Animasyonlar', say: ['animasyon', 'animasyonlar', 'animasyonlari', 'hareket', 'gecisler'], cur: () => (lsGet('class-motion', 'auto') === 'off' ? 'off' : 'on'), hint: 'Kapalıyken kaydırma belirmesi ve geçişler durur.',
       choices: ONOFF, set: (v) => { lsSet('class-motion', v === 'on' ? 'auto' : 'off'); applyPrefs(); } },
@@ -38,18 +41,18 @@ function items(id) {
   ];
   if (id === 'engine') return [
     { id: 'model', handoff: true, label: 'Model seç', say: ['model', 'model sec', 'modeller', 'modeli degistir'], sub: () => (X.engine().kind === 'none' ? 'şu an model yok' : `şu an: ${X.engine().label || X.engine().kind}`), act: () => { X.openModels(); return 'Model seçimi açıldı; modeli orada seç.'; } },
-    { id: 'provider', handoff: true, label: 'API sağlayıcısı', say: ['api', 'saglayici', 'api saglayicisi', 'api anahtari'], sub: () => 'Gemini, OpenAI, Groq, OpenRouter, Ollama…', act: () => { setTimeout(() => X.runCmd('sağlayıcı seç'), 0); return 'Sağlayıcı kartı aşağıda açıldı.'; } },
-    { id: 'server', label: 'Yerel sunucu', say: ['yerel sunucu', 'sunucu'], sub: () => (isLocalHost() ? 'Class başlatıcısının dil modeli (GPU ile hızlı)' : 'yalnız başlatıcıyla (localhost) açılınca'), flow: serverFlow },
+    { id: 'provider', handoff: true, label: 'Bilgisayarındaki sunucu', say: ['sunucu', 'bilgisayarimdaki sunucu', 'ollama', 'lm studio', 'api', 'saglayici'], sub: () => 'Ollama, LM Studio ya da kendi ağındaki bir adres', act: () => { setTimeout(() => X.runCmd('sunucu seç'), 0); return 'Sunucu kartı aşağıda açıldı.'; } },
+    { id: 'server', label: 'Class sunucusu', say: ['yerel sunucu', 'baslatici'], sub: () => (isLocalHost() ? 'Class başlatıcısının dil modeli (GPU ile hızlı)' : 'yalnız başlatıcıyla (localhost) açılınca'), flow: serverFlow },
     { id: 'demo', label: 'Demo kipi (model yok)', say: ['demo', 'demo kipi', 'modelsiz'], sub: () => 'cevaplar örnektir; model çalışmaz', act: () => { X.setEngine('demo', 'Demo kipi (model yok)'); return 'Demo kipi açıldı: cevaplar örnektir, model çalışmaz. Gerçek cevap için “Model seç”.'; } },
   ];
   if (id === 'chat') return [
-    { id: 'temp', label: 'Yaratıcılık (sıcaklık)', say: ['yaraticilik', 'sicaklik', 'temperature', 'sicakligi', 'sicakligini'], cur: () => C.temperature, num: [0, 1.5], fmt: (v) => num(v), hint: 'Düşük: kaynağa sadık · Yüksek: daha serbest. 0 ile 1,5 arası bir sayı da yazabilirsin.',
+    { id: 'temp', label: 'Yaratıcılık (sıcaklık)', say: ['yaraticilik', 'yaraticilig', 'sicaklik', 'temperature', 'sicakligi', 'sicakligini'], cur: () => C.temperature, num: [0, 1.5], step: (d) => Math.min(1.5, Math.max(0, Math.round(((C.temperature ?? 0.7) + d * 0.3) * 10) / 10)), fmt: (v) => num(v), hint: 'Düşük: kaynağa sadık · Yüksek: daha serbest. 0 ile 1,5 arası bir sayı da yazabilirsin.',
       choices: [[0.2, 'Kaynağa sadık (0,2)', ['sadik', 'dusuk']], [0.7, 'Dengeli (0,7)', ['dengeli', 'orta']], [1, 'Yaratıcı (1)', ['yaratici']], [1.3, 'Çok serbest (1,3)', ['serbest', 'cok serbest', 'yuksek']]],
       set: (v) => { C.temperature = v; X.saveCfg(); } },
     { id: 'max', label: 'En uzun cevap', say: ['en uzun cevap', 'cevap uzunlugu', 'yanit uzunlugu', 'cevap uzunlugunu', 'yanit uzunlugunu', 'token', 'max token'], cur: () => C.maxTokens, num: [128, 4096], fmt: (v) => `${v} token`, hint: '128 ile 4096 arası bir sayı da yazabilirsin.',
       choices: [[512, 'Kısa (512 token)', ['kisa']], [1024, 'Orta (1024 token)', ['orta']], [2048, 'Uzun (2048 token)', ['uzun']], [4096, 'Çok uzun (4096 token)', ['cok uzun']]],
       set: (v) => { C.maxTokens = Math.round(v); X.saveCfg(); } },
-    { id: 'ctx', label: 'Bağlam (sunucu / API)', say: ['baglam', 'context', 'baglam boyutu'], cur: () => { const e = X.engine(); return X.ctxAuto() ? 'auto' : ['server', 'openai'].includes(e.kind) ? e.nctx : C.ctx; }, hint: 'Otomatik: cihazda çalışan modelde cihazına, çevrimiçinde sağlayıcıya göre. Büyük bağlama daha çok kaynak sığar; model desteklemeli.',
+    { id: 'ctx', label: 'Bağlam (sunucu)', say: ['baglam', 'context', 'baglam boyutu'], cur: () => { const e = X.engine(); return X.ctxAuto() ? 'auto' : ['server', 'openai'].includes(e.kind) ? e.nctx : C.ctx; }, hint: 'Otomatik: tarayıcıda çalışan modelde cihazına göre seçilir. Büyük bağlama daha çok kaynak sığar; model desteklemeli.',
       choices: [['auto', 'Otomatik', ['otomatik', 'oto', 'varsayilan']], [4096, '4K', ['4k', '4096']], [8192, '8K', ['8k', '8192']], [16384, '16K', ['16k', '16384']], [32768, '32K', ['32k', '32768']]],
       set: (v) => X.setCtxSize(v) },
     { id: 'sys', label: 'Ek talimat', say: ['ek talimat', 'talimat', 'sistem talimati', 'sistem'], sub: () => (C.sys ? `şu an: “${C.sys.length > 40 ? C.sys.slice(0, 38) + '…' : C.sys}”` : 'şu an yok'), flow: sysFlow },
@@ -77,7 +80,7 @@ function items(id) {
     return [
       { id: 'ver', info: true, label: 'Sürüm', say: ['surum', 'versiyon', 'hakkinda'], sub: () => `Class ${CLASS_VER}`, act: () => `Class ${CLASS_VER} · kaynaklarınla çalışan not defteri. Veriler yalnız bu cihazda. Açık kaynak: github.com/Aleyulala/Class · ${installed ? 'uygulama olarak kurulu' : 'tarayıcıda açık'}.` },
       ...(installed ? [] : [{ id: 'install', label: 'Uygulama olarak kur', say: ['uygulama olarak kur', 'uygulamayi kur', 'ana ekrana ekle'], sub: () => 'ana ekrana ekle, kendi penceresinde açılsın', act: () => { window.defterShell?.install?.(); return 'Kurulum penceresi istendi. Tarayıcı göstermezse menüsünden “Ana ekrana ekle”yi seç.'; } }]),
-      { id: 'setup', handoff: true, label: 'Kurulumu yeniden başlat', say: ['kurulum', 'kurulumu yeniden baslat', 'ilk kurulum'], sub: () => 'ilk açılış sorularını sohbette baştan sor', act: () => { setTimeout(() => X.setup(), 0); return 'Kurulum soruları aşağıda başlıyor.'; } },
+      { id: 'setup', handoff: true, label: 'Kurulumu yeniden başlat', say: ['kurulum', 'kurulumu yeniden baslat', 'ilk kurulum'], sub: () => 'sana uygun modeli yeniden öner', act: () => { setTimeout(() => X.setup(), 0); return 'Kurulum kartı aşağıda açıldı.'; } },
       { id: 'keys', info: true, label: 'Klavye ve oyun kolu', say: ['klavye', 'oyun kolu', 'kisayollar', 'tuslar'], sub: () => 'kısayollar ve düğme eşleşmeleri', act: () => { window.defterHelp?.(); return 'Klavye ve oyun kolu listesi açıldı.'; } },
       ...(window.defterDock?.wide?.() ? [{ id: 'dockT', label: 'Pencere düzeni aç / kapat', say: ['pencere duzeni ac', 'pencere duzeni kapat'], sub: () => 'paneller sürüklenebilen pencerelere dönüşür', act: () => { window.defterDock.toggle(); return 'Pencere düzeni değiştirildi.'; } }] : []),
       { id: 'diag', info: true, label: 'Tanılama', say: ['tanilama', 'cihaz bilgisi', 'ekran bilgisi', 'teshis'], sub: () => 'ekran, tarayıcı ve motor bilgisi', act: diagInfo },
@@ -153,7 +156,7 @@ function showMain(S, note = '') {
   S.card.ask({
     title: 'Ayarlar · hangisini değiştirelim?', short: 'Bölüm',
     opts: [...SECTIONS.map((s) => ({ label: s.label, sub: s.sub, say: s.say, run: () => { S.card.chose(''); showSection(S, s); } })),
-      { label: 'Ayarları özetle', sub: 'motor, sağlayıcı, anahtarlar (gösterilmez), depolama', say: ['ozet', 'ozetle', 'ayarlari ozetle', 'hepsini goster'], run: async () => { S.card.chose(''); const t = await X.summary(); showMain(S); S.card.note(''); X.say(t); } }],
+      { label: 'Ayarları özetle', sub: 'motor, sunucu, yanıt uzunluğu, depolama', say: ['ozet', 'ozetle', 'ayarlari ozetle', 'hepsini goster'], run: async () => { S.card.chose(''); const t = await X.summary(); showMain(S); S.card.note(''); X.say(t); } }],
     free: (t) => direct(S, t), cancel: done(S),
     tip: 'Numarasını ya da adını yaz; kısa cümle de olur: “tema koyu”, “yazı boyutu büyük”, “sıcaklık 0,5”. Bitirince “bitti”.',
   });
@@ -174,7 +177,7 @@ async function openItem(S, sec, it) {
     S.card.busy(`${it.label}…`);
     let r, ok = true; try { r = await it.act(); } catch (e) { ok = false; r = `Olmadı: ${e?.message || e}`; }
     S.card.busy(''); S.card.chose(ok && !it.info ? it.label : ''); /* yapılan iş ✓ satırına geçer (bilgi gösterenler geçmez) */
-    /* başka bir kart açan işler (model listesi, sağlayıcı, kurulum): Ayarlar kartı biter, yazılan cevaplar yeni karta gider */
+    /* başka bir kart açan işler (model listesi, sunucu, kurulum): Ayarlar kartı biter, yazılan cevaplar yeni karta gider */
     if (ok && it.handoff) { S.card.ask({ title: sec.label, short: sec.label, opts: [] }); finish(S, `${r} “ayarlar” yazınca bu kart yeniden açılır.`); return true; }
     showSection(S, sec, r); return true;
   }
@@ -216,16 +219,16 @@ function sysFlow(S, sec, it) {
 }
 async function serverFlow(S, sec) {
   const { card } = S;
-  if (!isLocalHost()) { showSection(S, sec, 'Bu sayfa internetten açıldı. Yerel sunucu için Class’ı başlatıcıyla (windows.bat / linux.sh / mac.sh) aç; adres localhost olur.'); return true; }
+  if (!isLocalHost()) { showSection(S, sec, 'Bu sayfa internetten açıldı. Class sunucusu için Class’ı başlatıcıyla (windows.bat / linux.sh / mac.sh) aç; adres localhost olur.'); return true; }
   card.busy('Sunucu yoklanıyor…');
   let st, models;
-  try { const [s, m] = await Promise.all([getJSON('/api/llm/status'), getJSON('/api/llm/models')]); st = s; models = (m.models || []).map((x) => (typeof x === 'string' ? x : x.filename || x.name)).filter(Boolean); }
+  try { const [s, m] = await Promise.all([getJSON('/api/llm/status'), getJSON('/api/llm/models')]); st = s; models = localModels(m.models).map((x) => (typeof x === 'string' ? x : x.filename || x.name)).filter(Boolean); }
   catch (e) { card.busy(''); showSection(S, sec, `Sunucuya ulaşılamadı: ${e?.message || e}. Başlatıcı açık mı?`); return true; }
   card.busy('');
   if (!models.length) { showSection(S, sec, 'Sunucuda dil modeli yok. app/llm-models klasörüne bir .gguf model koy.'); return true; }
   const cur = String(st.settings?.model || '');
   card.ask({
-    title: 'Sunucuda hangi model çalışsın?', short: 'Yerel sunucu',
+    title: 'Sunucuda hangi model çalışsın?', short: 'Class sunucusu',
     opts: [...models.slice(0, 12).map((x) => ({ label: x, on: !!cur && cur.endsWith(x), run: () => startServer(S, sec, x, st) })), { label: 'Geri', say: BACK, run: () => { card.chose(''); showSection(S, sec); } }],
     cancel: done(S), tip: 'Büyük modellerin yüklenmesi 1-2 dakika sürebilir.',
   });
@@ -239,8 +242,8 @@ async function startServer(S, sec, model, st) {
       await getJSON('/api/llm/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, contextSize: C.ctx }) });
       for (let i = 0; i < 150; i++) { const t = await getJSON('/api/llm/status'); if (t.ready) break; if (t.error) throw new Error(t.error); await new Promise((r) => setTimeout(r, 1200)); }
     }
-    C.engine = 'server'; X.saveCfg(); X.setEngine('server', 'Yerel sunucu · ' + model, C.ctx);
-    S.changes.push(`Yerel sunucu: ${model}`); card.busy(''); showSection(S, sec, 'Hazır. Sohbet artık yerel sunucuyla çalışır.');
+    C.engine = 'server'; X.saveCfg(); X.setEngine('server', ownLabel(model), C.ctx);
+    S.changes.push(`Class sunucusu: ${model}`); card.busy(''); showSection(S, sec, 'Hazır. Sohbet artık Class sunucusuyla çalışır.');
   } catch (e) { card.busy(''); showSection(S, sec, `Başlatılamadı: ${e?.message || e}`); }
 }
 function wipeFlow(S, sec) {
@@ -276,7 +279,7 @@ async function downloadBackup() {
   const o = await X.exportAll(); const text = JSON.stringify(o); const name = `class-yedek-${new Date().toISOString().slice(0, 10)}.json`;
   const u = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
-  return `Yedek indirildi: ${name} (${mb(text.length)}). API anahtarları yedeğe girmez.${hasFiles([o.outputs, o.kv]) ? ' Fotoğraf, ses ve üretilen görseller de yedekte yok; onlar yalnız bu cihazda.' : ''}`;
+  return `Yedek indirildi: ${name} (${mb(text.length)}).${X.CFG.api?.key ? ' Sunucu anahtarı yedeğe girmez.' : ''}${hasFiles([o.outputs, o.kv]) ? ' Fotoğraf, ses ve üretilen görseller de yedekte yok; onlar yalnız bu cihazda.' : ''}`;
 }
 function uploadBackup() {
   if (!gesture()) return 'Dosya penceresi yalnız dokununca açılır: “Yedeği yükle”ye dokun.';

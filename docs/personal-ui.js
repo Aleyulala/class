@@ -167,7 +167,7 @@ async function migrateCard() {
     const s = steps[i];
     if (s.id === 'backup') {
       card.ask({ title: `1/${steps.length} · ${s.title}`, short: s.title, body: X.el('p', { className: 'ccBody', textContent: s.text }), opts: [
-        { label: 'Yedeği indir', rec: !s.empty, sub: 'class-yedek-<tarih>.json (API anahtarları içinde değil)', say: ['indir', 'evet'], run: async () => { const r = await X.downloadBackup(); done[i] = true; card.chose(`indirildi (${fmtKb(r.bytes)})`); next(i + 1); } },
+        { label: 'Yedeği indir', rec: !s.empty, sub: 'class-yedek-<tarih>.json', say: ['indir', 'evet'], run: async () => { const r = await X.downloadBackup(); done[i] = true; card.chose(`indirildi (${fmtKb(r.bytes)})`); next(i + 1); } },
         { label: 'Atla', sub: s.empty ? 'taşınacak defter yok' : 'yedeği sonra Ayarlar → Veri ve yedek’ten de indirebilirsin', say: ['atla', 'sonra'], run: () => next(i + 1) },
       ] });
       return;

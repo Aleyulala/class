@@ -3,7 +3,7 @@
    - Model seçimi tam ekran pencere değil, sohbette bir kart; “modelleri aç” komutu ve modelsiz gönderim de kartı açar
    - Bilim düğmesi kip seçimini sohbette kart olarak gösterir; seçim sohbete not olarak düşer
    - (v2.1.6) Alt çubukta yalnız +, mikrofon ve Gönder; Dosya / Kamera / Ekran / Model / Bilim + balonunda (Discord gibi)
-   - (v2.1.30) Alt çubuğa ataş (dosya ekle) düğmesi eklendi: +, ataş, mikrofon, Gönder
+   - (v2.1.30) Kutuya ataş (dosya ekle) düğmesi eklendi; (v2.1.33) telefonda kutu boşken mikrofon, yazınca onun yerinde Gönder durur
    Çalıştırma:  node --test tests/e2e/chatcards.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/chatcards.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,9 +28,10 @@ test('Sohbet içi kartlar ve tepki balonu', { skip: !pw && 'playwright yok', tim
   /* + balonundan bir seçenek seç */
   const plus = async (id) => { await page.click('#plusBtn'); await page.waitForSelector('#plusPop:not([hidden])'); await page.click(id); };
 
-  await t.test('alt çubukta yalnız +, ataş (dosya ekle), mikrofon, Gönder; gerisi + balonunda', async () => {
+  await t.test('kutuda yalnız +, ataş (dosya ekle), mikrofon, Gönder; gerisi + balonunda', async () => {
     const vis = () => page.evaluate(() => [...document.querySelectorAll('#composer .cmpFoot > *')].filter((n) => n.getBoundingClientRect().width > 0).map((n) => n.id || n.className));
-    assert.deepEqual(await vis(), ['plusWrap', 'clipBtn', 'micBtn', 'send'], 'çubukta 4 öge');
+    assert.deepEqual(await vis(), ['plusWrap pu-add', 'clipBtn', 'micBtn', ...(phone ? [] : ['send'])], 'kutu boşken');
+    await page.fill('#q', 'merhaba'); assert.deepEqual(await vis(), ['plusWrap pu-add', 'clipBtn', ...(phone ? [] : ['micBtn']), 'send'], 'yazı varken'); await page.fill('#q', '');
     assert.equal(await page.getAttribute('#plusBtn', 'aria-expanded'), 'false');
     await page.click('#plusBtn'); await page.waitForSelector('#plusPop:not([hidden])');
     const r = await page.evaluate(() => {

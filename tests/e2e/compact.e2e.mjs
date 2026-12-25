@@ -2,14 +2,13 @@
    model bundan sonra özeti + yeni mesajları görür; "sıkıştırmayı geri al" özeti kaldırır. Ayrıca: uygulama komutları modelin penceresini
    doldurmaz, model yokken / özet yazamazken özet mesajların ilk cümlelerinden çıkar ve bu söylenir, tarayıcıdaki gerçek yerel
    çalıştırıcıda (wllama) uzun sohbet "bağlama sığmadı" hatası vermez.
-   Ağa çıkılmaz: Gemini taklit edilir; yerel model bellekte üretilen küçücük test modelidir (tinygguf.mjs), cevabı anlamsızdır.
+   Ağa çıkılmaz: yerel sunucu (Ollama) taklit edilir; yerel model bellekte üretilen küçücük test modelidir (tinygguf.mjs), cevabı anlamsızdır.
    Çalıştırma:  node --test tests/e2e/compact.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/compact.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pw, serve, appContext } from './helpers.mjs';
 import { tinyGguf } from './tinygguf.mjs';
 
-const KEY = 'AIzaTEST_not_a_real_key_000000000000';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, GET, OPTIONS' };
 const json = (o) => ({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(o) });
 const say = (text) => json({ choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 12, completion_tokens: 7 } });
@@ -54,15 +53,15 @@ async function openApp(t, { cfg, route } = {}) {
   const shown = () => page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].filter((x) => !x.hidden).map((x) => x.innerText));
   return { page, errs, send, count, last, fold, summary, toChat, idle, menuOf, inject, shown };
 }
-const geminiCfg = { engine: 'openai', api: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: KEY, model: 'gemini-3.5-flash-lite', provider: 'gemini' }, apiKeys: { gemini: KEY } };
+const yerelCfg = { engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' } };
 const isSum = (b) => (b.messages || []).some((m) => m.role === 'user' && /(?:^|\n)KONUŞMA:\n/.test(String(m.content))); /* önceki özet varsa istek "ÖNCEKİ ÖZET:" ile başlar */
 
 test('Sohbeti sıkıştır: özet, katlama, modele giden bağlam, geri al, kalıcılık', { skip: !pw && 'playwright yok', timeout: 180000 }, async (t) => {
   const bodies = []; let sumMode = 'ok', answers = 0;
-  const A = await openApp(t, { cfg: geminiCfg, route: (ctx) => ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
+  const A = await openApp(t, { cfg: yerelCfg, route: (ctx) => ctx.route('http://localhost:11434/**', (r) => {
     const q = r.request();
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
-    if (q.method() === 'GET') return r.fulfill(json({ data: [{ id: 'gemini-3.5-flash-lite' }] }));
+    if (q.method() === 'GET') return r.fulfill(json({ data: [{ id: 'gemma3:1b' }] }));
     const b = JSON.parse(q.postData() || '{}'); bodies.push(b);
     const text = isSum(b) ? (sumMode === 'ok' ? SUM : 'Tamam.') : `Cevap ${++answers}: ışık enerjisi kimyasal enerjiye çevrilir.`;
     return r.fulfill(b.stream ? sse(text) : say(text));
@@ -80,7 +79,8 @@ test('Sohbeti sıkıştır: özet, katlama, modele giden bağlam, geri al, kalı
     assert.match(flat(b), /Soru 4: fotosentezin/);
     assert.doesNotMatch(flat(b), /Soru 1: fotosentezin/, 'pencere son altı içerik mesajıyla sınırlı');
     assert.doesNotMatch(flat(b), /ÖNCEKİ KONUŞMANIN ÖZETİ/, 'sıkıştırılmamış sohbette özet notu yok');
-    assert.match(String(b.messages[0].content), /ÇALIŞMA KURALLARI[\s\S]*Bilmediğini uydurma/, 'asistanın çalışma kuralları sistem notunda');
+    /* yerel modelde bağlam cihazın belleğine bağlıdır: PC'de 8192 → uzun kural bloğu, telefonda 2048 → dört kısa kural */
+    assert.match(String(b.messages[0].content), phone ? /Kurallar: \(1\) Bilmediğini uydurma/ : /ÇALIŞMA KURALLARI[\s\S]*Bilmediğini uydurma/, 'asistanın çalışma kuralları sistem notunda');
   });
 
   await t.test('sohbet uzayınca ipucu çıkar; ipucundaki düğme sohbeti sıkıştırır', async () => {
@@ -309,10 +309,10 @@ test('Yerel model (wllama): uzun sohbet bağlama sığdırılır, "sığmadı" h
 });
 
 test('Uzun sohbet: 60 mesajı aşınca özet de eski mesajlar da yerinde (yenileme, arşiv); eski sürümden kalan eksik sohbette geri alma sorar', { skip: !pw && 'playwright yok', timeout: 180000 }, async (t) => {
-  const A = await openApp(t, { cfg: geminiCfg, route: (ctx) => ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
+  const A = await openApp(t, { cfg: yerelCfg, route: (ctx) => ctx.route('http://localhost:11434/**', (r) => {
     const q = r.request();
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
-    if (q.method() === 'GET') return r.fulfill(json({ data: [{ id: 'gemini-3.5-flash-lite' }] }));
+    if (q.method() === 'GET') return r.fulfill(json({ data: [{ id: 'gemma3:1b' }] }));
     const b = JSON.parse(q.postData() || '{}'); const text = isSum(b) ? SUM : 'Kısa cevap.';
     return r.fulfill(b.stream ? sse(text) : say(text));
   }) });
@@ -400,10 +400,10 @@ test('Uzun sohbet: 60 mesajı aşınca özet de eski mesajlar da yerinde (yenile
 
 test('Otomatik sıkıştırma: eşik dolunca kendiliğinden çalışır; hata veren cevabın ardından başlamaz; son soru-cevap ekranda kalır', { skip: !pw && 'playwright yok', timeout: 180000 }, async (t) => {
   const bodies = []; let fail = false, sumMode = 'ok';
-  const A = await openApp(t, { cfg: geminiCfg, route: (ctx) => ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
+  const A = await openApp(t, { cfg: yerelCfg, route: (ctx) => ctx.route('http://localhost:11434/**', (r) => {
     const q = r.request();
     if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
-    if (q.method() === 'GET') return r.fulfill(json({ data: [{ id: 'gemini-3.5-flash-lite' }] }));
+    if (q.method() === 'GET') return r.fulfill(json({ data: [{ id: 'gemma3:1b' }] }));
     const b = JSON.parse(q.postData() || '{}'); bodies.push(b);
     if (fail && !isSum(b)) return r.fulfill({ status: 400, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ error: { message: 'Invalid request', code: 400 } }) });
     const text = isSum(b) ? (sumMode === 'ok' ? SUM : 'Tamam.') : 'Klorofil ışığı soğuran yeşil pigmenttir.';

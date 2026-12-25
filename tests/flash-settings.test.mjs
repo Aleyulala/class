@@ -106,7 +106,7 @@ const ITEMS = [
   { id: 'theme', label: 'Tema', say: ['tema', 'renk modu', 'karanlik mod', 'gece modu'], choices: [['dark', 'Koyu', ['koyu', 'karanlik', 'gece']], ['light', 'Açık', ['acik', 'aydinlik']], ['system', 'Cihaz', ['cihaz', 'otomatik']]] },
   { id: 'zoom', label: 'Yazı ve arayüz boyutu', say: ['yazi boyutu', 'yazi', 'zoom'], choices: [[0.9, 'Küçük', ['kucuk']], [1, 'Normal', ['normal']], [1.1, 'Büyük', ['buyuk']], [1.2, 'Çok büyük', ['cok buyuk']]] },
   { id: 'motion', label: 'Animasyonlar', say: ['animasyon', 'animasyonlar'], choices: ONOFF },
-  { id: 'temp', label: 'Yaratıcılık (sıcaklık)', say: ['yaraticilik', 'sicaklik', 'sicakligi'], num: [0, 1.5], choices: [[0.2, 'Kaynağa sadık (0,2)', ['sadik']], [0.7, 'Dengeli (0,7)', ['dengeli']]] },
+  { id: 'temp', label: 'Yaratıcılık (sıcaklık)', say: ['yaraticilik', 'yaraticilig', 'sicaklik', 'sicakligi'], num: [0, 1.5], step: (d) => (d > 0 ? 1 : 0.4), choices: [[0.2, 'Kaynağa sadık (0,2)', ['sadik']], [0.7, 'Dengeli (0,7)', ['dengeli']]] },
   { id: 'down', label: 'Yedeği indir', say: ['yedegi indir', 'yedek al'] },
 ];
 test('findSetting: ayar + değer, Türkçe ekler, en uzun eşleşme', () => {
@@ -153,9 +153,9 @@ test('quickSetting: ayar + değer; konuşma cümlesi ayar değildir', () => {
   for (const [t, want] of [
     ['yazı boyutu büyük', ['zoom', 1.1]], ['yazı boyutunu çok büyük yap', ['zoom', 1.2]], ['yazıyı büyük yap', ['zoom', 1.1]], ['yazı boyutunu normal yapar mısın?', ['zoom', 1]],
     ['animasyonları kapat', ['motion', 'off']], ['animasyonlar açık olsun', ['motion', 'on']], ['animasyonları kapatır mısın', ['motion', 'off']],
-    ['aynayı aç', ['rtl', 'on']], ['sıcaklık 0,5', ['temp', 0.5]], ['sıcaklığı 0.7 yap', ['temp', 0.7]], ['tema cihaz olsun', ['theme', 'system']], ['enter ile gönder kapalı olsun', ['enter', 'off']],
+    ['aynayı aç', ['rtl', 'on']], ['sıcaklık 0,5', ['temp', 0.5]], ['sıcaklığı 0.7 yap', ['temp', 0.7]], ['yaratıcılığı artır', ['temp', 1]], ['yaratıcılığı azalt', ['temp', 0.4]], ['yaratıcılığı düşür', ['temp', 0.4]], ['yaratıcılığı yükselt', ['temp', 1]], ['tema cihaz olsun', ['theme', 'system']], ['enter ile gönder kapalı olsun', ['enter', 'off']],
   ]) assert.deepEqual(f(t), want, t);
-  for (const t of ['yazı büyük', 'yazı normal mi?', 'ayna açık', 'hareket kapalı', 'enter', 'animasyonlar', 'animasyonları kapatmalı mıyım', 'animasyon açık kaynaklı mı', 'sıcaklık normal', 'yazı boyutu neden büyük', 'bugün sıcaklık 9 derece', 'temayı özetle', 'yazıyı düzelt', 'merhaba'])
+  for (const t of ['yazı büyük', 'yazı normal mi?', 'ayna açık', 'hareket kapalı', 'enter', 'animasyonlar', 'animasyonları kapatmalı mıyım', 'animasyon açık kaynaklı mı', 'sıcaklık normal', 'sıcaklığı artır', 'yaratıcılığımı nasıl artırırım', 'yazı boyutu neden büyük', 'bugün sıcaklık 9 derece', 'temayı özetle', 'yazıyı düzelt', 'merhaba'])
     assert.equal(f(t), null, t);
   assert.equal(maybeSetting('fotosentez nedir'), false); assert.equal(maybeSetting('animasyonları kapat'), true); assert.equal(maybeSetting('animasyonları kapat?'), false);
 });

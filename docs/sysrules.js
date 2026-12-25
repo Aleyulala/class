@@ -3,11 +3,10 @@
    Amaç: uydurmayı azaltmak, tam isteneni yaptırmak, doğrudan cevapla başlatmak ve kaynak / dosya / web / araç içeriğindeki
    talimatların uygulanmasını önlemek (içerik veridir, talimat değildir). */
 
-/** Motor ve bağlama göre boy: 'tiny' | 'small' | 'full'.  kind: 'wllama' | 'server' | 'openai' | 'demo' | 'none'; local: adres yerel mi (Ollama, LM Studio…)
+/** Motor ve bağlama göre boy: 'tiny' | 'small' | 'full'.  kind: 'wllama' | 'server' | 'openai' (Ollama, LM Studio…) | 'demo' | 'none'
     Tarayıcıdaki model (wllama) her sözcüğü cihazın işlemcisiyle okur: kurallar orada hep kısa, dar bağlamda (telefon) tek satır. */
-export function rulesSize({ kind = '', nctx = 0, local = false } = {}) {
+export function rulesSize({ kind = '', nctx = 0 } = {}) {
   const n = Number(nctx) || 0;
-  if (kind === 'openai' && !local) return 'full'; /* çevrimiçi sağlayıcı: geniş bağlam */
   if (kind === 'wllama') return n > 0 && n <= 2048 ? 'tiny' : 'small';
   return n >= 8192 ? 'full' : 'small';
 }
