@@ -509,7 +509,7 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
     ekle(); for (const b of D.querySelectorAll('.blogP')) new MutationObserver(ekle).observe(b, { childList: true });
   }
 
-  let fabYok = true, sustu = false, alindi = false, capa = null; const HEP = '[data-plus-ac]', TEMA = 'label[for="forComments"],.ntf-sohbet-link,#siSlideSohbet,.cm-sidebar-trigger-btn,[data-open-comments],.cmnt,a[href*="#comment"],a[href*="#Sohbet"],a[href*="#sohbet"]';
+  let temaEki = false, fabYok = true, sustu = false, alindi = false, capa = null; const HEP = '[data-plus-ac]', TEMA = 'label[for="forComments"],.ntf-sohbet-link,#siSlideSohbet,.cm-sidebar-trigger-btn,[data-open-comments],.cmnt,a[href*="#comment"],a[href*="#Sohbet"],a[href*="#sohbet"]';
   const plusTema = () => D.getElementById('forComments') || D.querySelector('.ntf-sohbet-link'); /* Plus UI teması: kendi #Sohbet düğmeleri var */
   const buSayfa = (e) => { const u = e.getAttribute('data-href') || e.getAttribute('href') || '#'; if (u[0] === '#') return true; try { const x = new URL(u, location.href), s = (p) => p.replace(/\/+$/, ''); return x.origin === location.origin && s(x.pathname) === s(location.pathname); } catch { return false; } };
   /* Başka sayfadaki yorumlar da burada açılır: ana sayfadaki yazı kartının yorum simgesi o yazınınkini, #Sohbet her yerde sohbet sayfasınınkini getirir */
@@ -544,6 +544,7 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
   const birak1 = () => K.removeAttribute('data-plus-bekle'); /* tema, panel gelene kadar kendi eski yorum penceresini bu işaretle gizli tutar */
   function yerles() {
     if (ic) { const y = D.querySelector(opt.yer); if (!y) return console.warn('plus-panel: yer bulunamadı', opt.yer); y.replaceChildren(host); ac(); } else {
+      if (!temaEki && !opt.yer && plusTema() && !D.documentElement.hasAttribute('amp')) { temaEki = true; D.head.append(h('link', { rel: 'stylesheet', href: BASE + 'tema-1.css' }), h('script', { src: BASE + 'tema-1.js', async: true })); } /* arama, menü ve kaydırıcılar */
       if (!host.isConnected) D.body.append(host); /* açıkken yeniden eklenirse pencere en üst katmandan düşer */ if (plusTema() && (gelen || /^#(comments?|sohbet|c\d+)$/i.test(location.hash))) capa = /^#sohbet$/i.test(location.hash) ? ODALAR.find((o) => o.id === GENEL) : ODALAR[0];
       hazirla(); depoAl().then(hazirla, () => { /* adres dosyası alınamadı: site olduğu gibi çalışır, panel açılınca yeniden denenir */ }).finally(birak1);
     }
