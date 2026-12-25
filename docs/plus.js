@@ -40,12 +40,12 @@ const lum = (h) => { const n = parseInt(h.slice(1), 16); const f = (v) => { v /=
 function applyAccent() {
   const r = document.documentElement.style, c = curColor();
   ['--ac', '--ac2', '--acfg', '--ca', '--cb'].forEach((k) => r.removeProperty(k)); if (!c) return;
-  r.setProperty('--ac', c); r.setProperty('--ac2', c); r.setProperty('--acfg', lum(c) > .28 ? '#10131a' : '#ffffff');
+  r.setProperty('--ac', c); r.setProperty('--ac2', c); r.setProperty('--acfg', lum(c) > .184 ? '#0a0a0b' : '#ffffff');
   r.setProperty('--ca', `color-mix(in srgb, ${c} 28%, var(--bg))`); r.setProperty('--cb', `color-mix(in srgb, ${c} 14%, var(--bg))`);
 }
 let pop = null;
 function closePop() { if (!pop) return; pop.remove(); pop = null; document.querySelector('.tcScrim')?.remove(); document.removeEventListener('pointerdown', outPop, true); document.removeEventListener('keydown', keyPop, true); }
-const outPop = (e) => { if (pop && !pop.contains(e.target)) closePop(); };
+const outPop = (e) => { if (pop && !pop.contains(e.target) && !e.target.closest?.('.menuScrim')) closePop(); };
 const keyPop = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } };
 function openThemeColors(anchor) {
   if (pop) { closePop(); return; }
@@ -63,7 +63,7 @@ function openThemeColors(anchor) {
 /* ---------- Görünüm (Saved'deki .aprW 1:1): Aydınlık · Karanlık · Sistem · Tema → renk paleti ---------- */
 let apr = null;
 function closeApr() { if (!apr) return; apr.remove(); apr = null; document.querySelector('.aprScrim')?.remove(); document.removeEventListener('pointerdown', outApr, true); document.removeEventListener('keydown', keyApr, true); $('#themeBtn')?.classList.remove('on'); }
-const outApr = (e) => { if (apr && !apr.contains(e.target) && !e.target.closest?.('#themeBtn')) closeApr(); };
+const outApr = (e) => { if (apr && !apr.contains(e.target) && !e.target.closest?.('#themeBtn,.menuScrim')) closeApr(); };
 const keyApr = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeApr(); $('#themeBtn')?.focus(); } };
 function openAppearance() {
   if (apr) { closeApr(); return; }
@@ -112,7 +112,8 @@ function buildFab() {
   const input = el('input', { className: 'qeI', id: 'offQEdit', type: 'checkbox', hidden: true });
   const toggle = el('label', { className: 'qeT', htmlFor: 'offQEdit', role: 'button', tabIndex: 0, 'aria-label': 'Hızlı menü', title: 'Hızlı menü' });
   toggle.innerHTML = `<span class="g1">${svg(P.gear)}</span><span class="g2">${svg(P.x)}</span>`;
-  toggle.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.checked = !input.checked; } });
+  /* dişli ve ana sayfadaki "Hızlı işler" karesi: Enter ya da Boşluk da açar */
+  for (const l of [toggle, ...document.querySelectorAll('label[for="offQEdit"][role="button"]')]) l.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.checked = !input.checked; input.dispatchEvent(new Event('change')); } });
   const list = el('div', { className: 'qeL' });
   const fab = el('div', { className: 'qeF' }, input, el('label', { className: 'fCls', htmlFor: 'offQEdit' }), toggle, list);
   function fill() {
@@ -121,8 +122,12 @@ function buildFab() {
       b.onclick = () => { input.checked = false; it.run(); }; return b;
     }));
   }
-  input.addEventListener('change', () => { if (input.checked) fill(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && input.checked) { input.checked = false; e.stopPropagation(); toggle.focus(); } }, true);
+  let acan = null; /* klavye ya da kumandayla açılınca odak listeye geçer, kapanınca açan düğmeye döner */
+  input.addEventListener('change', () => {
+    if (input.checked) { fill(); const f = document.activeElement; acan = f?.matches?.('label[for="offQEdit"]:focus-visible') ? f : null; if (acan) setTimeout(() => { if (input.checked) list.querySelector('button')?.focus({ preventScroll: true }); }, 60); }
+    else if (acan && list.contains(document.activeElement)) { acan.focus({ preventScroll: true }); acan = null; }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && input.checked) { input.checked = false; e.stopPropagation(); (acan || toggle).focus(); acan = null; } }, true);
   fill(); document.body.append(fab);
 }
 
@@ -144,18 +149,14 @@ function buildNtf() {
   const contact = el('button', { type: 'button', className: 'ntfChat', title: '#İletişim — iletişim penceresini açar', innerHTML: svg(P.smsEdit), onclick: () => window.defterContact?.open() }, el('span', {}, el('span', { className: 'punct', textContent: '#' }), 'İletişim'));
   wrap.append(el('div', { className: 'ntfSl' }, chat), el('div', { className: 'ntfSl' }, contact));
   const n = wrap.childElementCount;
-  /* Saved / Blogger 1:1: slayt sayısından bağımsız 2 çizgi düğme — sol önceki, sağ sonraki (ilk slaytta sol, diğerlerinde sağ etkin) */
-  const dots = el('div', { className: 'ntfDots' },
-    el('button', { type: 'button', className: 'on', title: 'Önceki', 'aria-label': 'Önceki slayt' }),
-    el('button', { type: 'button', title: 'Sonraki', 'aria-label': 'Sonraki slayt' }));
-  const bar = el('div', { className: 'ntfBar', id: 'ntf' }, el('button', { type: 'button', className: 'ntfX', 'aria-label': 'Kapat', innerHTML: svg(P.x), onclick: () => { lsSet('class-ntf-x', Date.now()); bar.remove(); } }), wrap, dots);
-  let cur = 0; const go = (k) => { cur = (k + n) % n; [...wrap.children].forEach((c, i) => c.classList.toggle('on', i === cur)); dots.firstChild.classList.toggle('on', cur === 0); dots.lastChild.classList.toggle('on', cur !== 0); };
-  dots.firstChild.onclick = () => go(cur - 1); dots.lastChild.onclick = () => go(cur + 1);
+  const bar = el('div', { className: 'ntfBar', id: 'ntf' }, el('button', { type: 'button', className: 'ntfX', 'aria-label': 'Kapat', innerHTML: svg(P.x), onclick: () => { lsSet('class-ntf-x', Date.now()); bar.remove(); } }), wrap);
+  let cur = 0; const go = (k) => { cur = (k + n) % n; [...wrap.children].forEach((c, i) => c.classList.toggle('on', i === cur)); };
   /* parmakla sağa / sola kaydırma (Saved gibi) */
   let sx = null; bar.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
   bar.addEventListener('touchend', (e) => { if (sx == null) return; const d = sx - e.changedTouches[0].clientX; sx = null; if (Math.abs(d) > 35) go(cur + (d > 0 ? 1 : -1)); }, { passive: true });
-  const t = setInterval(() => { if (!bar.isConnected) clearInterval(t); else if (!matchMedia('(prefers-reduced-motion:reduce)').matches) go((cur + 1) % n); }, 5000);
-  ($('.homeIn') || home).prepend(bar);
+  const t = setInterval(() => { if (!bar.isConnected) clearInterval(t); else if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !document.documentElement.classList.contains('noMotion')) go((cur + 1) % n); }, 5000);
+  /* belgedeki sıra ekrandaki sırayla aynı kalır: Tab tuşu aşağı inip geri zıplamaz */
+  const yer = $('#sldW') || $('.homeIn .pnHiz'); if (yer) yer.before(bar); else ($('.homeIn') || home).prepend(bar);
 }
 
 /* ---------- Selam satırı ("İyi akşamlar · 6 defter") ve Genel sohbet düğmesi (index.html #chips) ---------- */
@@ -163,7 +164,7 @@ function buildChips() {
   const c = $('#chipChat'); if (!c || c.onclick) return;
   /* sohbete tek dokunuş: bir deftere bağlı olmayan sorular (app.js generalNb). Ana sayfada yazı kutusu yoktur. */
   c.onclick = () => A().general();
-  const upd = () => { const all = A().notebooks(), n = all.filter((x) => !x.general).length; $('#hiTx').textContent = greet(); $('#chipN').textContent = n ? `${n} defter` : ''; c.lastElementChild.textContent = all.find((x) => x.general)?.title || 'Genel sohbet'; };
+  const upd = () => { const all = A().notebooks(), n = all.filter((x) => !x.general).length; { const z = new Date(), h = $('.hiT'); h.dataset.gun = z.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }); h.classList.toggle('gece', z.getHours() < 6 || z.getHours() > 18); } $('#hiTx').textContent = greet(); $('#chipN').textContent = n ? `${n} defter` : ''; c.lastElementChild.textContent = all.find((x) => x.general)?.title || 'Genel sohbet'; };
   upd(); new MutationObserver(upd).observe($('#nbGrid'), { childList: true });
 }
 
@@ -195,15 +196,12 @@ const FT = {
     ['Servis', [['Öneriler', 'https://aleyulala.blogspot.com/p/muhabbet.html'], ['İçerikler', 'https://aleyulala.blogspot.com/search'], ['Döküman', 'https://classroom.google.com/c/ODk5NDg5NzgzOTg4?cjc=vsdgkwhu']]],
     ['Ödeme', [['Bağışlar', 'https://aleyulala.blogspot.com/p/odeme.html'], ['LinkedIn', 'https://www.linkedin.com/in/ali-yildiz-5531a5285/'], ['Cüzdan', 'https://minepi.com/?u=Aleyyulala']]],
   ],
-  feed: 'https://aleyulala.blogspot.com/feeds/posts/default?alt=rss',
 };
 const BLOGGER = '<svg class="ftrB" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.976 24H2.026C.9 24 0 23.1 0 21.976V2.026C0 .9.9 0 2.025 0H22.05C23.1 0 24 .9 24 2.025v19.95C24 23.1 23.1 24 21.976 24zM12 3.975H9c-2.775 0-5.025 2.25-5.025 5.025v6c0 2.774 2.25 5.024 5.025 5.024h6c2.774 0 5.024-2.25 5.024-5.024v-3.975c0-.6-.45-1.05-1.05-1.05H18c-.524 0-.976-.45-.976-.976 0-2.776-2.25-5.026-5.024-5.026zm3.074 12H9c-.525 0-.975-.45-.975-.975s.45-.976.975-.976h6.074c.526 0 .977.45.977.976s-.45.976-.975.976zm-2.55-7.95c.527 0 .976.45.976.975s-.45.975-.975.975h-3.6c-.525 0-.976-.45-.976-.975s.45-.975.975-.975h3.6z"/></svg>';
-const RSS = '<svg class="ftrRss" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.5"/></svg>';
 function buildFooter() {
   const home = $('.homeShell') || $('.homeIn'); if (!home || $('#ftr')) return;
   const L = (t, h, c) => el('a', { href: h, target: '_blank', rel: 'noopener noreferrer', textContent: t, ...(c ? { className: c } : {}) });
-  const col = (title, items, extra) => el('div', { className: 'ftrW ftrSec' }, el('h3', { className: 'ftrTt', textContent: title }), el('ul', {}, ...items.map(([t, h]) => el('li', {}, L(t, h)))), ...(extra ? [extra] : []));
-  const feed = el('a', { className: 'ftrFeed', href: FT.feed, target: '_blank', rel: 'noopener noreferrer', title: 'Feed', innerHTML: RSS + '<span>Feed</span>' });
+  const col = (title, items) => el('div', { className: 'ftrW ftrSec' }, el('h3', { className: 'ftrTt', textContent: title }), el('ul', {}, ...items.map(([t, h]) => el('li', {}, L(t, h)))));
   const f = el('footer', { className: 'ftr', id: 'ftr' },
     el('div', { className: 'ftrW ftrAbt' },
       el('div', { className: 'ftrBrand' },
@@ -211,7 +209,7 @@ function buildFooter() {
         el('div', { className: 'ftrT' }, el('h2', { className: 'ftrTl', textContent: FT.title }),
           el('p', { className: 'ftrD' }, el('a', { className: 'ftrFollow', href: FT.follow, target: '_blank', rel: 'nofollow noreferrer noopener', title: 'Blogger Takip Et', innerHTML: BLOGGER + `<span>${FT.caption}</span>` })))),
       el('ul', { className: 'ftrSL' }, ...FT.social.map(([t, h]) => el('li', {}, L(t, h))))),
-    ...FT.cols.map(([t, items], i) => col(t, items, i === FT.cols.length - 1 ? feed : null)));
+    ...FT.cols.map(([t, items]) => col(t, items)));
   home.append(f);
 }
 

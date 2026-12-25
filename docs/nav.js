@@ -11,7 +11,7 @@ const visible = (e) => { const r = e.getBoundingClientRect(); if (r.width < 4 ||
 /* En üstteki açık katman: oklar, kol ve Tab yalnız onun içinde gezer (eskiden karartmanın arkasındaki düğmeye geçip onu çalıştırabiliyordu) */
 const first = (l) => l.map((s) => $(s)).find(Boolean);
 const scope = () => first(['#vtr:not([hidden])', '#cpFs:not([hidden])', '.menu', '.aprPop', '.tcPop', '.popX']) || [...document.querySelectorAll('dialog[open]')].pop()
-  || first(['.sheetWrap .sheet', 'body.genOpen #genSide.over', '.drWrap.in .drawer', '#hubSheet.on']) || document.body;
+  || first(['.sheetWrap .sheet', 'body.genOpen #genSide.over', '.drWrap.in .drawer', '#hubSheet.on', '#offQEdit:checked~.qeL']) || document.body;
 function list() { const sc = scope(); return [...sc.querySelectorAll(FOCUSABLE)].filter((e) => visible(e) && !(e.tagName === 'INPUT' && e.type === 'checkbox' && getComputedStyle(e).opacity === '0')); }
 const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
 
@@ -115,7 +115,7 @@ const HELP = [['Oklar / D-pad / sol çubuk', 'Odağı taşı'], ['Tab / Shift+Ta
 function help() {
   let d = $('#navHelp');
   if (!d) { d = document.createElement('dialog'); d.id = 'navHelp'; const form = document.createElement('form'); form.method = 'dialog'; form.className = 'dlg'; form.innerHTML = '<h3>Klavye ve oyun kolu</h3><table class="helpT"><tbody>' + HELP.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('') + '</tbody></table><div class="row end"><button class="btn primary" value="close">Tamam</button></div>'; d.append(form); document.body.append(d); }
-  if (d.open) d.close(); else d.showModal();
+  if (d.open) d.close(); else { d.showModal(); d.scrollTop = 0; } /* tarayıcı "Tamam" düğmesine kaydırıyordu */
 }
 window.defterHelp = help;
 

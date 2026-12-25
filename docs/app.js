@@ -103,7 +103,8 @@ const $ = (s, r = document) => r.querySelector(s);
   set();
   if (vv) { vv.addEventListener('resize', () => { set(); settle(); }); vv.addEventListener('scroll', set); }
   else window.addEventListener('resize', set);
-  document.addEventListener('focusin', (ev) => { set(); if (editable(ev.target)) settle(ev.target); });
+  /* Klavye açıkken bir düğmeye dokununca odak düğmeye geçer; düzen o anda değişirse düğme parmağın altından kayar ve dokunuş boşa giderdi (Gönder, +, ataş): önce dokunuş biter */
+  document.addEventListener('focusin', (ev) => { if (editable(ev.target)) { set(); settle(ev.target); } else setTimeout(set, 60); });
   document.addEventListener('focusout', () => setTimeout(set, 60));
 })();
 /* Stüdyo simgeleri: Görsel / Ses şeridiyle aynı çizgi stili */
@@ -191,7 +192,7 @@ function showMenu(anchor, items, { align = 'right', title, body } = {}) {
   const scrim = el('div', { className: 'menuScrim', onclick: closeMenu }); if (inPlace) for (const e of [scrim, m]) e.classList.add('stay');
   document.body.append(scrim, m);
   anchor.setAttribute('aria-expanded', 'true');
-  const out = (e) => { if (!m.contains(e.target) && !anchor.contains(e.target)) closeMenu(); };
+  const out = (e) => { if (e.target !== scrim && !m.contains(e.target) && !anchor.contains(e.target)) closeMenu(); }; /* karartma kendi tıklamasıyla kapanır: önce kalkarsa aynı dokunuş altındaki defteri açardı */
   const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); anchor.focus(); } };
   document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', key, true);
   openMenu = { el: m, anchor, out, key }; (m.querySelector('button') || m).focus?.();
@@ -1030,7 +1031,7 @@ function closeThread() {
 function renderThread(box) {
   const root = byId(thr); const roots = chat.filter(thOk); const k = roots.indexOf(root);
   const prev = k > 0 ? roots[k - 1] : null, next = k >= 0 && k < roots.length - 1 ? roots[k + 1] : null;
-  const dash = (cls, t, to) => el('button', { type: 'button', className: 'tpDash ' + cls, title: t, ariaLabel: t, disabled: !to, onclick: () => to && openThread(to.id) }, el('span', { className: 'tpCap' }));
+  const dash = (cls, t, to) => el('button', { type: 'button', className: 'tpDash ' + cls, title: t, ariaLabel: t, disabled: !to, onclick: () => to && openThread(to.id) }, el('span', { className: 'tpCap', innerHTML: svg(cls === 'prev' ? '<path d="m15 5-7 7 7 7"/>' : '<path d="m9 5 7 7-7 7"/>', 'width="20" height="20"') }));
   const nav = el('div', { className: 'tpNav', role: 'navigation', ariaLabel: 'Konu' },
     el('button', { type: 'button', className: 'tpBack', title: 'Sohbete dön', ariaLabel: 'Sohbete dön', innerHTML: IC.back, onclick: closeThread }),
     el('div', { className: 'tpSlider' }, el('span', { className: 'tpStatus', textContent: k >= 0 ? `Konu ${k + 1} / ${roots.length}` : 'Konu' }),
@@ -1727,8 +1728,14 @@ function slidesNode(m) {
   const wide = () => track.children[0].offsetWidth + 10, at = sldAt.get(m.id) ?? (o.ans ? Math.max(0, sl.findIndex((_, k) => o.ans[k] == null)) : 0);
   if (at) requestAnimationFrame(() => { track.scrollLeft = at * wide(); });
   track.addEventListener('scroll', () => { if (track.isConnected) sldAt.set(m.id, Math.round(track.scrollLeft / wide())); }, { passive: true });
-  const dots = el('div', { className: 'sldDots' }, ...sl.map((_, k) => el('button', { type: 'button', className: k ? '' : 'on', ariaLabel: `Slayt ${k + 1}`, onclick: () => track.children[k].scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' }) })));
-  track.addEventListener('scroll', () => { const k = Math.round(track.scrollLeft / (track.children[0].offsetWidth + 10)); [...dots.children].forEach((d, x) => d.classList.toggle('on', x === k)); }, { passive: true });
+  /* altta çizgi/nokta dizisi yok: yalnız "1 / 10" ve iki ok */
+  const simdi = () => Math.max(0, Math.min(sl.length - 1, Math.round(track.scrollLeft / (track.children[0].offsetWidth + 10))));
+  const git = (k) => track.children[k]?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+  const ok = (yon, ad) => el('button', { type: 'button', className: 'sldOk', title: ad, ariaLabel: ad, innerHTML: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${yon < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`, onclick: () => git(simdi() + yon) });
+  const on = ok(-1, 'Önceki slayt'), son = ok(1, 'Sonraki slayt'), say = el('span', { className: 'sldSay' });
+  const yaz = (k) => { say.textContent = `${k + 1} / ${sl.length}`; on.disabled = !k; son.disabled = k === sl.length - 1; }; yaz(at);
+  track.addEventListener('scroll', () => yaz(simdi()), { passive: true });
+  const dots = el('div', { className: 'sldNav', hidden: sl.length < 2 }, on, say, son);
   wrap.append(track, dots); return wrap;
 }
 /** Hata mesajının altında katlı "Teknik ayrıntı": servisin kendi (çoğu zaman İngilizce) mesajı ve kodu; anahtarlar gizli. */
@@ -2057,7 +2064,7 @@ function histDlg() {
   const list = el('ul', { className: 'list histList' });
   const nw = el('button', { type: 'button', className: 'btn primary histNew', innerHTML: IC.plus || '+' }, el('span', { textContent: 'Yeni sohbet' }));
   nw.onclick = () => { HD.d.close(); newChat(); };
-  const d = el('dialog', { className: 'fs hist', id: 'histDlg' }); d.dataset.title = '#Konular';
+  const d = el('dialog', { className: 'fs hist', id: 'histDlg' }); d.dataset.title = 'Konular';
   d.append(el('div', { className: 'dlg' }, el('h2', { textContent: 'Konular' }), el('p', { className: 'muted histSub' }), nw, list));
   document.body.append(d); fsInit(d); fsGrip(d);
   d.addEventListener('close', () => { histGone = []; });
@@ -3072,6 +3079,7 @@ const openText = (note) => { noteMode = note; textKey = `${note ? 'not' : 'metin
 /* yazıldıkça saklanır: kapanma olayı geç gelir, hemen yeniden açılan pencerede yanlış metni saklayabilirdi */
 $('#textDlg').addEventListener('input', () => { textDraft[textKey] = [$('#textTitle').value, $('#textBody').value]; });
 $('#textDlg button[value="cancel"]').addEventListener('click', () => { delete textDraft[textKey]; });
+$('#textDlg .fsBar > button').onclick = () => $('#textDlg').close(); /* Esc gibi: yazılan durur */
 $('#addText').onclick = () => openText(false);
 $('#addNote').onclick = () => openText(true);
 $('#addNote2').onclick = () => openText(true);
@@ -4283,7 +4291,7 @@ async function appOp(c, { voice = false } = {}) {
       let n = nb;
       if (c.id || c.name) { const r = named(notebooks, c, nbNamed(nbDo('nbRename', { to: c.to }, (x) => (c.to ? `${x} defterinin adını “${qt(c.to, 40)}” yap` : `${x} defterinin adını değiştir`)))); if (r.miss) return r.miss; n = r.hit; }
       if (!n) return tell('Hangi defter? Defteri aç ya da adıyla yaz: “Fizik defterinin adını Fizik 2 yap”.', { ok: false });
-      const put = async (t) => { if (!notebooks.includes(n)) throw new Error('defter silinmiş'); n.title = t; await DB.put('notebooks', n); if (nb?.id === n.id) { $('#nbTitle').value = t; document.title = `${t} — CLASS`; } else if (!nb) renderHome(); };
+      const put = async (t) => { if (!notebooks.includes(n)) throw new Error('defter silinmiş'); n.title = t; await DB.put('notebooks', n); if (nb?.id === n.id) { $('#nbTitle').value = t; ustRenk(); document.title = `${t} — CLASS`; } else if (!nb) renderHome(); };
       if (!c.to) {
         if (nb?.id !== n.id) return tell('Yeni adı da yaz: “defterin adını … yap”.', { ok: false });
         const i = $('#nbTitle'); i?.focus(); i?.select?.();
@@ -6075,7 +6083,6 @@ function visibleNotebooks() {
 /* ---- Defter kartları ----
    Kapak: deftere özgü renk ve simge. Altında ad, kaynak sayısı ve son açılış. Sağda ⋮ (seçenekler); sabit defterde kapakta iğne durur,
    bilgisayarda üzerine gelince sabitleme düğmesi çıkar. En üstte tek geniş kart: sabitlenen ya da kaldığın defter. */
-const pxHue = (t) => { let h = 0; for (const ch of String(t || '')) h = (h * 31 + ch.codePointAt(0)) % 360; return h; };
 function pxAgo(t) {
   const d = (Date.now() - (t || 0)) / 60000;
   if (d < 1) return 'Az önce'; if (d < 60) return `${Math.floor(d)} dk önce`; if (d < 1440) return `${Math.floor(d / 60)} sa önce`; if (d < 2880) return 'Dün';
@@ -6088,9 +6095,19 @@ function nbMenu(anchor, n) {
     { icon: 'pin', label: n.pinned ? 'Sabitlemeyi kaldır' : 'En üste sabitle', run: async () => { n.pinned = !n.pinned; await DB.put('notebooks', n); renderHome(); } },
     '-', { icon: 'trash', label: 'Sil', danger: true, run: () => deleteNb(n) }]);
 }
+/* Defterin rengi: numarasından gelir, ad değişse de aynı kalır; ilk sekiz defterin hepsi ayrı renktir. Genel sohbet vurgu rengindedir. */
+function nbRenk(n) {
+  if (n.general) return 'g'; const say = Array(8).fill(0);
+  for (const x of notebooks.filter((x) => !x.general).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))) {
+    let h = 7; for (const c of x.id) h = (h * 31 + c.charCodeAt(0)) >>> 0; const az = Math.min(...say); let k = h % 8; while (say[k] > az) k = (k + 1) % 8;
+    say[k]++; if (x === n) return k;
+  } return 0;
+}
+/* üst çubuk açık defterin rengindedir; uzun ad daha küçük yazılır */
+function ustRenk() { const t = $('#top'), n = nb?.title.trim().length || 0; if (nb) { t.dataset.pk = nbRenk(nb); t.dataset.boy = n > 24 ? 3 : n > 17 ? 2 : 1; } else { delete t.dataset.pk; delete t.dataset.boy; } }
 function pxCover(n) {
   const cov = el('div', { className: 'pxCov', 'aria-hidden': 'true' }, el('span', { className: 'pxEmo', textContent: n.icon || '📘' }));
-  cov.style.setProperty('--h', pxHue(n.title + (n.icon || ''))); return cov;
+  const h = (/[\p{L}\p{N}]/u.exec(n.title)?.[0] || '•').toLocaleUpperCase('tr'); cov.dataset.harf = h; if (/[Iİ1J•]/.test(h)) cov.dataset.dar = ''; return cov;
 }
 const PIN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l-1 6 4 4v2H6v-2l4-4z"/><path d="M12 15v6"/></svg>';
 const DOTS_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="19" r="1.75"/></svg>';
@@ -6110,7 +6127,7 @@ function pxCard(n, info, { pinned = false } = {}) {
       el('p', { className: 'pxDesc', textContent: desc }),
       el('div', { className: 'pxMeta' }, ...meta.map((x) => el('span', { textContent: x })), el('time', { textContent: pxAgo(at), title: fmtDate(at) })),
       more));
-  card.onclick = () => openNb(n.id);
+  card.dataset.pk = nbRenk(n); card.onclick = () => openNb(n.id);
   card.onkeydown = (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNb(n.id); } };
   card.oncontextmenu = (e) => { e.preventDefault(); nbMenu(more, n); };
   return card;
@@ -6123,12 +6140,12 @@ async function renderHome() {
   const num = await LITE.home(notebooks.map((n) => n.id)); if (me !== home.draw) return; /* bu arada yeniden istendi: onu sonraki çizer (kartlar iki kez dizilmesin) */
   const info = (n) => num.get(n.id) || { src: 0, titles: [], msg: 0 };
   home.off?.(); home.off = null; grid.replaceChildren();
-  /* En üstteki geniş kart: ilk sabit defter, yoksa en son açılan */
+  /* En üstteki geniş kare: ilk sabit defter, yoksa en son açılan */
   let sec = $('#pxPinSec');
-  if (!sec) { sec = el('section', { className: 'pxSec', id: 'pxPinSec', 'aria-label': 'Sabitlenen ya da son açılan defter' }); hr?.before(sec); }
+  if (!sec) { sec = el('section', { className: 'pxSec', id: 'pxPinSec', 'aria-label': 'Sabitlenen ya da son açılan defter' }); ($('#chips') || hr)?.before(sec); }
   const own = notebooks.some((n) => !n.general); /* Genel sohbet ancak sabitlenirse öne çıkar */
   const feat = !home.query && home.filter === 'all' ? notebooks.filter((n) => n.pinned || !n.general).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updatedAt || 0) - (a.updatedAt || 0))[0] : null;
-  sec.hidden = !feat;
+  sec.hidden = !feat; sec.closest('.homeLayout')?.classList.toggle('pinsiz', !feat); /* büyük kare yoksa ızgara ona göre dizilir (pano.css) */
   if (feat) sec.replaceChildren(pxCard(feat, info(feat), { pinned: true }));
   if (!own) { const add = el('button', { className: 'nbNew', type: 'button', ariaLabel: 'İlk not defterini aç' }, el('span', { className: 'nbPlus', innerHTML: IC.plus }), el('b', { textContent: 'İlk defterini aç' }), el('small', { textContent: 'PDF, Word, fotoğraf ya da web sayfası ekle; Class okur, sorularını cevaplar.' })); add.onclick = createNb; grid.append(add); }
   const list = visibleNotebooks().filter((n) => n !== feat); const BATCH = 8; if (!home.shown) home.shown = BATCH;
@@ -6149,7 +6166,7 @@ async function renderHome() {
   const none = list.length || feat || !own ? ''
     : home.query ? 'Eşleşen not defteri bulunamadı.' : home.filter === 'pinned' ? 'Sabitlenmiş not defteri yok.' : '';
   $('#nbEmpty').textContent = none; $('#nbEmpty').hidden = !none;
-  renderHomeSide(num);
+  renderHomeSide(num); $('.homeLayout')?.classList.remove('bekle'); /* ilk çizim bitti: kartlar ve sayılar birlikte görünür (pano.css) */
 }
 function renderHomeSide(num = new Map()) {
   const pop = $('#homePopList');
@@ -6166,7 +6183,7 @@ function renderHomeSide(num = new Map()) {
             el('div', { className: 'npBody' },
               el('b', { textContent: n.title || 'Adsız not defteri' }),
               ...(idx === 0 ? [el('p', { className: 'npEx', textContent: sc ? `${sc} kaynak yüklü · sohbet, özet ve notlar için aç` : 'Kaynak ekle, sohbet et, not ve çıktı üret' })] : []))));
-        li.onclick = () => openNb(n.id);
+        li.dataset.pk = nbRenk(n); li.onclick = () => openNb(n.id);
         li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNb(n.id); } };
         return li;
       }));
@@ -6192,6 +6209,7 @@ function renderHomeSide(num = new Map()) {
   const tagsBox = $('#homeTags');
   if (tagsBox) {
     const totalSrc = [...num.values()].reduce((a, x) => a + x.src, 0);
+    const sy = $('#evSay'); if (sy) { const v = [ownNbs().length, totalSrc]; sy.dataset.uz = Math.max(2, Math.min(4, Math.max(...v.map((x) => String(x).length)))); [...sy.querySelectorAll('b')].forEach((b, i) => { b.textContent = v[i] > 9999 ? Math.floor(v[i] / 1000) + 'B' : v[i]; }); }
     const pills = [
       { label: 'defter', count: notebooks.length, run: () => { home.filter = 'all'; renderHome(); } },
       { label: 'kaynak', count: totalSrc, run: () => (ownNbs()[0] ? openNb(ownNbs()[0].id) : createNb()) },
@@ -6203,16 +6221,6 @@ function renderHomeSide(num = new Map()) {
     tagsBox.replaceChildren(...pills.map((p) => el('button', { type: 'button', className: 'lbPill', onclick: p.run },
       el('span', { textContent: p.label }),
       ...(p.count != null ? [el('small', { textContent: `(${p.count})` })] : []))));
-    /* Saved .car-nav: sola/sağa kaydırılabiliyorsa ilgili çizgi etkin; tıklayınca 180 px kayar */
-    const head = tagsBox.parentElement?.querySelector('.nsWTitle');
-    if (head && !head.querySelector('.carNav')) {
-      const mk = (dir, label) => el('button', { type: 'button', className: 'carB', ariaLabel: label, title: label, onclick: () => tagsBox.scrollBy({ left: dir * 180, behavior: 'smooth' }) });
-      const prev = mk(-1, 'Önceki etiketler'), next = mk(1, 'Sonraki etiketler');
-      head.classList.add('hasCar'); head.append(el('div', { className: 'carNav' }, prev, next));
-      const sync = () => { const { scrollLeft: x, scrollWidth: w, clientWidth: c } = tagsBox; prev.classList.toggle('on', x > 4); next.classList.toggle('on', x < w - c - 4); };
-      tagsBox.addEventListener('scroll', sync, { passive: true }); addEventListener('resize', sync); tagsBox._carSync = sync;
-    }
-    requestAnimationFrame(() => tagsBox._carSync?.());
   }
 }
 async function createNb(opt) {
@@ -6222,7 +6230,7 @@ async function createNb(opt) {
 }
 async function renameNb(n) {
   const t = prompt('Not defteri başlığı', n.title); if (t === null) return;
-  n.title = t.trim() || 'Adsız not defteri'; await DB.put('notebooks', n); if (nb && nb.id === n.id) { $('#nbTitle').value = n.title; document.title = `${n.title} — Class`; } if (!nb) renderHome();
+  n.title = t.trim() || 'Adsız not defteri'; await DB.put('notebooks', n); if (nb && nb.id === n.id) { $('#nbTitle').value = n.title; document.title = `${n.title} — Class`; ustRenk(); } if (!nb) renderHome();
 }
 async function deleteNb(n) {
   if (busy) { toast('İşlem sürüyor; önce Durdur’a bas.'); return; }
@@ -6253,7 +6261,7 @@ async function openNb(id) {
   const rows = await Promise.all([LITE.rows('sources', id).then((a) => a.sort((a, b) => a.addedAt - b.addedAt)), LITE.rows('notes', id), LITE.rows('outputs', id), DB.get('chat:' + id).then((c) => c || [])]);
   if (token !== nbOpenToken || busy) return;
   releaseBlobUrls(); closeVitrin(); nb = n; [sources, notes, outputs, chat] = rows; chat = openRec(id, chat); chatNm = nameOf(chat) || (chat.length ? '' : nameGet(id)); chatGen++;
-  setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — CLASS`;
+  setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — CLASS`; ustRenk();
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
   resetBox(); clearChatFilter(); foldOld = true;
   setTab('chat'); renderSources(); renderNotes(); renderOutputs(); renderChat(); updateHistN();
@@ -6284,7 +6292,7 @@ function goHome(force = false) {
 $('#backBtn').onclick = () => goHome();
 $('#homeLink').onclick = (e) => { e.preventDefault(); goHome(); };
 $('#newPill').onclick = createNb; $('#newNbBtn').onclick = createNb;
-$('#nbTitle').onchange = async (e) => { if (!nb) return; nb.title = e.target.value.trim() || 'Adsız not defteri'; e.target.value = nb.title; document.title = `${nb.title} — Class`; nb.updatedAt = Date.now(); await DB.put('notebooks', nb); };
+$('#nbTitle').onchange = async (e) => { if (!nb) return; nb.title = e.target.value.trim() || 'Adsız not defteri'; e.target.value = nb.title; document.title = `${nb.title} — Class`; ustRenk(); nb.updatedAt = Date.now(); await DB.put('notebooks', nb); };
 $('#nbTitle').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
 function applyRoute() { const m = location.hash.match(/^#nb-(.+)$/); return m ? openNb(m[1]) : goHome(); }
 /* Telefonun geri tuşu: açık bir katman varsa (sohbet listesi, menü, alttan sayfa, pencere) yalnız o kapanır; defterde kalınır, süren cevap kesilmez */
@@ -6654,7 +6662,7 @@ async function reloadOpen(only = null) {
       if (sources !== s) renderSources(); if (notes !== t) renderNotes(); if (outputs !== o) renderOutputs();
     }
     if (C && takeChat(C, !only || chatRec.heard)) renderStay();
-    const ti = $('#nbTitle'); if (document.activeElement !== ti) ti.value = nb.title; document.title = `${nb.title} — CLASS`;
+    const ti = $('#nbTitle'); if (document.activeElement !== ti) ti.value = nb.title; document.title = `${nb.title} — CLASS`; ustRenk();
     updateHistN(); await loadTodos(); if (nb === n && chat.some((m) => m.kind === 'todo')) keepScroll(renderChat);
     return;
   }

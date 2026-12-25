@@ -2,7 +2,7 @@
    - Sohbet her zaman ana alan.
    - Stüdyo paneli ve alt menüdeki Stüdyo düğmesi kaldırıldı: stüdyolar sohbete yazarak çalışır. "ses stüdyosunu aç" gibi
      yazınca o stüdyonun ayar paneli alttan açılan sayfada açılır.
-   - Kaynaklar ve (altındaki) Notlar alttan açılan sayfada (altta #Kaynaklar çubuğu).
+   - Kaynaklar ve (altındaki) Notlar alttan açılan sayfada (başlığı üstte).
    - Sayfa aşağı kaydırınca kapanır: tutamaçtan ya da içerik en üstteyken içerikten aşağı çek.
      Tutamaçla boyu da ayarlanır (yukarı büyür); arka plana dokununca ya da Esc ile de kapanır.
    - Üretim çubuğu (… hazırlanıyor · Durdur) her ekranda sohbetin Tümü / Konular / Tepkiler satırının altında (index.html).
@@ -69,7 +69,7 @@ function hubSheet() {
   const body = el('div', { className: 'hsBody' });
   const grip = el('button', { type: 'button', className: 'hsGrip', title: 'Sürükleyerek boyutlandır', 'aria-label': 'Paneli büyüt / küçült' }, el('span'));
   const homeB = el('button', { type: 'button', className: 'hsHome', title: 'Stüdyo', 'aria-label': 'Stüdyo listesine dön', hidden: true, innerHTML: sv('<path d="M15 18l-6-6 6-6"/>'), onclick: () => show('tools') });
-  const barT = el('b', { textContent: '#Stüdyolar' });
+  const barT = el('b', { textContent: 'Stüdyolar' });
   const bar = el('div', { className: 'fsBar hsBar' }, homeB, barT,
     el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', innerHTML: sv('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => hide() }));
   const sheet = el('section', { className: 'hubSheet', id: 'hubSheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Stüdyolar' }, grip, tabs, body, bar);
@@ -129,7 +129,7 @@ function hubSheet() {
     const src = id === 'sources', list = id === 'tools', srcT = document.body.classList.contains('gen') ? 'Dosyalar' : 'Kaynaklar';
     sheet.dataset.v = src ? 'sources' : list ? 'tools' : 'hub'; sheet.setAttribute('aria-label', src ? srcT : list ? 'Stüdyo' : 'Stüdyolar');
     homeB.hidden = src || list || !H.home;
-    barT.textContent = src ? '#' + srcT : list ? '#Stüdyo' : '#' + (P().find((x) => x.id === id)?.title || 'Stüdyolar');
+    barT.textContent = src ? srcT : list ? 'Stüdyo' : P().find((x) => x.id === id)?.title || 'Stüdyolar';
     let pe;
     if (list) pe = toolsList() || el('div', { className: 'hsSrcNotes' }, lend('panelSources'));
     else if (src) pe = el('div', { className: 'hsSrcNotes' }, lend('panelSources')); /* Notlar #panelSources'ın içinde */

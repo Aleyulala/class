@@ -280,7 +280,7 @@ function render() {
   const inChat = !!S.card?.alive();
   const view = `${S.cat}|${S.q.value}`; if (view !== S.view) { S.view = view; S.shown = STEP; } /* süzgeç değişince baştan */
   const vis = inChat ? rows.slice(0, S.shown) : rows; const rest = rows.length - vis.length;
-  S.head.replaceChildren(...[el('b', { text: S.task ? `${S.task} için model seç` : 'Model seçimi' }), el('small', { text: `${devLine()} — ${DEV.phone ? 'telefonuna' : 'bilgisayarına'} uygun olanlar önde.` }),
+  S.head.replaceChildren(...[el('b', { className: S.task ? '' : 'msAd', text: S.task ? `${S.task} için model seç` : 'Model seçimi' }), el('small', { text: `${devLine()} — ${DEV.phone ? 'telefonuna' : 'bilgisayarına'} uygun olanlar önde.` }),
     inChat && el('small', { className: 'msHint', text: 'Numarasını ya da adını yazman yeter: “1”, “gemma 270m”, “önerilen”. “görsel”, “ses”, “hepsi” listeyi değiştirir; “kapat” kapatır.' })].filter(Boolean));
   /* replaceChildren null'ı "null" yazısına çevirir: olmayan parçalar ayıklanır */
   S.list.replaceChildren(...[S.loading ? el('p', { className: 'msEmpty', text: 'Modeller yükleniyor…' }) : null,
@@ -346,8 +346,8 @@ function build() {
 /* Not defteri açık değilse (ana sayfa) eski tam ekran pencere kullanılır */
 function dialog() {
   if (S.d) return S.d;
-  const d = el('dialog', { className: 'fs set msDlg', id: 'modelsDlg', 'data-title': '#Model seçimi', 'aria-label': 'Model seçimi' });
-  const bar = el('div', { className: 'fsBar' }, el('b', { text: '#Model seçimi' }), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: sv('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => close() }));
+  const d = el('dialog', { className: 'fs set msDlg', id: 'modelsDlg', 'data-title': 'Model seçimi', 'aria-label': 'Model seçimi' });
+  const bar = el('div', { className: 'fsBar' }, el('b', { text: 'Model seçimi' }), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: sv('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => close() }));
   d.append(el('div', { className: 'dlg msWrap' }), bar); document.body.append(d);
   outsideClose(d, () => close());
   return (S.d = d);

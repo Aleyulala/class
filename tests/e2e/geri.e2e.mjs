@@ -60,10 +60,10 @@ test('Küçük dokunuşlar: seçim yazısı, Enter, yazı seçme, bildirim', opt
     await page.evaluate(() => { while (window.defterNav.closeLayer()); }); await wait(page, 400);
   });
 
-  await t.test('klavye: Enter kaynak balonunu açar ve açık bırakır; çekmecede klasörü açar', async () => {
+  await t.test('klavye: Enter kaynak balonunu açar ve açık bırakır; çekmecede bölümler açık gelir', async () => {
     await page.evaluate(() => window.defterApp.say('Bitkiler ışıkla glikoz üretir [1].', 'Test', { cites: [{ n: 1, title: 'fotosentez.txt', text: 'Fotosentez: bitkiler ışık enerjisiyle glikoz üretir.' }] }));
     await page.waitForSelector('#msgs .cite-chip'); await page.keyboard.press('Tab'); await page.locator('#msgs .cite-chip').first().focus(); await page.keyboard.press('Enter'); await wait(page, 350); assert.equal(await page.locator('.chatBub').count(), 1, 'balon açık'); await page.keyboard.press('Escape'); await wait(page); assert.equal(await page.locator('.chatBub').count(), 0);
-    await page.evaluate(() => window.defterShell.menu()); await wait(page); const k = page.locator('.drawer label.dwFolder').first(), acik = () => k.evaluate((l) => document.getElementById(l.htmlFor).checked), ilk = await acik(); await k.focus(); await page.keyboard.press('Enter'); await wait(page, 200); assert.equal(await acik(), !ilk, 'klasör bir kez değişti'); await page.keyboard.press('Escape'); await wait(page, 350); assert.equal(await var_(page, '.drawer'), false);
+    await page.evaluate(() => window.defterShell.menu()); await wait(page); const k = await page.evaluate(() => [...document.querySelectorAll('.drawer .dwSub .dwItem')].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent.trim(), Math.round(r.height), Math.round(r.width)]; })); assert.ok(k.length >= 9, 'bütün bağlantılar duruyor'); assert.ok(k.every(([, h, w]) => h >= 44 && w >= 44), 'hepsi görünür ve parmakla basılır: ' + JSON.stringify(k)); await page.locator('.drawer .drX').focus(); await page.keyboard.press('Enter'); await wait(page, 350); assert.equal(await var_(page, '.drawer'), false, '× kapatır'); await page.evaluate(() => window.defterShell.menu()); await wait(page); await page.keyboard.press('Escape'); await wait(page, 350); assert.equal(await var_(page, '.drawer'), false);
   });
 
   await t.test('yazı seçerken fareyi dışarıda bırakmak pencereyi kapatmaz, dışarı tıklamak kapatır', { skip: phone && 'fare yok' }, async () => {
@@ -100,9 +100,9 @@ test('Klavye: aramada ↓, kaydırıcı, açık katmanın içinde kalma, menüde
     await page.evaluate(() => { while (window.defterNav.closeLayer()); }); await wait(page, 400);
   });
 
-  await t.test('çekmecede ↓ bir öğe iner; ↓ ve Tab arkadaki sayfaya geçmez', async () => {
+  await t.test('çekmecede ↓ bir satır iner; ↓ ve Tab arkadaki sayfaya geçmez', async () => {
     await page.evaluate(() => window.defterShell.menu()); await wait(page, 400); const ogeler = () => page.evaluate(() => { const f = [...document.querySelectorAll('.drawer .dwItem')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height > 4); return f.indexOf(document.activeElement); });
-    await page.locator('.drawer .dwItem:visible').first().focus(); assert.equal(await ogeler(), 0); await page.keyboard.press('ArrowDown'); await wait(page, 150); assert.equal(await ogeler(), 1, 'bir öğe indi');
+    await page.locator('.drawer .dwItem:visible').first().focus(); assert.equal(await ogeler(), 0); const ust = () => page.evaluate(() => Math.round(document.activeElement.getBoundingClientRect().top)), y0 = await ust(); await page.keyboard.press('ArrowDown'); await wait(page, 150); assert.ok(await ogeler() > 0 && await ust() > y0 + 30, 'bir satır indi');
     for (let i = 0; i < 14; i++) { await page.keyboard.press('ArrowDown'); await wait(page, 110); } assert.equal(await ic('.drawer'), true, '↓'); for (let i = 0; i < 30; i++) await page.keyboard.press('Tab'); assert.equal(await ic('.drawer'), true, 'Tab'); await page.keyboard.press('Escape'); await wait(page, 350); assert.equal(await var_(page, '.drawer'), false);
   });
 

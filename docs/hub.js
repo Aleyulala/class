@@ -559,10 +559,10 @@ export function panelEl(id) { const p = PANELS.find((x) => x.id === id); if (!p)
 let H = null;
 function hubDialog() {
   if (H) return H;
-  const d = el('dialog', { className: 'fs set hub', id: 'hubDlg', 'data-title': '#Stüdyolar' });
+  const d = el('dialog', { className: 'fs set hub', id: 'hubDlg', 'data-title': 'Stüdyolar' });
   const tabs = el('div', { className: 'hbTabs', role: 'tablist', 'aria-label': 'Stüdyolar' });
   const body = el('div', { className: 'hbBody' }); const chip = el('span', { className: 'ctChip' }, el('i'), 'Sunucu');
-  const bar2 = el('div', { className: 'fsBar' }, el('b', { textContent: '#Stüdyolar' }), chip, el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', innerHTML: sv('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => d.close() }));
+  const bar2 = el('div', { className: 'fsBar' }, el('b', { textContent: 'Stüdyolar' }), chip, el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', innerHTML: sv('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => d.close() }));
   d.append(el('div', { className: 'dlg stBody hbWrap' }, tabs, body), bar2); document.body.append(d);
   PANELS.forEach((p) => { const b = el('button', { type: 'button', className: 'hbTab', role: 'tab', 'data-id': p.id, innerHTML: p.icon }, el('span', { textContent: p.title })); b.onclick = () => show(p.id); tabs.append(b); });
   function show(id) { try { localStorage.setItem('class-hub-tab', id); } catch {} tabs.querySelectorAll('.hbTab').forEach((b) => { const on = b.dataset.id === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }); const pe = panelEl(id); if (pe.isConnected && pe.closest('#dkWrap')) { body.replaceChildren(el('p', { className: 'hint', textContent: 'Bu stüdyo pencere düzeninde açık.' })); return; } body.replaceChildren(pe); }

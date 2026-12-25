@@ -50,9 +50,7 @@ $('#ctInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.pr
 $('#ctArea').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
 document.querySelectorAll('.ctStep').forEach((b) => (b.onclick = () => setStep(+b.dataset.s)));
 $('#ctSend').onclick = send; $('#ctReset').onclick = reset;
-$('#ctSearch').addEventListener('input', (e) => { const q = e.target.value.trim().toLowerCase(); [...$('#ctMsgs').children].forEach((n) => (n.hidden = !!q && !(n.dataset.t || '').includes(q))); });
-/* alt çubuk: #İletişim ● Class Bot */
+/* başlık: İletişim ● Class Bot */
 const fb = dlg.querySelector('.fsBar b'); if (fb) fb.after(el('span', { className: 'ctChip' }, el('i'), 'Class Bot'));
-dlg.addEventListener('close', () => { $('#ctSearch').value = ''; });
 function open() { if (!dlg.open) dlg.showModal(); renderLog(); setStep(step); }
 window.defterContact = { open };

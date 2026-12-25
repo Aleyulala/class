@@ -1,0 +1,106 @@
+/* Pano görünümü (pano.css): bloglarla aynı stil. Ana sayfa tek ızgara, komşu defterler ayrı renkte, kaydırıcı parmağı izler ve çizgi/nokta dizisi yoktur,
+   pencerelerin başlığı üstte, menünün bölümleri hep açık; hiçbir şey yana taşmaz ve düğmeler parmakla basılacak boydadır. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { pw } from './helpers.mjs';
+import { open, phone, reply } from './appcmd-lib.mjs';
+
+const opt = { skip: !pw && 'playwright yok', timeout: 120000 };
+const tasma = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
+  const A = await open(t, { model: () => reply('Kısa cevap.') }), { page } = A;
+  for (const ad of ['Biyoloji', 'Osmanlı Tarihi', 'Fizik: Dalgalar ve Ses', 'İngilizce kelimeler', 'Matematik — Türev', 'Linux notlarım', 'Yemek tarifleri']) await A.mk(ad);
+  await page.evaluate(() => window.defterApp.goHome()); await page.waitForFunction(() => !window.defterApp.current() && document.querySelectorAll('#nbGrid > .pxCard').length >= 6); await page.waitForTimeout(500);
+
+  await t.test('ızgara: sayılar doğru, komşu defterler ayrı renkte, yana taşma yok, köşeler 4px', async () => {
+    const r = await page.evaluate(() => {
+      const k = [...document.querySelectorAll('.pxCard[data-pk]')].filter((e) => e.getBoundingClientRect().width), q = k.map((e) => ({ r: e.getBoundingClientRect(), c: getComputedStyle(e).backgroundColor, ko: getComputedStyle(e).borderRadius }));
+      const ayni = []; q.forEach((a, i) => q.slice(i + 1).forEach((b) => { const yan = Math.abs(a.r.top - b.r.top) < 4 && Math.min(Math.abs(a.r.right - b.r.left), Math.abs(b.r.right - a.r.left)) < 14; if (yan && a.c === b.c) ayni.push([a.c, a.r.top]); }));
+      return { say: document.querySelector('#evSay').innerText.replace(/\s+/g, ' ').trim(), defter: window.defterApp.notebooks().length, kart: q.length, ko: [...new Set(q.map((x) => x.ko))], renk: new Set(q.map((x) => x.c)).size, ayni };
+    });
+    assert.ok(r.say.includes(String(r.defter)), `${r.say} içinde ${r.defter}`); assert.ok(r.kart >= 7, 'kart sayısı ' + r.kart); assert.deepEqual(r.ko, ['4px']); assert.ok(r.renk >= 5, 'renk sayısı ' + r.renk); assert.deepEqual(r.ayni, []); assert.equal(await tasma(page), 0);
+  });
+
+  await t.test('kaydırıcı parmağı izler, sıradaki kenardan görünür; yalnız "1 / 10" yazar', async () => {
+    await page.locator('#sldW').scrollIntoViewIfNeeded(); await page.mouse.move(1, 1); await page.waitForTimeout(300);
+    const oku = () => page.evaluate(() => { const o = document.querySelector('.okO'), s = [...o.children], a = o.getBoundingClientRect(); return { say: document.querySelector('.okN').textContent.trim(), kay: Math.round(o.scrollLeft), en: Math.round(s[1].getBoundingClientRect().left - s[0].getBoundingClientRect().left), gorunen: s.filter((e) => { const r = e.getBoundingClientRect(); return r.right > a.left + 8 && r.left < a.right - 8; }).length, cizgi: document.querySelectorAll('#sldW .car-dots, #sldW [class*="dot"], .ntfDots, #homeTags .car-nav').length }; });
+    await page.focus('#sldW .sldZoom'); const a = await oku(); assert.match(a.say, /^\d+ \/ 10$/); assert.ok(a.gorunen >= 2, 'yandaki kenardan görünür'); assert.equal(a.cizgi, 0);
+    /* yarım kaydırma: içerik parmakla birlikte, birebir gelir */
+    await page.evaluate(() => { const o = document.querySelector('.okO'); o.style.setProperty('scroll-snap-type', 'none', 'important'); o.scrollTo({ left: 60, behavior: 'instant' }); }); const b = await oku(); assert.equal(b.kay, 60);
+    await page.evaluate((en) => { const o = document.querySelector('.okO'); o.style.removeProperty('scroll-snap-type'); o.scrollTo({ left: en * 3, behavior: 'instant' }); }, a.en); await page.waitForTimeout(400); const c = await oku(); assert.equal(c.say, '4 / 10');
+    await page.keyboard.press('ArrowRight'); await page.waitForTimeout(700); assert.equal((await oku()).say, '5 / 10');
+  });
+
+  await t.test('bilgisayar: sona gelince "10 / 10", ileri gidince başa döner; basılan resim açılır; açık yan menünün üstünde düğme durmaz', { skip: phone && 'yalnız bilgisayar' }, async () => {
+    const say = () => page.evaluate(() => document.querySelector('.okN').textContent.trim()), ileri = page.locator('#sldW .car-btn').nth(1);
+    await page.evaluate(() => document.querySelector('.okO').scrollTo({ left: 99999, behavior: 'instant' })); await page.waitForTimeout(400); assert.equal(await say(), '10 / 10');
+    await ileri.click(); await page.waitForTimeout(400); assert.equal(await say(), '1 / 10');
+    const tas = await page.evaluate(() => document.querySelectorAll('.okS')[2].getBoundingClientRect().right - document.querySelector('.okO').getBoundingClientRect().right); assert.ok(Math.abs(tas) < 1, 'üçüncü resim tam sığar: ' + tas);
+    await page.locator('.okS').nth(2).locator('.okR').click(); await page.waitForTimeout(500); assert.match(await page.evaluate(() => document.querySelector('#vtr').innerText.replace(/\s+/g, ' ')), /3 \/ 10 .*Oyun/); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+    await page.click('#menuBtn'); await page.waitForTimeout(400);
+    const ort = await page.evaluate(() => { const o = []; for (const l of document.querySelectorAll('.rail a,.rail button')) { const r = l.getBoundingClientRect(); if (r.width < 4 || getComputedStyle(l).visibility === 'hidden') continue; for (const k of [.2, .5, .8]) if (document.elementFromPoint(r.left + r.width * k, r.top + r.height / 2)?.closest('.qeF,.tTb')) o.push(l.textContent.trim() || l.title); } return { acik: document.querySelector('.rail').classList.contains('open'), o }; });
+    assert.equal(ort.acik, true); assert.deepEqual(ort.o, []); await page.click('#menuBtn'); await page.waitForTimeout(300);
+  });
+
+  await t.test('dört haneli sayılar kutusuna sığar; "Animasyonlar: Kapalı" bütün geçişleri durdurur; şerit kapanınca satır dolar', async () => {
+    const r = await page.evaluate(() => {
+      const e = document.querySelector('#evSay'), B = [...e.querySelectorAll('b')], uz = e.dataset.uz, es = B.map((b) => b.textContent); e.dataset.uz = 4; B[0].textContent = '1024'; B[1].textContent = '1250';
+      const sig = B.map((b) => { const g = document.createRange(); g.selectNodeContents(b); return g.getBoundingClientRect().width <= b.parentElement.clientWidth + .5; }); e.dataset.uz = uz; B.forEach((b, i) => { b.textContent = es[i]; });
+      const k = document.documentElement.classList; k.add('noMotion'); const dur = ['.pxCard', '.newPill', '.qeL'].map((s) => { const c = getComputedStyle(document.querySelector(s)); return c.animationName + c.transitionDuration; }); k.remove('noMotion');
+      document.querySelector('.ntfX')?.click(); const h = document.querySelector('.pnHiz').getBoundingClientRect(), g = document.querySelector('.homeLayout'), c = getComputedStyle(g); return { sig, dur, bos: Math.round(g.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - h.width), bekle: g.classList.contains('bekle') };
+    });
+    assert.deepEqual(r.sig, [true, true]); assert.deepEqual(r.dur, ['none0s', 'none0s', 'none0s']); assert.ok(Math.abs(r.bos) <= 1, 'boş kalan ' + r.bos); assert.equal(r.bekle, false);
+  });
+
+  await t.test('menü: bölümler açık, bütün bağlantılar tek dokunuşta; altta sayfalar ve hesaplar', { skip: !phone && 'bilgisayarda kenar şeridi var' }, async () => {
+    await page.evaluate(() => window.defterShell.menu()); await page.waitForTimeout(450);
+    const r = await page.evaluate(() => { const g = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).filter((x) => x.width >= 40 && x.height >= 44).length; return { bag: g('.drawer .dwSub .dwItem'), alt: g('.drawer .drLk'), ad: document.querySelector('.drHead b').textContent }; });
+    assert.equal(r.bag, 10); assert.equal(r.alt, 9); assert.equal(r.ad, 'Menü'); await page.click('.drX'); await page.waitForTimeout(350); assert.equal(await page.locator('.drawer').count(), 0);
+  });
+
+  await t.test('pencereler: başlık üstte ve bir kez, kapatma karesi sağda; menü açılır, taşma yok', async () => {
+    for (const [ac, sec, ad] of [[() => window.defterSearch.open(), '#srchDlg', 'Ara'], [() => window.defterApp.openModel(), '#modelDlg', 'Model seç'], [() => window.defterModels.open(), '#modelsDlg', 'Model seçimi'], [() => window.defterContact.open(), '#contactDlg', 'İletişim'], [() => document.querySelector('#cookieDlg').showModal(), '#cookieDlg', 'Çerez Politikası']]) {
+      await page.evaluate(ac); await page.waitForTimeout(450);
+      const r = await page.evaluate((s) => { const d = document.querySelector(s), D = d.getBoundingClientRect(), b = d.querySelector('.fsBar b'), B = b.getBoundingClientRect(), x = d.querySelector('.fsBar>button:last-child').getBoundingClientRect(); return { ad: b.textContent, ust: B.top - D.top, boy: parseFloat(getComputedStyle(b).fontSize), x: [x.width, x.height], sag: D.right - x.right, ayni: [...d.querySelectorAll('h2,h3')].filter((e) => e.textContent.trim() === b.textContent && e.getBoundingClientRect().height).length }; }, sec);
+      assert.equal(r.ad, ad); assert.ok(r.ust < 60, `${ad}: başlık üstte (${r.ust})`); assert.ok(r.boy >= 24, ad + ' iri'); assert.deepEqual(r.x, [44, 44]); assert.ok(r.sag < 24); assert.equal(r.ayni, 0, ad + ' bir kez yazar'); assert.equal(await tasma(page), 0);
+      await page.click(sec + ' .fsBar>button:last-child'); await page.waitForTimeout(200); assert.equal(await page.locator(sec + '[open]').count(), 0);
+    }
+  });
+
+  await t.test('"Hızlı işler" Enter ile de açılır; alt bilgide RSS yok; İletişim’de arama kutusu yok', async () => {
+    const h = page.locator('.pnHiz'); await h.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(350); const kac = await page.evaluate(() => [...document.querySelectorAll('.qeL > button')].filter((b) => b.getBoundingClientRect().height >= 44 && getComputedStyle(b).visibility === 'visible').length); assert.ok(kac >= 8, 'iş sayısı ' + kac); assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.qeL'))), true, 'odak listeye geçer');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(250); assert.equal(await page.evaluate(() => document.querySelector('#offQEdit').checked), false); assert.equal(await page.evaluate(() => document.activeElement.classList.contains('pnHiz')), true, 'odak geri döner');
+    assert.equal(await page.locator('#ftr a[href*="feeds/posts"], .ftrFeed').count(), 0); assert.equal(await page.locator('#contactDlg input[type=search]').count(), 0);
+  });
+  await t.test('+ menüsü ve ⋮: dışarı dokununca yalnız menü kapanır, alttaki defter açılmaz', { skip: !phone && 'karartma yalnız telefonda' }, async () => {
+    await page.evaluate(() => window.defterApp.goHome()); await page.waitForTimeout(400);
+    for (const ac of [() => document.querySelector('.pxCard .pxMore').click(), () => document.querySelector('#sortBtn').click(), () => window.defterTheme.appearance()]) {
+      await page.evaluate(() => document.querySelector('#home').scrollTo({ top: 0, behavior: 'instant' })); await page.evaluate(ac); await page.waitForTimeout(400);
+      const xy = await page.evaluate(() => { const m = document.querySelector('.menu,.aprPop').getBoundingClientRect(); for (const c of document.querySelectorAll('.pxCard')) { const r = c.getBoundingClientRect(); if (r.top >= 0 && r.top + 30 < m.top - 10) return [r.left + 40, r.top + 30]; } return null; });
+      assert.ok(xy, 'karartmanın altında bir kart var'); await page.touchscreen.tap(xy[0], xy[1]); await page.waitForTimeout(400);
+      assert.equal(await page.locator('.menu,.aprPop').count(), 0, 'menü kapandı'); assert.equal(await page.evaluate(() => Boolean(window.defterApp.current())), false, 'defter açılmadı');
+    }
+  });
+
+  await t.test('klavye açıkken + ve Gönder ilk dokunuşta çalışır', { skip: !phone && 'yalnız telefon' }, async () => {
+    const klavye = (h) => page.evaluate((h) => { const v = window.visualViewport; Object.defineProperty(v, 'height', { get: () => h, configurable: true }); v.dispatchEvent(new Event('resize')); }, h), boy = await page.evaluate(() => innerHeight);
+    const dokun = async (s) => { const r = await page.locator(s).boundingBox(); await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); };
+    await page.evaluate(() => window.defterApp.openNb(window.defterApp.notebooks().find((n) => n.title === 'Biyoloji').id)); await page.waitForSelector('#q', { state: 'visible' }); await page.waitForTimeout(400);
+    await page.evaluate(() => { window.__basilan = []; document.addEventListener('click', (e) => window.__basilan.push(e.target.closest('button')?.id), true); });
+    for (const s of ['#plusBtn', '#send']) {
+      await dokun('#q'); if (s === '#send') await page.fill('#q', 'merhaba'); await klavye(Math.round(boy * .55)); await page.waitForTimeout(450);
+      assert.equal(await page.evaluate(() => document.documentElement.classList.contains('kbOpen')), true, 'klavye açık sayılır'); await page.evaluate(() => { window.__basilan.length = 0; }); await dokun(s); await page.waitForTimeout(250);
+      assert.ok((await page.evaluate(() => window.__basilan)).includes(s.slice(1)), s + ' ilk dokunuşta basıldı'); await klavye(boy); await page.keyboard.press('Escape'); await page.evaluate(() => document.activeElement?.blur?.()); await page.waitForTimeout(300);
+    }
+  });
+
+  await t.test('küçük pencerelerin de başlığı iri, kapatma karesi sağda; × yazılanı silmez', async () => {
+    await page.evaluate(() => window.defterApp.openNb(window.defterApp.notebooks().find((n) => n.title === 'Biyoloji').id)); await page.waitForTimeout(400);
+    await page.evaluate(() => document.querySelector('#addText').click()); await page.waitForSelector('#textDlg[open]'); await page.fill('#textBody', 'yarım kalan yazı');
+    const r = await page.evaluate(() => { const d = document.querySelector('#textDlg'), h = d.querySelector('h3'), x = d.querySelector('.fsBar button').getBoundingClientRect(); return { boy: parseFloat(getComputedStyle(h).fontSize), x: [x.width, x.height], sag: d.getBoundingClientRect().right - x.right }; });
+    assert.ok(r.boy >= 24); assert.deepEqual(r.x, [44, 44]); assert.ok(r.sag < 30); await page.click('#textDlg .fsBar button'); assert.equal(await page.locator('#textDlg[open]').count(), 0);
+    await page.evaluate(() => document.querySelector('#addText').click()); await page.waitForSelector('#textDlg[open]'); assert.equal(await page.inputValue('#textBody'), 'yarım kalan yazı'); await page.click('#textDlg button[value="cancel"]');
+  });
+  assert.deepEqual(A.errs, []);
+});

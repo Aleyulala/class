@@ -14,6 +14,7 @@ function applyPrefs() {
   const r = document.documentElement;
   r.style.setProperty('--uiZoom', String(lsGet('class-zoom', 1)));
   r.classList.toggle('uiZoom', lsGet('class-zoom', 1) !== 1);
+  r.classList.toggle('uiIri', lsGet('class-zoom', 1) > 1.15);
   r.classList.toggle('noMotion', lsGet('class-motion', 'auto') === 'off');
 }
 applyPrefs();

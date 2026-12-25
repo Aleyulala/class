@@ -54,7 +54,7 @@ test('ana sayfa slaytı: Saved vitrinindeki bütün düğmeler çalışır', { s
     /* iki yandaki Önceki / Sonraki, sayaç, #Medya çubuğu */
     assert.ok(await vis(page, '#vtr .vtrPrev') && await vis(page, '#vtr .vtrNext'));
     assert.equal(await page.textContent('#vtr .vtrCount'), '1 / 10 • Fotoğraf — Sinema');
-    assert.equal(await page.textContent('#vtr .vtrFootT'), '#Medya');
+    assert.equal(await page.textContent('#vtr .vtrFootT'), 'Medya');
     assert.equal(await page.getAttribute('#vtr .vtrClose', 'aria-label'), 'Kapat (Esc)');
 
     /* yakınlaştır / uzaklaştır */
@@ -166,8 +166,8 @@ test('ana sayfa slaytı: Saved vitrinindeki bütün düğmeler çalışır', { s
     const fr = await page.$eval('#vtrFl', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, rad: getComputedStyle(e).borderRadius }; });
     assert.equal(Math.round(fr.w), vw.width >= 897 ? 330 : 260); assert.equal(Math.round(fr.h), Math.round(fr.w * 9 / 16)); assert.equal(fr.rad, '4px');
     assert.ok(fr.x >= 8 && fr.x + fr.w <= vw.width - 8 && fr.y + fr.h <= vw.height - 8, 'pencere ekranın içinde');
-    /* arkadaki sayfa kullanılabilir: slaytın düğmesine dokunulabiliyor */
-    const behind = await page.evaluate(() => { const r = document.querySelector('#sldW .car-nav .car-btn').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#sldW') != null; });
+    /* arkadaki sayfa kullanılabilir: slayta dokunulabiliyor */
+    const behind = await page.evaluate(() => { const w = document.querySelector('#sldW'); w.scrollIntoView({ block: 'center' }); const r = w.getBoundingClientRect(); return document.elementFromPoint(r.x + 40, r.y + 40)?.closest('#sldW') != null; });
     assert.ok(behind, 'kayan pencere açıkken sayfa kullanılabilir');
     await page.click('#vtrFl [aria-label="Sonraki"]'); assert.equal((await st(page)).index, 5);
     await page.click('#vtrFl [aria-label="Önceki"]'); assert.equal((await st(page)).index, 4);

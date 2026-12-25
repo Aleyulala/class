@@ -29,7 +29,7 @@ test('mesaj alt satırı taşmaz, çakışmaz', { skip: !pw && 'playwright yok',
     const m = document.querySelector('#msgs > .msg.me'); const box = (s) => m.querySelector(s).getBoundingClientRect();
     const b = box('.mBadge'), ti = box('.mTi'), mo = box('.mMore'), p = document.getElementById('panelChat').getBoundingClientRect();
     const kids = [...m.querySelectorAll('.mHd, .acts')].map((x) => x.getBoundingClientRect());
-    return { date: m.querySelector('.mTi').textContent, badgeTime: b.right <= ti.left + 0.5, timeMore: ti.right <= mo.left + 0.5,
+    return { date: m.querySelector('.mTi').textContent, badgeTime: b.right <= ti.left + 0.5, timeMore: ti.right <= mo.left + 0.5 || ti.top >= mo.bottom - 0.5 || ti.bottom <= mo.top + 0.5,
       inside: kids.every((k) => k.left >= p.left - 0.5 && k.right <= p.right + 0.5), pkr: !!document.getElementById('chPkr') };
   });
   assert.match(r.date, /5 Ara 2026/, 'eski tarih uzun biçimde');

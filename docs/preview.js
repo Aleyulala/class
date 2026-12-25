@@ -51,7 +51,7 @@ const S = { d: null, title: null, body: null, backBtn: null, stack: [], cur: nul
 S.open = (src, o) => open(src, o);
 function build() {
   if (S.d) return;
-  const d = el('dialog', { className: 'fs pvDlg', id: 'previewDlg', 'data-title': '#Önizleme', 'aria-label': 'Dosya önizleme' });
+  const d = el('dialog', { className: 'fs pvDlg', id: 'previewDlg', 'data-title': 'Önizleme', 'aria-label': 'Dosya önizleme' });
   S.body = el('div', { className: 'dlg pvBody' });
   S.backBtn = el('button', { type: 'button', className: 'pvBack', title: 'Geri (önceki dosya)', 'aria-label': 'Geri', html: IC.back, hidden: true, onclick: () => back() });
   S.title = el('b', { text: '#Önizleme' });

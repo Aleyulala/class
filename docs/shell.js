@@ -93,40 +93,25 @@ const DI = {
   verifyf: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 1.8 3-.2 1 2.8 2.5 1.7-.9 2.9.9 2.9-2.5 1.7-1 2.8-3-.2L12 22l-2.4-1.8-3 .2-1-2.8L3.1 15.9 4 13l-.9-2.9 2.5-1.7 1-2.8 3 .2z"/><path d="m8.6 12 2.3 2.3 4.5-4.6" fill="none" stroke="#1e1e1e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 const ico = (k) => (String(k).startsWith('<svg') ? k : DI[k] || ic(k));
-/* Klasörler Saved ve Blogger'daki gibi kapalı başlar; kullanıcı açar. Açtığı klasör sayfa açık kaldıkça açık kalır,
-   sayfa yenilenince yine kapalı başlar (kalıcı olarak saklanmaz). */
+/* Raydaki (bilgisayar) klasörler kapalı başlar; kullanıcı açar. Açtığı klasör sayfa açık kaldıkça açık kalır, sayfa yenilenince yine kapalı başlar. */
 const FOPEN = {};
 try { localStorage.removeItem('defter-folders'); } catch {}
-function folder(id, icon, title, badge, items) {
-  const input = el('input', { type: 'checkbox', id: 'dwf-' + id, checked: FOPEN[id] === true, hidden: true });
-  input.addEventListener('change', () => { FOPEN[id] = input.checked; label.setAttribute('aria-expanded', String(input.checked)); });
-  const label = el('label', { htmlFor: 'dwf-' + id, role: 'button', tabIndex: 0, className: 'dwItem dwFolder', 'aria-label': title, 'aria-expanded': String(FOPEN[id] === true) },
-    el('span', { className: 'mi', innerHTML: ico(icon) }), el('span', { className: 'ml', textContent: title }), badge ? el('span', { className: 'dwBadge', textContent: badge }) : '');
-  label.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.checked = !input.checked; input.dispatchEvent(new Event('change')); } });
-  return el('div', { className: 'dwGroup' }, input, label, el('div', { className: 'dwSub' }, ...items));
+/* Çekmecede (telefon) bölümler hep açıktır: başlık + kare kutular, tek dokunuşla gidilir */
+function section(id, title, badge, items) {
+  const h = el('h3', { className: 'dwHd', id: 'dwh-' + id }, el('span', { textContent: title }), badge ? el('span', { className: 'dwBadge', textContent: badge }) : '');
+  return el('section', { className: 'dwGroup', 'aria-labelledby': 'dwh-' + id }, h, el('div', { className: 'dwSub' }, ...items));
 }
 function item(icon, label, run, extra = {}) {
   return el('button', { type: 'button', className: 'dwItem' + (extra.on ? ' on' : ''), disabled: !!extra.disabled, onclick: () => { closeDrawer(); run(); } }, el('span', { className: 'mi', innerHTML: ico(icon) }), el('span', { className: 'ml', textContent: label }), extra.on ? el('span', { className: 'mc', textContent: '✓' }) : '');
 }
-/* XML'deki .pl2-slider-wrap: tek satırlık, 4,5 sn'de bir dönen, sağında "+" olan mini slider */
-function miniSlider(slides) {
-  const wrap = el('div', { className: 'plSl' }); let cur = 0, paused = false;
-  const els = slides.map((s, i) => {
-    const a = el('a', { className: 'plLink', href: s.href || '#', title: s.label, ...(s.href ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, el('span', { className: 'plIc', innerHTML: ico(s.icon) }), el('span', { textContent: s.label }));
-    if (s.run) a.onclick = (e) => { e.preventDefault(); s.run(); };
-    const nx = el('button', { type: 'button', className: 'plNext', 'aria-label': 'Sonraki', innerHTML: ico('plus') });
-    const d = el('div', { className: 'plSlide' + (i === 0 ? ' active' : '') }, a, nx); wrap.append(d); return { d, nx };
-  });
-  const go = () => { cur = (cur + 1) % els.length; els.forEach((x, i) => x.d.classList.toggle('active', i === cur)); };
-  els.forEach((x) => x.nx.addEventListener('click', go));
-  wrap.addEventListener('mouseenter', () => (paused = true)); wrap.addEventListener('mouseleave', () => (paused = false));
-  wrap.addEventListener('focusin', () => (paused = true)); wrap.addEventListener('focusout', () => (paused = false));
-  wrap.addEventListener('touchstart', () => { paused = true; setTimeout(() => (paused = false), 8000); }, { passive: true });
-  const t = setInterval(() => { if (!wrap.isConnected) clearInterval(t); else if (!paused && !matchMedia('(prefers-reduced-motion:reduce)').matches) go(); }, 4500);
-  return wrap;
+/* menünün altı: sayfalar yazılı, hesaplar simgeli kutular; hepsi bir arada durur (kendi kendine dönen yazı yok) */
+function footRow(cls, list) {
+  return el('div', { className: 'drRow ' + cls }, ...list.map((s) => s.href
+    ? el('a', { className: 'drLk', href: s.href, target: '_blank', rel: 'noopener noreferrer nofollow', title: s.label, 'aria-label': s.label }, el('span', { className: 'mi', innerHTML: ico(s.icon) }), el('span', { className: 'ml', textContent: s.label }))
+    : el('button', { type: 'button', className: 'drLk', title: s.label, 'aria-label': s.label, onclick: s.run }, el('span', { className: 'mi', innerHTML: ico(s.icon) }), el('span', { className: 'ml', textContent: s.label }))));
 }
 const link = (icon, label, href) => el('a', { className: 'dwItem', href, target: '_blank', rel: 'noopener noreferrer nofollow', onclick: () => closeDrawer() }, el('span', { className: 'mi', innerHTML: ico(icon) }), el('span', { className: 'ml', textContent: label }));
-/* Ortak sol menü grupları ve alt mini-sliderlar: Blogger XML (.mnMn) ve Saved 1:1 aynı */
+/* Ortak sol menü grupları: Blogger XML (.mnMn) ve Saved ile aynı bağlantılar */
 function navGroups(app) {
   const toggleMirror = () => { const r = document.documentElement; const on = r.dir !== 'rtl'; r.dir = on ? 'rtl' : 'ltr'; try { localStorage.setItem('class-dir', on ? 'rtl' : 'ltr'); } catch {} };
   return [
@@ -147,12 +132,12 @@ function navGroups(app) {
 }
 function navFoot(onClose) {
   return el('div', { className: 'drFoot' },
-    miniSlider([
+    footRow('yazili', [
       { icon: 'mailf', label: 'E-posta', run: () => { onClose?.(); window.defterContact?.open(); } },
       { icon: 'verifyf', label: 'Gizlilik', href: 'https://aleyulala.github.io/saved/?view=privacy' },
       /* Saved ile aynı: her yorum düğmesi İletişim penceresini açar */
       { icon: 'sms', label: 'Yorumlar', run: () => { onClose?.(); window.defterContact?.open(); } }]),
-    miniSlider([
+    footRow('simgeli', [
       { icon: 'insta', label: 'Instagram', href: 'https://www.instagram.com/aleyul.ala/' },
       { icon: 'tg', label: 'Telegram', href: 'https://t.me/aleyyulala' },
       { icon: 'tt', label: 'TikTok', href: 'https://www.tiktok.com/@Aleyyu.Ala' },
@@ -173,12 +158,12 @@ function openDrawer() {
   drawer = el('div', { className: 'drWrap' },
     el('div', { className: 'drScrim', onclick: closeDrawer }),
     el('aside', { className: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Menü' },
-      el('div', { className: 'drHead' }, el('span', { className: 'wm', textContent: 'CLASS' })),
+      el('div', { className: 'drHead' }, el('b', { textContent: 'Menü' }), el('button', { type: 'button', className: 'drX', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', innerHTML: SVG('<path d="M18 6 6 18M6 6l12 12"/>'), onclick: () => { closeDrawer(); $('#menuBtn')?.focus({ preventScroll: true }); } })),
       el('div', { className: 'drBody' },
-        el('ul', { className: 'dwList' },
+        el('div', { className: 'dwList' },
           ...(homeBtn ? [homeBtn] : []),
           ...navGroups(app).flatMap((g) => {
-            const f = folder(g.id, g.icon, g.title, g.badge || '', g.items.map(renderEntry));
+            const f = section(g.id, g.title, g.badge || '', g.items.map(renderEntry));
             return g.br ? [f, el('div', { className: 'dwBr' })] : [f];
           }))),
       navFoot(closeDrawer)));
@@ -281,7 +266,7 @@ function renderRail() {
   const app = A(); if (!app || !rail) return;
   const open = railOpen(); const fo = FOPEN;
   const inNb = Boolean(app.current());
-  rail.classList.toggle('open', open); document.body.style.setProperty('--railW', open ? '230px' : '75px');
+  rail.classList.toggle('open', open); document.body.classList.toggle('railOpen', open); document.body.style.setProperty('--railW', open ? '230px' : '75px');
   const home = inNb ? el('button', { type: 'button', className: 'rlItem', title: 'Ana Sayfa', 'aria-label': 'Ana Sayfa', onclick: () => { closeFly(); app.goHome(); renderRail(); } },
     el('span', { className: 'mi', innerHTML: ico('home') }), el('span', { className: 'ml', textContent: 'Ana Sayfa' })) : null;
   const groups = navGroups(app).flatMap((g) => {

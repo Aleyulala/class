@@ -103,7 +103,7 @@ function ensureFs() {
     stage,
     el('div', { className: 'vtrBar', role: 'toolbar', 'aria-label': 'Medya araçları' }, zout, zin, rl, rr, inf, dl, cp, pip, full),
     prev, next, count,
-    el('div', { className: 'vtrFoot' }, el('span', { className: 'vtrFootT', textContent: '#Medya' }), x));
+    el('div', { className: 'vtrFoot' }, el('span', { className: 'vtrFootT', textContent: 'Medya' }), x));
   if (top) root.setAttribute('popover', 'manual');
   /* boş alana dokununca kapanır (Saved'de de öyle) */
   root.addEventListener('click', (e) => { if (e.target === root || e.target === stage) close(); });

@@ -30,7 +30,6 @@
 .ntfBar .ntfS{height:100%}
 .ntfBar .ntfSl a{font-size:14px;font-weight:700;letter-spacing:4px}
 .ntfBar .ntfAmp{font-size:14px;font-weight:700;opacity:1;color:var(--ac);padding:2px 6px;margin:0 2px}
-.ntfBar .ntfDots{padding-right:6px}
 
 /* Etiketler: tek satır yatay kaydırma + başlıkta çizgi göstergeler (Saved .lbL + .car-nav) */
 #homeTags.lbL{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth;padding-bottom:4px;cursor:grab}
@@ -38,12 +37,6 @@
 #homeTags .lbPill{flex:none;height:36px;align-items:center;padding:0 12px;border-radius:4px;border:0;background:color-mix(in srgb,var(--tx) 7%,transparent);color:var(--tx);font-size:13px;font-weight:500}
 #homeTags .lbPill small{font-size:12px;opacity:1;color:var(--mu)}
 #homeTags .lbPill:hover,#homeTags .lbPill:focus-visible{background:color-mix(in srgb,var(--tx) 12%,transparent);color:var(--tx);border-color:transparent}
-.nsWTitle.hasCar{display:flex;align-items:center}
-.nsWTitle .carNav{margin-left:auto;display:flex;align-items:center;gap:8px;height:14px}
-.carNav .carB{appearance:none;width:14px;height:5px;min-width:14px;padding:0;border-radius:99px;border:1px solid transparent;background:rgba(127,127,127,.35);cursor:pointer;transition:width .2s,background .2s}
-.carNav .carB.on{width:24px;background:var(--mu);box-shadow:0 0 6px rgba(127,127,127,.4)}
-.carNav .carB:not(.on){cursor:default}
-.carNav .carB:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 
 /* Dokunmatik ekranlarda görsel 30px hizalamayı bozmadan 44x44pt Apple HIG dokunma alanı */
 @media (min-width:896px) and (pointer:coarse){

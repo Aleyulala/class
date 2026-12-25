@@ -31,6 +31,9 @@ const FIELDS = [
   ['accessed', 'Erişim tarihi', 'input', { type: 'date' }],
 ];
 
+const X = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+const bas = (h, kapat) => el('div', { className: 'fsBar' }, h, el('button', { type: 'button', title: 'Kapat (Esc)', ariaLabel: 'Kapat', innerHTML: X, onclick: kapat }));
+
 export function mountSrcEdit(deps) {
   const notify = (t, o) => deps.notify(t, o);
   /* ------------ Künye penceresi ------------ */
@@ -74,7 +77,7 @@ export function mountSrcEdit(deps) {
   const cancelB = el('button', { type: 'button', className: 'btn', textContent: 'Vazgeç' });
   const saveB = el('button', { type: 'button', className: 'btn primary', id: 'seSave', textContent: 'Kaydet' });
   const meta = el('details', { className: 'seMore', open: true }, el('summary', { textContent: 'Atıf bilgileri' }), grid);
-  form.append(head, intro, wrap.title, wrap.doi, meta, wrap.text, preview, formErr, el('div', { className: 'row end seActs' }, cancelB, saveB));
+  form.append(bas(head, () => tryClose()), intro, wrap.title, wrap.doi, meta, wrap.text, preview, formErr, el('div', { className: 'row end seActs' }, cancelB, saveB));
   dlg.append(form); document.body.append(dlg);
 
   let mode = null, ctl = null, abstract = '', origin = null, snap = '', saving = false;
@@ -231,7 +234,7 @@ export function mountSrcEdit(deps) {
   const bCopy = el('button', { type: 'button', className: 'btn primary', id: 'bibCopy', textContent: 'Kopyala' });
   const bDl = el('button', { type: 'button', className: 'btn', id: 'bibDl', textContent: 'İndir' });
   const bClose = el('button', { type: 'button', className: 'btn', textContent: 'Kapat', onclick: () => bdlg.close() });
-  bform.append(bHead, el('div', { className: 'bibOpts' }, bStyleL, bLangL, bScopeL), bWarn, bList, bEmpty, bSt, el('div', { className: 'row end' }, bClose, bDl, bCopy));
+  bform.append(bas(bHead, () => bdlg.close()), el('div', { className: 'bibOpts' }, bStyleL, bLangL, bScopeL), bWarn, bList, bEmpty, bSt, el('div', { className: 'row end' }, bClose, bDl, bCopy));
   bform.addEventListener('submit', (e) => e.preventDefault());
   bdlg.append(bform); document.body.append(bdlg);
   let only = null, rows = [];

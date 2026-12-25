@@ -159,7 +159,7 @@ test('model seçilmemişken: ana sayfa sade, soru sohbette kutuda bekler', opt, 
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<p>404</p>' })); await ctx.route(/unsplash|googleusercontent/, (r) => r.abort());
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(`http://127.0.0.1:${srv.address().port}/index.html?nocoi`); await page.waitForFunction(() => window.defterApp?.createNb && window.defterModels?.open);
-  await page.waitForSelector('#sldW'); assert.equal(await page.evaluate(() => document.querySelector('.homeMain').firstElementChild.id), 'sldW', 'şerit kapalıyken slayt ilk sırada'); assert.deepEqual(await box(page), HOME);
+  await page.waitForSelector('#sldW'); assert.equal(await page.evaluate(() => document.querySelector('#sldW').nextElementSibling.className), 'pn pnHiz', 'şerit kapalıyken de slayt, ekrandaki yeri gibi "Hızlı işler"in yanında (Tab geri zıplamaz)'); assert.deepEqual(await box(page), HOME);
   await page.click('#chipChat'); await inNb(page, 'Genel sohbet'); await page.fill('#q', 'fotosentezi anlat'); await page.press('#q', 'Enter');
   await page.waitForSelector('#msgs .ccPick'); await page.waitForTimeout(200); assert.equal(await page.inputValue('#q'), 'fotosentezi anlat', 'soru kutuda bekler'); assert.deepEqual(errs, []);
 });

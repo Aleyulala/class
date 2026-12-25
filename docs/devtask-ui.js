@@ -170,9 +170,9 @@ function reviewBlock(r, who) {
 /* ---------------- ekran ---------------- */
 function build() {
   if (S.d) return;
-  const d = el('dialog', { className: 'fs set tkDlg', id: 'taskDlg', 'data-title': '#Görevler', 'aria-label': 'Görevler' });
+  const d = el('dialog', { className: 'fs set tkDlg', id: 'taskDlg', 'data-title': 'Görevler', 'aria-label': 'Görevler' });
   const body = el('div', { className: 'dlg stBody tkBody' });
-  const bar = el('div', { className: 'fsBar' }, el('b', { text: '#Görevler' }), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: '<svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>', onclick: () => d.close() }));
+  const bar = el('div', { className: 'fsBar' }, el('b', { text: 'Görevler' }), el('button', { type: 'button', title: 'Kapat (Esc)', 'aria-label': 'Kapat (Esc)', html: '<svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>', onclick: () => d.close() }));
   d.append(body, bar); document.body.append(d);
   outsideClose(d, () => d.close());
   S.d = d; S.body = body;

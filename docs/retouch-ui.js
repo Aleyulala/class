@@ -112,7 +112,7 @@ export async function openRetouch(file, req = {}, { signal, server } = {}) {
   const resetB = el('button', { type: 'button', className: 'btn', textContent: 'Baştan', hidden: true });
   const foot = el('div', { className: 'rtFoot' }, msg, el('div', { className: 'rtBtns' }, resetB, moreB, modelB, applyB, sendB));
   const body = el('div', { className: 'dlg rtBody' }, el('div', { className: 'rtHead' }, title, hint), modeSeg, stage, tools, txtRow, expSeg, foot);
-  const d = el('dialog', { className: 'fs rtDlg', 'data-title': '#Fotoğraf', 'aria-label': 'Fotoğraf rötuşu' }, body);
+  const d = el('dialog', { className: 'fs rtDlg', 'data-title': 'Fotoğraf', 'aria-label': 'Fotoğraf rötuşu' }, body);
   document.body.append(d);
 
   /* ---------- işaretleme ---------- */

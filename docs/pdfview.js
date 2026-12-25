@@ -66,7 +66,7 @@ export function openPdf({ url = '', bytes = null, title = 'PDF', landing = '' } 
   const stage = el('div', { className: 'pdfStage', tabIndex: 0 }, pageBox);
   const msg = el('div', { className: 'pdfMsg', role: 'status' });
   const head = el('div', { className: 'pdfHead' }, el('b', { className: 'pdfTitle', textContent: title }), msg);
-  const d = el('dialog', { className: 'fs pdfDlg', 'data-title': '#PDF', 'aria-label': `PDF: ${title}` }, el('div', { className: 'pdfBody' }, head, tools, stage));
+  const d = el('dialog', { className: 'fs pdfDlg', 'data-title': 'PDF', 'aria-label': `PDF: ${title}` }, el('div', { className: 'pdfBody' }, head, tools, stage));
   document.body.append(d);
 
   let doc = null, raw = null, n = 1, total = 0, rot = 0, fit = true, zoom = 1, task = null, vp = null, pen = false, painting = null, closed = false;
