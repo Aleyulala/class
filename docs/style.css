@@ -1230,7 +1230,7 @@ body .VIpgJd-ZVi9od-aZ2wEe>*,body .VIpgJd-ZVi9od-aZ2wEe .VIpgJd-ZVi9od-aZ2wEe-Jt
 .sldW:hover .sldZoom,.sldZoom:focus-visible{opacity:1}
 .sldZoom:hover{background:#333}.sldZoom:active{transform:scale(.95)}
 .sldTitleWrap{position:absolute;left:0;bottom:calc(var(--padding) + 10px);width:100%;max-width:calc(100% - (var(--padding) * 2));padding:0 var(--padding);box-sizing:border-box;z-index:20;display:flex;align-items:center;gap:8px;pointer-events:none}
-.sldL{pointer-events:auto;flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;padding:0;border-radius:50%;background:#fff;border:1px solid rgba(0,0,0,.15);box-shadow:0 1px 3px rgba(0,0,0,.25);transition:opacity .2s ease}
+.sldL{pointer-events:auto;flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;padding:0;border-radius:4px;background:#fff;border:1px solid transparent;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:opacity .2s ease}
 .sldL:hover{opacity:.82}
 .sldL::after{content:"";display:block;width:10px;height:10px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f6368' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.0601 10.9399C15.3101 13.1899 15.3101 16.8299 13.0601 19.0699C10.8101 21.3099 7.17009 21.3199 4.93009 19.0699C2.69009 16.8199 2.68009 13.1799 4.93009 10.9399'/%3E%3Cpath d='M10.59 13.4099C8.24996 11.0699 8.24996 7.26988 10.59 4.91988C12.93 2.56988 16.73 2.57988 19.08 4.91988C21.43 7.25988 21.42 11.0599 19.08 13.4099'/%3E%3C/svg%3E") center/contain no-repeat}
 .sldT{flex:1;min-width:0;margin:0;padding:0;color:#fff;pointer-events:auto;text-align:start}
@@ -1487,7 +1487,7 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
   :root:not([data-theme]) .headSearchKbd{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.07);color:#64748b}
 }
 /* Slayt: bağlantı düğmesi 28px cam kare (Blogger / Saved), göstergeler altta 10px, 8px arayla */
-.sldTitleWrap .sldL{width:28px;height:28px;border-radius:12px;background:rgba(28,30,38,.78);border:1px solid rgba(255,255,255,.14);box-shadow:none;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:background-color .2s ease,border-color .2s ease}
+.sldTitleWrap .sldL{width:28px;height:28px;border-radius:4px;background:rgba(28,30,38,.78);border:1px solid transparent;box-shadow:none;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:background-color .2s ease,border-color .2s ease}
 .sldTitleWrap .sldL:hover{background:#333333;border-color:var(--ac);opacity:1}
 .sldTitleWrap .sldL::after{width:14px;height:14px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.0601 10.9399C15.3101 13.1899 15.3101 16.8299 13.0601 19.0699C10.8101 21.3099 7.17009 21.3199 4.93009 19.0699C2.69009 16.8199 2.68009 13.1799 4.93009 10.9399'/%3E%3Cpath d='M10.59 13.4099C8.24996 11.0699 8.24996 7.26988 10.59 4.91988C12.93 2.56988 16.73 2.57988 19.08 4.91988C21.43 7.25988 21.42 11.0599 19.08 13.4099'/%3E%3C/svg%3E") center/contain no-repeat}
 .sldW .car-nav{bottom:10px;gap:8px;height:14px}
