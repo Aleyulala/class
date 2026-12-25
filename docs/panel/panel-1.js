@@ -427,9 +427,9 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
     return null;
   }
   function yerBul() {
-    if (fab.hidden) return; if (!opt.dugme && D.querySelector(HEP)) { fabYok = fab.hidden = true; return; } /* sitenin kendi düğmesi sonradan gelmiş */ let alt = TABAN; const x = fab.getBoundingClientRect().left;
+    if (fab.hidden) return; if (!opt.dugme && D.querySelector(HEP)) { fabYok = fab.hidden = true; K.style.removeProperty('--plus-dugme'); return; } /* sitenin kendi düğmesi sonradan gelmiş */ let alt = TABAN; const x = fab.getBoundingClientRect().left;
     for (let i = 0; i < 6; i++) { const y = W.innerHeight - alt - 56, r = [[8, 8], [48, 8], [28, 28], [8, 48], [48, 48]].map(([a, b]) => engel(x + a, y + b)).filter(Boolean); if (!r.length) break; alt = Math.max(alt, ...r.map((q) => W.innerHeight - q.top)) + 12; }
-    fab.style.setProperty('--pp-alt', (alt > W.innerHeight * .6 ? TABAN : Math.round(alt)) + 'px');
+    alt = alt > W.innerHeight * .6 ? TABAN : Math.round(alt); fab.style.setProperty('--pp-alt', alt + 'px'); K.style.setProperty('--plus-dugme', alt + 56 + 'px'); /* site kendi düğmesini (yukarı çık) bunun üstüne koyabilsin */
   }
   const yerSonra = (ms = 250) => { clearTimeout(yerS); clearTimeout(yerS2); yerS = setTimeout(yerBul, ms); yerS2 = setTimeout(yerBul, ms + 1500); }; /* ikinci kez: geç açılan ekranın alt menüsü için */
 
