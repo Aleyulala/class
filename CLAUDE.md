@@ -31,6 +31,7 @@ Depo sahibi: "tüm kareler dikdörtgenler … her neye tasarım yapıyorsan bunu
 - Yazı kartları ve "Konu dışı" rafı bütün sitelerde ALİ YILDIZ blogundaki gibidir. Dikdörtgen kapak resmi her yerde (yazı kartları, sabit yazı, raf, benzer yazılar, kaydırıcı) kenarına kadar bütün görünür: kesilmez, üstüne yazı ya da düğme gelmez. "Konu dışı" = etiketi `öneri` olan yazılar (kullanıcının kararı, 2026-12-25).
 - Varsayılan renk sitenin profil resminden gelir: ALİ avatarı olanlar (ALİ blogu, Class, Feed) altın sarısı `#ecb22e` / açık temada `#dda21f` (üstünde koyu yazı); NSONE avatarı olanlar (NSONE blogu, Saved) petrol yeşili `#4fa9ad` / açık temada `#2f7478`. Okurun bilerek seçtiği renk korunur (kullanıcının kararı, 2026-12-25).
 - Reklam panelleri yana kayan karelerdir, yalnız "1 / 5" yazar. Gerçek reklam kendiliğinden kaymaz, üstüne hiçbir şey gelmez; boş panelde yalnız ana sayfada kendi sitelerimiz tanıtılır (kullanıcının kararı, 2026-12-25).
+- "Guilded kadar modern" isteğinin karşılığı sakin yüzeydir (kullanıcının isteği, 2026-12-25): her bölümde en çok BİR dolu renkli kare olur, ötekiler iki koyu tondadır; rengi çizimler, rakamlar ve etiket kutuları taşır. Karanlıkta hafif ton griye yakındır (kahverengiye dönmez). Bölümler arası geniş, bölüm içi dar aralık. Kaydırıcıda sayaç ve düğmeler resmin altındadır.
 
 ## PR'lar yalnızca bu depoya: Aleyulala/class
 

@@ -5,7 +5,7 @@ import { fold } from './translate-chat.js';
 import { plainOrder } from './appcmd.js';
 
 /** Uygulama sürümü (Hakkında). version.json ile aynı olmalı — Node testi denetler. */
-export const CLASS_VER = '2.1.39';
+export const CLASS_VER = '2.1.40';
 
 export const SECTIONS = [
   { id: 'look', label: 'Görünüm', sub: 'tema, yazı boyutu, animasyonlar', say: ['gorunum', 'gorunus', 'tema ayarlari', 'gorunum ayarlari'] },

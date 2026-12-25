@@ -19,16 +19,16 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
       return { say: document.querySelector('#evSay').innerText.replace(/\s+/g, ' ').trim(), defter: window.defterApp.notebooks().length, kart: q.length, ko: [...new Set(q.map((x) => x.ko))], boy: new Set([...q.map((x) => x.r), ...[...document.querySelectorAll('#homeTags .lbPill')].map((e) => e.getBoundingClientRect())].map((x) => Math.round(x.width / 20))).size, cizim: new Set(k.map((e) => getComputedStyle(e.querySelector('.pxCov'), '::before').maskImage)).size, kucuk: document.querySelectorAll('#homeTags .lbPill').length };
     });
     assert.ok(r.say.includes(String(r.defter)), `${r.say} içinde ${r.defter}`); assert.ok(r.kart >= 7, 'kart sayısı ' + r.kart); assert.deepEqual(r.ko, ['4px']); assert.ok(r.boy >= 3, 'kare boyu ' + r.boy); assert.ok(r.cizim >= 7, 'ayrı çizim ' + r.cizim); assert.equal(r.kucuk, 4); assert.equal(await tasma(page), 0);
-    /* tek renk: büyük, orta ve küçük bütün renkli yüzeyler seçilen rengin ta kendisi, %24 karışımı ya da kutu rengidir */
+    /* tek renk: büyük, orta ve küçük bütün renkli yüzeyler seçilen rengin ta kendisi, hafif tonu (karanlıkta griye yakın, aydınlıkta %24) ya da kutu rengidir */
     const ton = (hex) => page.evaluate((hex) => {
       localStorage.setItem('class-theme-color', JSON.stringify(hex)); window.defterTheme.apply();
       const o = document.createElement('i'); document.body.append(o); const oku = (v) => { o.style.setProperty('background', v, 'important'); return getComputedStyle(o).backgroundColor; };
-      const izin = { dolu: oku('var(--ac)'), hafif: oku('color-mix(in srgb,var(--ac) 24%,var(--pn-1))'), notr: oku('var(--pn-1)'), zit: oku('var(--pn-t)') }; o.remove();
+      const izin = { dolu: oku('var(--ac)'), hafif: oku('var(--pn-h)'), notr: oku('var(--pn-1)'), zit: oku('var(--pn-t)') }; o.remove();
       const E = [...document.querySelectorAll('.pxCard,#newPill,#chipChat,#homeTags .lbPill,#evSay>div,.akK,.okS,#ftr .ftrAlt>*')].filter((e) => e.getClientRects().length), B = E.map((e) => getComputedStyle(e).backgroundColor);
       return { izin, disari: E.filter((e, i) => !Object.values(izin).includes(B[i])).map((e) => e.className), dolu: B.filter((b) => b === izin.dolu).length, hafif: B.filter((b) => b === izin.hafif).length };
     }, hex);
     await page.evaluate(() => document.documentElement.classList.add('noMotion')); const once = [];
-    for (const hex of ['#ea4335', '#1e8e3e', '']) { const x = await ton(hex); assert.deepEqual(x.disari, [], hex); assert.ok(x.dolu >= 2 && x.hafif >= 3, JSON.stringify(x)); once.push(x.izin.dolu); }
+    for (const hex of ['#ea4335', '#1e8e3e', '']) { const x = await ton(hex); assert.deepEqual(x.disari, [], hex); assert.ok(x.dolu >= 1 && x.dolu <= 2 && x.hafif >= 3, 'dolu kare az, hafif çok: ' + JSON.stringify(x)); once.push(x.izin.dolu); }
     assert.equal(new Set(once).size, 3); await page.evaluate(() => document.documentElement.classList.remove('noMotion'));
   });
 
@@ -40,6 +40,14 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
     await page.evaluate(() => { const o = document.querySelector('.okO'); o.style.setProperty('scroll-snap-type', 'none', 'important'); o.scrollTo({ left: 60, behavior: 'instant' }); }); const b = await oku(); assert.equal(b.kay, 60);
     await page.evaluate((en) => { const o = document.querySelector('.okO'); o.style.removeProperty('scroll-snap-type'); o.scrollTo({ left: en * 3, behavior: 'instant' }); }, a.en); await page.waitForTimeout(400); const c = await oku(); assert.equal(c.say, '4 / 10');
     await page.keyboard.press('ArrowRight'); await page.waitForTimeout(700); assert.equal((await oku()).say, '5 / 10');
+    /* resim bütün görünür; adı, sayacı ve düğmeleri altındadır */
+    const ust = await page.evaluate(() => { const R = [...document.querySelectorAll('.okR')].map((e) => e.getBoundingClientRect()), kes = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && R.some((q) => r.left < q.right - 1 && r.right > q.left + 1 && r.top < q.bottom - 1 && r.bottom > q.top + 1); };
+      return { ustunde: [...document.querySelectorAll('#sldW .car-nav > *, .okL > *')].filter(kes).map((e) => e.className || e.tagName), sigma: [...new Set([...document.querySelectorAll('.okI')].map((e) => getComputedStyle(e).objectFit))], ad: [...document.querySelectorAll('.okL b')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent) }; });
+    assert.deepEqual(ust, { ustunde: [], sigma: ['contain'], ad: [] });
+    /* dar pencerede, küçük ve yan çevrilmiş telefonda da hiçbir ad kesilmez, hiçbir düğme yazıya binmez */
+    const eski = page.viewportSize(); for (const [width, height] of phone ? [[320, 640], [568, 320], [640, 360], [601, 900]] : [[905, 700], [1024, 768], [1200, 800]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(350);
+      const k = await page.evaluate(() => { const N = [...document.querySelectorAll('#sldW .car-nav > *')].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect()), o = []; for (const e of document.querySelectorAll('.okL b,.okL span')) { const q = e.getBoundingClientRect(); if (e.scrollWidth > e.clientWidth + 1) o.push('kesik ' + e.textContent); if (N.some((n) => q.left < n.right && q.right > n.left && q.top < n.bottom && q.bottom > n.top)) o.push('altta ' + e.textContent); } return o; });
+      assert.deepEqual(k, [], width + 'x' + height); } await page.setViewportSize(eski); await page.waitForTimeout(350);
   });
 
   await t.test('bilgisayar: sona gelince "10 / 10", ileri gidince başa döner; basılan resim açılır; açık yan menünün üstünde düğme durmaz', { skip: phone && 'yalnız bilgisayar' }, async () => {

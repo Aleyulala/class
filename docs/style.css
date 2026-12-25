@@ -948,9 +948,9 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 .cpArt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:.3}.cpArt svg{width:64px;height:64px}
 .cpCard.hasImg .cpArt{display:none}
 .cpTag{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px);display:inline-flex;align-items:center;gap:7px;padding:6px 11px 6px 9px;border-radius:4px;background:rgba(10,12,18,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14);font-size:13px;pointer-events:none}
-.cpTag svg{flex:none;width:16px;height:16px;color:var(--acT)}.cpTag b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cpTag svg{flex:none;width:16px;height:16px;color:var(--ac)}.cpTag b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cpCorner{position:absolute;top:8px;right:8px;width:34px;height:34px;display:grid;place-items:center;border-radius:4px;border:1px solid rgba(255,255,255,.18);background:rgba(10,12,18,.7);color:#fff;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.cpCorner:hover,.cpCorner:focus-visible{color:var(--acT);border-color:var(--ac)}
+.cpCorner:hover,.cpCorner:focus-visible{color:var(--ac);border-color:var(--ac)}
 .cpCap{display:block;margin-top:6px;font-size:12.5px;color:var(--mu)}
 .cpNow{position:absolute;inset:0;display:none;align-items:center;justify-content:center;gap:4px;background:rgba(8,10,14,.62);pointer-events:none}
 .cpNow b{margin-left:8px;font-weight:700}
@@ -966,13 +966,13 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 .cpBar{flex:none;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px}
 .cpTitle{flex:1;min-width:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cpBtn{flex:none;width:38px;height:38px;display:grid;place-items:center;border-radius:4px;border:1px solid rgba(255,255,255,.18);background:rgba(20,22,28,.85);color:#fff;cursor:pointer;text-decoration:none}
-.cpBtn:hover,.cpBtn:focus-visible{color:var(--acT);border-color:var(--ac)}
+.cpBtn:hover,.cpBtn:focus-visible{color:var(--ac);border-color:var(--ac)}
 .cpFs .cpStage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px 12px calc(16px + env(safe-area-inset-bottom,0px))}
 .cpFs .cpMedia{max-width:100%;max-height:100%;border-radius:4px;background:#000}
 .cpFs video.cpMedia{width:min(100%,1100px)}
 .cpAudio{display:flex;flex-direction:column;align-items:center;gap:14px;width:min(100%,520px);text-align:center}
 .cpAudio b{font-size:16px}.cpAudio audio{width:100%}
-.cpDisc{width:132px;height:132px;border-radius:50%;display:grid;place-items:center;color:var(--acT);background:radial-gradient(circle,#1b1f29 30%,#0b0d12 31%,#151922 60%,#0b0d12 61%);box-shadow:0 0 0 1px rgba(255,255,255,.08),0 14px 40px rgba(0,0,0,.6);animation:cpSpin 8s linear infinite}
+.cpDisc{width:132px;height:132px;border-radius:50%;display:grid;place-items:center;color:var(--ac);background:radial-gradient(circle,#1b1f29 30%,#0b0d12 31%,#151922 60%,#0b0d12 61%);box-shadow:0 0 0 1px rgba(255,255,255,.08),0 14px 40px rgba(0,0,0,.6);animation:cpSpin 8s linear infinite}
 .cpDisc svg{width:40px;height:40px}
 @keyframes cpSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.cpDisc,.cpNow i{animation:none}}

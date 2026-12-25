@@ -51,7 +51,7 @@ export function konular(j) {
 /* kimliksiz okuma sınırına takılırsa ya da internet yoksa: forumda bugün duran konu */
 const YEDEK_KONU = [{ ad: '👋 SAVED Tartışmalarına Hoş Geldin!', alt: 'Konu', href: TART + '/1', t: Date.UTC(2026, 10, 6) }];
 
-const sakli = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'), tem = (L) => (Array.isArray(L) ? L.filter((x) => typeof x?.ad === 'string' && guvenli(x.href)) : []); return { t: v.b === BICIM ? Number(v.t) || 0 : 0, b: BICIM, y: tem(v.y), k: tem(v.k), f: tem(v.f) }; } catch { return { t: 0, b: BICIM, y: [], k: [], f: [] }; } };
+const sakli = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'), tem = (L) => (Array.isArray(L) ? L.filter((x) => typeof x?.ad === 'string' && guvenli(x.href)) : []); return { t: v.b === BICIM ? Number(v.t) || 0 : 0, b: v.b === BICIM ? BICIM : 0, y: tem(v.y), k: tem(v.k), f: tem(v.f) }; } catch { return { t: 0, b: 0, y: [], k: [], f: [] }; } };
 const al = async (u) => { const r = await fetch(u, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
 const gun = (t) => { if (!t) return ''; const d = new Date(t), b = new Date(); return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', ...(d.getFullYear() === b.getFullYear() ? {} : { year: 'numeric' }) }); };
 const OK = (y) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${y < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
@@ -96,9 +96,9 @@ function build() {
   const tazele = async () => {
     if (calisiyor || document.hidden || navigator.onLine === false || Date.now() - v.t < SAAT || $('#home')?.hidden) return; calisiyor = true;
     const [y, f] = await Promise.allSettled([al(FEED + '?format=json').then((j) => ({ y: yazilar(j, false), k: yazilar(j, true) })), al(KONU).then(konular)]); calisiyor = false;
-    const yeni = y.value && (y.value.y.length || y.value.k.length); if (yeni) { v.y = y.value.y; v.k = y.value.k; } if (f.value?.length) v.f = f.value;
-    /* biri bile geldiyse bir saat beklenir; ikisi de gelmediyse 10 dakika sonra yeniden denenir */
-    v.t = yeni || f.value?.length ? Date.now() : Date.now() - SAAT + 6e5; try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {}
+    const yeni = y.value && (y.value.y.length || y.value.k.length); if (yeni) { v.y = y.value.y; v.k = y.value.k; v.b = BICIM; } if (f.value?.length) v.f = f.value;
+    /* biri bile geldiyse bir saat beklenir; ikisi de gelmediyse ya da eldeki yazılar hâlâ eski biçimdeyse 10 dakika sonra yeniden denenir */
+    v.t = yeni || (f.value?.length && v.b === BICIM) ? Date.now() : Date.now() - SAAT + 6e5; try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {}
     ciz();
   };
   /* sayfa açılışını yavaşlatmaz: ana sayfa çizildikten sonra, boş anda okunur */

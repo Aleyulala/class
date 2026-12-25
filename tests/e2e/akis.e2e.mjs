@@ -10,7 +10,7 @@ test('Yazılar, Forum ve Sitelerimiz', opt, async (t) => {
   const Y = Array.from({ length: 9 }, (_, i) => ({ blogId: i % 2 ? 'ali' : 'negron', baslik: i === 1 ? '<img src=x onerror="window.KOTU=1"> yazı' : `Yazı ${i} hakkında uzunca bir başlık`, link: i === 8 ? 'javascript:alert(1)' : `https://negronshow.blogspot.com/2026/10/${i}.html`, tarih: Date.UTC(2026, 9, 28 - i), ozet: 'Kısa özet. '.repeat(20), etiketler: ['bilim'], resim: i === 2 ? 'https://kotu.example/izle.gif' : i === 3 ? KAP + 'yok/w640-h360-c/x.jpg' : KAP + i + '/w640-h360-c/k.jpg' })).concat(Array.from({ length: 3 }, (_, i) => ({ blogId: 'ali', baslik: 'Öneri ' + i, link: `https://aleyulala.blogspot.com/2026/10/o${i}.html`, tarih: Date.UTC(2026, 8, 3 - i), ozet: 'Özet', etiketler: ['öneri'], resim: KAP + 'o/w640-h360-c/k.jpg' })));
   await page.route(/script\.google\.com\/.*format=json/, (r) => { giden.push(r.request()); return kes ? r.abort() : r.fulfill(J({ blogYazilari: Y })); });
   const resim = []; await page.route((u) => /googleusercontent|kotu\.example/.test(u.hostname), (r) => { resim.push(r.request()); return kes || /\/yok\//.test(r.request().url()) ? r.abort() : r.fulfill({ status: 200, contentType: 'image/svg+xml', headers: { 'cross-origin-resource-policy': 'cross-origin' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#c33"/></svg>' }); });
-  await page.route(/api\.github\.com\/repos\/Aleyulala\/saved\/discussions/, (r) => (kes ? r.abort() : r.fulfill(J({ message: 'API rate limit exceeded' }, 403))));
+  await page.route(/api\.github\.com\/repos\/Aleyulala\/saved\/discussions/, (r) => (kes === 'yazi' ? r.fulfill(J([{ title: 'Yeni konu', html_url: 'https://github.com/Aleyulala/saved/discussions/9', comments: 0, created_at: '2026-11-06T20:11:59Z' }])) : kes ? r.abort() : r.fulfill(J({ message: 'API rate limit exceeded' }, 403))));
   await page.evaluate(() => { localStorage.removeItem('class-akis'); localStorage.removeItem('class-ntf-x'); }); await page.reload();
   await page.waitForFunction(() => document.querySelectorAll('#akYazi .akO>a').length === 8, null, { timeout: 15000 });
 
@@ -44,6 +44,10 @@ test('Yazılar, Forum ve Sitelerimiz', opt, async (t) => {
     kes = true; await page.reload(); await page.waitForSelector('#akSite'); await page.waitForTimeout(400); assert.equal(await page.locator('#akYazi .akO>a').count(), 8);
     await page.evaluate(() => localStorage.removeItem('class-akis')); await page.reload(); await page.waitForSelector('#akSite'); await page.waitForTimeout(2600);
     assert.equal(await page.locator('#akYazi').isVisible(), false); assert.equal(await page.locator('#akForum').isVisible(), true); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  });
+  await t.test('eski biçimdeki liste, yazılar gelmeden yeni diye damgalanmaz (yalnız forum cevap verirse)', async () => {
+    kes = 'yazi'; await page.evaluate(() => localStorage.setItem('class-akis', JSON.stringify({ t: Date.now(), y: [{ ad: 'Eski kayıt', alt: 'NSONE', href: 'https://negronshow.blogspot.com/e' }], f: [] }))); await page.reload();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('class-akis')).f.length > 0, null, { timeout: 15000 }); const v = await page.evaluate(() => JSON.parse(localStorage.getItem('class-akis'))); assert.notEqual(v.b, 2); assert.ok(Date.now() - v.t > 40 * 6e4, 'bir saat beklemez'); assert.equal(v.y[0].ad, 'Eski kayıt'); kes = false;
   });
   await t.test('Class sohbetle açılırsa akış ana sayfaya gelince okunur', async () => {
     kes = false; await page.evaluate(() => localStorage.removeItem('class-akis')); await page.reload(); await page.waitForFunction(() => window.defterApp?.general); await page.evaluate(() => window.defterApp.general()); await page.waitForFunction(() => document.querySelector('#home').hidden);
