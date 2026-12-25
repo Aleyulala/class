@@ -350,9 +350,9 @@ html[data-plus4] #Blog01>.blogP>.ntry .pLbls.pLbls a{max-width:190px!important}}
 .onIt .pInr>#postTocSliderBar{grid-area:5/1/6/9!important;align-self:start!important}
 .onIt .postBody:has(>.tabs):not(:has(>.post-auto-tabs)){grid-area:5/1/12/9!important;padding:20px 24px!important}
 .onIt .pInr:has(>#postTocSliderBar:not([hidden])) .postBody{padding-top:72px!important}
-.onIt:not(:has(#bttPostRx)) .pIc>.tIc{grid-area:5/9/6/11!important}
-.onIt:not(:has(#bttPostRx)) .pIc>.tIc~.tIc:not(.cmnt){grid-area:5/11/6/13!important}
-.onIt:not(:has(#bttPostRx)) .plusYrm{grid-area:6/9/7/13!important}}
+.onIt.onPg:not(:has(#bttPostRx)) .pIc>.tIc{grid-area:5/9/6/11!important}
+.onIt.onPg:not(:has(#bttPostRx)) .pIc>.tIc~.tIc:not(.cmnt){grid-area:5/11/6/13!important}
+.onIt.onPg:not(:has(#bttPostRx)) .plusYrm{grid-area:6/9/7/13!important}}
 .onMt #LinkList06{order:21!important}
 .pn-tek>article .pLbls{display:none!important}
 .onMt #Blog01>.pn-tek>.ntry:nth-child(6n+4){background:var(--k)!important;color:var(--f)!important}
