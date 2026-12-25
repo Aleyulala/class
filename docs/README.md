@@ -1,6 +1,6 @@
 # Class — tarayıcıda çalışan yerel yapay zekâ (NotebookLM benzeri)
 
-Kaynaklarını (PDF, Word, PowerPoint, Excel, ODT/ODP/ODS, EPUB, TXT, MD, web sayfası, yerel sunucuyla ses ve video) yükle, onlarla sohbet et, özet / SSS / çalışma rehberi / quiz / zihin haritası çıkar, cevapları nota kaydet.
+Kaynaklarını (PDF, Word, PowerPoint, Excel, ODT/ODP/ODS, EPUB, TXT, MD, web sayfası, Class sunucusuyla ses ve video) yükle, onlarla sohbet et, özet / SSS / çalışma rehberi / quiz / zihin haritası çıkar, cevapları nota kaydet.
 Hepsi **tarayıcında** çalışır: model [wllama](https://github.com/ngxson/wllama) (llama.cpp'nin WASM + WebGPU sürümü) ile ekran kartında/işlemcide çalışır, dosyalar yalnızca bu tarayıcının depolamasında (IndexedDB) kalır. Sunucuya hiçbir şey gönderilmez.
 
 ## GitHub Pages'ta yayınlama
@@ -19,7 +19,7 @@ Telefonda düzen NotebookLM'in mobil web arayüzü gibidir: üstte **Tümü** fi
 2. Soldan **Dosya ekle** / **Metin yapıştır** ile kaynak ekle. Kutuyu işaretleyip kaldırarak hangi kaynakların kullanılacağını seç.
 3. Sohbete soru yaz. Cevaptaki `[1]`, `[2]` atıflarına basınca ilgili kaynak parçası açılır. Kaynak seçili değilse normal sohbet olur. Araçlar düz yazıyla çalışır; komut kutusu veya `/` öneki yok: `kaynaklardan özet çıkar`, `quiz hazırla`, `bir görsel üret`, `web’de ara`, `dosya dönüştür` yazman yeterli; yazdığın cümle ilgili ajana yönlenir. Model düşünürken mesaj başlığında küçük dairesel spinner ve saniye sayacı görünür; yazının üstüne binmez. Takılırsa 180 saniyede iş iptal edilir. **Durdur** askıda kalan akışı anında bitirir; sohbet, stüdyo işleri ve ajan işleri aynı tek sıraya girer. iOS, Android, macOS, Linux ve Windows’ta aynı davranır. Yerel model ilk sözcüğü üretemeden takıldığında worker sonlandırılır; yeniden devam etmek için modeli tekrar yükle.
 4. Sağdaki **Stüdyo** seçili kaynaklardan çıktı üretir:
-   - **Sesli özet:** Ayşe ve Can'ın sohbet ettiği bir metin; cihazının konuşma sentezi iki farklı sesle okur. Yerel sunucu açıksa **🎙 Gerçek sesle oluştur** her satırı sunucunun TTS motoruyla iki ayrı sesle seslendirir, tek bir `.wav` dosyasında birleştirir; dosya çıktıyla birlikte saklanır ve indirilebilir.
+   - **Sesli özet:** Ayşe ve Can'ın sohbet ettiği bir metin; cihazının konuşma sentezi iki farklı sesle okur. Class sunucusu açıksa **🎙 Gerçek sesle oluştur** her satırı sunucunun TTS motoruyla iki ayrı sesle seslendirir, tek bir `.wav` dosyasında birleştirir; dosya çıktıyla birlikte saklanır ve indirilebilir.
    - **Zihin haritası:** renkli SVG harita, PNG indirilir.
    - **Görsel özet:** başlık, emojili ana noktalar ve çıkarımdan oluşan bilgi grafiği, PNG indirilir.
    - **Bilgi kartları:** çevirmeli kartlar, "Biliyorum" işaretleme.
@@ -30,7 +30,7 @@ Telefonda düzen NotebookLM'in mobil web arayüzü gibidir: üstte **Tümü** fi
 
 ### NotebookLM Toolkit
 
-Yerel sunucu açıksa `notebooklm durumu`, `playlist listele <URL>`, `kanalı içe aktar <URL>`, `web linklerini çıkar <URL>`, `youtube transkript <URL>`, `rss içe aktar <URL>`, `youtube ara <konu>`, `kanal tara <URL>`, `defterlerde ara <kelime>`, `mükerrer tara` ve `yedek al` ifadeleri sohbetten çalışır; özel bir komut gerekmez. Kurulum: `pip install notebooklm-py yt-dlp` + `notebooklm login` + `linux.sh` / `mac.sh` / `windows.bat`. Sunucu kapalıysa bu işler için kurulum mesajı görünür; diğer özellikler etkilenmez.
+Class sunucusu açıksa `notebooklm durumu`, `playlist listele <URL>`, `kanalı içe aktar <URL>`, `web linklerini çıkar <URL>`, `youtube transkript <URL>`, `rss içe aktar <URL>`, `youtube ara <konu>`, `kanal tara <URL>`, `defterlerde ara <kelime>`, `mükerrer tara` ve `yedek al` ifadeleri sohbetten çalışır; özel bir komut gerekmez. Kurulum: `pip install notebooklm-py yt-dlp` + `notebooklm login` + `linux.sh` / `mac.sh` / `windows.bat`. Sunucu kapalıysa bu işler için kurulum mesajı görünür; diğer özellikler etkilenmez.
 
 ## Sohbet: doğal dil, tepki, yanıt, dosya
 
@@ -79,10 +79,10 @@ Listedeki dosya adları Hugging Face'teki depolara işaret eder; bir ad değişm
 - **Çok çekirdekli mod:** GitHub Pages `COOP/COEP` başlığı gönderemediği için `coi-sw.js` (service worker) bu başlıkları ekler; sayfa ilk açılışta bir kez yenilenir.
 - **WebGPU:** Chrome / Edge (yeni sürümler). Ekran kartı seçeneği kapatılırsa yalnızca işlemci kullanılır (yavaştır).
 - **Bağlam:** Varsayılan 4096 token. Kaynaklar uzunsa soruyla en alakalı parçalar (BM25 araması) modele verilir; Stüdyo düğmeleri her kaynağı baştan kısaltır.
-- **Kalite:** 3B–7B yerel modeller Gemini gibi büyük bulut modelleri kadar iyi değildir; atıfları kontrol et.
-- **Görsel, ses, müzik, video üretimi, yazıya dökme ve web araştırması** yerel sunucu gerektirir (aşağıda *Stüdyolar*). GitHub Pages sürümünde bu paneller “yerel sunucuyla açın” bilgisini gösterir; sohbet, kaynaklar ve Stüdyo çıktıları sunucusuz çalışır.
+- **Kalite:** 3B–7B yerel modeller yanılabilir; atıfları kontrol et.
+- **Görsel, ses, müzik, video üretimi, yazıya dökme ve web araştırması** Class sunucusu gerektirir (aşağıda *Stüdyolar*). GitHub Pages sürümünde bu paneller “Class sunucusu bağlı değil” bilgisini gösterir; sohbet, kaynaklar ve Stüdyo çıktıları sunucusuz çalışır.
 - Tarayıcı verilerini temizlersen kaynaklar, notlar ve indirilen modeller silinir. Ayarlar > Veri > **Klasör seç** ile Windows/Linux/Android Chrome/Edge’de istediğin klasörü kalıcı alan yapabilirsin (klasör tanıtıcısı IndexedDB’de saklanır, yazma izni istenir, tarayıcıdan kalıcılık istenir). iOS Safari ve Firefox keyfi klasör seçemez; **OPFS kullan** ile tarayıcıya ait kalıcı alana geçilir. Seçili alana `class-yedek.json` yazılır; **Klasöre yedekle** / **Klasörden yedeği yükle** ile geri alınır.
-- **Blogger / başka site:** `docs/` statik klasörü taşınabilir; giriş için tek kapsayıcı ve `app.js` yeterlidir. Arayüz metinleri ve ajan tetikleyicileri düz Türkçe olduğundan çeviri doğrudan yapılabilir; yerel sunucu uçları yoksa tarayıcı içi yedekler devreye girer.
+- **Blogger / başka site:** `docs/` statik klasörü taşınabilir; giriş için tek kapsayıcı ve `app.js` yeterlidir. Arayüz metinleri ve ajan tetikleyicileri düz Türkçe olduğundan çeviri doğrudan yapılabilir; Class sunucusu yoksa tarayıcı içi yedekler devreye girer.
 
 ## Üçüncü taraf bileşenler
 
@@ -90,19 +90,19 @@ Listedeki dosya adları Hugging Face'teki depolara işaret eder; bir ad değişm
 
 ## Ayarlar ve yapay zekâ motorları (v24)
 
-Sağ üstteki dişli **Ayarlar** panelini açar. İlk açılışta kısa bir **Kurulum** sihirbazı (görünüm → cihaz kontrolü → motor seçimi) çıkar; Ayarlar > Hakkında'dan yeniden başlatılabilir.
+Sağ üstteki dişli **Ayarlar** panelini açar. İlk açılışta tek bir kart cihazına uygun modeli boyutuyla önerir: **İndir ve başla**, **Başka model seç**, **Bilgisayarımdaki Ollama / LM Studio** ya da **Şimdi değil**. Ayarlar > Hakkında > **Kurulumu yeniden başlat** ile yeniden çıkar.
 
 | Motor | Nasıl | Not |
 |---|---|---|
 | Tarayıcıda model | Ayarlar > Motor > *Model seç ve yükle* | İnternetsiz; model bir kez indirilir (WebAssembly / WebGPU). |
-| Yerel sunucu | Class'ı `windows.bat` / `linux.sh` / `mac.sh` ile aç → *Sunucuya bağlan* | Sunucunun llama.cpp motorunu (GPU) kullanır; `app/llm-models` içindeki `.gguf` modelleri listeler. Yalnızca aynı kaynaktan (localhost) çalışır. |
-| OpenAI uyumlu API | Adres + (isteğe bağlı) anahtar + model | LM Studio `http://localhost:1234/v1`, Ollama `http://localhost:11434/v1` (`OLLAMA_ORIGINS` ile), OpenRouter vb. Anahtar yalnızca bu tarayıcıda saklanır. |
+| Class sunucusu | Class'ı `windows.bat` / `linux.sh` / `mac.sh` ile aç → Ayarlar > Motor > *Class sunucusu* | Sunucunun llama.cpp motorunu (GPU) kullanır; `app/llm-models` içindeki `.gguf` modelleri listeler. Yalnızca aynı kaynaktan (localhost) çalışır. |
+| Bilgisayarındaki sunucu | “sunucu seç” yaz ya da Ayarlar > Motor > *Bilgisayarındaki sunucu* | Ollama `http://localhost:11434/v1` (`OLLAMA_ORIGINS` ile), LM Studio `http://localhost:1234/v1` ya da kendi ağındaki bir adres. İnternetteki adresler kabul edilmez. Sunucu anahtar istiyorsa yalnızca bu tarayıcıda saklanır. |
 
 Diğer ayarlar: tema ve tema rengi, yazı/arayüz boyutu, animasyonlar, ayna (RTL), sıcaklık, en uzun cevap, bağlam, ek sistem talimatı, Enter ile gönder, depolama kullanımı, kalıcı depolama (klasör seçimi / OPFS), **yedeği indir / yükle (.json)**, tüm verileri sil, cihaz tanılama.
 
 ## Stüdyolar, kaynak türleri ve pencere düzeni (v25)
 
-**Stüdyolar** (Stüdyo panelinin üstündeki şerit, hızlı menü, kenar menüsü ya da `/` aramasında “stüdyo”): yerel sunucuyla (`windows.bat` / `linux.sh` / `mac.sh`) çalışır.
+**Stüdyolar** (Stüdyo panelinin üstündeki şerit, hızlı menü, kenar menüsü ya da `/` aramasında “stüdyo”): Class sunucusuyla (`windows.bat` / `linux.sh` / `mac.sh`) çalışır.
 
 | Panel | Ne yapar | Sunucu uç noktası |
 |---|---|---|
@@ -115,7 +115,7 @@ Diğer ayarlar: tema ve tema rengi, yazı/arayüz boyutu, animasyonlar, ayna (RT
 | Modeller | Donanım, yüklü modeller (kullan/sil), öneriler, Hugging Face araması ve indirme (ilerleme, iptal), ses modelleri | `/api/llm/*`, `/api/huggingface/models`, `/api/download-progress` |
 | Sistem | Güncelleme, Hugging Face anahtarı, disk temizliği, tanılama | `/api/updater/*`, `/api/hf-token`, `/api/cleanup*`, `/api/diagnostics` |
 
-**Kaynak türleri:** `.docx .pptx .xlsx .odt .odp .ods .epub` tarayıcıda, kütüphanesiz okunur (`docs/extract.js`). Ses ve video dosyaları 16 kHz WAV'a çevrilip yerel sunucunun Whisper motoruyla yazıya dökülür. Web sayfaları adresle eklenir.
+**Kaynak türleri:** `.docx .pptx .xlsx .odt .odp .ods .epub` tarayıcıda, kütüphanesiz okunur (`docs/extract.js`). Ses ve video dosyaları 16 kHz WAV'a çevrilip Class sunucusunun Whisper motoruyla yazıya dökülür. Web sayfaları adresle eklenir.
 
 **Pencere düzeni** (geniş ekran: masaüstü, el konsolu, yatay/dikey tablet; ≥ 901 × 520 px): Kaynaklar, Sohbet, Stüdyo ve tüm stüdyo panelleri Krita'daki gibi sekmeli bölmelere dönüşür. Sekmeyi sürükleyip başka bölmeye bırak, kenara bırakarak böl, başlıktaki düğmeyle **yüzen pencere** yap ya da **büyüt**; sağ tıkla menü. Hazır **çalışma alanları**: Araştırma, Odak, Medya, Laboratuvar. Düzen yatay ve dikey yön için ayrı saklanır. Aç/kapat: Ayarlar > Görünüm, kenar menüsü > Araçlar, ⋮ menüsü ya da arama. Telefonda klasik sekmeler kalır.
 
@@ -134,6 +134,6 @@ Diğer ayarlar: tema ve tema rengi, yazı/arayüz boyutu, animasyonlar, ayna (RT
 | Belge | DOCX / PPTX / XLSX / ODT / EPUB / PDF / HTML → Markdown, TXT, HTML, yazdır (PDF olarak kaydet); istenirse kaynak olarak ekle |
 | Gizlilik | fotoğraftaki konum, çekim zamanı, cihaz bilgisini gösterir; JPG / PNG / WEBP'de yeniden kodlamadan siler |
 
-Birden çok çıktı **tek ZIP** olarak indirilebilir. **Gelişmiş** araç yerel sunucu ve bilgisayardaki **ffmpeg** ile çalışır (`winget install Gyan.FFmpeg`, `brew install ffmpeg`, `sudo apt install ffmpeg`): MP4 (H.264 / H.265), MKV, MOV, WEBM (VP9); MP3, M4A, FLAC, OPUS, WAV; kalite, çözünürlük, kare hızı, kırpma, sesi kaldırma, video meta verisini silme; ilerleme ve iptal. Uç noktalar: `GET /api/convert/status`, `GET /api/convert/progress`, `POST /api/convert/media?name=&opts=` (gövde: dosya), `POST /api/convert/cancel`; çıktılar `app/convert-outputs/` içinde 24 saat tutulur. ffmpeg argümanları yalnızca izinli seçeneklerden kurulur, kabuk kullanılmaz.
+Birden çok çıktı **tek ZIP** olarak indirilebilir. **Gelişmiş** araç Class sunucusu ve bilgisayardaki **ffmpeg** ile çalışır (`winget install Gyan.FFmpeg`, `brew install ffmpeg`, `sudo apt install ffmpeg`): MP4 (H.264 / H.265), MKV, MOV, WEBM (VP9); MP3, M4A, FLAC, OPUS, WAV; kalite, çözünürlük, kare hızı, kırpma, sesi kaldırma, video meta verisini silme; ilerleme ve iptal. Uç noktalar: `GET /api/convert/status`, `GET /api/convert/progress`, `POST /api/convert/media?name=&opts=` (gövde: dosya), `POST /api/convert/cancel`; çıktılar `app/convert-outputs/` içinde 24 saat tutulur. ffmpeg argümanları yalnızca izinli seçeneklerden kurulur, kabuk kullanılmaz.
 
 **Telefonda kayan paneller** (Krita mobil tarzı, `docs/slide.js`): sohbet ana alanda kalır; **Kaynaklar** soldan, **Stüdyo** sağdan kayar (alt menü düğmesi ya da ekran kenarından kaydır; kenarına doğru kaydırınca, arka plana dokununca, Esc ya da oyun kolu B ile kapanır). Stüdyolar alttan açılan, tutamaçla yarım / tam boy yapılan sekmeli bir sayfada açılır. Ayarlar > Görünüm > *Telefonda paneller*: Kayan / Sekmeler.

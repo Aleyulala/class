@@ -184,9 +184,11 @@ test('Eklenen dosyanın metni modele gider: metin, PDF, Word; görsel ve okunama
     w.createChatCompletion = async (o) => { window.__cap.push(o.messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n')); return orig(o); };
   });
   const idle = () => page.waitForFunction(() => document.querySelector('#stop')?.hidden !== false && document.querySelector('#genBar')?.hidden !== false, null, { timeout: 120000 });
+  /* Sorunun kendi satırı ve ardındaki cevap beklenir. Satır saymak yetmiyordu: iki dosyada iki "Kaynak eklendi" satırı sorudan önce düşer; yüklü makinede
+     okuma işi bitmiş, cevap işi daha başlamamışken "boşta" sanılıyor, sıradaki soru cevap sürerken gönderilip reddediliyordu. */
   const ask = async (q) => {
     const n = (await msgs()).length; await page.fill('#q', q); await page.press('#q', 'Enter');
-    await page.waitForFunction((k) => document.querySelectorAll('#msgs > .msg').length >= k + 2, n, { timeout: 120000 });
+    await page.waitForFunction(([k, s]) => { const a = [...document.querySelectorAll('#msgs > .msg')].slice(k), i = a.findIndex((m) => m.classList.contains('me') && m.innerText.includes(s)); return i >= 0 && a.length > i + 1; }, [n, q], { timeout: 120000 });
     await idle(); await page.waitForTimeout(700); /* "Kaynak eklendi" satırı yarım saniye sonra düşer */
     return page.evaluate(() => window.__cap.splice(0));
   };

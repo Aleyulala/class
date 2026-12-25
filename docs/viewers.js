@@ -152,7 +152,7 @@ function realAudio(d, out) {
   if (!H || !X) return box;
   H.server().then(async (s) => {
     if (closed) return;
-    if (!s.ok) { box.append(el('p', { className: 'hint small', textContent: 'Gerçek insan sesiyle podcast dosyası için Class’ı yerel sunucuyla (başlatıcı) aç.' })); return; }
+    if (!s.ok) { box.append(el('p', { className: 'hint small', textContent: 'Gerçek insan sesiyle podcast dosyası için Class’ı bilgisayarında başlatıcıyla aç (Class sunucusu).' })); return; }
     let vs = []; try { vs = (await H.ttsVoices()).voices || []; } catch {}
     const opt = (sel) => vs.map((v) => el('option', { value: v.id, selected: v.id === sel, textContent: `${v.name || v.id}${v.language ? ' · ' + v.language : ''}` }));
     const [fem, mal] = H.gen.podVoices(vs);

@@ -65,9 +65,9 @@ test('foldTr: küçük harf, Türkçe karaktersiz, noktalama ve fazla boşluk yo
   assert.equal(foldTr('İÇ ÇAĞRI ÖĞÜT'), 'ic cagri ogut');
 });
 
-test('bütçe: küçük modelde küçük girdi ve kısa özet; çevrimiçi sağlayıcıda geniş', () => {
-  const s = budgets(2048), m = budgets(4096), l = budgets(8192), api = budgets(4096, true);
-  assert.ok(s.input < m.input && m.input < l.input && l.input < api.input);
+test('bütçe: küçük modelde küçük girdi ve kısa özet; bağlamı geniş sunucuda geniş', () => {
+  const s = budgets(2048), m = budgets(4096), l = budgets(8192), xl = budgets(16384);
+  assert.ok(s.input < m.input && m.input < l.input && l.input < xl.input);
   assert.ok(s.maxSummary < m.maxSummary && m.maxSummary <= l.maxSummary);
   /* girdi + istem + çıktı küçük bağlama sığmalı: karakter/3 ≈ token */
   assert.ok(s.input / 3 + 250 + s.maxOut < 2048, 'nctx 2048 taşmaz');

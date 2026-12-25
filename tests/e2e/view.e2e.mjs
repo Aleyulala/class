@@ -4,7 +4,7 @@
    Çalıştırma:  node --test tests/e2e/view.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/view.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve } from './helpers.mjs';
+import { pw, serve, guard } from './helpers.mjs';
 
 const phone = process.env.E2E_DEVICE === 'phone';
 const opt = { skip: !pw && 'playwright yok', timeout: 200000 };
@@ -13,7 +13,7 @@ const LONG = Array.from({ length: 110 }, (_, i) => `Paragraf ${i + 1}: bitkiler 
 const RICH = 'Kaynak: https://ornek.example.com/a_b_c?x=1&y=2. Ayrıca [kısa bağlantı](https://ornek.example.org/yol) var.\n\n> Not: bu bir alıntıdır.\n\n```js\nconst ad = "Ali"; // tırnak\nfunction selam() { return 42; }\n```';
 
 async function open(browser, base, { w, h, theme = 'light', zoom = 1 } = {}) {
-  const ctx = await browser.newContext({ ...(phone ? pw.devices['Pixel 7'] : {}), deviceScaleFactor: 1, viewport: { width: w || (phone ? 360 : 1280), height: h || (phone ? 640 : 800) }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const ctx = guard(await browser.newContext({ ...(phone ? pw.devices['Pixel 7'] : {}), deviceScaleFactor: 1, viewport: { width: w || (phone ? 360 : 1280), height: h || (phone ? 640 : 800) }, permissions: ['clipboard-read', 'clipboard-write'] }));
   await ctx.addInitScript(([th, z]) => {
     localStorage.setItem('defter_cookie_ok_v1', '1'); localStorage.setItem('defter-install-no', String(Date.now())); localStorage.setItem('class-setup-done', '"25"'); localStorage.setItem('defter-theme', th); if (z !== 1) localStorage.setItem('class-zoom', String(z));
     if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' } }));
@@ -23,6 +23,7 @@ async function open(browser, base, { w, h, theme = 'light', zoom = 1 } = {}) {
   const st = { text: 'Kısa cevap.', delay: 0, n: 0 };
   await ctx.route('http://localhost:11434/**', async (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: CORS });
     if (/\/models$/.test(new URL(r.request().url()).pathname)) return r.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: '{"data":[]}' });
     st.n++; const text = st.text; if (st.delay) await new Promise((x) => setTimeout(x, st.delay));
     return r.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }] }) }).catch(() => {});

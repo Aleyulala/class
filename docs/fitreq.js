@@ -1,5 +1,5 @@
 /* İsteği modelin kabul ettiği ayarlara uydurur.
-   Yeni OpenAI modelleri max_tokens yerine max_completion_tokens ister ve sıcaklık kabul etmez; bazı sağlayıcılar cevap uzunluğuna üst sınır koyar, bazıları
+   OpenAI uyumlu sunucuların bazısı max_tokens yerine max_completion_tokens ister, bazısı sıcaklık kabul etmez ya da cevap uzunluğuna üst sınır koyar, bazısı
    response_format ya da tool_choice tanımaz. Hepsi 400 / 422 ile hangi ayarı istemediğini yazar: istek ona göre düzeltilip hemen yeniden gönderilir, aynı modele
    sonraki istekler baştan düzgün gider. Mesajlara ve araç listesine dokunulmaz. */
 
@@ -14,7 +14,7 @@ export function applyFit(body, k) {
   return o;
 }
 
-/* Yalnız sağlayıcının hata cümlesi okunur: gövdedeki "code": 400 ya da istek kimliği cevap sınırı sanılmasın */
+/* Yalnız sunucunun hata cümlesi okunur: gövdedeki "code": 400 ya da istek kimliği cevap sınırı sanılmasın */
 function errText(raw) {
   const s = String(raw || ''); let j; try { j = JSON.parse(s); } catch { return s; }
   const o = Array.isArray(j) ? j[0] : j, m = o?.error?.message ?? (typeof o?.error === 'string' ? o.error : null) ?? o?.message ?? o?.detail;
@@ -32,7 +32,7 @@ export function learnFit(body, text, k = null) {
   if (sent.response_format != null && /response_format|json_(?:object|schema)|json mode/i.test(s)) return drop('response_format');
   const n = sent.max_completion_tokens ?? sent.max_tokens;
   if (n != null && /max_(?:completion_|output_|new_)?tokens|maxOutputTokens|completion tokens|output tokens/i.test(s)) {
-    /* "This model supports at most 4096 completion tokens": yazdığı sınıra iner; sayı yoksa ayar hiç gönderilmez (sağlayıcı kendi sınırını kullanır) */
+    /* "This model supports at most 4096 completion tokens": yazdığı sınıra iner; sayı yoksa ayar hiç gönderilmez (sunucu kendi sınırını kullanır) */
     const cap = limitIn(s, n);
     if (cap) { out.cap = cap; return out; }
     return drop('max_tokens');

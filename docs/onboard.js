@@ -24,13 +24,17 @@ function phraseAt(ts, phrase) {
   return false;
 }
 const ORD = ['birinci', 'ikinci', 'ucuncu', 'dorduncu', 'besinci', 'altinci', 'yedinci', 'sekizinci', 'dokuzuncu', 'onuncu'];
-/** "2", "2.", "2)", "#2", "ikinci", "ikincisi" → 2 ; başka bir şey → 0 */
-export function numberOf(text) {
+/* sıra sözcüğünün yanında yalnız seçme sözü olabilir: "ikinci olsun" numaradır; "ilk insan", "birinci Selim", "ikinciyi indirme" değildir */
+const NUM_FILL = /^(olsun|olan|olani|sec|secelim|seciyorum|secenek|secenegi|kullan|kullanalim|indir|indirelim|yukle|ac|ver|goster|baslat|model|modeli|modelini|lutfen|evet|tamam|olur|peki|hadi|bu|o|numara|numarali|siradaki)$/;
+/* "defteri" ~ "defterde", "kaynak" ~ "kaynağı"; "çağ" ~ "çağırayım" değil */
+const sameRoot = (a, b) => { let n = 0; while (n < a.length && a[n] === b[n]) n++; return n > 2 && a.length - n < 4 && b.length - n < 4; };
+/** "2", "2.", "2)", "#2", "ikinci", "ikincisi" → 2 ; başka bir şey → 0. about: sorulan soru ("Hangi defterde?" → "ikinci defter" de 2'dir) */
+export function numberOf(text, about = '') {
   const t = fold(text).replace(/^#/, '');
   if (/^\d{1,3}$/.test(t)) return +t;
-  const ts = t.split(' ');
-  if (ts.length <= 2) { for (let i = 0; i < ORD.length; i++) if (ts.some((x) => wordHit(x, ORD[i]))) return i + 1; if (ts.some((x) => wordHit(x, 'ilk'))) return 1; }
-  return 0;
+  const ts = t.split(' '); if (ts.length > 2) return 0;
+  const n = (x) => (wordHit(x, 'ilk') ? 1 : ORD.findIndex((w) => wordHit(x, w)) + 1), at = ts.findIndex((x) => n(x)); if (at < 0) return 0;
+  const by = ts[1 - at]; return !by || NUM_FILL.test(by) || toks(about).some((x) => sameRoot(x, by)) ? n(ts[at]) : 0;
 }
 
 /** Soru cümlesi mi? ("siyah delik nedir", "gemini mi chatgpt mi", "neden?") */
@@ -53,10 +57,10 @@ export const isFinish = (text) => /^(kurulumu (bitir|atla|gec|kapat)|hepsini (at
 /* Sorular: her seçeneğin değeri, düğme adı ve onu anlatan sözler */
 export const STEPS = {
   model: { title: 'Sana uygun model', options: [
-    { v: 'get', label: 'İndir ve başla', words: ['indir', 'indir ve basla', 'evet', 'tamam', 'olur', 'basla', 'baslat', 'baslayalim', 'hadi'] },
-    { v: 'pick', label: 'Başka model seç', words: ['baska', 'baska model', 'baska model sec', 'model sec', 'diger', 'diger modeller', 'modeller', 'farkli', 'farkli model'] },
+    { v: 'get', label: 'İndir ve başla', words: ['indir', 'indir ve basla', 'evet', 'tamam', 'olur', 'basla', 'baslat', 'baslayalim', 'hadi', 'ok', 'okey', 'tamamdir', 'yukle', 'indirelim', 'onayla', 'onayliyorum'] },
+    { v: 'pick', label: 'Başka model seç', words: ['baska', 'baska model', 'baska model sec', 'model sec', 'model indir', 'diger', 'diger modeller', 'modeller', 'farkli', 'farkli model'] },
     { v: 'server', label: 'Bilgisayarımdaki Ollama / LM Studio', words: ['ollama', 'lm studio', 'lmstudio', 'sunucu', 'sunucum', 'yerel sunucu', 'bilgisayarimdaki', 'bilgisayarimda', 'bilgisayarimdaki sunucu', 'bilgisayarimdaki model'] },
-    { v: 'later', label: 'Şimdi değil', words: ['hayir', 'simdi degil', 'sonra', 'daha sonra', 'istemiyorum', 'gerek yok', 'yok', 'bos ver', 'bosver', 'vazgec', 'indirme'] },
+    { v: 'later', label: 'Şimdi değil', words: ['hayir', 'simdi degil', 'sonra', 'daha sonra', 'istemiyorum', 'gerek yok', 'yok', 'bos ver', 'bosver', 'vazgec', 'indirme', 'olmaz', 'simdi olmaz', 'sonra indir', 'sonra indirelim', 'sonra yukle', 'yukleme'] },
   ] },
   install: { title: 'Uygulama', options: [
     { v: 'yes', label: 'Kur', words: ['kur', 'kuralim', 'kurulsun', 'yukle', 'evet', 'olur', 'tamam', 'ekle', 'ana ekrana ekle', 'uygulama olarak kur'] },
@@ -68,7 +72,7 @@ export const STEPS = {
 export function matchOption(step, text) {
   const S = typeof step === 'string' ? STEPS[step] : step; if (!S) return null;
   const n = numberOf(text), ts = toks(text);
-  if (n && onlyFill(ts, [...ORD, 'ilk'])) return S.options[n - 1] ? { ...S.options[n - 1], how: 'number' } : null; /* "ilk insan", "ikinci Abdülhamid" numara değil */
+  if (n) return S.options[n - 1] ? { ...S.options[n - 1], how: 'number' } : null;
   if (!ts.length || ts.length > 8 || isQuestion(text)) return null;
   /* her seçenek için en uzun eşleşen ifade; en uzun ifadeyi tek seçenek taşıyorsa o kazanır */
   const hits = S.options.map((o) => ({ o, len: Math.max(0, ...o.words.filter((w) => phraseAt(ts, w)).map((w) => toks(w).length)) })).filter((h) => h.len > 0);

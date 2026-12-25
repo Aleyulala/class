@@ -135,5 +135,5 @@ test('gecikme ipucu ve zaman aşımı: yalnız işe yarayan adımlar; "sohbeti s
     assert.doesNotMatch(t, /sıkıştır/);
   assert.match(hintText('wllama'), /Durdur/); assert.match(hintText('wllama'), /Tümünü seç/);
   const tl = timeoutText({ kind: 'wllama', secs: 300, got: false });
-  assert.match(tl, /Daha kısa bir soru dene/); assert.match(tl, /çevrimiçi bir modeli seç/);
+  assert.match(tl, /Daha kısa bir soru dene/); assert.match(tl, /Ollama \/ LM Studio daha hızlı olabilir/);
 });

@@ -1,11 +1,12 @@
 /* GodMode (smol-ai/godmode fikri): aynı soru bağlı bütün modellere gider, yanıtlar sohbette yan yana durur.
    Model seçim ekranında yer almaz ve kalıcı bir "motor" değildir: yalnız yazıyla çalışır (chatcmd.js godmodeIntent):
-     "godmode: soru" · "tüm modellere sor: soru" · "godmode aç" / "godmode kapat" · "godmode modelleri: gemini, groq, yerel".
+     "godmode: soru" · "tüm modellere sor: soru" · "godmode aç" / "godmode kapat" · "godmode modelleri: ollama, yerel".
    Sahte (mock) yanıt üretmez. Katılanlar yalnız gerçekten bağlı olanlardır:
      1) açık model (tarayıcıdaki GGUF, Class sunucusu ya da bilgisayarındaki Ollama / LM Studio),
-     2) Class sunucusunun (serve.cjs) ağ geçidindeki yerel sunucular (Ollama, Colibri). Ağ geçidinin çevrimiçi sağlayıcıları alınmaz. */
+     2) Class sunucusunun (serve.cjs) ağ geçidindeki yerel sunucular (Ollama, Colibri). Ağ geçidinin internetteki servisleri alınmaz. */
 import { serverId, serverName, plainModel } from './providers.js';
 import { explainError } from './errtext.js';
+import { modelFetch, cloudModel, mustLocal } from './localonly.js';
 
 const el = (t, p = {}, ...k) => {
   const e = document.createElement(t);
@@ -43,7 +44,7 @@ async function probeGateway({ force = false } = {}) {
     const data = res.ok && /json/i.test(res.headers.get('content-type') || '') ? await res.json() : null;
     if (data?.ok && Array.isArray(data.providers)) {
       Object.assign(g, { online: true, probed: true, at: Date.now(),
-        providers: data.providers.filter((p) => GW_LOCAL.includes(p?.id) && p.tier === 'local-server').map((p) => ({ id: String(p.id), label: String(p.label || p.id), model: String(p.defaultModel || ''), configured: !!p.configured })) });
+        providers: data.providers.filter((p) => GW_LOCAL.includes(p?.id) && p.tier === 'local-server' && !cloudModel(p.defaultModel)).map((p) => ({ id: String(p.id), label: String(p.label || p.id), model: String(p.defaultModel || ''), configured: !!p.configured })) });
       return true;
     }
   } catch {}
@@ -83,11 +84,12 @@ async function queryOne(tg, question, { history = [], context = '', signal } = {
   const messages = [{ role: 'system', content: sys }, ...history, { role: 'user', content: question }];
   try {
     if (tg.kind === 'gateway') {
-      const res = await fetch('/api/godmode/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
-        body: JSON.stringify({ provider: tg.provider, model: tg.model, workflow: 'chat', systemPrompt: sys, messages: [...history, { role: 'user', content: question }] }) });
+      if (!GW_LOCAL.includes(tg.provider)) mustLocal('cloud:' + tg.provider);
+      const res = await modelFetch('/api/godmode/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+        body: JSON.stringify({ provider: tg.provider, model: tg.model, workflow: 'chat', systemPrompt: sys, messages: [...history, { role: 'user', content: question }] }) }, tg.model);
       const data = await res.json().catch(() => null);
       if (!data) return { status: 'error', code: 'GATEWAY_OFFLINE', message: `Sunucu JSON yerine başka bir yanıt döndü (HTTP ${res.status}).`, latencyMs: ms() };
-      if (!res.ok || !data?.ok) return { status: data?.code === 'QUOTA_EXCEEDED' || res.status === 429 ? 'quota' : 'error', code: data?.code || `HTTP_${res.status}`, message: data?.message || `Sunucu yanıt vermedi (HTTP ${res.status}).`, latencyMs: ms() };
+      if (!res.ok || !data?.ok) return { status: 'error', code: data?.code || `HTTP_${res.status}`, message: data?.message || `Sunucu yanıt vermedi (HTTP ${res.status}).`, latencyMs: ms() };
       return { status: 'success', text: String(data.text || '').trim() || '(Boş yanıt)', model: data.model || tg.model, latencyMs: ms() };
     }
     const complete = window.defterApp?.completeWith;
@@ -97,15 +99,14 @@ async function queryOne(tg, question, { history = [], context = '', signal } = {
   } catch (e) {
     if (e?.name === 'AbortError' || signal?.aborted) return { status: 'error', code: 'ABORTED', message: 'Durduruldu.', latencyMs: ms() };
     const st = Number(e?.status) || 0;
-    if (tg.kind === 'gateway' && !st) return { status: 'error', code: 'GATEWAY_OFFLINE', message: String(e?.message || e), latencyMs: ms() };
-    return { status: st === 429 ? 'quota' : 'error', code: st ? `HTTP_${st}` : 'ERR', message: String(e?.message || e), latencyMs: ms(), ...(e?.fallback ? { fallback: e.fallback } : {}) };
+    return { status: 'error', code: st ? `HTTP_${st}` : e?.code || (tg.kind === 'gateway' ? 'GATEWAY_OFFLINE' : 'ERR'), message: String(e?.message || e), latencyMs: ms() };
   }
 }
 
 /** Soruyu hedeflere paralel sorar; her yanıt geldikçe onUpdate(panes) çağrılır. Tarayıcıdaki GGUF aynı anda tek iş yapabildiği için sona bırakılır. */
 async function runChatTurn(question, { history = [], context = '', signal, onUpdate, list } = {}) {
   const tgs = list || targets();
-  const panes = tgs.map((t, i) => ({ id: 'p' + (i + 1), target: t.id, provider: t.provider || t.id, providerLabel: t.label, model: t.model, status: 'loading', text: '', latencyMs: 0 }));
+  const panes = tgs.map((t, i) => ({ id: 'p' + (i + 1), target: t.id, via: t.kind === 'gateway' ? 'gateway' : window.defterApp?.engine?.kind || '', provider: t.provider || t.id, providerLabel: t.label, model: t.model, status: 'loading', text: '', latencyMs: 0 }));
   const push = () => onUpdate?.(panes.map((x) => ({ ...x })));
   push();
   const run = async (i) => { const r = await queryOne(tgs[i], question, { history, context, signal }); Object.assign(panes[i], r, { model: r.model || panes[i].model }); push(); };
@@ -118,8 +119,8 @@ async function runChatTurn(question, { history = [], context = '', signal, onUpd
 /* hata kutusu: ham kod / İngilizce mesaj yerine ne olduğu ve ne yapılacağı (errtext.js); ham mesaj katlı ayrıntıda */
 function paneError(r) {
   const st = Number(String(r.code || '').match(/^HTTP_(\d+)$/)?.[1]) || 0;
-  return explainError({ status: st, code: r.code, message: r.message, name: r.code === 'ABORTED' ? 'AbortError' : '' },
-    { provider: r.provider, who: r.providerLabel || nameOf(r.provider), model: r.model, fallback: r.fallback, base: r.base, godmode: true });
+  return explainError({ status: st, code: r.code === 'ERR' ? '' : r.code, message: r.message },
+    { kind: r.via, provider: r.provider, who: r.providerLabel || nameOf(r.provider), model: r.model, key: window.defterApp?.CFG?.api?.key, godmode: true });
 }
 
 async function speakText(text) {
@@ -150,7 +151,7 @@ function renderChatMessage(m, { md, saveNote, toast } = {}) {
     else if (r.status === 'success') { const w = el('div', { className: 'gmPaneMd' }); if (typeof md === 'function') w.innerHTML = md(r.text); else w.textContent = r.text; body.append(w); }
     else {
       const x = paneError(r);
-      body.append(el('div', { className: 'gmPaneAlert ' + (x.kind === 'quota' ? 'quota' : 'err'), role: 'alert' },
+      body.append(el('div', { className: 'gmPaneAlert', role: 'alert' },
         el('b', { textContent: x.title }), x.fix ? el('p', { textContent: x.fix }) : null,
         x.detail ? el('details', { className: 'mErrDet' }, el('summary', { textContent: 'Teknik ayrıntı' }), el('p', { textContent: x.detail })) : null));
     }
@@ -176,13 +177,13 @@ function renderChatMessage(m, { md, saveNote, toast } = {}) {
 
 /** "godmode" yazınca gösterilen durum metni (markdown) */
 function statusText({ on = false } = {}) {
-  const all = available(); const now = targets(); const g = state.gateway;
-  const line = (x) => `- **${x.label}**${x.model ? ` · \`${x.model}\`` : ''}${now.includes(x) ? '' : ' · _bu soruda yok_'}`;
+  const all = available(); const now = new Set(targets().map((x) => x.id)); const g = state.gateway;
+  const line = (x) => `- **${x.label}**${x.model ? ` · \`${x.model}\`` : ''}${now.has(x.id) ? '' : x.optIn ? ' · _adını yazarsan katılır_' : ' · _bu soruda yok_'}`;
   return [
     `**GodMode** aynı soruyu bağlı bütün modellere sorar, yanıtları yan yana gösterir. Şu an: **${on ? 'açık' : 'kapalı'}**${state.sel.length ? ` · seçim: ${state.sel.map(nameOf).join(', ')}` : ' · seçim: bağlı olanların hepsi'}.`,
-    all.length ? `**Bağlı modeller (${now.length} tanesi katılır):**\n${all.map(line).join('\n')}` : '**Bağlı model yok.** “model seç” yazıp bir model seç.',
-    now.length === 1 ? '_Karşılaştırma için en az iki yerel model gerekir (ör. bilgisayarındaki Class sunucusu ve Ollama)._' : '',
-    `Yerel sunucudaki GodMode ağ geçidi: ${g.online ? `bağlı` : 'bağlı değil'}.`,
+    all.length ? `**Bağlı modeller (${now.size} tanesi katılır):**\n${all.map(line).join('\n')}` : '**Bağlı model yok.** “model seç” yazıp bir model seç.',
+    now.size === 1 ? '_Karşılaştırma için ikinci bir yerel model gerekir (ör. Class sunucusu açıkken bilgisayarındaki Ollama)._' : '',
+    `Class sunucusu: ${g.online ? 'açık' : 'kapalı'}.`,
     '**Nasıl kullanılır:** “godmode: soru” ya da “tüm modellere sor: soru” · “godmode aç” (sonraki mesajların hepsi) · “godmode kapat” · “godmode modelleri: yerel, ollama” · “godmode modelleri: hepsi”.',
   ].filter(Boolean).join('\n\n');
 }

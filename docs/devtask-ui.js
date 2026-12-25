@@ -33,12 +33,11 @@ const MAX_ROUNDS = 3;
 function modelInfo() {
   const app = A(); const e = app?.engine || { kind: 'none' }; const C = app?.CFG || { api: {} };
   const host = (() => { try { return new URL(C.api.base).host; } catch { return ''; } })();
-  const id = e.kind === 'openai' ? (C.api.model || 'API modeli') : plainModel(e.label) || e.kind;
+  const id = e.kind === 'openai' ? (C.api.model || serverName(C.api)) : plainModel(e.label) || e.kind;
   const conn = { openai: `${serverName(C.api)} · ${host}`, server: 'Class sunucusu (llama-server)', wllama: 'Tarayıcıda (wllama, WebAssembly)', demo: 'Demo (model yok)', none: 'Model seçilmedi' }[e.kind] || e.kind;
-  const local = !['none', 'demo'].includes(e.kind); /* Class yalnız yerel modele bağlanır */
   const rv = cfg().reviewer.trim();
   const reviewer = e.kind === 'openai' && rv ? rv : `${id} (ayrı bağlam)`;
-  return { kind: e.kind, id, conn, local, implementer: id, reviewer, reviewerModel: e.kind === 'openai' ? rv : '', usable: !['none', 'demo'].includes(e.kind), key: `${e.kind}:${id}` };
+  return { kind: e.kind, id, conn, implementer: id, reviewer, reviewerModel: e.kind === 'openai' ? rv : '', usable: !['none', 'demo'].includes(e.kind), key: `${e.kind}:${id}` };
 }
 const verified = (key) => lsGet(VERK, {})[key] || null;
 async function testConnection(btn, after) {
@@ -188,8 +187,8 @@ function header() {
   return el('section', { className: 'stCard tkHead' },
     el('h3', { className: 'stH', text: 'Model ve çalışma alanı' }),
     el('div', { className: 'stRow stCol' },
-      el('div', { className: 'tkKV' }, el('span', { text: 'Uygulayıcı' }), el('b', { text: m.usable ? m.implementer : 'Model seçilmedi' }), el('small', { text: m.conn + (m.usable ? (m.local ? ' · yerel' : ' · uzak') : '') })),
-      el('div', { className: 'tkKV' }, el('span', { text: 'İnceleyici' }), el('b', { text: m.usable ? m.reviewer : '—' }), el('small', { text: m.kind === 'openai' ? 'Aynı sağlayıcıdan başka bir model adı yazabilirsin.' : 'Bu motorda tek model var; inceleme ayrı, temiz bağlamla yapılır.' })),
+      el('div', { className: 'tkKV' }, el('span', { text: 'Uygulayıcı' }), el('b', { text: m.usable ? m.implementer : 'Model seçilmedi' }), el('small', { text: m.conn })),
+      el('div', { className: 'tkKV' }, el('span', { text: 'İnceleyici' }), el('b', { text: m.usable ? m.reviewer : '—' }), el('small', { text: m.kind === 'openai' ? 'Aynı sunucudaki başka bir modelin adını yazabilirsin.' : 'Bu motorda tek model var; inceleme ayrı, temiz bağlamla yapılır.' })),
       m.kind === 'openai' ? rvIn : null,
       el('div', { className: 'tkCaps' },
         cap('Metin üretimi', v ? 'ok' : 'unk', v ? `Doğrulandı: ${fmtTime(v.text)} · ${v.ms} ms` : 'Bağlantı testi yapılmadı'),
@@ -199,7 +198,7 @@ function header() {
         cap('Canlı ses', 'no', 'Bu sürümde yok: gerçek zamanlı çift yönlü ses ayrı bir yetenek alanı olarak planlandı')),
       el('div', { className: 'stBtns' }, btn('Bağlantıyı test et', (e) => testConnection(e.currentTarget, render), '', { disabled: !m.usable }), btn('Model seç', () => { S.d.close(); window.defterSettings?.open ? window.defterSettings.open('engine') : A().openModel?.(); }))),
     el('div', { className: 'stRow stCol' },
-      el('div', { className: 'tkKV' }, el('span', { text: 'Çalışma alanı' }), el('b', { text: ws ? ws.label : 'Hazırlanıyor…' }), el('small', { text: ws?.kind === 'server' ? `${S.files.length} dosya · testler bu bilgisayarda kullanıcının komutuyla çalışır` : isLocalHost() ? 'Yerel depo bağlamak için git deposunun tam yolunu yaz.' : 'Yerel sunucu yok (GitHub Pages / telefon): defterin kaynak dosyaları kullanılır, testler çalıştırılamaz.' })),
+      el('div', { className: 'tkKV' }, el('span', { text: 'Çalışma alanı' }), el('b', { text: ws ? ws.label : 'Hazırlanıyor…' }), el('small', { text: ws?.kind === 'server' ? `${S.files.length} dosya · testler bu bilgisayarda kullanıcının komutuyla çalışır` : isLocalHost() ? 'Yerel depo bağlamak için git deposunun tam yolunu yaz.' : 'Class sunucusu yok (GitHub Pages / telefon): defterin kaynak dosyaları kullanılır, testler çalıştırılamaz.' })),
       isLocalHost() ? el('div', { className: 'tkInl' }, rootIn, btn('Depo bağla', connect, 'primary')) : null));
 }
 
@@ -233,7 +232,7 @@ function form() {
   const test = el('input', { className: 'stIn', name: 'test', placeholder: ws?.kind === 'server' ? 'Test komutu (ör. npm test)' : 'Bu çalışma alanında test çalıştırılamaz', value: c.testCommand, disabled: ws?.kind !== 'server', 'aria-label': 'Test komutu' });
   const auto = el('input', { type: 'checkbox', name: 'auto', checked: c.autoFix !== false });
   const mi = modelInfo();
-  const cmp = el('input', { className: 'stIn', name: 'compare', placeholder: mi.kind === 'openai' ? 'İkinci model adı (boş = karşılaştırma yok)' : 'Bu motorda tek model var; karşılaştırma için API motoru gerekir', value: mi.kind === 'openai' ? c.compare : '', disabled: mi.kind !== 'openai', 'aria-label': 'Karşılaştırma modeli' });
+  const cmp = el('input', { className: 'stIn', name: 'compare', placeholder: mi.kind === 'openai' ? 'İkinci model adı (boş = karşılaştırma yok)' : 'Burada tek model var; karşılaştırma için Ollama ya da LM Studio’ya bağlan', value: mi.kind === 'openai' ? c.compare : '', disabled: mi.kind !== 'openai', 'aria-label': 'Karşılaştırma modeli' });
   f.append(
     el('label', { className: 'tkL' }, el('span', { text: 'Başlık' }), el('input', { className: 'stIn', name: 'title', maxlength: '120', placeholder: 'Kısa başlık (isteğe bağlı)' })),
     el('label', { className: 'tkL' }, el('span', { text: 'Görev' }), el('textarea', { className: 'stIn', name: 'desc', rows: '4', required: true, placeholder: 'Ne yapılacak? Bağlam, beklenen davranış, sınırlar…' })),

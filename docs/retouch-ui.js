@@ -106,7 +106,7 @@ export async function openRetouch(file, req = {}, { signal, server } = {}) {
   const txtRow = el('div', { className: 'rtTxtRow' }, txt);
   const expSeg = el('div', { className: 'stSeg rtExp' });
   const applyB = el('button', { type: 'button', className: 'btn primary', textContent: 'Uygula' });
-  const modelB = server ? el('button', { type: 'button', className: 'btn', textContent: 'Görsel modeliyle', title: 'Aynı maskeyi yerel sunucudaki görsel modeline gönderir' }) : null;
+  const modelB = server ? el('button', { type: 'button', className: 'btn', textContent: 'Görsel modeliyle', title: 'Aynı maskeyi Class sunucusundaki görsel modeline gönderir' }) : null;
   const sendB = el('button', { type: 'button', className: 'btn primary', textContent: 'Sohbete gönder', hidden: true });
   const moreB = el('button', { type: 'button', className: 'btn', textContent: 'Üstüne devam et', hidden: true });
   const resetB = el('button', { type: 'button', className: 'btn', textContent: 'Baştan', hidden: true });

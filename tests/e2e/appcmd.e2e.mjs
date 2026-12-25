@@ -1,7 +1,7 @@
 /* Her şey sohbetten (v2.1.31): defter, kaynak, not, sohbet ve görünüm işleri yazıyla.
    "Biyoloji defterini aç", "defterin adını … yap", "defteri sil" (sohbette onay kartı), "yalnız Hücre kaynağını kullan",
    "Fotosentez kaynağını kaldır" + "geri al", "son notu sil", "sohbeti indir", "sohbette … ara", "yazıları büyüt", "tema rengini mavi yap"…
-   Ağa çıkılmaz: model taklit edilir (Gemini adresi yerel cevapla doldurulur; sahte cevap yalnız testte görünür).
+   Ağa çıkılmaz: model taklit edilir (bilgisayardaki Ollama adresi yerel cevapla doldurulur; sahte cevap yalnız testte görünür).
    Çalıştırma:  node --test tests/e2e/appcmd.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/appcmd.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';

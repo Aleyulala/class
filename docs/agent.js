@@ -1,13 +1,14 @@
-/* Class tek sohbet asistanı (Gemini / Google AI Studio gibi):
+/* Class tek sohbet asistanı:
    Kullanıcı tek bir sohbette yazar; TEK bir model cevap verir ve gerektiğinde araçları (stüdyolar, kaynaklar,
    web, notlar) kendisi, SIRAYLA çağırır. Her adımın sonucu (görsel, ses, video, quiz, web sonuçları…) aynı
    sohbette görünür. Aynı anda birden çok modele mesaj gönderilmez; bir mesajda en fazla MAX_STEPS araç adımı.
-   - API modelleri (Gemini, OpenAI, OpenRouter, Groq, Ollama, LM Studio…): OpenAI uyumlu "tools" ile.
-     Sağlayıcı araçları desteklemezse kendiliğinden metin protokolüne geçer.
-   - Çevrimdışı (yerel sunucu, tarayıcıdaki model): metin protokolü — model "ARAÇ {…}" satırıyla araç ister. */
+   - Bilgisayardaki sunucu (Ollama, LM Studio…): OpenAI uyumlu "tools" ile.
+     Model araç çağırmayı desteklemezse kendiliğinden metin protokolüne geçer.
+   - Class sunucusu ve tarayıcıdaki model: metin protokolü — model "ARAÇ {…}" satırıyla araç ister. */
 
 import { cloudErrorMessage } from './providers.js';
-import { modelFetch } from './localonly.js';
+import { hide } from './errtext.js';
+import { modelFetch, learnRemote } from './localonly.js';
 import { sendFit } from './fitreq.js';
 import { reasoningOf, thinkSplitter, stripThink, dropThinkHead } from './thinkstream.js';
 import { promptProfile, foldTr } from './compact.js';
@@ -20,15 +21,15 @@ export function streamFault(j) {
   const x = Array.isArray(j) ? j[0] : j, e = x?.error; if (!e) return null;
   const o = typeof e === 'object' ? e : {}, n = Number(o.code ?? o.status_code);
   const code = [o.status, o.type, o.code].find((c) => typeof c === 'string' && c && !/^\d+$/.test(c)) || '';
-  const msg = typeof e === 'string' ? e : o.message || x.message || code || 'Sağlayıcı hata bildirdi';
+  const msg = typeof e === 'string' ? e : o.message || x.message || code || 'Sunucu hata bildirdi';
   return Object.assign(new Error(String(msg).slice(0, 400)), { ...(n >= 400 && n < 600 ? { status: n } : {}), ...(code ? { code } : {}) });
 }
 /** Akış, bitiş işareti (finish_reason, [DONE]) ve metin gelmeden kapandı */
 export const dropped = () => Object.assign(new Error('Bağlantı cevap bitmeden kapandı'), { code: 'NETWORK_ERROR' });
-/** Bir akış parçası cevabın bittiğini söylüyor mu? (done / stop: OpenAI biçimi dışındaki yerel sunucular) */
+/** Bir akış parçası cevabın bittiğini söylüyor mu? (done / stop: OpenAI biçimi dışındaki sunucular) */
 export const streamEnd = (j) => !!j?.choices?.[0]?.finish_reason || j?.done === true || j?.stop === true;
 /** Cevabın sonu → mesajın işaretleri ({}: tamam). Metin geldiyse hiçbir hata onu silmez, cevap yarım sayılır.
-    incomplete: 'net' bağlantı koptu ya da sağlayıcı yarıda bıraktı · 'length' uzunluk sınırı · 'stopped' durduruldu · 'empty' metin hiç gelmedi */
+    incomplete: 'net' bağlantı koptu ya da sunucu yarıda bıraktı · 'length' uzunluk sınırı · 'stopped' durduruldu · 'empty' metin hiç gelmedi */
 export function settle({ text = '', error = null, aborted = false, timedOut = false, finish = '' } = {}) {
   const has = !!String(text || '').trim();
   if (aborted && !timedOut) return { incomplete: 'stopped', ...(has ? { stopped: true } : {}) };
@@ -92,7 +93,7 @@ export function createAgent(d) {
         const cleanPrompt = str(prompt, 1000);
         await d.chatTask({
           via: 'Görsel', label: 'Görsel üretiliyor', signal: x.signal,
-          /* Görsel modeli (PC'de yerel sunucu ya da görsel destekli API) yoksa sahte görsel ÜRETİLMEZ:
+          /* Üretecek bir görsel modeli yoksa sahte görsel ÜRETİLMEZ:
              hata sohbette açıkça görünür ve modele araç hatası olarak döner. */
           run: (set, signal) => H().gen.image({ prompt: cleanPrompt }, set, signal),
         });
@@ -181,8 +182,9 @@ export function createAgent(d) {
   async function callNative(messages, tools, { signal, onToken, onThink, onFinish, onAct }) {
     const C = d.CFG; const base = C.api.base.replace(/\/+$/, '');
     const body = { model: C.api.model || undefined, messages, stream: true, temperature: C.temperature, max_tokens: outLimit(C.maxTokens, true), ...(tools.length ? { tools: tools.map(schema), tool_choice: 'auto' } : {}) };
+    await learnRemote(C.api, { signal });
     const res = await sendFit(`${base}/chat/completions|${body.model || ''}`, body, (b) => modelFetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify(b), signal }, b.model));
-    if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status }); }
+    if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(hide(cloudErrorMessage(t, res.status), C.api.key)), { status: res.status }); }
     let raw = '', usage = null, fault = null, fin = false; const calls = [];
     /* akıl yürüten modeller: düşünce ayrı alanda (reasoning_content / reasoning) ya da <think> içinde gelir; cevaba karışmaz */
     const sp = thinkSplitter();
@@ -205,7 +207,7 @@ export function createAgent(d) {
       while (!end) {
         const { done, value } = await rd.read(); buf += dec.decode(value || new Uint8Array(), { stream: !done });
         const evs = buf.split(/\r?\n\r?\n/); buf = done ? '' : evs.pop() || '';
-        if (value?.length) onAct?.(); /* sağlayıcının "hâlâ çalışıyorum" satırları (": ping") da canlılık sayılır */
+        if (value?.length) onAct?.(); /* sunucunun "hâlâ çalışıyorum" satırları (": ping") da canlılık sayılır */
         for (const ev of evs) {
           const data = ev.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n').trim();
           if (!data) continue; if (data === '[DONE]') { fin = end = true; break; }
@@ -223,7 +225,7 @@ export function createAgent(d) {
   }
   const parseArgs = (s) => { if (s && typeof s === 'object') return s; try { return JSON.parse(s || '{}') || {}; } catch { return {}; } };
 
-  /* ---------- metin protokolü (çevrimdışı lokal modeller ya da araç desteklemeyen sağlayıcılar) ---------- */
+  /* ---------- metin protokolü (Class sunucusu, tarayıcıdaki model, araç çağırmayı desteklemeyen modeller) ---------- */
   function findCall(t) {
     const s = String(t || '');
     const imgTag = /\[GORSEL_URET\s*:\s*([^\]]+)\]/i.exec(s);
@@ -287,7 +289,7 @@ export function createAgent(d) {
   }
 
   /* ---------- döngü ---------- */
-  const nativeOff = new Set(); /* araç çağırmayı desteklemeyen sağlayıcı + model */
+  const nativeOff = new Set(); /* araç çağırmayı desteklemeyen sunucu + model */
   async function run(question, { messages, cites, signal, onLive }) {
     const lite = isLite();
     const c = lite ? null : await caps(); const tools = lite ? [] : TOOLS.filter((t) => t.avail(c));

@@ -423,7 +423,7 @@ function tAudio() {
   const rate = select([['', 'Orijinal örnekleme'], ['48000', '48 kHz'], ['44100', '44.1 kHz'], ['32000', '32 kHz'], ['22050', '22 kHz'], ['16000', '16 kHz (konuşma)']]);
   const mono = check('Mono yap'), norm = check('Normalleştir (en yüksek seviyeye çek)'), rev = check('Ters çevir');
   const opts = sec('Ayarlar', el('div', { className: 'cvRow2' }, field('Başlangıç', start, 'saniye ya da dk:sn'), field('Bitiş', end)), el('div', { className: 'cvRow2' }, field('Açılış (sn)', fi), field('Kapanış (sn)', fo)), field('Ses düzeyi', gain), field('Örnekleme', rate), mono, norm, rev,
-    el('p', { className: 'hint', textContent: 'MP3, M4A, FLAC, OPUS çıktısı için PC’de “Gelişmiş” aracını kullanın (yerel sunucu + ffmpeg).' }));
+    el('p', { className: 'hint', textContent: 'MP3, M4A, FLAC, OPUS çıktısı için PC’de “Gelişmiş” aracını kullanın (Class sunucusu + ffmpeg).' }));
   return tool('Sesi kırp, aç / kapat (fade), ses düzeyini değiştir, mono yap, ters çevir ya da videodan sesi çıkar.', pick, opts, 'Dönüştür', async ({ files, st, pb, out }) => {
     for (const [i, f] of files.entries()) {
       st.set(`${i + 1}/${files.length}: ${f.name} çözülüyor…`); pb.set((i / files.length) * 100); await tick();
@@ -566,7 +566,7 @@ function tAdv() {
   const root = el('div', { className: 'cvTool' }, el('p', { className: 'muted', textContent: 'Kontrol ediliyor…' }));
   (async () => {
     let s = null; if (isLocal()) { try { const r = await fetch('/api/convert/status'); s = await r.json(); } catch {} }
-    if (!s?.ok) { root.replaceChildren(el('div', { className: 'hbNeed' }, el('b', { textContent: 'Gelişmiş dönüştürme için yerel sunucu gerekir' }), el('p', { textContent: isLocal() ? 'Sunucuya ulaşılamadı. Class’ı windows.bat / linux.sh / mac.sh ile açtığından emin ol.' : 'Bu sayfa GitHub Pages’ten açıldı. MP4 / MKV / MOV / WEBM ve MP3 / M4A / FLAC / OPUS dönüştürme bilgisayarındaki ffmpeg ile yapılır: depoyu indirip başlatıcıyla aç.' }), el('a', { className: 'btn', href: 'https://github.com/Aleyulala/Class#readme', target: '_blank', rel: 'noopener noreferrer', textContent: 'Kurulum rehberi' }))); return; }
+    if (!s?.ok) { root.replaceChildren(el('div', { className: 'hbNeed' }, el('b', { textContent: 'Gelişmiş dönüştürme için Class sunucusu gerekir' }), el('p', { textContent: isLocal() ? 'Sunucuya ulaşılamadı. Class’ı windows.bat / linux.sh / mac.sh ile açtığından emin ol.' : 'Bu sayfa GitHub Pages’ten açıldı. MP4 / MKV / MOV / WEBM ve MP3 / M4A / FLAC / OPUS dönüştürme bilgisayarındaki ffmpeg ile yapılır: depoyu indirip başlatıcıyla aç.' }), el('a', { className: 'btn', href: 'https://github.com/Aleyulala/Class#readme', target: '_blank', rel: 'noopener noreferrer', textContent: 'Kurulum rehberi' }))); return; }
     if (!s.ffmpeg) { root.replaceChildren(el('div', { className: 'hbNeed' }, el('b', { textContent: 'ffmpeg bulunamadı' }), el('p', { textContent: 'Bilgisayarına ffmpeg kur ve Class’ı yeniden başlat. Windows: “winget install Gyan.FFmpeg” · macOS: “brew install ffmpeg” · Linux: “sudo apt install ffmpeg”.' }))); return; }
     const pick = picker('video/*,audio/*,.mkv,.mov,.avi,.wmv,.flv,.ts,.m2ts,.3gp,.flac,.opus,.wma,.ogg,.m4a,.aac,.mp3,.wav', true, 'Her biçim (ffmpeg ne açıyorsa)');
     const kind = chips([['video', 'Video'], ['audio', 'Ses']], 'video');

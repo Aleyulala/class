@@ -63,8 +63,8 @@ function mount() {
   };
   async function refreshWhere() {
     try { srv = !!(await H()?.server?.())?.ok; } catch { srv = false; }
-    where.textContent = srv ? 'Web’de bulunan sayfalar; seçtiklerin okunup kaynak olur (yerel sunucu).'
-      : 'Vikipedi’de bulunan makaleler; seçtiklerin tam metniyle kaynak olur. Tüm web için bilgisayarda yerel sunucuyu başlat.';
+    where.textContent = srv ? 'Web’de bulunan sayfalar; seçtiklerin okunup kaynak olur (Class sunucusu).'
+      : 'Vikipedi’de bulunan makaleler; seçtiklerin tam metniyle kaynak olur. Tüm web için bilgisayarda Class’ı başlatıcıyla aç.';
   }
   const haveUrls = async () => { try { const d = await A().searchData(); const id = A().current()?.id; return existingUrls((d.sources || []).filter((s) => s.nbId === id)); } catch { return new Set(); } };
 

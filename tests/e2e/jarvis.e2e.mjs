@@ -21,6 +21,7 @@ test('Jarvis: plan kartı, geri al, hafıza ve modelin uygulamayı yönetmesi', 
   const bodies = [];
   await ctx.route('http://localhost:11434/**', (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: CORS });
     const b = JSON.parse(r.request().postData() || '{}'); bodies.push(b);
     const msgs = b.messages || []; const last = msgs.at(-1);
     if (last?.role === 'tool') return r.fulfill(say('Ekranı kararttım ve 2 saniye sonra su içmeni hatırlatacağım.'));

@@ -7,7 +7,7 @@
    Dış servis çağrıları (Crossref, OpenAlex, yerel sunucu) taklit edilir; testte gerçek ağa çıkılmaz. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pw, serve } from './helpers.mjs';
+import { pw, serve, guard } from './helpers.mjs';
 
 /* Crossref "work" yanıtı (NumPy makalesinin gerçek künyesi; biçim Crossref REST API belgesinden) */
 const CR = { status: 'ok', message: { DOI: '10.1038/s41586-020-2649-2', type: 'journal-article', title: ['Array programming with NumPy'], author: [{ given: 'Charles R.', family: 'Harris' }, { given: 'K. Jarrod', family: 'Millman' }, { given: 'Stéfan J.', family: 'van der Walt' }], 'container-title': ['Nature'], volume: '585', issue: '7825', page: '357-362', publisher: 'Springer Science and Business Media LLC', issued: { 'date-parts': [[2020, 9, 16]] }, abstract: '<jats:p>Array programming provides a powerful, compact and expressive syntax.</jats:p>' } };
@@ -17,7 +17,7 @@ test('Kaynak ekle: başarılı kayıt, API/veri hataları, düzenle, ara, sil, k
   const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const phone = process.env.E2E_DEVICE === 'phone';
-  const ctx = await browser.newContext({ ...(phone ? pw.devices['Pixel 7'] : { viewport: { width: 1366, height: 860 } }), permissions: ['clipboard-read', 'clipboard-write'] });
+  const ctx = guard(await browser.newContext({ ...(phone ? pw.devices['Pixel 7'] : { viewport: { width: 1366, height: 860 } }), permissions: ['clipboard-read', 'clipboard-write'] }));
   await ctx.addInitScript(() => { localStorage.setItem('defter_cookie_ok_v1', '1'); localStorage.setItem('defter-install-no', String(Date.now())); localStorage.setItem('class-setup-done', '"25"'); });
   let doiMode = 'ok';
   await ctx.route('**/api/**', (r) => r.abort());

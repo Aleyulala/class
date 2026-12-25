@@ -1,7 +1,7 @@
 /* Yarıda kalan cevap ve "Yeniden üret" (v2.1.32): bağlantı kopunca yazılan kısım silinmez; uzunluktan kesilen cevap "Yarım kaldı" diye görünür ve "Devam et"
    kaldığı yerden sürer; akışın içindeki hata kendi nedeniyle görünür; yarım, boş ya da durdurulan cevap nota yazılmaz.
    "Yeniden üret" yeni cevap gelene kadar eskisini korur, ekleri modele yeniden anlatır, "geri al" eskisini getirir.
-   Sağlayıcı bu dosyadaki gerçek HTTP sunucusudur: akışın ortasında bağlantıyı koparmak ctx.route ile yapılamaz.
+   Yerel model sunucusu bu dosyadaki gerçek HTTP sunucusudur: akışın ortasında bağlantıyı koparmak ctx.route ile yapılamaz.
    Çalıştırma:  node --test tests/e2e/half.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/half.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,6 +22,7 @@ function provider() {
     const J = { ...CORS, 'content-type': 'application/json' };
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS).end(); return; }
     if (req.url.endsWith('/models')) { res.writeHead(200, J).end('{"data":[{"id":"deneme"}]}'); return; }
+    if (req.url === '/api/tags') { res.writeHead(404, CORS).end(); return; }
     let raw = ''; for await (const c of req) raw += c;
     st.bodies.push(JSON.parse(raw || '{}'));
     const s = st.next.shift() || { text: 'Olağan cevap.' };
@@ -47,7 +48,7 @@ async function openApp(t, { agent = true } = {}) {
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const ctx = await appContext(browser, { phone });
   await ctx.addInitScript((c) => { localStorage.setItem('defter-theme', 'dark'); if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify(c)); },
-    { engine: 'openai', agent, api: { base: P.base, key: 'test-key', model: 'deneme', provider: 'openai' }, apiKeys: { openai: 'test-key' } });
+    { engine: 'openai', agent, api: { base: P.base, key: 'test-key', model: 'deneme', provider: 'other' } });
   await ctx.route((u) => u.origin === base && u.pathname.startsWith('/api/'), (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', (e) => errs.push(e.message)); page.on('dialog', (d) => d.accept());
@@ -120,9 +121,9 @@ for (const agent of [true, false]) test(`Yarım kalan cevap (${agent ? 'asistan 
     P.st.next = [{ text: 'Fotosentez, bitkilerin güneş', end: 'silent' }];
     let m = await A.ask('fotosentez nedir'); assert.match(m.text, /bitkilerin güneş/); assert.equal(m.stop, 'Yarım kaldı');
     P.st.next = [{ text: 'Solunum, hücrenin', end: 'error' }];
-    m = await A.ask('solunum nedir'); assert.match(m.text, /Solunum, hücrenin/); assert.match(m.text, /kullanım sınırı/); assert.equal(m.stop, 'Yarım kaldı'); assert.deepEqual(m.btns, ['Devam et', 'Yeniden dene']);
+    m = await A.ask('solunum nedir'); assert.match(m.text, /Solunum, hücrenin/); assert.match(m.text, /şu an meşgul/); assert.equal(m.stop, 'Yarım kaldı'); assert.deepEqual(m.btns, ['Devam et', 'Yeniden dene']);
     P.st.next = [{ end: 'error' }];
-    m = await A.ask('mayoz nedir'); assert.match(m.text, /kullanım sınırı/); assert.doesNotMatch(m.text, /boş cevap/); assert.deepEqual(m.btns, ['Yeniden dene']);
+    m = await A.ask('mayoz nedir'); assert.match(m.text, /şu an meşgul/); assert.doesNotMatch(m.text, /boş cevap/); assert.deepEqual(m.btns, ['Yeniden dene']);
     P.st.next = [{ end: 'silent' }];
     m = await A.ask('mitoz nedir'); assert.doesNotMatch(m.text, /boş cevap/); assert.deepEqual(m.btns, ['Yeniden dene']);
   });
@@ -149,7 +150,7 @@ for (const agent of [true, false]) test(`Yarım kalan cevap (${agent ? 'asistan 
   });
 
   await t.test('uzunluk sınırı: ayara dokunulmadıysa geniş, elle seçilince aynen', async () => {
-    await A.ask('kısa soru'); assert.equal(P.st.bodies.at(-1).max_tokens, 4096);
+    await A.ask('kısa soru'); assert.equal(P.st.bodies.at(-1).max_tokens, 2048);
     await A.type('cevap uzunluğu 1024'); await wait(400);
     await A.ask('kısa soru daha'); assert.equal(P.st.bodies.at(-1).max_tokens, 1024);
   });
@@ -175,12 +176,12 @@ test('Stüdyo: durdurulan, boş ve yarım cevap not olmaz; modelsiz özet nedeni
   await t.test('"özet çıkar": uzunluktan kesilen özet bitmiş gibi verilmez, nota yazılmaz; istek geniş sınırla gider', async () => {
     P.st.next = [{ text: '- Mitokondri ATP', end: 'length' }]; const n = P.st.bodies.length, k = (await A.notes()).length;
     await A.type('özet çıkar'); await A.okay(); await until(() => P.st.bodies.length > n); await wait(300); await A.idle(); await wait(500);
-    const m = await A.last(); assert.equal(m.stop, 'Yarım kaldı'); assert.match(m.text, /nota yazılmadı/); assert.equal((await A.notes()).length, k); assert.equal(P.st.bodies[n].max_tokens, 4096);
+    const m = await A.last(); assert.equal(m.stop, 'Yarım kaldı'); assert.match(m.text, /nota yazılmadı/); assert.equal((await A.notes()).length, k); assert.equal(P.st.bodies[n].max_tokens, 2048);
   });
   await t.test('"özet çıkar": model hata verirse nedeni yazar; uydurma özet çıkmaz, nota bir şey yazılmaz', async () => {
     P.st.next = [{ status: 429 }, { status: 429 }]; const n = P.st.bodies.length, k = (await A.notes()).length;
     await A.type('özet çıkar'); await A.okay(); await until(() => P.st.bodies.length > n); await wait(300); await A.idle(); await wait(500);
-    const m = await A.last(); assert.equal(m.err, true); assert.match(m.text, /kullanım sınırı doldu/); assert.ok(m.btns.includes('Yeniden dene')); assert.equal((await A.notes()).length, k);
+    const m = await A.last(); assert.equal(m.err, true); assert.match(m.text, /şu an meşgul/); assert.ok(m.btns.includes('Yeniden dene')); assert.equal((await A.notes()).length, k);
     await A.shot('ozet-modelsiz');
   });
   assert.deepEqual(A.errs, []);

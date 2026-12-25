@@ -28,14 +28,14 @@ test('cevabın sonu: metin varsa hata "yarım" sayılır, metin yoksa hata; tama
 test('akış içindeki hata iletisi nedeniyle birlikte okunur; olağan parça hata sayılmaz', () => {
   for (const j of [{ choices: [{ delta: { content: 'a' } }] }, { error: null, choices: [] }, {}, null, { error: '' }]) assert.equal(A.streamFault(j), null, JSON.stringify(j));
   const q = A.streamFault({ error: { message: 'Rate limit reached for requests', code: 429 } });
-  assert.equal(q.status, 429); assert.equal(errorKind(q), 'quota');
+  assert.equal(q.status, 429); assert.equal(errorKind(q), 'busy');
   assert.equal(errorKind(A.streamFault({ error: { code: 'server_error', message: 'Provider disconnected' }, choices: [{ delta: { content: '' }, finish_reason: 'error' }] })), 'unknown');
   assert.equal(errorKind(A.streamFault([{ error: { code: 503, message: 'The model is overloaded.', status: 'UNAVAILABLE' } }])), 'server');
   assert.match(A.streamFault({ error: 'model crashed' }).message, /model crashed/);
   assert.equal(errorKind(A.dropped()), 'network');
 });
 
-test('uzunluk sınırı: dokunulmamış ayarda sağlayıcıya göre geniş, dar kotalı sağlayıcıda ve elle seçilen değerde aynı', () => {
+test('uzunluk sınırı: dokunulmamış ayar sunucuda geniş, tarayıcıdaki modelde dar; elle seçilen değer aynı kalır', () => {
   for (const n of [0, 420, 700, undefined]) { assert.equal(A.outLimit(n, true), 2048); assert.equal(A.outLimit(n, false), 900); }
   assert.equal(A.outLimit(1024, true), 1024); assert.equal(A.outLimit(512, true), 900); assert.equal(A.outLimit(4096), 4096);
   assert.equal(A.outLimit(512, true, 0), 512); assert.equal(A.outLimit(700, false, 0), 700);

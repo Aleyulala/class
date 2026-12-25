@@ -55,7 +55,7 @@ export async function addTorrentFiles(files, { signal } = {}) {
 }
 export async function addUrl(url, { set = () => {}, signal, nbId = needNb() } = {}) {
   /* YouTube: yerel sunucu altyazıyı okur (yt-dlp kuruluysa; değilse yalnız başlık ve bunu söyler); sunucusuz eklenemez */
-  if (/youtu\.?be/i.test(url) && !(await H()?.server?.())?.ok) throw new Error('YouTube bağlantısı için Class’ın yerel sunucusu gerekir (videonun altyazısını o okur). Ya da videonun sesini dosya olarak ekle (yazıya dökülür).');
+  if (/youtu\.?be/i.test(url) && !(await H()?.server?.())?.ok) throw new Error('YouTube bağlantısı için Class sunucusu gerekir (videonun altyazısını o okur). Ya da videonun sesini dosya olarak ekle (yazıya dökülür).');
   const G = H()?.gen; if (!G?.page) throw new Error('Web aracı yüklenemedi; sayfayı yenileyip yeniden dene.');
   set('Sayfa okunuyor…');
   const pg = await G.page(url, { signal });

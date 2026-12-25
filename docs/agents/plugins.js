@@ -32,7 +32,7 @@ export const BUILTIN_PLUGINS = [
   {
     id: 'image.generate',
     name: 'Görsel ajanı',
-    description: 'İstemden görsel üretir: yerel sunucu (Stable Diffusion ya da sunucunun .env’deki bulut sağlayıcısı) veya Ayarlar’daki API görsel modeli. Sağlayıcı yoksa sahte görsel üretmez, ne gerektiğini söyler; yalnız açıkça poster istenirse çevrimdışı SVG poster yapar.',
+    description: 'İstemden görsel üretir: Class sunucusundaki model (Stable Diffusion), WebGPU’lu tarayıcının kendisi (Janus-Pro) ya da bağlı sunucunun görsel modeli. Hiçbiri yoksa sahte görsel üretmez, ne gerektiğini söyler; yalnız açıkça poster istenirse çevrimdışı SVG poster yapar.',
     icon: 'GR',
     tags: ['görsel', 'çizim', 'image'],
     triggers: { intent: 'image', any: ['görsel üret', 'resim çiz', 'bir resim oluştur', 'görsel oluştur', 'poster hazırla'], rx: [/(.{3,}?)\s+(?:resmi?|görseli?|fotoğrafı?|çizimi?|posteri?)\s+(?:çiz|oluştur|üret|yap|hazırla)\s*[.!]*$/i, /^(.{3,}?)\s+çiz\s*[.!]*$/i] },
@@ -72,7 +72,7 @@ export const BUILTIN_PLUGINS = [
   {
     id: 'video.generate',
     name: 'Video ajanı',
-    description: 'Sohbette "… videosu oluştur" dendiğinde istemi hazırlar ve Video stüdyosunu (yerel sunucudaki video modeli) çalıştırır; video sohbette oynatıcıyla görünür.',
+    description: 'Sohbette "… videosu oluştur" dendiğinde istemi hazırlar ve Video stüdyosunu (Class sunucusundaki video modeli) çalıştırır; video sohbette oynatıcıyla görünür.',
     icon: 'VD',
     tags: ['video', 'animasyon'],
     triggers: { intent: 'video', any: ['video oluştur', 'video üret', 'video yap', 'video çek', 'videosu oluştur', 'videosunu oluştur', 'videosu yap', 'animasyon yap', 'animasyon oluştur'], rx: [/(?:^|\s)(?:video|animasyon|klip)\s+(?:oluştur|üret|yap|çek|hazırla)/i, /(.{2,}?)\s+(?:videosu(?:nu)?|animasyonu(?:nu)?|klibi(?:ni)?)\s+(?:oluştur|üret|yap|çek|hazırla)/i] },
@@ -89,7 +89,7 @@ export const BUILTIN_PLUGINS = [
   {
     id: 'music.generate',
     name: 'Müzik ajanı',
-    description: 'Sohbette "… müziği yap" dendiğinde istemi hazırlar ve Müzik stüdyosunu (yerel sunucu) çalıştırır; ses sohbette oynatıcıyla görünür.',
+    description: 'Sohbette "… müziği yap" dendiğinde istemi hazırlar ve Müzik stüdyosunu (Class sunucusu) çalıştırır; ses sohbette oynatıcıyla görünür.',
     icon: 'MZ',
     tags: ['müzik', 'ses efekti'],
     triggers: { any: ['müzik yap', 'müzik oluştur', 'müzik üret', 'şarkı yap', 'şarkı oluştur', 'melodi yap', 'beste yap', 'müziği oluştur', 'ses efekti yap'], rx: [/(?:^|\s)(?:müzik|şarkı|melodi|beste)\s+(?:oluştur|üret|yap|bestele|hazırla)/i, /(.{2,}?)\s+(?:müziği(?:ni)?|şarkısı(?:nı)?|melodisi(?:ni)?|bestesi(?:ni)?)\s+(?:oluştur|üret|yap|bestele|hazırla)/i] },
@@ -106,7 +106,7 @@ export const BUILTIN_PLUGINS = [
   {
     id: 'file.convert',
     name: 'Dosya dönüştürme ajanı',
-    description: 'Eklenen dosyayı tarayıcıda dönüştürür: CSV↔JSON, JSON→Markdown, HTML→metin, metin→HTML, görsel biçimleri. Ses/video için yerel sunucuyu kullanır.',
+    description: 'Eklenen dosyayı tarayıcıda dönüştürür: CSV↔JSON, JSON→Markdown, HTML→metin, metin→HTML, görsel biçimleri. Ses/video için Class sunucusunu kullanır.',
     icon: 'DÖ',
     tags: ['dosya', 'dönüştür', 'convert', 'offline'],
     triggers: { any: ['dosya dönüştür', 'çevir', 'biçim değiştir', 'format değiştir', 'convert'], rx: [/(?:dosya|bu|şunu)\s+(?:dönüştür|çevir)\s*[.!]*$/i, /(.+)\s+(?:json|csv|md|txt|html)\s*(?:yap|çevir|dönüştür)\s*[.!]*$/i], files: ['*'] },
@@ -120,7 +120,7 @@ export const BUILTIN_PLUGINS = [
   {
     id: 'web.research',
     name: 'Web araştırma ajanı',
-    description: 'Web’de arar (yerel sunucu yoksa tarayıcıdan Vikipedi’de), sohbette kaynaklı cevap yazar; kaynaklar tek dokunuşla deftere eklenir.',
+    description: 'Web’de arar (Class sunucusu yoksa tarayıcıdan Vikipedi’de), sohbette kaynaklı cevap yazar; kaynaklar tek dokunuşla deftere eklenir.',
     icon: 'WB',
     tags: ['web', 'araştırma', 'arama'],
     triggers: { any: ['web’de ara', 'webde ara', 'internette ara', 'araştır'], rx: [/^(?:web(?:'?de|’?de)|internette|google'?da)\s+(.{2,}?)\s+(?:ara|araştır)\s*[.!]*$/i] },

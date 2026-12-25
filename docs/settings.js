@@ -30,8 +30,8 @@ async function restoreEngine() {
 }
 
 /* ---------- Kurulum (ilk açılış) ----------
-   Sorular sohbette sorulur ve yazıyla cevaplanır (app.js → startOnboarding).
-   "Kurulumu yeniden başlat" soruları baştan sorar (açık defterde, yoksa son defterde). */
+   Tek kart sohbette açılır: "Sana uygun model" (app.js → startOnboarding).
+   "Kurulumu yeniden başlat" aynı kartı yeniden gösterir (açık defterde, yoksa son defterde). */
 function openSetup() { return A().onboard?.start({ again: true }); }
 
 /* ---------- başlangıç ---------- */

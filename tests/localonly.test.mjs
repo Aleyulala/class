@@ -1,7 +1,7 @@
 /* Class yalnız yerel modelle çalışır: adres kuralı, istek kapısı ve kayıtlı ayarların yerele çevrilmesi (docs/localonly.js) */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { localAddress, cloudModel, modelFetch, ownServerLocal, localModels, localizeCfg } from '../docs/localonly.js';
+import { localAddress, cloudModel, modelFetch, mustLocal, learnRemote, ownServerLocal, localModels, localizeCfg } from '../docs/localonly.js';
 
 test('yerel adres: bu cihaz ve kendi ağın', () => {
   for (const u of ['http://localhost:11434/v1', 'http://localhost', 'https://localhost:8443/v1', 'http://LOCALHOST:1234/v1', 'http://localhost.:1234', 'http://kod.localhost:3000',
@@ -43,8 +43,22 @@ test('modelFetch: internetteki adrese ve internette çalışan modele hiç istek
     const { calls, out } = await withFetch(() => new Response('{}'), PAGE, () => modelFetch(u, { method: 'POST' }, m));
     assert.equal(calls.length, 0, u + m); assert.equal(out.e?.code, 'NOT_LOCAL'); assert.match(out.e.message, /yalnız yerel modelle/);
   }
+  for (const m of ['cloud:minimax-hailuo-02', 'cloud:groq']) assert.throws(() => mustLocal(m), { code: 'NOT_LOCAL' }, m + ': stüdyo ve GodMode da aynı kapıdan geçer'); assert.doesNotThrow(() => mustLocal('wan2.1'));
   const ok = await withFetch(() => new Response('{"a":1}'), PAGE, () => modelFetch('http://localhost:11434/v1/models', { headers: { a: 'b' } }));
   assert.equal(ok.calls.length, 1); assert.equal(ok.calls[0][1].redirect, 'error', 'yerel sunucu isteği dışarı yönlendiremez'); assert.equal(ok.calls[0][1].headers.a, 'b');
+});
+
+test('Ollama’nın adı değiştirilmiş internet modeli: /api/tags bir kez sorulur; o modele istek gitmez, listede yoktur', async () => {
+  const api = { base: 'http://192.168.1.9:11434/v1/', key: '', model: 'asistanim', provider: 'ollama' };
+  const tags = () => new Response(JSON.stringify({ models: [{ name: 'asistanim:latest', model: 'asistanim:latest', remote_model: 'glm-4.6', remote_host: 'https://ollama.com:443' }, { name: 'gemma3:1b', model: 'gemma3:1b' }] }));
+  const off = await withFetch(() => { throw new TypeError('Failed to fetch'); }, PAGE, () => learnRemote(api)); assert.equal(off.calls.length, 1); assert.equal(off.out.e, undefined); assert.equal(cloudModel('asistanim'), false, 'ulaşılamadı: bir şey öğrenilmedi');
+  const a = await withFetch(tags, PAGE, async () => { await learnRemote(api); await learnRemote(api); }); assert.deepEqual(a.calls.map((c) => c[0]), ['http://192.168.1.9:11434/api/tags'], 'sonraki mesajlarda yeniden sorulmaz');
+  for (const m of ['asistanim', 'asistanim:latest', 'Asistanim']) { assert.equal(cloudModel(m), true, m); assert.throws(() => mustLocal(m), { code: 'NOT_LOCAL' }); }
+  assert.equal(cloudModel('gemma3:1b'), false); assert.deepEqual(localModels([{ id: 'asistanim:latest' }, { id: 'gemma3:1b' }]), [{ id: 'gemma3:1b' }]);
+  const s = await withFetch(() => new Response('{}'), PAGE, () => modelFetch('http://192.168.1.9:11434/v1/chat/completions', { method: 'POST' }, 'asistanim')); assert.equal(s.calls.length, 0); assert.equal(s.out.e.code, 'NOT_LOCAL');
+  /* liste yenilenince sunucunun son hâli geçerlidir; LM Studio ve internetteki adres sorulmaz */
+  const b = await withFetch(() => new Response(JSON.stringify({ models: [{ name: 'asistanim:latest' }] })), PAGE, () => learnRemote(api, { again: true })); assert.equal(b.calls.length, 1); assert.equal(cloudModel('asistanim'), false);
+  for (const x of [{ base: 'http://localhost:1234/v1', provider: 'lmstudio' }, { base: 'https://ollama.com/v1', provider: 'ollama' }, { base: '' }]) assert.equal((await withFetch(tags, PAGE, () => learnRemote(x))).calls.length, 0);
 });
 
 test('Class sunucusu: bulut modeli seçiliyse ya da durum öğrenilemezse sohbet gönderilmez', async () => {
@@ -74,7 +88,9 @@ test('geçiş: kendi bilgisayarındaki sunucu adresi, modeli, ses/görsel modeli
   assert.deepEqual(r.cfg.api, { base: 'http://192.168.1.20:1234/v1', key: 'yerel-anahtar', model: 'qwen3', provider: 'lmstudio' }); assert.equal(r.cfg.engine, 'openai'); assert.equal(r.cfg.media.stt, 'whisper-1');
   assert.equal(r.keys, 1); assert.equal(r.online, false); assert.ok(!JSON.stringify(r.cfg).includes('sk-SIL'));
   const same = localizeCfg(full({ engine: 'openai', api: { base: 'http://localhost:11434/v1', model: 'gemma3:1b', provider: 'ollama' } }), DEF); assert.equal(same.changed, false);
-  assert.equal(run({ engine: 'openai', api: { base: 'http://localhost:11434/v1', model: 'gpt-oss:120b-cloud', provider: 'ollama' } }).cfg.api.model, '', 'Ollama’nın internette çalışan modeli seçili kalmaz');
+  const cloud = run({ engine: 'openai', api: { base: 'http://localhost:11434/v1', model: 'gpt-oss:120b-cloud', provider: 'ollama' } }); assert.equal(cloud.cfg.api.model, '', 'Ollama’nın internette çalışan modeli seçili kalmaz');
+  const med = run({ engine: 'openai', api: { base: 'http://localhost:11434/v1', model: 'gemma3:1b', provider: 'ollama' }, media: { image: 'flux:cloud', tts: 'kokoro', voice: 'nova', stt: 'whisper:large-cloud' } }); assert.deepEqual(med.cfg.media, { image: '', tts: 'kokoro', voice: 'nova', voice2: '', stt: '' }, 'görsel, ses ve yazıya dökme modeli de internette çalışan bir model olamaz');
+  assert.equal(cloud.cfg.api.base, 'http://localhost:11434/v1'); assert.equal(cloud.online, true, 'sohbet çevrimiçi bir modeldeydi: kullanıcıya bir kez söylenir; yedekten gelirse bu cihazdaki model ezilmez');
 });
 
 test('geçiş: yönlendirici ve OmniRoute kapanır; önceki model yerelse o geri gelir', () => {

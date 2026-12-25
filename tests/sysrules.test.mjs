@@ -3,13 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rulesSize, rulesText, rulesFor } from '../docs/sysrules.js';
 
-test('boy: küçük yerel model kısa, çevrimiçi sağlayıcı ve geniş bağlam tam', () => {
+test('boy: dar bağlamda kısa, geniş bağlamlı sunucuda tam; tarayıcıdaki modelde hep kısa', () => {
   assert.equal(rulesSize({ kind: 'wllama', nctx: 2048 }), 'tiny', 'telefondaki küçük model: tek satır');
   assert.equal(rulesSize({ kind: 'wllama', nctx: 4096 }), 'small');
   assert.equal(rulesSize({ kind: 'wllama', nctx: 8192 }), 'small', 'tarayıcıdaki model her sözcüğü işlemciyle okur: kurallar hep kısa');
   assert.equal(rulesSize({ kind: 'server', nctx: 8192 }), 'full');
-  assert.equal(rulesSize({ kind: 'openai', nctx: 4096, local: false }), 'full');
-  assert.equal(rulesSize({ kind: 'openai', nctx: 4096, local: true }), 'small', 'Ollama / LM Studio: küçük model sayılır');
+  assert.equal(rulesSize({ kind: 'openai', nctx: 8192 }), 'full');
+  assert.equal(rulesSize({ kind: 'openai', nctx: 4096 }), 'small', 'Ollama / LM Studio: küçük model sayılır');
   assert.equal(rulesSize({ kind: 'server', nctx: 4096 }), 'small');
   assert.equal(rulesSize({}), 'small'); assert.equal(rulesSize(), 'small');
 });
@@ -25,5 +25,5 @@ test('içerik: küçük boy kısa (küçük bağlamı doldurmaz), tam boy beş k
   assert.equal((f.match(/^\d\. /gm) || []).length, 5);
   assert.match(f, /en çok iki kısa soru/); assert.match(f, /varsayım/);
   assert.equal(rulesText('off'), '');
-  assert.equal(rulesFor({ kind: 'wllama', nctx: 2048 }), t); assert.equal(rulesFor({ kind: 'wllama', nctx: 4096 }), s); assert.equal(rulesFor({ kind: 'openai', nctx: 4096 }), f);
+  assert.equal(rulesFor({ kind: 'wllama', nctx: 2048 }), t); assert.equal(rulesFor({ kind: 'wllama', nctx: 4096 }), s); assert.equal(rulesFor({ kind: 'openai', nctx: 8192 }), f);
 });

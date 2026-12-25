@@ -38,9 +38,9 @@ export async function loadPdfBytes(url, { signal } = {}) {
     const r = await fetch('/api/fetch-pdf', { method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
     if (r.ok) { const b = await r.arrayBuffer(); if (isPdf(b)) return { bytes: b, via: 'server' }; }
     let j = {}; try { j = await r.json(); } catch {}
-    throw Object.assign(new Error(j.error || 'Yerel sunucu PDF’i alamadı.'), { code: j.code || 'FETCH' });
+    throw Object.assign(new Error(j.error || 'Class sunucusu PDF’i alamadı.'), { code: j.code || 'FETCH' });
   }
-  throw Object.assign(new Error('Yayıncı bu PDF’in uygulama içinde açılmasına izin vermiyor. Yeni sekmede açabilirsin; bilgisayarda Class yerel sunucusu açıksa uygulama içinde de açılır.'), { code: 'NO_CORS' });
+  throw Object.assign(new Error('Yayıncı bu PDF’in uygulama içinde açılmasına izin vermiyor. Yeni sekmede açabilirsin; bilgisayarda Class sunucusu açıksa uygulama içinde de açılır.'), { code: 'NO_CORS' });
 }
 
 const safeName = (t) => String(t || 'makale').normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'makale';
@@ -193,7 +193,7 @@ export function openPdf({ url = '', bytes = null, title = 'PDF', landing = '' } 
         const pj = await pdfjs();
         doc = await pj.getDocument({ data: new Uint8Array(got.bytes.slice(0)), isEvalSupported: false }).promise;
         total = doc.numPages; n = 1;
-        setMsg(got.via === 'server' ? 'Yerel sunucu üzerinden açıldı.' : '');
+        setMsg(got.via === 'server' ? 'Class sunucusu üzerinden açıldı.' : '');
         await render(); stage.focus({ preventScroll: true });
       } catch (e) {
         setMsg(e?.message || String(e), true);

@@ -1,5 +1,5 @@
 /* Tarayıcı ajanı — sohbet kartları.
-   Motor: agent-browser (Vercel Labs, Apache-2.0, https://github.com/vercel-labs/agent-browser), Class'ın yerel sunucusunda
+   Motor: agent-browser (Vercel Labs, Apache-2.0, https://github.com/vercel-labs/agent-browser), Class sunucusunda
    (scripts/server/browser.cjs). Sayfa ayrı, temiz bir tarayıcıda açılır; kişinin kendi Chrome girişlerine erişilmez.
    - "tarayıcıda aç example.com" → sayfa kartı: başlık, adres, ekran görüntüsü (vitrinde açılır), numaralı öğeler (dokun → tıkla / yaz / seç)
    - "e3’e tıkla", "e2’ye Ayşe yaz", "Enter’a bas", "sayfayı aşağı kaydır", "ekran görüntüsü al", "sayfayı oku / özetle", "sekmeler"…
@@ -9,7 +9,7 @@
 import { parseSnapshot, refGroup, isSecretField, SECRET_RX, ROLE_TR, HELP, agentSystem, agentTurn, parseAgentAction, agentGuard, describeAction, doneLine } from './browser.js';
 
 const GLOBE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/></svg>';
-const NO_SERVER = 'Tarayıcı ajanı için Class’ın yerel sunucusu gerekiyor: gerçek tarayıcıyı bilgisayarındaki agent-browser çalıştırır, bu iş tek başına tarayıcı sekmesinde ya da telefonda yapılamaz. Class’ı bilgisayarda başlatıcıyla aç, sonra yeniden dene.';
+const NO_SERVER = 'Tarayıcı ajanı için Class sunucusu gerekiyor: gerçek tarayıcıyı bilgisayarındaki agent-browser çalıştırır, bu iş tek başına tarayıcı sekmesinde ya da telefonda yapılamaz. Class’ı bilgisayarda başlatıcıyla aç, sonra yeniden dene.';
 const NO_SESSION = 'Açık bir tarayıcı oturumu yok. Önce bir sayfa aç: “tarayıcıda aç example.com”.';
 /* sayfayı değiştiren işlemlerden sonra ekran görüntüsü de alınır */
 const SHOT_AFTER = new Set(['open', 'click', 'dblclick', 'fill', 'type', 'select', 'check', 'uncheck', 'press', 'scroll', 'back', 'forward', 'reload', 'find', 'tabNew', 'tabSwitch', 'tabClose', 'wait']);
@@ -29,8 +29,8 @@ export function createBrowserChat(X) {
   const stick = () => { const b = box(); const near = b && b.scrollHeight - b.scrollTop - b.clientHeight < 240; return () => { if (near) b.scrollTop = b.scrollHeight; }; };
   async function api(path, body, signal) {
     const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : { signal });
-    if (r.status === 404) throw new Error('Yerel sunucu tarayıcı ajanını tanımıyor (eski sürüm). Class’ı güncelleyip yeniden başlat.');
-    if (!r.ok) throw new Error(`Yerel sunucu hata verdi (HTTP ${r.status}).`);
+    if (r.status === 404) throw new Error('Class sunucusu tarayıcı ajanını tanımıyor (eski sürüm). Class’ı güncelleyip yeniden başlat.');
+    if (!r.ok) throw new Error(`Class sunucusu hata verdi (HTTP ${r.status}).`);
     return r.json();
   }
   /** bu sohbette açık oturum: kapatılmamış en son sayfa mesajı */
@@ -170,7 +170,7 @@ export function createBrowserChat(X) {
 
   function help(said) {
     say(said, `**Tarayıcı ajanı** — sohbetten gerçek bir tarayıcıyı adım adım kullanır (agent-browser, Vercel Labs).\n\n${HELP.map((h) => `- **${h.cmd}** — ${h.desc}`).join('\n')}\n\n`
-      + '_Sayfa bilgisayarında ayrı, temiz bir tarayıcıda açılır; kendi Chrome girişlerine erişmez. Parolayı sohbete yazma: parola alanına dokununca gizli kutu açılır, yazdığın kaydedilmez. Class’ın yerel sunucusu gerekir._');
+      + '_Sayfa bilgisayarında ayrı, temiz bir tarayıcıda açılır; kendi Chrome girişlerine erişmez. Parolayı sohbete yazma: parola alanına dokununca gizli kutu açılır, yazdığın kaydedilmez. Class sunucusu gerekir._');
   }
 
   /* ---------- dil modelinin sürdüğü görev ---------- */
