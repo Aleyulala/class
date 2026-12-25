@@ -290,6 +290,11 @@ html body .pGV .pGrt#postGreeting{position:relative;border-radius:4px!important;
 /* ---------- temanın ilk sürümünde fazla yuvarlak kalan kutular da etiket kutusu gibi (ikinci sürümde zaten böyle) ---------- */
 :is(html,#p#p) body :is(article.ntry,article.itm,.iThmb,.pThmb,a.thmb,.bM,a.cmnt,.pVws,#postTocSliderBar,.toc-chip,.btt-cm-rx-trigger,.aChp,.abtL,.pShc .c,.pShc label,.lbHt .s,label.qeT,.head-search-pill,.head-search-kbd,.plc-ico,.pms-thumb,.insta-story-avatar>div,.blogT,.n,.adv-input-bar,.post-media-slider,.pms-poster-tag,.mobM :is(a,label,button,span),.headM :is(a,label,button),.headI :is(a,label,button),.qeL a,.fotSoc a,.sosM a),:is(html,#p#p) body .tIc:is(.bm-button,.cmnt)::after{border-radius:4px!important}
 @media (orientation:portrait) and (max-width:896px){:is(html,#p#p) .mobM .mobC{border-radius:4px 4px 0 0!important}}
+/* dururken görünen kenar çizgisi yok; üzerine gelince ve odakta vurgu rengi */
+:is(html,#p#p#p#p) body :is(article.ntry,article.itm,div.n,.sldL,.pms-poster-tag,.btt-cm-rx-trigger){border-color:transparent!important}
+:is(html,#p#p) body .btt-cm-rx-trigger{background-color:var(--pk-s)!important}
+@media (hover:hover){:is(html,#p#p#p#p) body :is(article.ntry,article.itm,.sldL,.btt-cm-rx-trigger):hover{border-color:var(--pk-ac)!important}}
+:is(html,#p#p#p#p) body :is(.sldL,.btt-cm-rx-trigger):focus-visible{border-color:var(--pk-ac)!important}
 /* kişi resmi yuvarlak kalır */
 :is(html,#p#p) body .pAt img.im{border-radius:50%!important}
 /* ekran dışındaki pencereler sayfayı yana genişletmesin (betikle kayma) */
