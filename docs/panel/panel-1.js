@@ -11,7 +11,8 @@
                             Altında menü ya da yazı kutusu varsa düğme kendiliğinden yükselir; mesaj yeri bağlı değilse hiç çıkmaz
      data-renk="#60cdff"    ana renk. Yazılmazsa siteden alınır
    Siteden açmak için: data-plus-ac taşıyan her öğe ya da plusPanel.ac().
-   Yazının altında son yorumlar ve "Yorum yaz": oraya <div data-plus-yorum="data-plus-yorum"></div> konur, içini panel doldurur (panel yüklenemezse öğenin kendi içeriği durur).
+   Yazının altında "Yorumlar" düğmesi: oraya <div data-plus-yorum="data-plus-yorum"></div> konur, düğmeyi panel koyar (panel yüklenemezse öğenin kendi içeriği durur).
+   Köşeler: bütün kutular sitedeki etiket kutuları gibi (--pu-ks, 4px); yalnız kişi resimleri yuvarlaktır.
 
    Saat simgesi: sitenin bütün yazılarındaki son yorumlar, aranabilir. Plus UI temasının kendi yorum penceresi de oradan açılır.
 
@@ -40,7 +41,7 @@
     for (const [k, v] of Object.entries(p)) { if (v == null || v === false) continue; if (typeof v === 'function') e.addEventListener(k, v); else if (k in e && !k.includes('-')) e[k] = v; else e.setAttribute(k, v === true ? '' : v); }
     e.append(...kids.flat().filter((x) => x != null && x !== false && x !== '')); return e;
   }
-  const YOL = { dis: 'M14 5h5v5M19 5l-8 8M17 14v3.500a2 2 0 0 1-2 2H6.500a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2H10', chat: 'M20.5 11.6a8.4 8.4 0 0 1-12.2 7.500L3.5 20.500l1.4-4.600a8.4 8.4 0 1 1 15.6-4.300z', x: 'M6 6l12 12M18 6 6 18', back: 'M19 12H5M12 19l-7-7 7-7', send: 'M12 19V5M6 11l6-6 6 6', rep: 'M9.5 6 4 11.5 9.5 17M4.5 11.500H14a6 6 0 0 1 6 6V19', copy: 'M11.5 8.500h6a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-6a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3zM15.5 5.500a2 2 0 0 0-2-2h-7a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2', ok: 'M5 12.5 10 17.5 19.5 7', del: 'M4 7h16M9.5 7V5a1.5 1.5 0 0 1 1.5-1.500h2A1.5 1.5 0 0 1 14.5 5v2M6 7l.9 11.200A2 2 0 0 0 8.9 20h6.200a2 2 0 0 0 2-1.800L18 7M10 11v5M14 11v5', re: 'M20 11.500a8 8 0 1 0-2.3 6.200M20 5v6.500h-6.5', saat: 'M12 7.200V12l3.200 2M12 20.500a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z', kisi: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.500a7.5 7.5 0 0 1 15 0' };
+  const YOL = { ileri: 'M9 5.500l6.500 6.500L9 18.500', dis: 'M14 5h5v5M19 5l-8 8M17 14v3.500a2 2 0 0 1-2 2H6.500a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2H10', chat: 'M20.5 11.6a8.4 8.4 0 0 1-12.2 7.500L3.5 20.500l1.4-4.600a8.4 8.4 0 1 1 15.6-4.300z', x: 'M6 6l12 12M18 6 6 18', back: 'M19 12H5M12 19l-7-7 7-7', send: 'M12 19V5M6 11l6-6 6 6', rep: 'M9.5 6 4 11.5 9.5 17M4.5 11.500H14a6 6 0 0 1 6 6V19', copy: 'M11.5 8.500h6a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-6a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3zM15.5 5.500a2 2 0 0 0-2-2h-7a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2', ok: 'M5 12.5 10 17.5 19.5 7', del: 'M4 7h16M9.5 7V5a1.5 1.5 0 0 1 1.5-1.500h2A1.5 1.5 0 0 1 14.5 5v2M6 7l.9 11.200A2 2 0 0 0 8.9 20h6.200a2 2 0 0 0 2-1.800L18 7M10 11v5M14 11v5', re: 'M20 11.500a8 8 0 1 0-2.3 6.200M20 5v6.500h-6.5', saat: 'M12 7.200V12l3.200 2M12 20.500a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z', kisi: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.500a7.5 7.5 0 0 1 15 0' };
   function ikon(ad) { const N = 'http://www.w3.org/2000/svg', s = D.createElementNS(N, 'svg'), p = D.createElementNS(N, 'path'); for (const [k, v] of [['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.7'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) s.setAttribute(k, v); p.setAttribute('d', YOL[ad]); s.append(p); return s; }
   const dugme = (ad, yazi, click, c = '') => h('button', { type: 'button', className: ('pu-ib ' + c).trim(), 'aria-label': yazi, title: yazi, click }, ikon(ad));
 
@@ -65,6 +66,8 @@
   /* ---------- odalar ---------- */
   const kisaYol = (p) => p.replace(/\/index\.html?$/i, '').replace(/\/+$/, '') || '/', yol = kisaYol(location.pathname), SOHBET = '/p/muhabbet.html'; /* Plus UI temasının #Sohbet sayfası */
   const blogYazi = /^\/\d{4}\/\d{2}\/[^/]+\.html$/.test(yol), blogSayfa = /^\/p\/[^/]+\.html$/.test(yol);
+  /* Google'ın kutusu yorumu kaydedince sayfayı …?showComment=…#c123 adresiyle yeniler: panel o yorumda açılır, adres temizlenir */
+  const gelenNo = /^#c(\d{6,})$/.exec(location.hash)?.[1] || '', gelen = !!gelenNo || /[?&](showComment|sc)=\d/i.test(location.search);
   const betik = /(^|\.)googleusercontent\.com$/.test(location.hostname); /* Google Script sayfası: görünen adres sitenin adresi değildir, oda adı olamaz */
   const yazi = !betik && (blogYazi || blogSayfa || D.querySelector('meta[property="og:type"][content="article"]'));
   const merkez = /^\/p\/(muhabbet|sohbet)\.html$/.test(yol); /* sohbet sayfasının kendisi: tek oda, eski yorumları da onun içinde */
@@ -128,7 +131,7 @@
   /* Bu odayı açmanın bir anlamı var mı? Mesaj yeri bağlı değilse yalnız Blogger'ın eski yorumları ve kendi kutusu olan oda */
   const acilir = (o) => !!depo?.yazilir || !!(o?.eski && (o.uzak || yer(o).cer || yer(o).akis));
   function htmlMetin(s) { /* HTML yalnız okunur, sayfaya konmaz */
-    const d = new DOMParser().parseFromString(String(s ?? ''), 'text/html'), w = d.createTreeWalker(d.body, 4); for (const b of d.querySelectorAll('script,style,template')) b.remove(); while (w.nextNode()) w.currentNode.data = w.currentNode.data.replace(/[ \t\r\n]+/g, ' ');
+    const dugum = s?.nodeType === 1, d = new DOMParser().parseFromString(dugum ? '' : String(s ?? ''), 'text/html'); if (dugum) d.body.append(d.importNode(s, true)); const w = d.createTreeWalker(d.body, 4); for (const b of d.querySelectorAll('script,style,template')) b.remove(); while (w.nextNode()) w.currentNode.data = w.currentNode.data.replace(/[ \t\r\n]+/g, ' ');
     for (const b of d.querySelectorAll('a[href^="http"]')) { const u = b.getAttribute('href'); if (!b.textContent.includes('://')) b.append(' ' + u + ' '); } for (const b of d.querySelectorAll('br')) b.replaceWith('\n'); for (const b of d.querySelectorAll('p,div,li,blockquote')) b.append('\n');
     return temizMetin(d.body.textContent.replace(/ *\n */g, '\n').replace(/ {2,}/g, ' '));
   }
@@ -141,6 +144,9 @@
     for (const e of j.feed?.entry || []) { const a = e.author?.[0], ust = (e.link || []).find((l) => l.rel === 'related')?.href, y = e['thr$in-reply-to']; kok.push({ id: 'b' + id(e.id?.$t), z: Date.parse(e.published?.$t) || 0, ad: temizAd(a?.name?.$t) || 'Adsız', metin: htmlMetin(e.content?.$t ?? e.summary?.$t), ust: ust ? 'b' + (/\/(\d+)(?:\?|$)/.exec(ust)?.[1] || '') : '', sahip: false, no1: yazarNo(a?.uri?.$t), eski: true, resim: resim(a?.gd$image?.src), yazi: [String(y?.href ?? ''), id(y?.ref)] }); }
     return kok.filter((m) => m.metin);
   }
+  const sayfadaki = () => [...D.querySelectorAll('#comment-blogger li.c[data-id][data-unix-time]')].filter((e) => /^\d+$/.test(e.dataset.id) && e.dataset.isDeleted !== 'true').map((e) => {
+    const g = e.querySelector('.cmCo'), u = e.parentElement?.closest('li.c[data-id]')?.dataset.id || ''; return { id: 'b' + e.dataset.id, z: +e.dataset.unixTime || 0, ad: temizAd(e.dataset.authorName) || 'Adsız', metin: g?.closest('li.c') === e ? htmlMetin(g) : '', ust: u && 'b' + u, sahip: false, no1: yazarNo(e.dataset.authorUrl), eski: true, resim: resim(e.dataset.authorImage), yazi: [yol, ''] };
+  }).filter((m) => m.metin && m.z);
   const resim = (u) => { try { const x = new URL(u, 'https://a.b'); return x.protocol === 'https:' && /(^|\.)(googleusercontent|bp\.blogspot|blogger)\.com$/.test(x.hostname) ? x.href : ''; } catch { return ''; } };
 
   /* ---------- renkler: siteden alınır, okunmuyorsa bizimki geçer ---------- */
@@ -199,19 +205,19 @@
 dialog.pp{position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;overflow:hidden}dialog.pp::backdrop{background:rgb(0 0 0/.55)}
 @supports (height:1dvh){.pp{--ph:100dvh}}.pp .pu-box textarea{max-height:min(calc(var(--ph)*.38),220px)}.dar .pp-tabs,.dar2 .pu-top,.dar2 .pu-grip{display:none!important}.dar .pu-list{padding-block:0}dialog.dar .sheet{height:calc(var(--pv,var(--ph)) - 4px)}
 dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(var(--pv,var(--ph)) - 10px));animation:pp-gel .24s cubic-bezier(.2,.8,.2,1)}@keyframes pp-gel{from{transform:translateY(36px);opacity:0}}
-@media (hover:hover) and (pointer:fine){.sheet>.pu-grip{visibility:hidden}}.pu-panel:focus{outline:0}.pp-ic{display:block}.pp-ic .pu-panel{height:min(calc(var(--ph)*.74),640px);border:1px solid var(--pu-ln);border-radius:22px;overflow:hidden}.sheet>.pu-grip{align-self:stretch;display:grid;place-items:end center;width:auto;height:14px;margin:0;padding:0 0 1px;border-radius:0;background:none;touch-action:none}.sheet>.pu-grip::after{content:"";width:36px;height:4px;border-radius:4px;background:var(--pu-s3)}.sheet .pu-top{padding-top:4px;touch-action:none}
+@media (hover:hover) and (pointer:fine){.sheet>.pu-grip{visibility:hidden}}.pu-panel:focus{outline:0}.pp-ic{display:block}.pp-ic .pu-panel{height:min(calc(var(--ph)*.74),640px);border:1px solid var(--pu-ln);border-radius:var(--pu-ks);overflow:hidden}.sheet>.pu-grip{align-self:stretch;display:grid;place-items:end center;width:auto;height:14px;margin:0;padding:0 0 1px;border-radius:0;background:none;touch-action:none}.sheet>.pu-grip::after{content:"";width:36px;height:4px;border-radius:4px;background:var(--pu-s3)}.sheet .pu-top{padding-top:4px;touch-action:none}
 .pp .pu-name{cursor:default;user-select:none}.pp-tabs{flex:none;display:flex;gap:6px}.pp-tabs .pu-chip{min-height:40px;border-color:transparent;color:var(--pu-mu)}.pp-tabs [aria-selected=true]{background:var(--pu-s2)!important;color:var(--pu-tx);font-weight:600}
 @media (max-width:559px){.pp .pu-top{flex-wrap:wrap;row-gap:4px}.pp-tabs{order:9;flex-basis:100%}}
 .pp-tx{white-space:pre-wrap}.pp-tx a{color:var(--pu-ac);text-underline-offset:2px}.pp-kim{color:var(--pu-ac);font-weight:600}.pu-msg.gidiyor{opacity:.62}.pu-msg.kaldi .pp-tx{color:var(--pu-mu)}.pp-hata{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px;color:var(--pu-mu);font-size:13.5px}.pp-hata .pu-chip{min-height:36px;padding:0 13px}
 .pp-bos{display:grid;place-items:center;align-content:center;min-height:100%;padding:24px;color:var(--pu-mu);text-align:center;font-size:15px}.pp-bos b{display:block;margin-bottom:4px;color:var(--pu-tx);font-size:20px;letter-spacing:-.01em}
 .pp-not{display:flex;align-items:center;gap:8px;padding:2px 4px 6px 12px;color:var(--pu-mu);font-size:13.5px}.pp-not span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pp-not .pu-ib{width:34px;height:34px;background:none}.pp-not .pu-ib svg{width:17px;height:17px}
-.pp-ad{display:flex;gap:8px;padding:4px 4px 8px}.pp-ad .pu-in{max-width:none;height:42px;border-radius:21px;padding:0 16px}.pp .pu-add b{font-size:16px;font-weight:700;color:var(--pu-ac)}
-.pp-durum{max-width:var(--pu-w);margin:0 auto 8px;color:var(--pu-mu);font-size:13px;text-align:center}.pp-hap{display:flex;align-items:center;gap:10px;width:100%;max-width:calc(var(--pu-w) + 24px);margin-inline:auto;padding:6px 6px 6px 20px;border:1px solid var(--pu-ln);border-radius:29px;background:var(--pu-s1);color:var(--pu-mu);font:inherit;text-align:start;cursor:pointer}.pp-hap span{flex:1}.pp-hap i{background:var(--pu-ac);color:var(--pu-on)}
-.pp-cer{flex:1;min-height:0;padding:0 10px}.pp-cer iframe{display:block;width:100%;height:100%;border:0;border-radius:16px;background:#fff;color-scheme:light}
+.pp-ad{display:flex;gap:8px;padding:4px 4px 8px}.pp-ad .pu-in{max-width:none;height:42px;padding:0 14px}.pp .pu-add b{font-size:16px;font-weight:700;color:var(--pu-ac)}
+.pp-durum{max-width:var(--pu-w);margin:0 auto 8px;color:var(--pu-mu);font-size:13px;text-align:center}.pp-hap span{flex:1}.pp-hap i{background:var(--pu-ac);color:var(--pu-on)}
+.pp-cer{flex:1;min-height:0;padding:0 10px}.pp-cer iframe{display:block;width:100%;height:100%;border:0;border-radius:var(--pu-ks);background:#fff;color-scheme:light}
 .pp-fab{position:fixed;z-index:2147483000;inset:auto calc(18px + env(safe-area-inset-right,0px)) calc(var(--pp-alt,18px) + env(safe-area-inset-bottom,0px)) auto;width:56px;height:56px;background:var(--pu-ac);color:var(--pu-on);box-shadow:var(--pu-sh);transition:bottom .2s,transform .16s}.pp-fab svg{width:26px;height:26px}
 @media (max-height:500px) and (min-width:560px){.pp .pu-box.tall{grid-template:"n n n n n" auto "x x x x x" auto "p c t m s" auto/auto auto minmax(0,1fr) auto auto}.pp .pu-box textarea,.pp .pu-box.tall textarea{max-height:88px;padding:8px}.pp .pu-msg.cm{position:relative}.pp .pu-msg.cm .pu-who{padding-right:120px}.pp .pu-msg.cm>.pu-acts{position:absolute;top:-8px;right:0;margin:0}}
-@media (pointer:coarse) and (max-height:500px) and (min-width:560px){dialog.pp .sheet{height:min(calc(var(--ph) - 8px),calc(var(--pv,var(--ph)) - 4px));border-radius:22px 22px 0 0}.pp-tabs .pu-chip{min-height:36px}}
-.pp .pu-list{overflow-anchor:none}.pu-acts .pu-ib.emin{display:inline-flex;align-items:center;gap:6px;width:auto;padding:0 14px 0 11px;border-radius:18px;background:#c5221f;color:#fff;font:inherit;font-size:13.5px;font-weight:600;white-space:nowrap}
+@media (pointer:coarse) and (max-height:500px) and (min-width:560px){dialog.pp .sheet{height:min(calc(var(--ph) - 8px),calc(var(--pv,var(--ph)) - 4px));border-radius:var(--pu-ks) var(--pu-ks) 0 0}.pp-tabs .pu-chip{min-height:36px}}
+.pp .pu-list{overflow-anchor:none}.pu-acts .pu-ib.emin{display:inline-flex;align-items:center;gap:6px;width:auto;padding:0 14px 0 11px;background:#c5221f;color:#fff;font:inherit;font-size:13.5px;font-weight:600;white-space:nowrap}
 .pp .pu-foot{position:relative}.pp .pp-yeni{position:absolute;z-index:1;inset-inline:0;width:max-content;margin-inline:auto;min-height:38px;background:var(--pu-s2);color:var(--pu-tx);font-weight:600;white-space:nowrap;box-shadow:0 2px 12px rgb(0 0 0/.28)}.pp .pp-yeni:hover{background:var(--pu-s3)}.pu-foot>.pp-yeni{bottom:calc(100% + 6px)}.pu-top>.pp-yeni{top:calc(100% + 8px)}
 .pp-ali{flex:1;min-width:0;display:grid;margin:2px 0;padding:1px 0 1px 10px;border:0;border-inline-start:3px solid var(--pu-ac);border-radius:0;background:none;color:inherit;font:inherit;line-height:1.4;text-align:start;cursor:pointer}.pp-ali b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pu-ac)}
 .pp-bak>.pu-tx{border-radius:3px;animation:pp-bak 1.6s}@keyframes pp-bak{0%,40%{background:var(--pu-tint);box-shadow:0 0 0 6px var(--pu-tint)}}.pu-msg.gidiyor{animation:pp-an .22s cubic-bezier(.2,.8,.2,1)}@keyframes pp-an{from{opacity:0;transform:translateY(16px)}}
@@ -220,15 +226,15 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
 @media (pointer:coarse){.pp .pu-acts{margin:2px 0 0 -11px}.pp .pu-acts .pu-ib{min-width:40px;height:40px}.pp .pp-not .pu-ib{width:40px;height:40px}.pp :is(.pp-yeni,.pp-hata .pu-chip,.pp-tabs .pu-chip){min-height:40px}}
 @media (pointer:coarse) and (max-height:500px) and (min-width:560px){.pp .pu-msg.cm>.pu-acts{top:-10px;right:-2px;margin:0}.pp .pu-msg.cm .pu-who{padding-right:128px}.pp .pp-not .pu-ib{height:34px}}
 .pp-so{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--pu-at,var(--pu-bg));animation:pp-so .18s ease-out}.sheet .pp-so{top:14px}.pp-ic .pu-panel{position:relative}@keyframes pp-so{from{opacity:0;transform:translateX(18px)}}
-.pp-ara{flex:none;display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:calc(var(--pu-w) + 24px);margin-inline:auto;padding:4px 12px 8px}.pp-ara .pu-in{flex:1 1 200px;max-width:none;height:42px;border-color:var(--pu-ln);border-radius:21px;padding:0 16px}.pp-ara .pu-in:focus{border-color:var(--pu-ac)}@media (max-width:559px){.pp-ara .pu-in{flex-basis:100%}}.pp-ara .pu-chip{min-height:42px;color:var(--pu-mu)}.pp-ara [aria-pressed=true]{background:var(--pu-s2);color:var(--pu-tx);font-weight:600}.pp-so .pp-nere{display:block;grid-column:2;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pu-mu);font-size:13px}.pp-eskiD{display:block;margin-top:18px!important;color:var(--pu-mu);text-align:center}
+.pp-so>.pu-top::after{content:none}.pp-ara{flex:none;display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:calc(var(--pu-w) + 24px);margin-inline:auto;padding:4px 12px 8px}.pp-ara .pu-in{flex:1 1 200px;max-width:none;height:44px;border-color:transparent;padding:0 14px}.pp-ara .pu-in:focus{border-color:var(--pu-ac)}@media (max-width:559px){.pp-ara .pu-in{flex-basis:100%}}.pp-ara .pu-chip{min-height:40px;color:var(--pu-mu)}.pp-ara [aria-pressed=true]{border-color:var(--pu-ac);color:var(--pu-tx);font-weight:600}.pp-so .pp-nere{display:block;grid-column:2;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pu-mu);font-size:13px}.pp-eskiD{display:block;margin-top:18px!important;color:var(--pu-mu);text-align:center}
 @media (prefers-reduced-motion:reduce){.pp-so,dialog.pp .sheet,.pu-msg.gidiyor{animation:none}.pp-fab,dialog.pp,dialog.pp::backdrop,dialog.pp .sheet{transition:none}}
 .pp-tx.kisa{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:8;overflow:hidden}.pp-dev{justify-self:start;margin:4px 0 0;padding:4px 0;border:0;background:none;color:var(--pu-ac);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-.pp-sim{display:grid;place-items:center;width:64px;height:64px;margin-bottom:14px;border-radius:50%;background:var(--pu-tint);color:var(--pu-ac)}.pp-sim svg{width:28px;height:28px}@media (max-height:500px){.pp-sim{display:none}}
-.pp-isk>div{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:12px;animation:pp-isk 1.3s ease-in-out infinite alternate}.pp-isk>div+div{margin-top:24px}.pp-isk .pu-av{grid-row:1/3;background:var(--pu-s2)}.pp-isk i{display:block;height:12px;margin:5px 0 7px;border-radius:6px;background:var(--pu-s2)}.pp-isk i:nth-child(2){width:32%}.pp-isk i:last-child{width:78%}.pp-isk>:nth-child(2n) i:last-child{width:54%}@keyframes pp-isk{to{opacity:.45}}
+.pp-sim{display:grid;place-items:center;width:64px;height:64px;margin-bottom:14px;border-radius:var(--pu-ks);background:var(--pu-tint);color:var(--pu-ac)}.pp-sim svg{width:28px;height:28px}@media (max-height:500px){.pp-sim{display:none}}
+.pp-isk>div{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:12px;animation:pp-isk 1.3s ease-in-out infinite alternate}.pp-isk>div+div{margin-top:24px}.pp-isk .pu-av{grid-row:1/3;background:var(--pu-s2)}.pp-isk i{display:block;height:12px;margin:5px 0 7px;border-radius:var(--pu-ks);background:var(--pu-s2)}.pp-isk i:nth-child(2){width:32%}.pp-isk i:last-child{width:78%}.pp-isk>:nth-child(2n) i:last-child{width:54%}@keyframes pp-isk{to{opacity:.45}}
 .pu-av.ton{background:hsl(var(--h) 52% 88%);color:hsl(var(--h) 60% 27%)}.koyu .pu-av.ton{background:hsl(var(--h) 26% 30%);color:hsl(var(--h) 62% 84%)}.pu-av{position:relative}.pu-av img{position:absolute;inset:0;opacity:0;transition:opacity .2s}.pu-av img.var{opacity:1}.pp .pu-reps{padding-inline-start:12px;border-inline-start:2px solid var(--pu-ln)}
-.pk{display:block;margin:0;padding:16px;border:1px solid var(--pu-ln);border-radius:20px;background:var(--pu-sf);text-align:start}.pk>header{display:flex;align-items:center;gap:8px;min-height:36px;margin-bottom:10px}.pk>header>b{font-size:18px;letter-spacing:-.01em}.pk>header>small{flex:1;color:var(--pu-mu);font-size:14px}.pk .pu-chip{min-height:36px;padding:0 14px;font-size:14px}.pk .pp-hap{margin-top:14px;box-shadow:none}
-:is(.pk,.pp-so) .pk-m{width:calc(100% + 16px);margin:0 -8px;padding:8px;border:0;border-radius:14px;background:none;color:inherit;font:inherit;font-size:15px;line-height:1.5;text-align:start;cursor:pointer}:is(.pk,.pp-so) .pk-m+.pk-m{margin-top:4px}:is(.pk,.pp-so) .pk-m .pu-tx{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.pk-bos{margin:0;color:var(--pu-mu);font-size:15px}@media (hover:hover){:is(.pk,.pp-so) .pk-m:hover{background:var(--pu-s1)}}
-.pp :is(.pk-m,.pp-hap,.pp-dev,a.pu-ib):focus-visible{outline:2px solid var(--pu-ac);outline-offset:2px}@media (prefers-reduced-motion:reduce){.pp-isk>div{animation:none}}` }); root.append(stil, ekStil, kap, fab);
+.pk{display:block}.pk-ac{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;margin:0;padding:0 14px;border:1px solid transparent;border-radius:var(--pu-ks);background:var(--pu-s2);color:inherit;font:inherit;font-size:15px;text-align:start;cursor:pointer}.pk-ac svg{flex:none;width:20px;height:20px;color:var(--pu-mu)}.pk-ac small{flex:1;color:var(--pu-mu);font-size:14px}@media (hover:hover){.pk-ac:hover{border-color:var(--pu-ac)}}
+.pp-so .pk-m{width:calc(100% + 16px);margin:0 -8px;padding:8px;border:0;border-radius:var(--pu-ks);background:none;color:inherit;font:inherit;font-size:15px;line-height:1.5;text-align:start;cursor:pointer}.pp-so .pk-m+.pk-m{margin-top:4px}.pp-so .pk-m .pu-tx{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.pk-bos{margin:0;color:var(--pu-mu);font-size:15px}@media (hover:hover){.pp-so .pk-m:hover{background:var(--pu-s1)}}
+.pp :is(.pk-m,.pk-ac,.pp-dev,a.pu-ib):focus-visible{outline:2px solid var(--pu-ac);outline-offset:2px}@media (prefers-reduced-motion:reduce){.pp-isk>div{animation:none}}` }); root.append(stil, ekStil, kap, fab);
 
   /* ---------- veri ---------- */
   let sunucu = [], eskiL = [], eskiAlindi = false, eskiYolda = null, bekleyen = [], yanit = null, yukleniyor = null, hata = '', eskiHata = false, saat = 0, acik = false;
@@ -254,7 +260,7 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
     } catch (e) { if (o === oda) hata = neden(e); } finally { if (yukleniyor === o) yukleniyor = null; if (o === oda) { ciz(); kur(); } }
   }
   /* Blogger'ın eski yorumları ayrı gelir: gecikirse yeni mesajları bekletmez */
-  async function eskiOku(o) { if (eskiYolda === o) return; eskiYolda = o; if (o.uzak && !o.yer) depoAl().catch(() => {}).then(() => { if (o !== oda || (depo?.yazilir && o.akis)) return; return yerAl(o).then(() => { if (o === oda) ciz(); }); }).catch(() => {}); /* Google'ın kutusu gerekmeyecekse yazının sayfası boşuna indirilmez */ let l = null; try { l = await eskiler(o); } catch { /* aşağıda söylenir */ } if (eskiYolda !== o) return; eskiYolda = null; if (o !== oda) return; eskiHata = !l; if (l) { eskiL = l; eskiAlindi = true; } ciz(); }
+  async function eskiOku(o) { if (eskiYolda === o) return; eskiYolda = o; if (gelen && o === ODALAR[0] && !eskiL.length && (eskiL = sayfadaki()).length) ciz(); if (o.uzak && !o.yer) depoAl().catch(() => {}).then(() => { if (o !== oda || (depo?.yazilir && o.akis)) return; return yerAl(o).then(() => { if (o === oda) ciz(); }); }).catch(() => {}); /* Google'ın kutusu gerekmeyecekse yazının sayfası boşuna indirilmez */ let l = null; try { l = await eskiler(o); } catch { /* aşağıda söylenir */ } if (eskiYolda !== o) return; eskiYolda = null; if (o !== oda) return; eskiHata = !l; if (l) { const var_ = new Set(l.map((m) => m.id)); eskiL = gelen && o === ODALAR[0] ? [...l, ...sayfadaki().filter((m) => !var_.has(m.id))] : l; eskiAlindi = true; } ciz(); }
   const kur = () => { clearTimeout(saat); if (acik && !D.hidden && depo?.bekle) saat = setTimeout(() => tazele(true), hata ? 60000 : depo.bekle); };
   function odaya(o) { if (o === oda) return; mem.set('taslak:' + oda.id, yaziK.value.trim() ? yaziK.value : null); oda = o; yeniler.clear(); bilinen = null; sunucu = []; eskiL = []; eskiAlindi = eskiHata = false; eskiYolda = null; hata = ''; hedef = ''; yanitla(null); odaYukle(); tazele(); }
   function odaYukle() { bekleyen = mem.get('bekleyen:' + oda.id, []).filter((m) => m && m.no && m.metin).map((m) => yolda.get(m.no) || agda.get(m.no) || { ...m, durum: 'kaldi', neden: 'Gönderilemedi.' }); yaziK.value = mem.get('taslak:' + oda.id, '') || ''; boy(); ciz(); }
@@ -482,20 +488,16 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
 
   /* ---------- siteye yerleşme ---------- */
   /* ---------- yazının altındaki kart: son yorumlar ve "Yorum yaz" ---------- */
-  let kart = null, kartY = null; /* kart: listeyi alıp kartı yeniler */
+  /* Yazının altında yorumlar kendiliğinden görünmez: orada yalnız "Yorumlar" düğmesi ve sayısı durur, basınca panel açılır */
+  let kart = null, kartY = null; /* kart: listeyi alıp sayıyı yazar */
   async function kartKur(y) {
-    const o = ODALAR[0], N = merkez ? 8 : 3; kart = () => {}; await stilHazir;
-    const e = D.createElement('plus-yorum'), r = e.attachShadow({ mode: 'open' }), say = h('small'), son = h('div'), tum = h('button', { type: 'button', className: 'pu-chip', hidden: true, textContent: 'Tümünü gör', click: () => ac(o) });
-    const yazS = h('span', { textContent: 'Yorum yaz' }), yazD = h('button', { type: 'button', className: 'pp-hap', click: () => ac(o, 'yaz') }, yazS, h('i', { className: 'pu-ib pu-send' }, ikon('send')));
-    kartY = h('section', { className: 'pu pp pk', lang: 'tr', 'aria-label': 'Yorumlar' }, h('header', {}, h('b', { textContent: 'Yorumlar' }), say, tum), son, yazD); r.append(stil.cloneNode(), ekStil.cloneNode(true), kartY); y.replaceChildren(e); renk(kartY); let iz = '';
-    kart = (hepsi, id, h1) => {
-      const l = hepsi.filter((m) => !m.durum).reverse(), bekle = !l.length && (yukleniyor || eskiYolda || (!depo && !h1)), yeni = JSON.stringify([l.slice(0, N), l.length, h1, !!bekle, yazD.hidden = !(depo?.yazilir || yer(o).cer)]); if (yeni === iz) return; iz = yeni;
-      say.textContent = l.length || ''; tum.hidden = l.length <= N && !l.some((m) => m.ust); yazS.textContent = l.length || bekle || h1 ? 'Yorum yaz' : 'İlk yorumu yaz';
-      son.replaceChildren(...(l.length ? l.slice(0, N).map((m) => ozet(m, id.get(m.ust)?.ad, () => ac(o, m.id))) : [bekle ? iskelet(2) : h1 ? h('p', { className: 'pk-bos' }, 'Yorumlar alınamadı. ', h('button', { type: 'button', className: 'pp-dev', textContent: 'Yeniden dene', click: () => tazele() })) : h('p', { className: 'pk-bos', textContent: 'Henüz yorum yok. Düşünceni ilk sen yaz.' })]));
-    };
+    const o = ODALAR[0], ad = merkez ? 'Sohbet' : 'Yorumlar'; kart = () => {}; await stilHazir;
+    const e = D.createElement('plus-yorum'), r = e.attachShadow({ mode: 'open' }), say = h('small'), d = h('button', { type: 'button', className: 'pk-ac', click: () => ac(o) }, ikon('chat'), h('b', { textContent: ad }), say, ikon('ileri'));
+    kartY = h('section', { className: 'pu pp pk', lang: 'tr' }, d); r.append(stil.cloneNode(), ekStil.cloneNode(true), kartY); y.replaceChildren(e); renk(kartY);
+    kart = (hepsi) => { const n = hepsi.filter((m) => !m.durum).length, s = String(n || ''); if (say.textContent !== s) { say.textContent = s; if (n) d.setAttribute('aria-label', `${ad}, ${n} ${merkez ? 'mesaj' : 'yorum'}`); else d.removeAttribute('aria-label'); } };
     ciz();
-    /* yorumlar ancak kart ekrana yaklaşınca istenir: sayfanın açılışını yavaşlatmaz */
-    const g = new IntersectionObserver((x) => { if (!x.some((i) => i.isIntersecting)) return; g.disconnect(); if (!acik && oda === o) tazele(); }, { rootMargin: '900px 0px' }); g.observe(kartY);
+    /* sayı ancak düğme ekrana yaklaşınca istenir: sayfanın açılışını yavaşlatmaz */
+    const g = new IntersectionObserver((x) => { if (!x.some((i) => i.isIntersecting)) return; g.disconnect(); if (!acik && oda === o) tazele(); }, { rootMargin: '600px 0px' }); g.observe(kartY);
   }
   /* Yazı kartlarındaki yorum sayısı: Blogger'ınki + mesaj yerindeki. İlk sayı saklanır, iki kez eklenmez; sonradan yüklenen kartlar da sayılır */
   const asil = new WeakMap(), sayiYolu = (e) => { const u = e.getAttribute('href') || '#'; if (u[0] === '#') return yol; try { return kisaYol(new URL(u, location.href).pathname); } catch { return ''; } };
@@ -531,14 +533,19 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
   function hazirla() { /* iki kez çalışır: sayfaya yerleşince ve mesaj yerinin adresi öğrenilince */
     genelKur(); const kY = D.querySelector('[data-plus-yorum]'); if (kY && !kart && acilir(ODALAR[0])) kartKur(kY); if (depo) (W.requestIdleCallback || setTimeout)(sayilar);
     const kutucuk = D.getElementById('forComments');
-    if (kutucuk && !alindi && acilir(ODALAR[0])) { /* temanın kendi yorum penceresi yerine bu panel açılır */ alindi = true; const vardi = kutucuk.checked; kutucuk.checked = false; devral(kutucuk); kutucuk.addEventListener('change', eskideMi); if (vardi) ac(); }
+    if (kutucuk && !alindi && acilir(ODALAR[0])) { /* temanın kendi yorum penceresi yerine bu panel açılır */ alindi = true; const vardi = kutucuk.checked; kutucuk.checked = false; devral(kutucuk); kutucuk.addEventListener('change', eskideMi); if (vardi && !capa) ac(); }
     fabYok = sustu || !depo?.yazilir || opt.dugme === 'hayir' || (opt.dugme !== 'evet' && !/^\d{1,3}$/.test(opt.dugme || '') && (!!D.getElementById('forComments') || !!D.querySelector(HEP))); /* Plus UI'ın ana sayfasında #Sohbet yalnız dönen şeritte, birkaç saniye görünüyor: orada düğme çıkar */ fab.hidden = fabYok || acik; if (!fab.hidden) { renk(fab); yerBul(); }
-    if (capa && !acik && acilir(capa)) { const o = capa; capa = null; ac(o); }
+    if (alindi) birak1();
+    if (capa && !acik && acilir(capa)) {
+      const o = capa; capa = null; ac(o); if (!gelen || o !== ODALAR[0]) return; hedef = gelenNo && 'b' + gelenNo; gitHedef();
+      const u = new URL(location.href); for (const k of [...u.searchParams.keys()]) if (/^(showComment|sc)$/i.test(k)) u.searchParams.delete(k); u.hash = ''; try { history.replaceState(history.state, '', u.href); } catch { /* adres olduğu gibi kalır */ } /* sayfa yenilenince panel kendiliğinden yeniden açılmasın */
+    }
   }
+  const birak1 = () => K.removeAttribute('data-plus-bekle'); /* tema, panel gelene kadar kendi eski yorum penceresini bu işaretle gizli tutar */
   function yerles() {
     if (ic) { const y = D.querySelector(opt.yer); if (!y) return console.warn('plus-panel: yer bulunamadı', opt.yer); y.replaceChildren(host); ac(); } else {
-      if (!host.isConnected) D.body.append(host); /* açıkken yeniden eklenirse pencere en üst katmandan düşer */ if (plusTema() && /^#(comments?|sohbet|c\d+)$/i.test(location.hash)) capa = /^#sohbet$/i.test(location.hash) ? ODALAR.find((o) => o.id === GENEL) : ODALAR[0];
-      hazirla(); depoAl().then(hazirla, () => { /* adres dosyası alınamadı: site olduğu gibi çalışır, panel açılınca yeniden denenir */ });
+      if (!host.isConnected) D.body.append(host); /* açıkken yeniden eklenirse pencere en üst katmandan düşer */ if (plusTema() && (gelen || /^#(comments?|sohbet|c\d+)$/i.test(location.hash))) capa = /^#sohbet$/i.test(location.hash) ? ODALAR.find((o) => o.id === GENEL) : ODALAR[0];
+      hazirla(); depoAl().then(hazirla, () => { /* adres dosyası alınamadı: site olduğu gibi çalışır, panel açılınca yeniden denenir */ }).finally(birak1);
     }
     /* bazı temalar sayfayı bir çerçevede açar (yüzen oynatıcı kapanmasın diye). O sayfanın kendi paneli varsa üsttekinin düğmesi çekilir, yoksa "Gönder"in üstünde kalıyor */
     try { const u = W.parent; if (u !== W && u.plusPanel?.sus && W.innerWidth > u.innerWidth * .9 && W.innerHeight > u.innerHeight * .9) u.plusPanel.sus(); } catch { /* başka sitenin çerçevesi */ }
@@ -546,6 +553,8 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
     const boya = () => { const t = performance.now(); if (t - son > 300) { son = t; requestAnimationFrame(boyaS); } clearTimeout(sonra); sonra = setTimeout(boyaS, 450); }; /* ikinci kez: temanın renk geçişi bitince */
     const g = new MutationObserver(boya); for (const el of [K, D.body]) g.observe(el, { attributes: true }); W.matchMedia('(prefers-color-scheme:dark)').addEventListener('change', boya);
   }
-  adGoster(); odaYukle(); if (D.body && D.readyState !== 'loading') yerles(); else D.addEventListener('DOMContentLoaded', yerles, { once: true });
+  adGoster(); odaYukle(); 
+  /* Plus UI temasında sayfanın bitmesi beklenmez: yorum kutusunun yeri indiği an yorum düğmeleri panelindir, yoksa yavaş telefonda eski pencere bir süre görünüyor */
+  let basladi = false; const basla = () => { if (!basladi) { basladi = true; clearInterval(erken); yerles(); } }, erkenMi = () => { if (D.body && (D.readyState !== 'loading' || (!ic && D.getElementById('forComments') && cerceve(D)))) basla(); }, erken = setInterval(erkenMi, 120); D.addEventListener('DOMContentLoaded', basla, { once: true }); erkenMi();
   W.plusPanel = Object.freeze({ surum: 1, ac: () => ac(), kapat, kok: root, sus() { sustu = fabYok = fab.hidden = true; } });
 })();
