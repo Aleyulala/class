@@ -16,6 +16,9 @@ test('fold: Türkçe harfler, büyük harf, noktalama', () => {
 test('numara: rakam ya da sıra sözcüğü; başka sayı yok', () => {
   for (const [t, n] of [['2', 2], ['2.', 2], ['#3', 3], [' 1 ', 1], ['ikinci', 2], ['ikincisi', 2], ['ilki', 1], ['üçüncü olsun', 3]]) assert.equal(numberOf(t), n, t);
   for (const t of ['bir model', 'gemma 3', '2 tane model indir', '']) assert.equal(numberOf(t), 0, t);
+  for (const t of ['ilk insan', 'ilk çağ', 'birinci selim', 'ikinci mahmut', 'altıncı his', 'yedinci sanat']) assert.equal(numberOf(t), 0, t + ': konu, sıra numarası değil');
+  for (const [t, n] of [['ikinci seçenek', 2], ['ikinci model', 2], ['ilk olan', 1], ['ikinciyi seç', 2], ['ilkini aç', 1]]) assert.equal(numberOf(t), n, t);
+  assert.equal(numberOf('ikinci defter'), 0); assert.equal(numberOf('ikinci defter', 'Hangi defteri açayım?'), 2, 'kartın sorduğu şey'); assert.equal(numberOf('ilk kaynak', 'Hangi kaynağı sileyim?'), 1); assert.equal(numberOf('ilk çağ', 'Hangi modeli çağırayım?'), 0);
 });
 
 test('ilk açılış tek soru sorar: model. Çevrimiçi seçenek yok', () => {
@@ -25,15 +28,15 @@ test('ilk açılış tek soru sorar: model. Çevrimiçi seçenek yok', () => {
 });
 
 test('sana uygun model: indir / başka model / bilgisayarımdaki / şimdi değil', () => {
-  for (const t of ['indir', 'İndir ve başla', 'evet', 'tamam indir lütfen', 'olur', 'hadi başlayalım', 'bunu indir', 'modeli indir', '1', 'ilki']) assert.equal(v('model', t), 'get', t);
+  for (const t of ['indir', 'İndir ve başla', 'evet', 'tamam indir lütfen', 'olur', 'ok', 'okey', 'tamamdır', 'yükle', 'indirelim', 'onayla', 'hadi başlayalım', 'bunu indir', 'modeli indir', '1', 'ilki']) assert.equal(v('model', t), 'get', t);
   for (const t of ['başka', 'başka model seç', 'model seç', 'model indir', 'diğer modeller', 'farklı bir model', '2', 'ikincisi']) assert.equal(v('model', t), 'pick', t);
   for (const t of ['ollama', "ollama'yı kullan", 'lm studio', 'yerel sunucu', 'bilgisayarımdaki model', '3']) assert.equal(v('model', t), 'server', t);
-  for (const t of ['hayır', 'şimdi değil', 'indirme', 'daha sonra', 'gerek yok', 'boş ver', '4']) assert.equal(v('model', t), 'later', t);
+  for (const t of ['hayır', 'şimdi değil', 'indirme', 'daha sonra', 'gerek yok', 'boş ver', 'olmaz', 'şimdi olmaz', 'sonra indir', 'sonra yükle', 'yükleme', '4']) assert.equal(v('model', t), 'later', t);
 });
 
 test('sana uygun model: olumsuz ek "indir"e gitmez; soru, başka konu ve belirsiz cevap hiçbir şey başlatmaz', () => {
   assert.equal(v('model', 'indirme'), 'later', '"indir" sayılıp model inmez');
-  for (const t of ['bu dosyayı indir', 'videoyu indir', 'indirim var mı', 'indirmeden olmaz mı', 'indir ama sonra', 'evet hayır', 'ollama mı lm studio mu', 'olur mu öyle şey', 'model nedir?', 'fotosentez nedir', 'bir model', 'gemini', 'chatgpt', 'bilmiyorum', '5', '']) assert.equal(v('model', t), null, t);
+  for (const t of ['bu dosyayı indir', 'videoyu indir', 'indirim var mı', 'indirmeden olmaz mı', 'indir ama sonra', 'evet hayır', 'ollama mı lm studio mu', 'olur mu öyle şey', 'onaylamıyorum', 'onaylama', 'ilk insan', 'birinci selim', 'model nedir?', 'fotosentez nedir', 'bir model', 'gemini', 'chatgpt', 'bilmiyorum', '5', '']) assert.equal(v('model', t), null, t);
   assert.equal(v('model', 'Kuantum fiziğini anlatır mısın, kısaca özetle lütfen ve örnek ver'), null, 'uzun soru sohbete gider');
 });
 

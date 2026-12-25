@@ -11,6 +11,8 @@ test('yazılan cevap: numara, sıra sözü ya da seçeneğin adı; devre dışı
   assert.equal(stepMatch('ajan yapsın', opts), 0);
   assert.equal(stepMatch('hayır.', opts), 2, 'noktalama yok sayılır');
   assert.equal(stepMatch('4', opts), -1);
+  for (const t of ['ilk insan', 'ikinci mahmut']) assert.equal(stepMatch(t, opts), -1, t + ': yeni konu, sıra numarası değil');
+  assert.equal(stepMatch('ikinci defter', opts), -1); assert.equal(stepMatch('ikinci defter', opts, { about: 'Hangi defteri açayım?' }), 1);
   assert.equal(stepMatch('belki', opts), -1);
   assert.equal(stepMatch('', opts), -1);
   assert.equal(stepMatch('2', [{ label: 'A' }, { label: 'B', disabled: true }]), -1, 'devre dışı seçenek numarayla da seçilmez');

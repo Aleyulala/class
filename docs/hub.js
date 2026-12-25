@@ -3,7 +3,8 @@
    Her panel bir kez oluşturulur; hem "Stüdyolar" penceresinde hem çalışma alanında (dock) aynı öğe kullanılır. */
 import { pi } from './icons.js';
 import { cloudErrorMessage, ownLabel } from './providers.js';
-import { localAddress, modelFetch, localModels } from './localonly.js';
+import { localAddress, modelFetch, localModels, mustLocal, learnRemote } from './localonly.js';
+import { hide } from './errtext.js';
 import { pConvert, ICON as CONVERT_ICON } from './convert.js';
 import { pageText, decodePage } from './extract.js';
 
@@ -94,9 +95,9 @@ async function apiImage(prompt, signal) {
   return img;
 }
 async function apiFetch(path, body, form, signal) {
-  const a = apiC(); const h = a.key ? { Authorization: 'Bearer ' + a.key } : {};
-  const r = await modelFetch(a.base + path, { method: 'POST', headers: form ? h : { 'Content-Type': 'application/json', ...h }, body: form || JSON.stringify(body), signal });
-  if (!r.ok) throw new Error(`Sunucu: ${cloudErrorMessage(await r.text().catch(() => ''), r.status)}`);
+  const a = apiC(); await learnRemote(A().CFG.api, { signal }); const h = a.key ? { Authorization: 'Bearer ' + a.key } : {};
+  const r = await modelFetch(a.base + path, { method: 'POST', headers: form ? h : { 'Content-Type': 'application/json', ...h }, body: form || JSON.stringify(body), signal }, form ? form.get('model') : body.model);
+  if (!r.ok) throw new Error(`Sunucu: ${hide(cloudErrorMessage(await r.text().catch(() => ''), r.status), a.key)}`);
   return r;
 }
 const srvOk = async () => !!(await server()).ok;
@@ -255,7 +256,7 @@ export async function genMusic({ prompt, model, duration = 10, mode = 'music' },
 export async function genVideo({ prompt, engine, duration = 3, res = '512x512' }, set = () => {}, signal) {
   await need('Video stüdyosu');
   if (!engine) engine = (await firstModel('/api/video/models', 'Video', undefined, signal)).id;
-  set('Video hazırlanıyor…', 0);
+  mustLocal(engine); set('Video hazırlanıyor…', 0);
   await J('/api/video/generate', { method: 'POST', body: { prompt, mode: 't2v', engine, duration, fps: 16, resolution: res }, signal });
   for (let i = 0; i < 3600; i++) {
     await sleep(1500, signal); const s = await J('/api/video/status', { signal });

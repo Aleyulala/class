@@ -21,22 +21,24 @@ export function findProvider(t) {
   for (const [id, rx] of PROVIDER_RX) if (rx.test(String(t || ''))) return id;
   return '';
 }
-const NAME_FILL = /^(?:api|ai|pro|flash|lite|mini|nano|ultra|turbo|plus|sonnet|opus|haiku|yerel|bilgisayarimdaki|(?:model|servis|sunucu|saglayici)\w*|v?\d[\d.o]*|s?i?[ny]?[aeiu]|y?l[ae])$/;
-/** Metnin tamamı bir servisin adı mı ("gemini'yi", "gemini 3 pro", "openai api'si")? "gpt-oss" ve "gemini ile gpt" değildir → ''. */
+const NAME_FILL = /^(?:api|ai|google|pro|flash|lite|mini|nano|ultra|turbo|plus|sonnet|opus|haiku|yerel|bilgisayarimdaki|(?:model|servis|sunucu|saglayici)\w*|v?\d[\d.o]*|s?i?[ny]?[aeiu]|n?[iu]n|y?l[ae])$/;
+/** Metnin tamamı bir servisin adı mı ("gemini'yi", "google gemini", "openai chatgpt", "openai api'si")? "gpt-oss" ve "gemini ile gpt" değildir → ''. */
 export function providerName(t) {
   const id = findProvider(t); if (!id) return '';
-  return fold(String(t).replace(PROVIDER_RX.find(([x]) => x === id)[1], ' ')).split(' ').every((w) => !w || NAME_FILL.test(w)) ? id : '';
+  return fold(String(t).replace(new RegExp(PROVIDER_RX.find(([x]) => x === id)[1].source, 'gi'), ' ')).split(' ').every((w) => !w || NAME_FILL.test(w)) ? id : '';
 }
 
-/* Bilinen anahtar biçimleri. Sıra önemli: sk-or- ve sk-ant- genel sk- kalıbından önce. */
-const SECRET_RX = [
-  ['gemini', /\bAIza[0-9A-Za-z_-]{30,}/],
+/* Bilinen anahtar biçimleri. Sıra önemli: sk-lm- (LM Studio), sk-or- ve sk-ant- genel sk- kalıbından önce. */
+export const SECRET_RX = [
+  ['lmstudio', /\bsk-lm-[0-9A-Za-z]{8}:[0-9A-Za-z]{20}/],
+  ['gemini', /\b(?:AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z_-]{20,})/],
   ['openrouter', /\bsk-or-v1-[0-9A-Za-z]{32,}/],
   ['anthropic', /\bsk-ant-[0-9A-Za-z_-]{20,}/],
   ['openai', /\bsk-(?:proj-|svcacct-)?[0-9A-Za-z_-]{20,}/],
   ['groq', /\bgsk_[0-9A-Za-z]{20,}/],
   ['hf', /\bhf_[0-9A-Za-z]{20,}/],
   ['xai', /\bxai-[0-9A-Za-z]{20,}/],
+  ['', /\b(?:gh[a-z]_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,}|xox[a-z]-[0-9A-Za-z-]{10,})/], /* GitHub, Slack */
 ];
 /** Metinde API anahtarına benzeyen dize: { provider, value } ya da null. */
 export function findSecret(t) {
@@ -47,9 +49,29 @@ export function findSecret(t) {
 /* Boşlukla bölünmüş anahtarın parçası mı, sözcük mü? ("QMnM7x" parça · "kaydet", "Gemini" sözcük) */
 const piece = (w) => /^[\w-]+$/.test(w) && (/\d/.test(w) || (/\w[A-Z]/.test(w) && /[a-z]/.test(w)));
 const WHOLE_RX = SECRET_RX.map(([id, rx]) => [id, new RegExp(`^(?:${rx.source})$`)]);
-const START_RX = [['gemini', /^AIza([\w-]*)/], ['openrouter', /^sk-or-([\w-]*)/], ['anthropic', /^sk-ant-([\w-]*)/], ['openai', /^sk-(?:proj-|svcacct-)?([\w-]*)/], ['groq', /^gsk_(\w*)/], ['hf', /^hf_(\w*)/], ['xai', /^xai-(\w*)/]];
+const START_RX = [['lmstudio', /^sk-lm-([\w-]*)/], ['gemini', /^AIza([\w-]*)/], ['gemini', /^AQ\.(?=[A-Za-z_-]*\d)([\w-]*)/], ['openrouter', /^sk-or-([\w-]*)/], ['anthropic', /^sk-ant-([\w-]*)/], ['openai', /^sk-(?:proj-|svcacct-)?([\w-]*)/], ['groq', /^gsk_(\w*)/], ['hf', /^hf_(\w*)/], ['xai', /^xai-(\w*)/]];
 /* Öneki tanınmayan anahtar: ayraçsız en az 16 karakterlik harf + rakam dizisi. Adres, dosya adı, model adı, hash, UUID ve IBAN böyle değildir. */
 const opaque = (w) => /^[\w-]{20,}$/.test(w) && !/^(?:0x)?[0-9a-f-]+$/i.test(w) && w.split(/[-_]/).some((x) => x.length >= 16 && (x.match(/\d/g) || []).length > 1 && (x.match(/[a-z]/gi) || []).length > 5);
+/* Anahtar sözü ve önündeki sahibi. Sahip: '' (kendi başına ya da "api") · 'server' ("sunucu", "yerel sunucunun") · servis kimliği; tanınmayan sahip ("cevap", "ev") null */
+const KEY = "(?:anahtar(?:lar)?(?:ım(?:ı)?|ı(?:nı)?)?|key(?:['’]?im(?:i)?|['’]?i)?|token(?:['’]?ım(?:ı)?|['’]?ı(?:nı)?)?)";
+function keyOwner(w) {
+  const ws = String(w || '').split(/\s+/).filter((x) => x && !/^(?:api|benim|kayitli|butun|tum|yeni|icin)$/.test(fold(x)));
+  return !ws.length ? '' : /^(?:(?:class|yerel|bagli|evdeki|bilgisayar\w*) )?sunucu\w*$/.test(fold(ws.join(' '))) ? 'server' : providerName(ws.join(' ')) || null;
+}
+const SAVE = '(?:kaydet|ekle|gir|ayarla|tanımla|değiştir|güncelle)';
+/* "sunucu anahtarı kaydet ev-42", "api key: ab12": sahibi belli anahtar sözünün ardındaki tek parça yazı. Hangi parçanın anahtar olduğu belli değilse value boştur. */
+function ownedKey(s) {
+  for (const m of s.matchAll(new RegExp(`(^|[\\s,;(])${KEY}(\\s*[:=]\\s*|\\s+${SAVE}\\s*[:=]?\\s+|\\s+)(\\S+)`, 'gi'))) {
+    const pre = s.slice(0, m.index).trim().split(/\s+/).filter(Boolean), last = s.slice(m.index + m[0].length).trim(), w = m[3].replace(/^["'`“”‘’(<[]+|["'`“”‘’)>\].,;!?]+$/g, '');
+    const provider = pre.length ? [4, 3, 2, 1].map((n) => (pre.length < n ? null : keyOwner(pre.slice(-n).join(' ')))).find((x) => x != null) : '';
+    if (provider == null || !/^[\x21-\x7e]{4,300}$/.test(w) || /^https?:/i.test(w)) continue;
+    if (/\d/.test(w) && /[a-z]/i.test(w) && w.length >= (last ? 8 : 6)) return { provider, value: w };
+    if (!pre.length || last || isQuestion(s) || new RegExp(`^${SAVE}$`, 'i').test(w)) continue;
+    if (/[:=]\s*$/.test(m[2]) || (provider === 'server' && w.length > 7 && /\w[-_.]\w/.test(w))) return { provider, value: w };
+    if (new RegExp(SAVE, 'i').test(m[2])) return { provider, value: /[^a-z]/.test(w) ? w : '' };
+  }
+  return null;
+}
 /**
  * Mesajdaki API anahtarı: null (yok) | { provider, value }. value boşsa metin anahtara benziyor ama hangi kısmının anahtar olduğu belli değil:
  * sohbete ve modele gitmez, kart yeniden sorar.
@@ -59,10 +81,12 @@ export function keyIn(text, { card = false } = {}) {
   const s = String(text || '').replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim();
   const ws = s.split(/\s+/).map((w) => w.replace(/^["'`“”‘’(<[]+|["'`“”‘’)>\].,;]+$/g, '')).filter(Boolean); if (!ws.length) return null;
   const one = ws.join(''), whole = WHOLE_RX.find(([, rx]) => rx.test(one));
+  const own = s.length > 400 ? null : ownedKey(s);
   if (whole && ws.slice(1).every(piece)) return { provider: whole[0], value: one }; /* "… bunu kaydet" de harf olduğundan kalıba uyar: kalan her söz anahtar parçasına benzemeli */
   const hit = findSecret(s), begin = s.length > 400 ? null : ws.map((w) => START_RX.map(([id, rx]) => [id, rx.exec(w)?.[1]]).find(([, x]) => x != null)).find(Boolean);
-  if (hit) return { provider: hit.provider, value: card ? '' : hit.value };
-  if (begin && ((begin[1].length > 5 && (begin[0] === 'gemini' || piece(begin[1]))) || ws.some((w) => w.length > 11 && piece(w) && opaque(w)))) return { provider: begin[0], value: '' };
+  if (hit) return { provider: own?.provider === 'server' ? 'server' : hit.provider, value: card ? '' : hit.value }; /* kullanıcı "sunucu anahtarı" dediyse biçimi OpenAI'ninkine benzese de sunucunundur */
+  if (own) return { provider: own.provider, value: card ? '' : own.value };
+  if (begin && ((begin[1].length > 5 && (/^(?:gemini|lmstudio)$/.test(begin[0]) || piece(begin[1]))) || ws.some((w) => w.length > 11 && piece(w) && opaque(w)))) return { provider: begin[0], value: '' };
   if (ws.length === 1 && (card ? one.length >= 16 && !/^https?:/i.test(one) && /\d/.test(one) && /[a-z]/i.test(one) : opaque(one))) return { provider: '', value: one };
   if (!card || s.length > 400) return null;
   if (one.length >= 24 && ws.length < 5 && ws.every((w) => w.length > 3 && piece(w))) return { provider: '', value: one };
@@ -83,9 +107,9 @@ const MEDIA_RX = [
   ['voice', '(?:birinci\\s+)?ses(?:i)?'],
 ];
 /* Model / ses adı olamayacak sözler: "ses nedir", "modeli hızlı olsun", "ses gelmiyor". Ada rakam ya da tire şartı konmaz ("nova", "mistral" geçerlidir). */
-const PICK_RX = /^(sec|seceyim|secelim|degistir|degistirelim|degissin|goster|listele|baska|diger|farkli|yeniden|tekrar|yeni|hizli|iyi|akilli|guclu|kucuk|buyuk|hafif|ucuz|ucretsiz|bedava|indir|yukle|guncelle|ayarla)$/;
+const PICK_RX = /^(sec|seceyim|secelim|degistir|degistirelim|degissin|goster|listele|baska|diger|farkli|yeniden|tekrar|yeni|hizli|iyi|akilli|guclu|kucuk|buyuk|hafif|ucuz|ucretsiz|bedava|indir|yukle|guncelle|ayarla|ekle|ekleyelim|kur|kuralim|bul)$/;
 const AUTO_RX = /^(sen|kendin|onerilen|otomatik|varsayilan|uygun|en uygun)$/;
-const VOID_RX = /^(ac|kapat|sil|kaldir|kur|kullan|kullanma|ayari|ayarlari|listesi|adi|yok|var|cok|az|o|bu|su|erkek|kadin|kalin|ince|net|sakin|dogal|normal|robot|kaydi|kaydet|kayit|notu|dosyasi|efekti|hizi|tonu|seviyesi|gelmiyor|geliyor|cikmiyor|kisik|yuksek|alcak|duyulmuyor)$/;
+const VOID_RX = /^(ac|kapat|sil|kaldir|kullan|kullanma|ayari|ayarlari|listesi|adi|yok|var|cok|az|o|bu|su|erkek|kadin|kalin|ince|net|sakin|dogal|normal|robot|kaydi|kaydet|kayit|notu|dosyasi|efekti|hizi|tonu|seviyesi|gelmiyor|geliyor|cikmiyor|kisik|yuksek|alcak|duyulmuyor)$/;
 /** Yazılan ad gerçekten bir model / ses adı olabilir mi? Olabilirse sondaki noktalamasız hâli, değilse ''. */
 const nameOf = (x) => { const n = String(x || '').replace(/[.!?,;]+$/, ''), f = fold(n); return /^[\x21-\x7e]+$/.test(n) && !PICK_RX.test(f) && !AUTO_RX.test(f) && !VOID_RX.test(f) ? n : ''; };
 const VOICE_RX = /^(alloy|ash|ballad|coral|echo|fable|nova|onyx|sage|shimmer|verse|marin|cedar|kore|puck|zephyr|charon|fenrir|leda|orus|aoede)$/i;
@@ -97,7 +121,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
  * Dönenler: {op:'secret', provider, value} | {op:'key', provider} | {op:'forget', provider} | {op:'provider', provider}
  *  | {op:'model', model} | {op:'imageModel', model} | {op:'show'} | {op:'temperature', value}
  *  | {op:'maxTokens', value} | {op:'persist'} | {op:'media', kind, model} | {op:'base', provider, url}
- *  | {op:'pick'} | {op:'models'} | {op:'pickModel', cat, auto?} (seçim kartı; auto: önerileni seç)
+ *  | {op:'own'} (Class sunucusuna geç) | {op:'demo'} | {op:'pick'} | {op:'models'} | {op:'pickModel', cat, auto?} (seçim kartı; auto: önerileni seç)
  */
 export function parseSettingCommand(text) {
   const t = String(text || '').trim();
@@ -105,18 +129,16 @@ export function parseSettingCommand(text) {
   const secret = keyIn(t);
   if (secret) return { op: 'secret', provider: secret.provider, value: secret.value };
   if (t.length > 120) return null;
-  const KEY = '(?:api\\s+)?(?:anahtar(?:lar)?(?:ım(?:ı)?|ı(?:nı)?)?|key(?:im(?:i)?|i)?|token(?:ım(?:ı)?|ı(?:nı)?)?)';
-  let m = t.match(new RegExp(`^(?:(.{0,40}?)\\s+)?${KEY}\\s+(?:kaydet|ekle|gir(?:eyim)?|ayarla|değiştir|güncelle|yapıştır(?:ayım)?|tanımla)${END}`, 'i'));
-  const whose = (w) => findProvider(w) || (/sunucu/i.test(w || '') ? 'server' : ''); /* server: bağlı yerel sunucunun isteğe bağlı anahtarı */
-  if (m) return { op: 'key', provider: whose(m[1]) };
-  m = t.match(new RegExp(`^(.{2,24}?)\\s+${KEY}${END}`, 'i')); /* yalın "openai anahtarı", "api key"; "evin anahtarı" değil */
-  if (m && (providerName(m[1]) || /^(?:api|(?:yerel\s+)?sunucu(?:nun)?)$/i.test(m[1]))) return { op: 'key', provider: whose(m[1]) };
-  m = t.match(new RegExp(`^(?:(.{0,40}?)\\s+)?${KEY}\\s+(?:sil|kaldır|unut|temizle)${END}`, 'i'));
-  if (m) return { op: 'forget', provider: whose(m[1]) };
-  /* "sağlayıcıyı openrouter yap", "gemini'ye geç", "openai kullan", "ollama'ya bağlan"; soru değil ("gemini nedir?") ve yalnız servisin adı ("gpt-oss" değil) */
-  const ask = isQuestion(t);
+  const ask = isQuestion(t); /* soru komut değildir: "api key?", "gemini nedir?" */
+  let m = !ask && t.match(new RegExp(`^(?:(.{0,40}?)\\s+)?${KEY}\\s+(?:kaydet|ekle|gir(?:eyim)?|ayarla|değiştir|güncelle|yapıştır(?:ayım)?|tanımla)${END}`, 'i'));
+  if (m && keyOwner(m[1]) != null) return { op: 'key', provider: keyOwner(m[1]) }; /* server: bağlı yerel sunucunun isteğe bağlı anahtarı; "cevap anahtarını değiştir" değil */
+  m = !ask && t.match(new RegExp(`^(.{2,24}?)\\s+${KEY}${END}`, 'i')); /* yalın "openai anahtarı", "api key"; "evin anahtarı" değil */
+  if (m && keyOwner(m[1]) != null && !/^(?:benim|kayıtlı|bütün|tüm)$/i.test(m[1])) return { op: 'key', provider: keyOwner(m[1]) };
+  m = !ask && t.match(new RegExp(`^(?:(.{0,40}?)\\s+)?${KEY}\\s+(?:sil|kaldır|unut|temizle)${END}`, 'i'));
+  if (m && keyOwner(m[1]) != null) return { op: 'forget', provider: keyOwner(m[1]) };
+  /* "sağlayıcıyı openrouter yap", "gemini'ye geç", "openai kullan", "ollama'ya bağlan"; yalnız servisin adı ("gpt-oss" değil) */
   m = !ask && (t.match(new RegExp(`^(?:sağlayıcı(?:yı)?|api(?:['’]?(?:yi|yı))?)\\s*(?:[:=]\\s*|\\s+)(.+?)(?:\\s+(?:yap|olsun|seç))?${END}`, 'i'))
-    || t.match(new RegExp(`^(.+?)\\s+(?:geç(?:elim)?|kullan(?:alım|mak\\s+istiyorum)?|bağla(?:n|nalım)?|seç|ekle|kur|aç|başlat|olsun|ile\\s+(?:devam(?:\\s+et)?|çalış|konuş|bağlan))${END}`, 'i')));
+    || t.match(new RegExp(`^(.+?)\\s+(?:geç(?:elim)?|kullan(?:alım|mak\\s+istiyorum)?|bağla(?:n|nalım)?|seç|ekle|kur|aç|başlat|olsun|(?:ile|y?l[ae])\\s+(?:devam(?:\\s+et)?|bağlan|(?:çalış|konuş)(?:alım|mak\\s+ist(?:iyorum|erim))?))${END}`, 'i')));
   const srv = m ? providerName(m[1]) : '';
   if (srv && srv !== 'hf') return { op: 'provider', provider: srv };
   const pick = (cat, w) => { const f = fold(w); return AUTO_RX.test(f) ? { op: 'pickModel', cat, auto: true } : PICK_RX.test(f) ? { op: 'pickModel', cat } : null; };
@@ -135,16 +157,19 @@ export function parseSettingCommand(text) {
   m = t.match(new RegExp(`^(?:(.{0,30}?)\\s+)?(?:api\\s+|sunucu\\s+)?adres(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)(https?:\\/\\/[^\\s]+?)(?:\\s+(?:yap|olsun|kullan))?${END}`, 'i'))
     || t.match(new RegExp(`^(ollama|lm\\s*studio|(?:yerel\\s+)?sunucu|api)(?:['’]?n[ıiuü]n)?\\s+adres(?:i|ini)?\\s*(?:[:=]\\s*|\\s+)((?:localhost|[\\w-]+(?:\\.[\\w-]+)+|[\\w-]+(?=:\\d))(?::\\d{1,5})?(?:\\/\\S*?)?)(?:\\s+(?:yap|olsun|kullan))?${END}`, 'i'));
   if (m) return { op: 'base', provider: findProvider(m[1] || ''), url: (/^https?:/i.test(m[2]) ? '' : 'http://') + m[2].replace(/\/+$/, '') };
+  /* Class'ın kendi sunucusu ("class sunucusuna geç") ve modelsiz deneme */
+  if (!ask && /^class (?:in )?sunucusu(?:n[uae]|yla)?(?: (?:ile )?(?:gec|gecelim|kullan|kullanalim|baglan|baglanalim|ac|baslat|sec|calis|devam et))?$/.test(fold(t))) return { op: 'own' };
+  if (!ask && /^demo(?: (?:kipi|modu)(?:n[ie])?)?(?: (?:ac|sec|kullan|baslat|gec))?$/.test(fold(t))) return { op: 'demo' };
   /* bilgisayardaki sunucu kartı ("yapay zekâ seç", "motor seç": app.js model listesini açar) */
-  if (new RegExp(`^(?:(?:api\\s+)?sağlayıcı(?:(?:yı|mı)?\\s+(?:seç|ekle|değiştir|ayarla|göster))?|(?:api(?:['’]?(?:yi|yı))?|yapay\\s+zekâ(?:yı)?|yapay\\s+zeka(?:yı)?|motoru?)\\s+(?:seç|ekle|bağla|değiştir|ayarla)|api\\s+ayarları(?:nı)?(?:\\s+aç)?|api\\s+bağla(?:ntısı)?|(?:(?:yerel|bilgisayarımdaki)\\s+)?sunucu(?:yu|ya|mu|ma)?\\s+(?:seç|ekle|bağla|bağlan|değiştir|ayarla)|bilgisayarımdaki\\s+sunucu)${END}`, 'i').test(t)) return { op: 'pick' };
+  if (new RegExp(`^(?:(?:api\\s+)?sağlayıcı(?:(?:yı|mı)?\\s+(?:seç|ekle|değiştir|ayarla|göster))?|(?:api(?:['’]?(?:yi|yı))?|yapay\\s+zekâ(?:yı)?|yapay\\s+zeka(?:yı)?|motoru?)\\s+(?:seç|ekle|bağla|değiştir|ayarla)|api\\s+ayarları(?:nı)?(?:\\s+aç)?|api\\s+bağla(?:ntısı)?|(?:(?:yerel|bilgisayarımdaki)\\s+)?sunucu(?:yu|ya|mu|ma)?\\s+(?:seç|ekle|bağla|bağlan|değiştir|ayarla|geç|kullan|aç)|sunucu\\s+ayarları(?:nı)?(?:\\s+(?:aç|göster))?|bilgisayarımdaki\\s+sunucu)${END}`, 'i').test(t)) return { op: 'pick' };
   /* modelleri listele (sunucunun /models ucu) */
   if (new RegExp(`^(?:(?:api\\s+)?modelleri(?:mi)?\\s+(?:listele|göster|getir|say)|hangi\\s+modeller\\s+var|model\\s+listesi|bağlantıyı\\s+(?:test\\s+et|dene|sına))${END}`, 'i').test(t)) return { op: 'models' };
   m = t.match(new RegExp(`^(?:sohbet\\s+)?model(?:i|imi)?\\s*(?:[:=]\\s*|\\s+)(\\S+)\\s+(?:yap|olsun|seç)${END}`, 'i'))
     || t.match(new RegExp(`^(?:sohbet\\s+)?model\\s*[:=]\\s*(\\S+)${END}`, 'i'));
   if (!ask && m) return nameOf(m[1]) ? { op: 'model', model: nameOf(m[1]) } : pick('chat', m[1]);
   /* "model indir" de listeyi açar; hangi modelin ineceğini kullanıcı orada seçer */
-  if (!ask && /^(?:(?:bana|bir|yeni|baska|yerel|uygun|sohbet) )*model(?:i|imi|ini)? (?:sec|degistir|indir|yukle)(?:y?elim|y?eyim|mek istiyorum)?(?: lutfen)?$/.test(fold(t))) return { op: 'pickModel', cat: 'chat' };
-  if (new RegExp(`^(?:ayarlar(?:ım)?(?:ı)?(?:\\s+(?:göster|neler|ne))?|ayarlarımı\\s+göster|hangi\\s+(?:model(?:i)?|sağlayıcı(?:yı)?|motoru?)\\s+kullanıyorum|şu\\s+an(?:ki)?\\s+(?:model|motor)\\s+ne|motor\\s+durumu|bağlı\\s+(?:model|motor)\\s+ne)${END}`, 'i').test(t)) return { op: 'show' };
+  if (!ask && /^(?:(?:bana|bir|yeni|baska|yerel|uygun|sohbet|yapay zeka) )*model(?:i|imi|ini)? (?:sec|degistir|indir|yukle)(?:y?elim|y?eyim|mek istiyorum)?(?: lutfen)?$/.test(fold(t))) return { op: 'pickModel', cat: 'chat' };
+  if (new RegExp(`^(?:ayarlar(?:ım)?(?:ı)?(?:\\s+(?:göster|neler|ne))?|ayarlarımı\\s+göster|hangi\\s+(?:model(?:i)?|sağlayıcı(?:yı)?|sunucu(?:yu)?|motoru?)\\s+kullanıyorum|hangi\\s+sunucuya\\s+bağlıyım|şu\\s+an(?:ki)?\\s+(?:model|motor)\\s+ne|motor\\s+durumu|bağlı\\s+(?:model|motor)\\s+ne)${END}`, 'i').test(t)) return { op: 'show' };
   m = t.match(new RegExp(`^(?:sıcaklı(?:k|ğı)|temperature)\\s*(?:[:=]\\s*|\\s+)(\\d+(?:[.,]\\d+)?)(?:\\s+(?:yap|olsun))?${END}`, 'i'));
   if (m) return { op: 'temperature', value: clamp(num(m[1]), 0, 2) };
   m = t.match(new RegExp(`^(?:yanıt\\s+uzunluğu(?:nu)?|cevap\\s+uzunluğu(?:nu)?|max(?:imum)?\\s*token|en\\s+fazla\\s+token)\\s*(?:[:=]\\s*|\\s+)(\\d{2,5})(?:\\s+(?:token|yap|olsun))*${END}`, 'i'));
@@ -159,7 +184,7 @@ export const NO_RX = /^(?:hayır|yok|gerek\s+yok|istemiyorum|vazgeç|iptal|sohbe
 /* "Nerede çalışsın" sözleri: 'online' ("yapay zekâ ile devam et", "çevrimiçine geç") | 'local' ("ajan yapsın", "yerel modele geç") | ''.
    Tek yer bu cihaz olduğundan ikisi de yalnız bir cevap alır. Tek sözcük ("yapay zekâ"), soru ve başka cümle
    ("yapay zekâ ile devam etmek ne demek?") sayılmaz. */
-const ONLINE = String.raw`(?:yapay\s*zek[aâ]|yz|ai|online|çevrimiçi|internet(?:teki)?|bulut(?:taki)?)`;
+const ONLINE = String.raw`(?:yapay\s*zek[aâ]|yz|ai|online|çevrimiçi|internetteki|internet(?=\s+(?:model|yapay))|bulut(?:taki)?)`; /* yalın "interneti kullan" web araması isteği olabilir */
 const HERE = String.raw`(?:ajan|yerel(?:deki)?|cihaz(?:ım)?(?:daki)?|çevrimdışı|offline|gguf)`;
 const PLACE_SUF = String.raw`(?:\s+(?:model|mod|motor|yapay\s*zek[aâ]))?(?:\s*(?:ile|y?l[ae]|[yn]?[aeıi]|[dt][ae]n?|n?[ıi]n))?`;
 const PLACE_VERB = String.raw`\s+(?:devam(?:\s+et(?:sin)?)?|geç|geçelim|geçsin|çalış|çalışsın|kullan|yapsın|olsun|sürdür|ilerle|ilerleyelim)`;

@@ -1,7 +1,7 @@
 /* Hata metinleri (docs/errtext.js): ham İngilizce sunucu mesajı yerine ne olduğu + ne yapılacağı; ham mesaj katlı ayrıntıda, anahtar hiçbir yerde */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { explainError, errorKind, errorMarkdown, serviceName } from '../docs/errtext.js';
+import { explainError, errorKind, errorMarkdown, serviceName, hide } from '../docs/errtext.js';
 
 const olm = { kind: 'openai', provider: 'ollama', base: 'http://localhost:11434/v1', model: 'gemma3:1b' };
 const visible = (x) => `${x.title} ${x.fix}`;
@@ -81,6 +81,8 @@ test('zaten Türkçe mesaj aynen kalır; ayrıntı eklenmez', () => {
 test('teknik ayrıntıda anahtar görünmez: bilinen biçimler, adresteki key= ve sunucunun kısa anahtarı', () => {
   const x = explainError({ status: 400, message: 'bad key AIzaSyA1234567890abcdefghijklmnopqrstu at https://x.test/v1?key=SECRET123&alt=sse; Bearer sk-proj-abcdefghijklmnop1234; ev-anahtari-7' }, { ...olm, key: 'ev-anahtari-7' });
   assert.doesNotMatch(x.detail, /AIzaSy|SECRET123|sk-proj|ev-anahtari-7/);
+  for (const k of ['sk-lm-fuA8a3yg:u01ctkW1DlIF4IB0EGlH', 'AQ.Ab8RN6KxY_z0abcdefghijkl', 'ghp_16C7e42F292c6912E7710c838347Ae178B4a']) assert.equal(hide(`bad key ${k}`), 'bad key [gizli]', k);
+  assert.equal(hide('invalid key: evdeki-sunucu42', 'evdeki-sunucu42'), 'invalid key: [gizli]', 'sunucu anahtarı yankılarsa');
   assert.match(x.detail, /\[gizli\]/); assert.match(x.detail, /\?key=\[gizli\]&alt=sse/);
   assert.match(explainError({ status: 500, message: 'model runner has unexpectedly stopped' }, { ...olm, key: '' }).detail, /model runner has unexpectedly stopped/, 'anahtar yokken mesaj bozulmaz');
 });

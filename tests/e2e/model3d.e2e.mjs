@@ -38,7 +38,7 @@ test('3D model: sohbetten sand3d ile model, görüntüleyici, kurulum', { skip: 
     }
     return r.fulfill({ status: 404, contentType: 'application/json', body: '{"ok":false}' });
   });
-  await ctx.route('http://localhost:8080/**', async (r) => { const body = JSON.parse(r.request().postData() || '{}'); S.llm.push(body); await r.fulfill(sse(S.llm.length === 1 ? BAD : GOOD)); });
+  await ctx.route('http://localhost:8080/**', async (r) => { if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } }); const body = JSON.parse(r.request().postData() || '{}'); S.llm.push(body); await r.fulfill(sse(S.llm.length === 1 ? BAD : GOOD)); });
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(`${base}/index.html?nocoi`); await page.waitForFunction(() => window.defterApp?.createNb && window.defterHub?.refreshServer);
@@ -50,7 +50,7 @@ test('3D model: sohbetten sand3d ile model, görüntüleyici, kurulum', { skip: 
 
   await t.test('yerel sunucu yokken dürüst mesaj, model çağrılmaz', async () => {
     await send('masa 3D modeli yap'); await approve();
-    await page.waitForFunction(() => /yerel sunucusu gerekiyor/.test([...document.querySelectorAll('#msgs .msg:not(.me) .mBd')].at(-1)?.innerText || ''));
+    await page.waitForFunction(() => /Class sunucusu gerekiyor/.test([...document.querySelectorAll('#msgs .msg:not(.me) .mBd')].at(-1)?.innerText || ''));
     assert.equal(S.llm.length, 0); assert.equal(S.builds.length, 0);
     assert.equal(await page.locator('#msgs .m3dPrev').count(), 0, 'uydurma 3D kart yok');
   });

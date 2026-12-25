@@ -6,7 +6,7 @@
      2) Class sunucusunun (serve.cjs) ağ geçidindeki yerel sunucular (Ollama, Colibri). Ağ geçidinin internetteki servisleri alınmaz. */
 import { serverId, serverName, plainModel } from './providers.js';
 import { explainError } from './errtext.js';
-import { modelFetch, cloudModel } from './localonly.js';
+import { modelFetch, cloudModel, mustLocal } from './localonly.js';
 
 const el = (t, p = {}, ...k) => {
   const e = document.createElement(t);
@@ -84,6 +84,7 @@ async function queryOne(tg, question, { history = [], context = '', signal } = {
   const messages = [{ role: 'system', content: sys }, ...history, { role: 'user', content: question }];
   try {
     if (tg.kind === 'gateway') {
+      if (!GW_LOCAL.includes(tg.provider)) mustLocal('cloud:' + tg.provider);
       const res = await modelFetch('/api/godmode/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
         body: JSON.stringify({ provider: tg.provider, model: tg.model, workflow: 'chat', systemPrompt: sys, messages: [...history, { role: 'user', content: question }] }) }, tg.model);
       const data = await res.json().catch(() => null);

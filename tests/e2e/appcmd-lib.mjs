@@ -28,6 +28,7 @@ export async function open(t, { model = null, key = '' } = {}) {
   const bodies = [];
   await ctx.route('http://localhost:11434/**', (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: CORS });
     const b = JSON.parse(r.request().postData() || '{}'); bodies.push(b);
     const last = (b.messages || []).at(-1);
     return r.fulfill(model?.(b, last, bodies) || reply('Fotosentez, bitkilerin ışıkla besin üretmesidir.'));

@@ -7,7 +7,8 @@
    - Class sunucusu ve tarayıcıdaki model: metin protokolü — model "ARAÇ {…}" satırıyla araç ister. */
 
 import { cloudErrorMessage } from './providers.js';
-import { modelFetch } from './localonly.js';
+import { hide } from './errtext.js';
+import { modelFetch, learnRemote } from './localonly.js';
 import { sendFit } from './fitreq.js';
 import { reasoningOf, thinkSplitter, stripThink, dropThinkHead } from './thinkstream.js';
 import { promptProfile, foldTr } from './compact.js';
@@ -181,8 +182,9 @@ export function createAgent(d) {
   async function callNative(messages, tools, { signal, onToken, onThink, onFinish, onAct }) {
     const C = d.CFG; const base = C.api.base.replace(/\/+$/, '');
     const body = { model: C.api.model || undefined, messages, stream: true, temperature: C.temperature, max_tokens: outLimit(C.maxTokens, true), ...(tools.length ? { tools: tools.map(schema), tool_choice: 'auto' } : {}) };
+    await learnRemote(C.api, { signal });
     const res = await sendFit(`${base}/chat/completions|${body.model || ''}`, body, (b) => modelFetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...(C.api.key ? { Authorization: 'Bearer ' + C.api.key } : {}) }, body: JSON.stringify(b), signal }, b.model));
-    if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(cloudErrorMessage(t, res.status)), { status: res.status }); }
+    if (!res.ok) { let t = ''; try { t = await res.text(); } catch {} throw Object.assign(new Error(hide(cloudErrorMessage(t, res.status), C.api.key)), { status: res.status }); }
     let raw = '', usage = null, fault = null, fin = false; const calls = [];
     /* akıl yürüten modeller: düşünce ayrı alanda (reasoning_content / reasoning) ya da <think> içinde gelir; cevaba karışmaz */
     const sp = thinkSplitter();

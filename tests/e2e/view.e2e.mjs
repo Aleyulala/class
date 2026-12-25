@@ -23,6 +23,7 @@ async function open(browser, base, { w, h, theme = 'light', zoom = 1 } = {}) {
   const st = { text: 'Kısa cevap.', delay: 0, n: 0 };
   await ctx.route('http://localhost:11434/**', async (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: CORS });
     if (/\/models$/.test(new URL(r.request().url()).pathname)) return r.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: '{"data":[]}' });
     st.n++; const text = st.text; if (st.delay) await new Promise((x) => setTimeout(x, st.delay));
     return r.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }] }) }).catch(() => {});

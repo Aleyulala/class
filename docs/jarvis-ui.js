@@ -50,7 +50,7 @@ async function watch(k) {
   if (stream) unwatch(true);
   let s;
   try { s = k === 'screen' ? await md.getDisplayMedia({ video: { frameRate: 5 }, audio: false }) : await md.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 } }, audio: false }); }
-  catch (e) { return { text: e?.name === 'NotAllowedError' ? (k === 'screen' ? 'Ekran paylaşımına izin verilmedi.' : 'Kamera izni verilmedi.') : `Açılamadı: ${e?.message || e}` }; }
+  catch (e) { return { text: e?.name === 'NotAllowedError' ? (k === 'screen' ? 'Ekran paylaşımına izin verilmedi.' : 'Kamera izni verilmedi.') : k === 'cam' && /^(?:NotFound|Overconstrained)Error$/.test(e?.name) ? 'Bu cihazda kamera bulunamadı.' : e?.name === 'NotReadableError' ? 'Açılamadı: başka bir program kullanıyor olabilir.' : `Açılamadı: ${e?.message || e}` }; }
   stream = s; kind = k; lastGray = null; cache = null;
   video = document.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = s;
   try { await video.play(); } catch { /* önizleme kutusu yine oynatır */ }

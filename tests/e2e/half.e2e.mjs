@@ -22,6 +22,7 @@ function provider() {
     const J = { ...CORS, 'content-type': 'application/json' };
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS).end(); return; }
     if (req.url.endsWith('/models')) { res.writeHead(200, J).end('{"data":[{"id":"deneme"}]}'); return; }
+    if (req.url === '/api/tags') { res.writeHead(404, CORS).end(); return; }
     let raw = ''; for await (const c of req) raw += c;
     st.bodies.push(JSON.parse(raw || '{}'));
     const s = st.next.shift() || { text: 'Olağan cevap.' };

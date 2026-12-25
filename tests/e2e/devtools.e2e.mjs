@@ -47,6 +47,7 @@ test('Cihaz araçları ve mini ajanlar sohbetten', { skip: !pw && 'playwright yo
   await ctx.route('http://localhost:11434/**', async (r) => {
     const req = r.request();
     if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: CORS });
     if (new URL(req.url()).pathname.endsWith('/models')) return r.fulfill(json(200, { data: [{ id: 'gemma3:4b' }] }));
     const b = JSON.parse(req.postData() || '{}'); seen.push(b);
     const s = sys(b);

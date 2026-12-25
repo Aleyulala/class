@@ -126,7 +126,7 @@ async function serverItems() {
     const ms = localModels((await getJSON('/api/llm/models')).models);
     return ms.map((m) => { const f = typeof m === 'string' ? m : m.filename || m.name; const name = (m.displayName || f).replace(/\.gguf$/i, ''); return {
       key: 'server:' + f, cat: ['chat'], chat: true, name, id: f, icon: IC.chip, desc: 'Bu bilgisayarda, Class sunucusunda çalışır (GGUF); ekran kartını kullanabilir.', size: m.size || '',
-      badges: ['Class sunucusu', 'Yüklü', f.split(/[\\/]/).pop() === cur && st.ready && A().engine.kind === 'server' ? 'Kullanılıyor' : ''].filter(Boolean), featured: false,
+      badges: ['Class sunucusu', 'Yüklü', f.split(/[\\/]/).pop() === cur && st.ready && A().engine.kind === 'server' ? 'Kullanılıyor' : ''].filter(Boolean), featured: true,
       act: { label: 'Kullan', run: async () => { toast(`${name} başlatılıyor…`); await window.defterHub.chat.use(name, (t) => toast(t)); load(); } },
     }; });
   } catch { return []; }
@@ -246,8 +246,8 @@ function card(it, i) {
       isCur && it.chat ? el('button', { type: 'button', className: 'btn sm', text: 'Hızı ölç', onclick: (e) => bench(e.currentTarget) }) : null,
       isCur && it.chat && A()?.engine.kind === 'openai' ? el('button', { type: 'button', className: 'btn sm', text: 'Görüntü girişini test et', onclick: (e) => visionTest(e.currentTarget) }) : null) : null);
 }
-/* önerilen önde; sonra sunucuda hazır duranlar (indirme istemez), cihaza uygun olanlar; ağır olan sonda */
-const rank = (it) => (/^(?:api|server):/.test(it.key) ? 2.5 : it.fit === true ? 2 : it.fit === false ? -1 : 0) + ((it.badges || []).includes('Önerilen') ? 1 : 0);
+/* Class sunucusunda yüklü olanlar önde (indirme istemez); sonra önerilen, bağlı sunucudakiler, cihaza uygun olanlar; ağır olan sonda */
+const rank = (it) => (/^server:/.test(it.key) ? 4 : /^api:/.test(it.key) ? 2.5 : it.fit === true ? 2 : it.fit === false ? -1 : 0) + ((it.badges || []).includes('Önerilen') ? 1 : 0);
 /* İndirmeler süzgecinde: inenler önde, sonra sıradakiler, hatalılar, bitenler; aynı durumda basılma sırası */
 const DL_ORDER = { downloading: 0, queued: 1, error: 2, cancelled: 3, done: 4 };
 function dlSort(a, b) {
@@ -315,7 +315,7 @@ function load() {
   return (S.loadP = (async () => {
     await prepLocal();
     const parts = await Promise.all([serverJobs(), browserItems(), webImageItems(), serverItems(), linkedItems(), mediaItems(), agentItems(), liveItems()].map((p) => Promise.resolve(p).catch(() => [])));
-    S.items = parts.flat(); S.loading = false; render();
+    S.items = parts.flat(); S.loading = false; refreshLocal(); /* sunucu cevabı beklenirken indirme durmuş ya da bitmiş olabilir: o kartlar şimdiki durumla çizilir (düğmesi kayboluyordu) */
   })());
 }
 function build() {

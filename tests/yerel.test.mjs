@@ -2,9 +2,11 @@
    - bilinen API adresleri (bulut.mjs) hiçbir dosyada geçmez; geçmesi gereken yer, nedeni yazılarak İZİN listesine eklenir
    - yapay zekâ isteği yalnız kapıdan (localonly.js modelFetch) çıkar; "yerel adres nedir" tek yerde yazar
    - kalkan modülleri çağıran bir satır kalmaz
+   - uçtan uca testlerin her tarayıcı bağlamı korumadan (e2e/helpers.mjs guard) geçer
    Aynı kuralın çalışırken sınanması: localonly.test.mjs (kapı) ve e2e/yerel.e2e.mjs (uygulama). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { CLOUD_AI, cloudHit, cloudIn } from './bulut.mjs';
 
@@ -42,6 +44,16 @@ test('anahtar alma sayfasına yönlendirme kalmadı', () => {
   assert.deepEqual(files.flatMap(lines).filter((l) => rx.test(l.t)).map((l) => l.at), []);
 });
 
+test('arama panelinde çevrimiçi yapay zekâ yok; her kısayol kendi motorunu açar', () => {
+  const s = read('search.js'); assert.doesNotMatch(s, /perplexity|udm=50|Google AI/i);
+  const E = [...s.slice(s.indexOf('const ENGINES'), s.indexOf('const SCOPES')).matchAll(/\['(https:[^']+)', '([^']+)'\]/g)].map((m) => m[2]), line = s.split('\n').find((l) => l.startsWith('const SHORT')), short = Object.fromEntries([...line.matchAll(/(\w+): ENGINES\[(\d+)\]/g)].map((m) => [m[1], E[+m[2]]]));
+  assert.deepEqual(short, { g: 'Google', tr: 'Google Çeviri', ceviri: 'Google Çeviri', deepl: 'DeepL', dl: 'DeepL', ytr: 'Yandex Çeviri', ytm: 'YT Music', music: 'YT Music', yt: 'YouTube', youtube: 'YouTube', gh: 'GitHub', github: 'GitHub', wiki: 'Wikipedia', ddg: 'DuckDuckGo' });
+});
+
+test('Class’ın kendi sunucusunun ekrandaki adı “Class sunucusu”dur, “yerel sunucu” değil', () => {
+  assert.deepEqual(files.flatMap(lines).filter((l) => /Class[’']ın \*{0,2}yerel sunucu|Class[’']ı (?:bilgisayarında )?yerel sunucuyla/.test(l.t)).map((l) => l.at), []);
+});
+
 test('yapay zekâ isteği yalnız kapıdan çıkar: modelFetch', () => {
   const all = files.filter((f) => f.endsWith('.js')).flatMap(lines), AI = /\/(?:chat\/)?completions|\/audio\/(?:speech|transcriptions)|\/images\/(?:generations|edits)|\/embeddings|\/api\/(?:llm|godmode)\/chat|\bapi\.base\b|\ba\.base\b/;
   const plain = /(?<![\w.$])(?:window\.|globalThis\.)?fetch\(/; /* modelFetch, apiFetch değil */
@@ -52,9 +64,28 @@ test('yapay zekâ isteği yalnız kapıdan çıkar: modelFetch', () => {
   assert.match(read('localonly.js'), /if \(!localAddress\(url, pageUrl\(\)\)\) throw notLocal/); assert.match(read('localonly.js'), /if \(cloudModel\(model\)\) throw notLocal/);
 });
 
+test('internette çalışan model denetimi her yolda: stüdyo istekleri, video, GodMode ve sohbet', () => {
+  const hub = read('hub.js'), fn = (s, name) => { const a = s.indexOf(`function ${name}(`); assert.ok(a >= 0, name); return s.slice(a, s.indexOf('\n}', a)); };
+  assert.match(fn(hub, 'apiFetch'), /await learnRemote\([\s\S]*modelFetch\([\s\S]*form \? form\.get\('model'\) : body\.model\)/, 'görsel, ses ve yazıya dökme isteği modelin adıyla denetlenir');
+  assert.match(fn(hub, 'genVideo'), /mustLocal\(engine\)[\s\S]*\/api\/video\/generate/); assert.match(fn(read('godmode.js'), 'queryOne'), /mustLocal\('cloud:' \+ tg\.provider\)[\s\S]*\/api\/godmode\/chat/);
+  assert.match(read('agent.js'), /await learnRemote\(C\.api/); assert.match(read('app.js'), /await learnRemote\(CFG\.api/);
+});
+
 test('kalkan modülleri çağıran satır yok: her göreli içe aktarma var olan bir dosyaya gider', () => {
   const RX = /(?:\bfrom|\bimport)\s*\(?\s*['"`](\.{1,2}\/[^'"`?$]+\.js)['"`]/g, bad = []; let n = 0;
   for (const f of files.filter((x) => x.endsWith('.js'))) for (const [, spec] of read(f).matchAll(RX)) { n++; if (!existsSync(new URL(spec, new URL(f, DOCS)))) bad.push(`docs/${f} → ${spec}`); }
   assert.ok(n > 150, `içe aktarmalar bulundu (${n})`); assert.deepEqual(bad, []);
   for (const f of ['router.js', 'omniroute.js']) assert.ok(!existsSync(new URL(f, DOCS)), `${f} kalktı`);
+});
+
+test('uçtan uca testlerin koruması: çevrimiçi servise istek ya da WebSocket giderse tarayıcı kapanırken test kalır', async () => {
+  const { guard } = await import('./e2e/helpers.mjs'), req = (url) => ({ method: () => 'POST', url: () => url });
+  const open = () => { const b = { shut: 0, close: async () => { b.shut++; } }, ctx = guard(Object.assign(new EventEmitter(), { browser: () => b })); return { b, ctx }; };
+  const ok = open(); for (const u of ['http://localhost:11434/v1/chat/completions', 'https://huggingface.co/a/b/resolve/main/x.gguf']) ok.ctx.emit('request', req(u)); await ok.b.close(); assert.equal(ok.b.shut, 1);
+  const far = open(); far.ctx.emit('request', req('https://api.groq.com/openai/v1/models?key=GIZLI'));
+  await assert.rejects(far.b.close(), (e) => { assert.match(e.message, /1 istek gitti.*POST https:\/\/api\.groq\.com\/openai\/v1\/models/); assert.doesNotMatch(e.message, /GIZLI/); return true; }); assert.equal(far.b.shut, 1, 'tarayıcı yine de kapanır');
+  const ws = open(), page = new EventEmitter(); ws.ctx.emit('page', page); page.emit('websocket', { url: () => 'wss://api.openai.com/v1/realtime' }); await assert.rejects(ws.b.close(), /WebSocket wss:\/\/api\.openai\.com/);
+  /* koruma dışında açılan bağlam olmasın: her newContext guard(…) içinde */
+  const E2E = new URL('./e2e/', import.meta.url), found = readdirSync(E2E).filter((f) => f.endsWith('.mjs')).flatMap((f) => readFileSync(new URL(f, E2E), 'utf8').split('\n').map((t, i) => ({ at: `tests/e2e/${f}:${i + 1}`, t }))).filter((l) => /\.(?:newContext|launchPersistentContext)\(|\b(?:browser|b)\.newPage\(/.test(l.t));
+  assert.ok(found.length >= 4, `bağlam açan satırlar bulundu (${found.length})`); assert.deepEqual(found.filter((l) => !/guard\(await \w+\.newContext\(/.test(l.t)).map((l) => l.at), []);
 });

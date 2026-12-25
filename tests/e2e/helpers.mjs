@@ -42,9 +42,9 @@ export function guard(ctx) {
 process.on('exit', () => { const list = [...sent.values()].flat(); if (list.length) { console.error(farText(list)); process.exitCode = 1; } });
 /** Uygulamayı açılış ekranları (çerez, kurulum, yükleme önerisi) olmadan açan bağlam. */
 export async function appContext(browser, { phone = false } = {}) {
-  const ctx = await browser.newContext({ ...(phone ? pw.devices['Pixel 7'] : { viewport: { width: 1366, height: 860 } }), permissions: ['clipboard-read', 'clipboard-write'] });
+  const ctx = guard(await browser.newContext({ ...(phone ? pw.devices['Pixel 7'] : { viewport: { width: 1366, height: 860 } }), permissions: ['clipboard-read', 'clipboard-write'] }));
   await ctx.addInitScript(() => { localStorage.setItem('defter_cookie_ok_v1', '1'); localStorage.setItem('defter-install-no', String(Date.now())); localStorage.setItem('class-setup-done', '"25"'); });
-  return guard(ctx);
+  return ctx;
 }
 const rxOf = (label) => new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
 /** Üstteki ⋮ (Daha fazla) menüsünü açıp adı `label` ile başlayan öğeye dokunur; öğe "Diğer…" altındaysa oraya girer. */

@@ -49,6 +49,7 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
   const DICT = { 'Merhaba dünya': 'Translation: Hello world', 'Hello world': 'Hallo Welt', 'Bonjour tout le monde': '"Merhaba herkese"', 'Bonne nuit': 'İyi geceler', 'Hola': 'Merhaba' };
   await ctx.route('http://localhost:11434/**', (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: CORS });
     if (new URL(r.request().url()).pathname.endsWith('/models')) return r.fulfill(reply('x'));
     const b = JSON.parse(r.request().postData() || '{}'); seen.push(b);
     const u = between(lastUser(b)); return r.fulfill(reply(DICT[u] || `<think>düşünüyorum</think>Yerel çeviri: ${u}`));
@@ -316,8 +317,8 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     await page.evaluate(() => { for (const b of document.querySelectorAll('#msgs .ccStep .ccBtns button')) b.click(); });
     await page.waitForTimeout(300);
     await say('sayfayı İngilizceye çevir');
-    await waitTitle(/Sayfanın menüleri ve yazıları İngilizceye çevrilsin mi\?/);
-    assert.match(await page.locator('#msgs .ccStep .ccWho').last().innerText(), /çevrimiçi çalışır/);
+    await waitTitle(/Sayfanın menüleri ve düğmeleri İngilizceye çevrilsin mi\?/);
+    assert.match(await page.locator('#msgs .ccStep .ccWho').last().innerText(), /çevrimiçi çalışır: menü ve düğme yazıları Google’a gider; sohbetin, kaynakların ve notların çevrilmez\./);
     await say('vazgeç');
     await page.waitForTimeout(300);
     assert.equal(await page.locator('#msgs .ccStep').count(), 0);
@@ -332,5 +333,20 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     const later = seen.slice(n1); assert.equal(later.length, 1); assert.match(lastUser(later[0]), /bunu PDF'e çevir\s*$/);
     assert.ok(seen.slice(0, n1).some((b) => /translation engine/i.test(JSON.stringify(b))), 'çeviri istemi yerel modele gitmişti'); assert.doesNotMatch(JSON.stringify(later), /translation engine/i, 'bu istek çeviri değil');
     assert.deepEqual(errs, []);
+  });
+
+  await t.test('“Dili Çevir” menüsü: onaysız Google betiği yüklenmez; onaylanınca sohbet, kaynak ve notlar çeviri dışında kalır; yeniden açılınca kendiliğinden gelmez', async () => {
+    const hits = []; await ctx.route('https://translate.google.com/**', (r) => { hits.push(r.request().url()); return r.fulfill({ contentType: 'text/javascript', body: 'window.googleTranslateElementInit && void 0' }); });
+    const item = (n) => page.locator('.popTrans .popItem', { hasText: n });
+    await page.click('#transBtn'); await item('English').click(); await page.waitForTimeout(300);
+    assert.match(await page.locator('.popTrans').innerText(), /Sayfadaki menü ve düğme yazıları çeviri için Google’a gider\. Sohbetin, kaynakların ve notların çevrilmez\./); if (SHOTS) await page.screenshot({ path: `${SHOTS}/ceviri-onay-${phone ? 'telefon' : 'pc'}.png` });
+    await item('Vazgeç').click(); assert.equal(await page.locator('.popTrans').count(), 0); assert.deepEqual(hits, []);
+    await page.click('#transBtn'); await item('English').click(); await item('Çevir').click(); await page.waitForFunction(() => document.querySelector('#google-translate-script')); await page.waitForTimeout(300); assert.equal(hits.length, 1);
+    for (const s of ['#msgs', '#composer', '#srcList', '#noteList', '#outList', '#nbTitle']) assert.equal(await page.evaluate((x) => { const e = document.querySelector(x); return e.getAttribute('translate') === 'no' && e.classList.contains('notranslate'); }, s), true, s);
+    /* sonradan açılan pencereler ve menü başlığı da: içinde defterin, sohbetin, dosyanın adı olabilir; menünün düğmeleri çevrilir */
+    const off = (s) => page.evaluate((x) => { const e = [...document.querySelectorAll(x)].at(-1); return e ? !!e.closest('[translate="no"].notranslate') : null; }, s);
+    await page.evaluate(() => { const d = document.createElement('dialog'); d.id = 'sonradan'; d.textContent = 'Sohbet adı'; document.body.append(d); }); await page.waitForTimeout(100); for (const s of ['#sonradan', 'title', '#vwDlg', '#srcDlg']) assert.equal(await off(s), true, s);
+    await page.evaluate(() => document.querySelector('#srcList .x, #srcList [aria-label$="seçenekler"]').click()); await page.waitForSelector('.menu [role=menuitem]'); await page.waitForTimeout(100); assert.equal(await off('.menu .cHead'), true, 'menü başlığı: kaynağın adı'); assert.equal(await off('.menu [role=menuitem] .ml'), false, 'menü düğmesi çevrilir'); await page.evaluate(() => window.defterApp.closeMenu());
+    const p2 = await ctx.newPage(); await p2.goto(page.url().split('#')[0]); await p2.waitForSelector('#transBtn'); await p2.waitForTimeout(800); assert.equal(hits.length, 1, 'eski çerez betiği kendiliğinden getirmez'); assert.equal(await p2.getAttribute('#transBtn', 'title'), 'Dili Çevir'); await p2.close(); assert.deepEqual(errs, []);
   });
 });

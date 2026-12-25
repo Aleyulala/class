@@ -215,7 +215,7 @@ test('veritabanı bağlantısı koparsa kendiliğinden yeniden kurulur; soru, no
 test('cevap akarken sayfadan çıkılırsa o ana dek yazılan kısım kayıtta kalır; gerçek kopmada neden kaydedilir', opt, async (t) => {
   const { page, errs, mk, cur, send } = await open(t, { model: () => reply('Kısa cevap.') }); await mk('Tarih'); const id = (await cur()).id, rec = async () => (await kv(page, 'chat:' + id)) || [];
   /* parçaları testin verdiği, istenince kopan akış */
-  await page.evaluate(() => { const f = window.fetch; window.fetch = (u, o) => (/localhost:11434/.test(String(u?.url || u)) ? Promise.resolve(new Response(new ReadableStream({ start(c) { window.__sse = c; } }), { status: 200, headers: { 'content-type': 'text/event-stream' } })) : f(u, o)); });
+  await page.evaluate(() => { const f = window.fetch; window.fetch = (u, o) => (/localhost:11434\/v1/.test(String(u?.url || u)) ? Promise.resolve(new Response(new ReadableStream({ start(c) { window.__sse = c; } }), { status: 200, headers: { 'content-type': 'text/event-stream' } })) : f(u, o)); });
   const flow = async (q, x) => { await page.evaluate(() => { window.__sse = null; }); await send(q); await page.waitForFunction(() => window.__sse); await page.evaluate((y) => window.__sse.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: y } }] })}\n\n`)), x); await until(async () => (await rec()).some((m) => m.text.includes(x.trim())), 'ara kayıt', 9000); };
   await flow('Osmanlı ne zaman kuruldu?', 'Osmanlı 1299 yılında ');
   /* tarayıcı sayfadan çıkarken önce isteği keser (tur hatayla biter), sonra sayfayı gizler */

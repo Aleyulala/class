@@ -20,18 +20,18 @@ $('#spGo').innerHTML = I.search; $('#spClr').innerHTML = I.x;
 /* Haplar: önce Class içi kapsamlar (Sayfada = hepsi), sonra web motorları (Saved ile aynı sıra) */
 const LOCAL = [['all', 'Sayfada'], ['nb', 'Defterler'], ['src', 'Kaynaklar'], ['note', 'Notlar'], ['cmd', 'Komutlar']];
 const ENGINES = [
-  ['https://www.google.com/search?udm=50&q=', 'Google AI'], ['https://www.google.com/search?q=', 'Google'],
+  ['https://www.google.com/search?q=', 'Google'],
   ['https://translate.google.com/?sl=auto&tl=tr&text=', 'Google Çeviri'], ['https://www.deepl.com/translator#auto/tr/', 'DeepL'],
   ['https://translate.yandex.com/?source_lang=auto&target_lang=tr&text=', 'Yandex Çeviri'], ['https://music.youtube.com/search?q=', 'YT Music'],
   ['https://www.youtube.com/results?search_query=', 'YouTube'], ['https://github.com/search?q=', 'GitHub'],
   ['https://tr.wikipedia.org/wiki/Özel:Ara?search=', 'Wikipedia'], ['https://duckduckgo.com/?q=', 'DuckDuckGo'],
-  ['https://www.perplexity.ai/search?q=', 'Perplexity'], ['https://archive.org/search?query=', 'Archive'],
+  ['https://archive.org/search?query=', 'Archive'],
 ];
 const SCOPES = [...LOCAL, ...ENGINES];
 const isLocal = (k) => LOCAL.some(([x]) => x === k);
 const engName = (k) => (SCOPES.find(([x]) => x === k) || [, 'Arama motoru'])[1];
 /* Kısayollar: "tr merhaba" → Google Çeviri (Saved ile aynı) */
-const SHORT = { tr: ENGINES[2], ceviri: ENGINES[2], deepl: ENGINES[3], dl: ENGINES[3], ytr: ENGINES[4], ytm: ENGINES[5], music: ENGINES[5], yt: ENGINES[6], youtube: ENGINES[6], gh: ENGINES[7], github: ENGINES[7], wiki: ENGINES[8], g: ENGINES[1], ai: ENGINES[0], ddg: ENGINES[9], px: ENGINES[10] };
+const SHORT = { g: ENGINES[0], tr: ENGINES[1], ceviri: ENGINES[1], deepl: ENGINES[2], dl: ENGINES[2], ytr: ENGINES[3], ytm: ENGINES[4], music: ENGINES[4], yt: ENGINES[5], youtube: ENGINES[5], gh: ENGINES[6], github: ENGINES[6], wiki: ENGINES[7], ddg: ENGINES[8] };
 const CHIPS = [['tr ', 'tr', 'Google Çeviri'], ['deepl ', 'deepl', 'DeepL Çeviri'], ['ytr ', 'ytr', 'Yandex Çeviri'], ['ytm ', 'ytm', 'YouTube Music'], ['yt ', 'yt', 'YouTube'], ['gh ', 'gh', 'GitHub'], ['wiki ', 'wiki', 'Wikipedia'], ['@', '@defter', 'Not defterlerinde ara'], ['>', '>komut', 'Komutlarda ara'], ['!hesap ', '!hesap', 'Hesap makinesi']];
 const TAG = { nb: 'defter', src: 'kaynak', note: 'not', cmd: 'komut', calc: 'hesap' };
 const EK = 'class-search-engine';

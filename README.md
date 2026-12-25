@@ -86,9 +86,9 @@ Ajan işleri şu durumlardan geçer: `queued` → `running` → `awaiting_review
 
 Ana sayfadaki **Token kullanımı** kartı; sohbet, stüdyo ve ajan isteklerinde tahmini girdi/çıktı token sayısını gösterir. Sağdaki **Stüdyo** panelindeki **RAM kullanımı** kartı tarayıcının ölçebildiği sayfa/JS yığını belleğini ve cihaz RAM bilgisini canlı gösterir.
 
-### NotebookLM Toolkit (yerel sunucu)
+### NotebookLM Toolkit (Class sunucusu)
 
-`notebooklm-toolkit` akışı Class ajanlarına taşındı. Kurulum için yerel sunucuyu başlat (`linux.sh` / `mac.sh` / `windows.bat`), ardından `pip install notebooklm-py yt-dlp` ve `notebooklm login` çalıştır. Sohbete şunları yazman yeterli; ayrıca komut gerekmez:
+`notebooklm-toolkit` akışı Class ajanlarına taşındı. Kurulum için Class sunucusunu başlat (`linux.sh` / `mac.sh` / `windows.bat`), ardından `pip install notebooklm-py yt-dlp` ve `notebooklm login` çalıştır. Sohbete şunları yazman yeterli; ayrıca komut gerekmez:
 
 | Yazdığın şey | Yapılan iş |
 | :--- | :--- |
@@ -149,7 +149,7 @@ Kullanılabilir araçları `window.defterAgents.tools()` ile, aktif motorları `
 - `server`: `GET /api/health` ile algılanır. Varsa `POST /api/llm/chat`, `POST /sdapi/v1/txt2img`, `POST /api/convert/media`, `POST /api/web-search` ve ses servisleri kullanılır.
 - `rust`: `GET /api/perf/health` ile algılanır. Varsa token sayımı, bağlam sıkıştırma ve hızlı kaynak sıralaması bu serviste yapılır; yoksa aynı iş tarayıcıda JavaScript ile yapılır.
 
-Yerel sunucu yoksa bu servisler çağrılmaz; ilgili ajan çevrimdışı yedeğe düşer ya da net bir hata mesajı gösterir.
+Class sunucusu yoksa bu servisler çağrılmaz; ilgili ajan çevrimdışı yedeğe düşer ya da net bir hata mesajı gösterir.
 
 ## Görsel üretimi (“dağ resmi çiz”)
 
@@ -256,7 +256,7 @@ Ayrı bir form yok; Wayback'in her işi sohbete yazılır. Sohbete **“wayback�
 - **ZIP içeriği:** `WAYBACK-BILGI.txt` ve `wayback-liste.csv`, her dosyanın asıl adresini, arşiv zamanını ve arşiv bağlantısını listeler. Alınamayan dosyalar da `WAYBACK-BILGI.txt`’de yazılıdır.
   - İndirilen dosyalar arasındaki bağlantılar çevrimdışı açılacak biçimde düzeltilir; sayfanın kodlaması bozulmaz.
   - İndirilmeyen aynı site sayfaları arşivdeki kopyaya gider.
-- **Ağ:** Önce tarayıcıdan doğrudan web.archive.org’a gidilir. Tarayıcı ulaşamazsa (CORS/ağ) Class yerel sunucusunun `/api/wayback` ucu kullanılır.
+- **Ağ:** Önce tarayıcıdan doğrudan web.archive.org’a gidilir. Tarayıcı ulaşamazsa (CORS/ağ) Class sunucusunun `/api/wayback` ucu kullanılır.
   - Bu uç yalnız web.archive.org’un arşiv listesini ve kopyalarını aktarır; yönlendirmeler de arşivde kalmalıdır.
   - Arşivi yormamak için dosyalar ikişer ikişer iner; 429/503’te beklenir.
   - Yerel ağ / IP adresleri reddedilir.
@@ -277,7 +277,7 @@ node --test tests/wayback.test.mjs tests/e2e/wayback.e2e.mjs
 
 ### Kaynak ekle ↔ sohbet (aynı komutlar, eş zamanlı)
 
-- **Kaynak ekle** penceresinde tek bir kutu var. Ne yapıştırırsan yazdıkça ne olduğunu söyler: DOI (künye Crossref’ten, yoksa OpenAlex’ten), magnet (torrentin kimliği ve izleyicileri), `web.archive.org` bağlantısı (arşiv kopyası), web adresi (sayfanın metni), künye satırı (dolu künye formu açılır), uzun metin (not) ya da kısa bir konu (Vikipedi’de / yerel sunucuyla web’de aranır, seçtiklerin tam metniyle eklenir). Dosya alanı `.torrent` dosyalarını da alır (içindekiler listesi kaynak olur; dosyalar indirilmez).
+- **Kaynak ekle** penceresinde tek bir kutu var. Ne yapıştırırsan yazdıkça ne olduğunu söyler: DOI (künye Crossref’ten, yoksa OpenAlex’ten), magnet (torrentin kimliği ve izleyicileri), `web.archive.org` bağlantısı (arşiv kopyası), web adresi (sayfanın metni), künye satırı (dolu künye formu açılır), uzun metin (not) ya da kısa bir konu (Vikipedi’de / Class sunucusuyla web’de aranır, seçtiklerin tam metniyle eklenir). Dosya alanı `.torrent` dosyalarını da alır (içindekiler listesi kaynak olur; dosyalar indirilmez).
 - Aynı işler sohbette yazıyla yapılır: yalnız bir DOI yapıştırmak ya da **“10.1038/… kaynak ekle”**, **“magnet:… kaynaklara ekle”**, **“künye: Soyad, A. (2020). Başlık. Dergi, 3(1), 1–9.”**, ekli `.torrent` + **“kaynaklara ekle”**. Yalın magnet yapıştırınca bilgisi yazılır ve altında **Kaynaklara ekle** düğmesi çıkar.
 - **DOI / künye yalnız sohbetten:** Kaynaklar panelinde ayrı “DOI / künye” düğmesi yok.
   - Sohbete **“doi”** ya da **“künye”** (ya da “doi ile kaynak ekle”, “künye nasıl girilir”) yazınca onay sormadan kısa yardım gelir.

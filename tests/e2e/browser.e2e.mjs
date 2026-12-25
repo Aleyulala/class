@@ -12,7 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { pw, serve, appContext } from './helpers.mjs';
+import { pw, serve, appContext, guard } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const { createBrowser, trError } = require('../../scripts/server/browser.cjs');
@@ -93,7 +93,7 @@ test('Tarayıcı ajanı: sohbetten sayfa aç, öğeler, yaz/seç/işaretle/tıkl
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
 
   /* sahte köprünün ekran görüntüsü: deneme sayfasının gerçek JPEG'i */
-  const shotPage = await browser.newPage({ viewport: { width: 800, height: 600 } });
+  const shotPage = await guard(await browser.newContext({ viewport: { width: 800, height: 600 } })).newPage();
   await shotPage.goto(`${fxBase}/abpage.html`); const jpeg = await shotPage.screenshot({ type: 'jpeg', quality: 70 }); await shotPage.close();
 
   const fake = fakeBridge(fxBase, jpeg);
@@ -118,6 +118,7 @@ test('Tarayıcı ajanı: sohbetten sayfa aç, öğeler, yaz/seç/işaretle/tıkl
   });
   /* sahte dil modeli: sıradaki adımı verir; numarayı sayfa listesinden okur (gerçek motorda numaralar değişebilir) */
   await ctx.route('http://localhost:8080/**', async (r) => {
+    if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } });
     const body = JSON.parse(r.request().postData() || '{}'); S.llm.push(body);
     const user = body.messages.at(-1).content;
     const ref = (role, name) => (user.match(new RegExp(`${role} "${name}"[^\\n]*?ref=(e\\d+)`)) || [])[1] || 'e0';
@@ -141,7 +142,7 @@ test('Tarayıcı ajanı: sohbetten sayfa aç, öğeler, yaz/seç/işaretle/tıkl
 
   await t.test('yerel sunucu yokken: dürüst mesaj, sahte sayfa yok', async () => {
     await send(`tarayıcıda aç ${fxBase}/abpage.html`);
-    await waitLast(/yerel sunucusu gerekiyor/);
+    await waitLast(/Class sunucusu gerekiyor/);
     assert.equal(await page.locator('#msgs .abCard').count(), 0);
     assert.equal(runs.length, 0);
   });

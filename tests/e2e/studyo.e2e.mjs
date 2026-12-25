@@ -116,7 +116,7 @@ test('K3 / SA5: düğmeyle kaldırılan kaynaklar “geri al” ile tek tek, se�
   assert.deepEqual(A.errs, []);
 });
 
-test('S8: yarım gelen quiz kurtarılır; kota, anahtar ve cevapsızlık tek istekte Türkçe söylenir', async (t) => {
+test('S8: yarım gelen quiz kurtarılır; meşgul sunucu, anahtar ve cevapsızlık tek istekte Türkçe söylenir', async (t) => {
   let mode = 'cut'; const full = JSON.stringify(QUIZ);
   const model = (b) => {
     if (!isRich(b)) return null;
@@ -138,13 +138,13 @@ test('S8: yarım gelen quiz kurtarılır; kota, anahtar ve cevapsızlık tek ist
     assert.equal(await run('cut'), 1); const o = (await outs(page)).at(-1); assert.equal(o?.n, 5); assert.equal(o.title, 'Hücre Quiz');
     assert.equal(await page.locator('#msgs .msg:last-child .sldCard').count(), 5);
   });
-  await t.test('kota ve geçersiz anahtar: bir istek, sebebi ve çözümü Türkçe', async () => {
+  await t.test('meşgul sunucu ve geçersiz anahtar: bir istek, sebebi ve çözümü Türkçe', async () => {
     const n = (await outs(page)).length;
     assert.equal(await run('quota'), 1); let x = await errText(page); assert.match(x, /Quiz hazırlanamadı/); assert.match(x, /meşgul/); assert.doesNotMatch(x, /exceeded|quota|daha büyük/i);
     assert.equal(await run('key'), 1); x = await errText(page); assert.match(x, /anahtar/i); assert.doesNotMatch(x, /API key|daha büyük/i);
     assert.equal((await outs(page)).length, n, 'bozuk çıktı kaydedilmez');
   });
-  await t.test('sağlayıcı biçimi desteklemiyorsa sıradaki biçimle sürer', async () => { assert.equal(await run('format'), 2); assert.equal((await outs(page)).at(-1).n, 6); });
+  await t.test('sunucu biçimi desteklemiyorsa sıradaki biçimle sürer', async () => { assert.equal(await run('format'), 2); assert.equal((await outs(page)).at(-1).n, 6); });
   await t.test('düşünürken sınırı dolan model: ikinci istek daha geniş sınırla gider', async () => { assert.equal(await run('think'), 2); assert.equal((await outs(page)).at(-1).n, 6); });
   await t.test('model düz yazı gönderirse teknik hata değil, anlaşılır söz', async () => { await run('prose'); const x = await errText(page); assert.match(x, /Quiz hazırlanamadı/); assert.doesNotMatch(x, /JSON|Unexpected|position/i); });
   await t.test('hiç cevap gelmezse kendiliğinden durur; bekleme süresi yazar', async () => {

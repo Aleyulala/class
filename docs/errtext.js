@@ -2,10 +2,11 @@
    ne olduğunu ve ne yapılacağını düz Türkçe söyler. Ham mesaj kaybolmaz: "Teknik ayrıntı" olarak
    ayrıca döner (anahtar ve anahtar benzeri dizeler gizlenir). Saf modül: DOM yok, Node testleriyle sınanır. */
 import { serverId, serverName } from './providers.js';
+import { SECRET_RX } from './chatcmd.js';
 
-const SECRET = [/AIza[0-9A-Za-z_-]{20,}/g, /sk-(?:or-|ant-|proj-)?[A-Za-z0-9_-]{16,}/g, /gsk_[A-Za-z0-9]{16,}/g, /Bearer\s+\S+/gi];
+const SECRET = [/AIza[0-9A-Za-z_-]{20,}/g, /sk-(?:or-|ant-|proj-)?[A-Za-z0-9_-]{16,}/g, /gsk_[A-Za-z0-9]{16,}/g, /Bearer\s+\S+/gi, ...SECRET_RX.map(([, rx]) => new RegExp(rx.source, 'g'))];
 /* key: kayıtlı sunucu anahtarı; kısa olabilir, kimi sunucu hata mesajında geri yazar */
-const hide = (s, key) => SECRET.reduce((t, rx) => t.replace(rx, '[gizli]'), String(s || '').split(key || '\0').join('[gizli]')).replace(/([?&]key=)[^&\s]+/gi, '$1[gizli]');
+export const hide = (s, key) => SECRET.reduce((t, rx) => t.replace(rx, '[gizli]'), String(s || '').split(key || '\0').join('[gizli]')).replace(/([?&]key=)[^&\s]+/gi, '$1[gizli]');
 const TR_CHARS = /[çğıöşüÇĞİÖŞÜ]/;
 
 /** Cevabı veren: "Tarayıcıdaki model", "Class sunucusu", "Ollama", "LM Studio", "Yerel sunucu" */
