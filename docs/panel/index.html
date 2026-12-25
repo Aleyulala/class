@@ -96,9 +96,10 @@ dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin
   }
   $('kodAl').onclick = (e) => kopyala(e.currentTarget, kod, () => { $('kodD').open = true; $('kod').select(); });
   $('satirAl').onclick = (e) => kopyala(e.currentTarget, $('satir').textContent, () => getSelection().selectAllChildren($('satir')));
+  $('adres').oninput = () => { const s = $('sonuc'); s.sira = (s.sira || 0) + 1; s.textContent = ''; }; /* süren denemenin cevabı artık kutudaki adresin değil */
   $('dene').onclick = async () => {
-    const u = $('adres').value.trim(), s = $('sonuc'); if (!GECER.test(u)) { s.textContent = 'Adres https://script.google.com/macros/s/ ile başlamalı, /exec ile bitmeli.'; return; }
-    const bu = (s.sira = (s.sira || 0) + 1); s.textContent = 'Deneniyor…'; /* yeni adres denenirken eskisinin geç gelen cevabı sayılmaz */
+    const u = $('adres').value.trim(), s = $('sonuc'), bu = (s.sira = (s.sira || 0) + 1); if (!GECER.test(u)) { s.textContent = 'Adres https://script.google.com/macros/s/ ile başlamalı, /exec ile bitmeli.'; return; }
+    s.textContent = 'Deneniyor…'; /* yeni adres denenirken eskisinin geç gelen cevabı sayılmaz */
     try { const j = await (await fetch(u + '?is=dene', { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout?.(45000) })).json(); if (bu !== s.sira) return; if (j.ad !== 'Plus Sohbet') throw 0;
       if (j.tablo === false) { s.textContent = 'Kod çalışıyor ama tabloya yazamıyor. İzin adımını tamamladın mı, bir bak. Tabloyu sildiysen Drive çöp kutusundan geri al. Google depolama alanın dolduysa yer aç.'; return; } adres = u; try { localStorage.setItem('plus-panel-adres', u); } catch { /* yalnız bu açılışta */ } yaz(); s.textContent = adres === ortak ? 'Çalışıyor. Bu adres zaten bağlı.' : 'Çalışıyor. Aşağıdaki satıra adresin eklendi.'; }
     catch { if (bu === s.sira) s.textContent = 'Cevap gelmedi. Erişimi olan “Herkes” mi, izin verildi mi, bir bak.'; }

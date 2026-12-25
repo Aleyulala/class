@@ -62,8 +62,8 @@ function odadakiler_(s, oda) {
   const t = s.getRange(1, 1, n, 3).getValues().map((r, i) => [Number(r[0]) || 0, duz_(r[1]), i + 1, gizli_(r[2])]).filter((x) => x[1] === o).sort((a, b) => a[0] - b[0]);
   /* gizlenenler görünenlerin yerini kaplamaz: yüzlerce mesaj gizlense de eski yorumlar panelde kalır. Son gizliler de okunur: "yeniden dene" onları tanır */
   const son = (l) => l.slice(-2 * SINIR.liste), yer = [...new Set(son(t).concat(son(t.filter((x) => !x[3]))).map((x) => x[2]))].sort((a, b) => a - b);
-  /* her okuma zaman alır: satırlar en çok 8 parçada okunur, aralarındaki en büyük boşluklar atlanır */
-  const bol = yer.slice(1).map((y, i) => [y - yer[i], y]).filter((x) => x[0] > 50).sort((a, b) => b[0] - a[0]).slice(0, SINIR.okuma - 1).map((x) => x[1]), k = [];
+  /* her okuma zaman alır: satırlar en çok 8 parçada okunur, yalnız büyük boşluklar atlanır */
+  const bol = yer.slice(1).map((y, i) => [y - yer[i], y]).filter((x) => x[0] > 500).sort((a, b) => b[0] - a[0]).slice(0, SINIR.okuma - 1).map((x) => x[1]), k = [];
   yer.forEach((y) => { if (k.length && bol.indexOf(y) < 0) k[k.length - 1][1] = y; else k.push([y, y]); });
   const l = []; k.forEach((x) => s.getRange(x[0], 3, x[1] - x[0] + 1, 2).getValues().forEach((r, i) => {
     let v; try { v = JSON.parse(r[1]); } catch (h) { return; } if (!v || v.oda !== oda) return; v.satir = x[0] + i; v.gizli = gizli_(r[0]); l.push(v);

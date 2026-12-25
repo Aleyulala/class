@@ -194,9 +194,9 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
 
   /* ---------- veri ---------- */
   let sunucu = [], eskiL = [], eskiAlindi = false, eskiYolda = null, bekleyen = [], yanit = null, yukleniyor = null, hata = '', eskiHata = false, saat = 0, acik = false;
-  /* benim: kendi mesajlarımın kimlikleri; nolar: gönderirken verdiğim numaralar (cevabı yolda kaybolan mesaj bununla tanınır); yolda: cevabı beklenenler.
+  /* benim: kendi mesajlarımın kimlikleri; nolar: gönderirken verdiğim numaralar (cevabı yolda kaybolan mesaj bununla tanınır); yolda: cevabı beklenenler; agda: internet yüzünden gidemeyenler.
      Saklama alanı öteki sekmelerle ortak: her değişiklik önce okur, sonra yazar */
-  const benim = new Set(), nolar = new Set(), yolda = new Map(), taze = new Map(), silinen = new Set(), dugum = new Map();
+  const benim = new Set(), nolar = new Set(), yolda = new Map(), agda = new Map(), taze = new Map(), silinen = new Set(), dugum = new Map();
   const kumele = (k, s, x) => { if (x) { s.add(x); mem.set(k, [...new Set([...mem.get(k, []), x])].slice(-400)); } else for (const y of mem.get(k, [])) s.add(y); }, benimYap = (id) => kumele('benim', benim, id);
   const kuyruk = (m, ekle) => { const k = 'bekleyen:' + m.oda, l = mem.get(k, []).filter((y) => y.no !== m.no); if (ekle) l.push({ no: m.no, ad: m.ad, metin: m.metin, ust: m.ust, z: m.z, oda: m.oda }); mem.set(k, l.length ? l : null); };
   const HATA = { yavas: 'Çok hızlı yazıyorsun, bir dakika bekle.', yogun: 'Şu an çok mesaj geliyor, bir dakika sonra dene.', mesgul: 'Mesaj yeri meşgul, yeniden dene.', korunan: 'Bu ad site sahibine ayrılmış. Başka bir ad yaz.', ad: 'Adını yaz.', bos: 'Mesaj boş.', izin: 'Bu mesajı yalnız yazan silebilir.' };
@@ -219,7 +219,7 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
   async function eskiOku(o) { if (eskiYolda === o) return; eskiYolda = o; let l = null; try { l = await eskiler(); } catch { /* aşağıda söylenir */ } if (eskiYolda !== o) return; eskiYolda = null; if (o !== oda) return; eskiHata = !l; if (l) { eskiL = l; eskiAlindi = true; } ciz(); }
   const kur = () => { clearTimeout(saat); if (acik && !D.hidden && depo?.bekle) saat = setTimeout(() => tazele(true), hata ? 60000 : depo.bekle); };
   function odaya(o) { if (o === oda) return; mem.set('taslak:' + oda.id, yaziK.value.trim() ? yaziK.value : null); oda = o; yeniler.clear(); bilinen = null; sunucu = []; eskiL = []; eskiAlindi = eskiHata = false; eskiYolda = null; hata = ''; yanitla(null); odaYukle(); tazele(); }
-  function odaYukle() { bekleyen = mem.get('bekleyen:' + oda.id, []).filter((m) => m && m.no && m.metin).map((m) => yolda.get(m.no) || { ...m, durum: 'kaldi', neden: 'Gönderilemedi.' }); yaziK.value = mem.get('taslak:' + oda.id, '') || ''; boy(); ciz(); }
+  function odaYukle() { bekleyen = mem.get('bekleyen:' + oda.id, []).filter((m) => m && m.no && m.metin).map((m) => yolda.get(m.no) || agda.get(m.no) || { ...m, durum: 'kaldi', neden: 'Gönderilemedi.' }); yaziK.value = mem.get('taslak:' + oda.id, '') || ''; boy(); ciz(); }
 
   /* ---------- çizim ---------- */
   const silebilir = (m) => !m.eski && depo?.yazilir && (benim.has(m.id) || mem.get('sahip', false) === true);
@@ -300,19 +300,19 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
     kumele('nolar', nolar, m.no); bekleyen.push(m); yaziK.value = ''; mem.set('taslak:' + oda.id, null); yanitla(null); if (fine()) yaziK.focus({ preventScroll: true }); yolla(m); goster(m.no);
   }
   let sira = Promise.resolve(); /* mesajlar yazıldıkları sırayla, tek tek gider */
-  function yolla(m) { if (!ad()) { m.adli = true; adSor(true); return; } m.durum = 'gidiyor'; m.neden = ''; m.adli = false; m.z = Date.now(); m.ad = ad(); kuyruk(m, true); yolda.set(m.no, m); ciz(); sira = sira.then(() => gonderim(m)).catch(() => {}); }
+  function yolla(m) { if (!ad()) { m.adli = true; adSor(true); return; } agda.delete(m.no); m.durum = 'gidiyor'; m.neden = ''; m.adli = false; m.z = Date.now(); m.ad = ad(); kuyruk(m, true); yolda.set(m.no, m); ciz(); sira = sira.then(() => gonderim(m)).catch(() => {}); }
   async function gonderim(m) {
     const s = mem.get('sifre', ''), simdi = () => mem.get('sifre', '') === s; /* cevap beklerken şifre değişmişse eski cevap yenisini silmez */
     try {
       const x = await depo.yaz(m); benimYap(x.id); taze.set(x.id, { m: x, oda: m.oda, t: Date.now() }); if (m.oda === oda.id && !sunucu.some((y) => y.id === x.id)) sunucu.push(x); bekleyen = bekleyen.filter((y) => y.no !== m.no); kuyruk(m);
       if (!simdi()) { /* sıradaki mesaj gösterir */ } else if (x.sahip) mem.set('sahip', true); else if (depo.bekle && s) { mem.set('sifre', null); mem.set('sahip', null); uyar('Mesajın gitti. Adında # işaretinden sonrası şifre sayıldı, tanınmadı. Site sahibiysen: şifreyi koda yeni yazdıysan yeni sürüm dağıt.'); }
-    } catch (e) { m.durum = 'kaldi'; m.neden = neden(e); m.ag = !HATA[e?.kod]; m.adli = e?.kod === 'korunan'; if (m.adli && simdi() && ad() === m.ad) { mem.set('ad', null); mem.set('sifre', null); mem.set('sahip', null); adGoster(); if (acik && m.oda === oda.id) adSor(true, !yaziK.value.trim()); /* yazmaya devam edenin imleci kaçmasın */ } }
+    } catch (e) { m.durum = 'kaldi'; m.neden = neden(e); if (!HATA[e?.kod]) agda.set(m.no, m); m.adli = e?.kod === 'korunan'; if (m.adli && simdi() && ad() === m.ad) { mem.set('ad', null); mem.set('sifre', null); mem.set('sahip', null); adGoster(); if (acik && m.oda === oda.id) adSor(true, !yaziK.value.trim()); /* yazmaya devam edenin imleci kaçmasın */ } }
     yolda.delete(m.no); ciz();
   }
-  /* internet yüzünden kalan mesaj, bağlantı gelince kendiliğinden gider (aynı mesaj iki kez kaydolmaz) */
-  const kalaniYolla = () => { for (const m of [...bekleyen]) if (m.durum === 'kaldi' && m.ag && Date.now() - m.z < 6e5) { if (mem.get('bekleyen:' + m.oda, []).some((y) => y.no === m.no)) yolla(m); else { bekleyen = bekleyen.filter((y) => y !== m); ciz(); } } }; /* saklanan sırada yoksa öteki sekmede vazgeçilmiş ya da gönderilmiştir */
+  /* internet yüzünden kalan mesaj, hangi odada yazıldıysa orada, bağlantı gelince kendiliğinden gider (aynı mesaj iki kez kaydolmaz) */
+  const kalaniYolla = () => { for (const m of [...agda.values()]) if (Date.now() - m.z < 6e5) { if (mem.get('bekleyen:' + m.oda, []).some((y) => y.no === m.no)) yolla(m); else { agda.delete(m.no); bekleyen = bekleyen.filter((y) => y.no !== m.no); ciz(); } } }; /* saklanan sırada yoksa öteki sekmede vazgeçilmiş ya da gönderilmiştir */
   function vazgec(m) {
-    bekleyen = bekleyen.filter((y) => y.no !== m.no); kuyruk(m); ciz();
+    agda.delete(m.no); bekleyen = bekleyen.filter((y) => y.no !== m.no); kuyruk(m); ciz();
     if (!yaziK.value.trim()) { yaziK.value = m.metin; mem.set('taslak:' + oda.id, m.metin); geriAlinan = m; yanitla(sunucu.find((x) => m.ust && x.id === m.ust) || null); boy(); } yaziK.focus();
   }
   /* Yazan kişi sildiğini geri alamaz: ilk dokunuş aynı yerde sorar, ikincisi siler; dokunulmazsa 4 saniyede eski hâline döner */
