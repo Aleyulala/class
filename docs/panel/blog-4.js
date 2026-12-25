@@ -41,7 +41,7 @@
   function kaydir() {
     const w = $('.sldW'), o = w && $('.sldO', w); if (!o || w.pn || D.readyState === 'loading') return; const l = $$('.sldA', o), r = $$(':scope>input[type=radio]', w).slice(0, l.length); if (l.length < 2) return;
     w.pn = 1; w.classList.add('pt-var'); w.dataset.videoPlaying = '1'; /* temanın iki zamanlayıcısı durur, dönmeyi aşağıdaki tek zamanlayıcı yapar */
-    let i = 0, z = 0, son = 0, dur = az.matches; const s = el('span', { class: 'pn-say', 'aria-hidden': 'true' }), adim = () => l[1].offsetLeft - l[0].offsetLeft || 1, yer = () => Math.min(l.length - 1, Math.max(0, Math.round(o.scrollLeft / adim())));
+    let i = 0, z = 0, son = 0, dur = az.matches; const s = el('span', { class: 'pn-say', 'aria-hidden': 'true', onclick: (e) => e.stopPropagation() }), adim = () => l[1].offsetLeft - l[0].offsetLeft || 1, yer = () => Math.min(l.length - 1, Math.max(0, Math.round(o.scrollLeft / adim())));
     const yaz = () => { s.textContent = `${i + 1} / ${l.length}`; }, git = (n, b = yum()) => o.scrollTo({ left: n * adim(), behavior: b }), kul = (n) => { dur = true; git((n + l.length) % l.length); };
     w.append(el('div', { class: 'pn-kz', role: 'group', 'aria-label': 'Öne çıkanlar' }, kutu('Önceki', 'pn-ok geri', () => kul(i - 1)), s, kutu('Sonraki', 'pn-ok', () => kul(i + 1)))); yaz();
     const otur = () => { clearTimeout(z); if (r[i] && !r[i].checked) { r[i].checked = true; r[i].dispatchEvent(new Event('change', { bubbles: true })); w.dataset.videoPlaying = '1'; } };
