@@ -1,0 +1,96 @@
+/* Plus UI 4 — blog. Temanın <head> bölümünden, ilk boyamadan önce çalışır: kartlar sayfa okunurken renklenir, sonradan hiçbir şey zıplamaz.
+   Temanın parçalarını silmez ve taşımaz; yalnız işaret ekler, birkaç yardımcı düğme koyar. Yalnız textContent; dışarıya istek atılmaz. */
+(() => {
+  'use strict';
+  const D = document, K = D.documentElement, stil = D.querySelector('link[rel="stylesheet"][href*="blog-4.css"]');
+  /* betik stil dosyasından önce geldiyse onu bekler (4 sn içinde gelmezse temadaki betik vazgeçer, önceki görünüm kalır) */
+  if (stil && !stil.sheet) stil.addEventListener('load', kur, { once: true }); else kur();
+  function kur() {
+  if (!K.dataset.plus4 || K.dataset.pn4) return;
+  /* eski tarayıcı (katman, :has, svh bilmeyen televizyon ve telefonlar) ya da gelmeyen stil dosyası: önceki görünüm olduğu gibi kalır */
+  if (!window.CSSLayerBlockRule || !CSS.supports('selector(:has(a))') || !CSS.supports('height:1svh') || !getComputedStyle(K).getPropertyValue('--pn-g').trim()) { if (stil) stil.disabled = true; K.removeAttribute('data-plus4'); return; }
+  K.dataset.pn4 = '1';
+  const $ = (s, r = D) => r.querySelector(s), $$ = (s, r = D) => [...r.querySelectorAll(s)], az = matchMedia('(prefers-reduced-motion:reduce)'), yum = () => (az.matches ? 'instant' : 'smooth');
+  const el = (t, o = {}, ...c) => { const e = D.createElement(t); for (const [k, v] of Object.entries(o)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : k === 'class' ? (e.className = v) : e.setAttribute(k, v); e.append(...c); return e; };
+
+  /* kategori -> renk: bilinen adlar elle dağıtıldı, yenileri adından hesaplanır (hep aynı renk) */
+  const BIL = { bilgisayar: 0, oyun: 1, 'öneri': 2, programlama: 3, teknoloji: 4, videolar: 5, telefon: 6, televizyon: 7, dersler: 0, bilim: 4, haber: 7, felsefe: 3, 'sağlık': 6, 'mühendislik': 1, sanat: 6, ticaret: 5 };
+  const renk = (ad) => { ad = String(ad || '').trim().toLocaleLowerCase('tr'); if (Object.hasOwn(BIL, ad)) return BIL[ad]; let h = 7; for (const c of ad) h = (h * 31 + c.codePointAt(0)) >>> 0; return h % 8; };
+  const etiket = (a) => { const m = /\/search\/label\/([^?#]+)/.exec(a?.getAttribute('href') || ''); try { return m ? decodeURIComponent(m[1]) : ''; } catch { return ''; } };
+  const boya = (e, k) => { k = String(k); if (e.getAttribute('data-pk') !== k) e.setAttribute('data-pk', k); };
+
+  /* resim gelmediyse kart yazıyla, kendi renginde durur */
+  const resim = (a) => { const i = $('.imgThm', a); if (!i || i.pn) return; i.pn = 1; const yok = () => { const t = $('.thmb', a); t?.setAttribute('data-harf', (/[\p{L}\p{N}]/u.exec(i.alt || t.getAttribute('aria-label') || '')?.[0] || '•').toLocaleUpperCase('tr')); a.classList.add('pn-yok'); }; i.addEventListener('error', yok); i.addEventListener('load', () => { if (i.naturalWidth > 1) { a.classList.remove('pn-yok'); a.classList.toggle('pn-dik', i.naturalWidth < i.naturalHeight); } }); if (i.complete && i.src && !/^data:/.test(i.src)) i.naturalWidth ? a.classList.toggle('pn-dik', i.naturalWidth < i.naturalHeight) : yok(); };
+
+  function isle() {
+    for (const a of $$('article.ntry:not(.ps),article.itm')) { resim(a); if (a.hasAttribute('data-pk')) continue; const l = etiket($('.pLbls a', a)) || $('.pLbls [data-text]', a)?.getAttribute('data-text'); if (l) boya(a, renk(l)); else if (D.readyState !== 'loading' && $('.pTtl,.iTtl', a)) boya(a, renk(a.textContent.slice(0, 40))); }
+    /* yan yana aynı renk olmasın: öncekiyle aynı renkteki kart sade zeminde durur, rengi yalnız kategori kutusunda kalır */
+    for (const l of $$('#Blog01>.blogP,.aCat .blogP,.itemRp')) { const A = $$(':scope>article[data-pk]', l); if (A.length === l.pnN) continue; l.pnN = A.length; const tek = A.length > 1 && (D.body.matches('.onMt') && /^\/search\/label\//.test(location.pathname) || A.length > 3) && new Set(A.map((a) => a.dataset.pk)).size === 1; l.classList.toggle('pn-tek', tek); let on = ''; for (const a of A) { const s = tek || a.dataset.pk === on; a.classList.toggle('pn-sade', s); on = s ? '' : a.dataset.pk; } }
+    $$('.sldA:not([data-pk])').forEach((s) => { const l = $('.sldL', s); if (l) boya(s, renk(etiket(l) || s.getAttribute('data-raw-title'))); });
+    { const A = $$('.sldA[data-pk]'); if (A.length && !A[0].pnR) { let on = ''; A[0].pnR = 1; for (const a of A) { let k = a.dataset.pk; if (k === on) k = String((+k + 3) % 8); boya(a, k); on = k; } } } /* kaydırıcıda art arda iki aynı renk olmasın */
+    { const L = $$('.wL.Label .lbL>.s'); if (L.length && L.length !== isle.n) { isle.n = L.length; const S = L.map((a) => [a, +a.getAttribute('data-count') || 1]).sort((x, y) => y[1] - x[1]), en = S[0][1]; S.forEach(([a, n], i) => { boya(a, renk(etiket(a))); a.style.setProperty('--n', n); a.style.setProperty('--y', (n / en).toFixed(3)); a.style.order = i; }); } }
+    $$('#tags .hL>a.s:not([data-pk])').forEach((a) => boya(a, renk(etiket(a))));
+    const bp = $('.onIt .blogP'); if (bp && !bp.hasAttribute('data-pk')) { const l = $('.brdCmb .lb a', bp); if (l) boya(bp, renk(etiket(l))); else if (D.readyState !== 'loading') boya(bp, renk($('h1.pTtl', bp)?.textContent)); }
+    const bt = $('.onMt .blogT.hm'), h2 = bt && $('.title', bt); if (h2 && h2.textContent.trim() && !bt.hasAttribute('data-ust')) { const et = /^\/search\/label\/([^/?#]+)/.exec(location.pathname); let ad = h2.textContent.trim(); try { if (et) ad = decodeURIComponent(et[1]); } catch { /* bozuk adres: başlık kullanılır */ } boya(bt, renk(ad)); bt.setAttribute('data-ust', et ? 'Etiket' : /[?&]q=/.test(location.search) ? 'Arama' : ''); }
+    $$('.post-auto-tabs:not([data-pt])').forEach((s) => { s.dataset.pt = '4'; }); /* medya ve yazı alt alta: sekme hareketleri kurulmaz */
+    kaydir(); raf(); yorum();
+  }
+
+  /* öne çıkanlar: slaytlar yan yana, parmağı birebir izler, sıradaki kenardan görünür. Temanın kendi seçimi (tam ekran düğmesi onu kullanır) kayma bitince eşitlenir. */
+  const kutu = (ad, sinif, is) => { const b = el('button', { type: 'button', 'aria-label': ad, class: sinif, onclick: is }); return b; };
+  function kaydir() {
+    const w = $('.sldW'), o = w && $('.sldO', w); if (!o || w.pn || D.readyState === 'loading') return; const l = $$('.sldA', o), r = $$(':scope>input[type=radio]', w).slice(0, l.length); if (l.length < 2) return;
+    w.pn = 1; w.classList.add('pt-var'); w.dataset.videoPlaying = '1'; /* temanın iki zamanlayıcısı durur, dönmeyi aşağıdaki tek zamanlayıcı yapar */
+    let i = 0, z = 0, son = 0, dur = az.matches; const s = el('span', { class: 'pn-say', 'aria-hidden': 'true' }), adim = () => l[1].offsetLeft - l[0].offsetLeft || 1, yer = () => Math.min(l.length - 1, Math.max(0, Math.round(o.scrollLeft / adim())));
+    const yaz = () => { s.textContent = `${i + 1} / ${l.length}`; }, git = (n, b = yum()) => o.scrollTo({ left: n * adim(), behavior: b }), kul = (n) => { dur = true; git((n + l.length) % l.length); };
+    w.append(el('div', { class: 'pn-kz', role: 'group', 'aria-label': 'Öne çıkanlar' }, kutu('Önceki', 'pn-ok geri', () => kul(i - 1)), s, kutu('Sonraki', 'pn-ok', () => kul(i + 1)))); yaz();
+    const otur = () => { clearTimeout(z); if (r[i] && !r[i].checked) { r[i].checked = true; r[i].dispatchEvent(new Event('change', { bubbles: true })); w.dataset.videoPlaying = '1'; } };
+    o.addEventListener('scroll', () => { const n = yer(); if (n !== i) { i = n; yaz(); } clearTimeout(z); z = setTimeout(otur, 160); }, { passive: true }); o.addEventListener('scrollend', otur);
+    w.addEventListener('change', () => { const n = r.findIndex((x) => x.checked); if (n >= 0 && n !== i) git(n); });
+    for (const t of ['touchstart', 'pointerdown', 'wheel', 'keydown', 'focusin']) w.addEventListener(t, () => { son = Date.now(); if (t !== 'focusin') dur = true; }, { passive: true, capture: true });
+    for (const t of ['touchstart', 'touchmove', 'touchend']) addEventListener(t, (e) => { if (o.contains(e.target)) { if (t === 'touchstart') dur = true; e.stopImmediatePropagation(); } }, { passive: true, capture: true }); /* temanın "bırakınca değiştir" hareketi karışmasın */
+    new ResizeObserver(() => { if (Math.abs(o.scrollLeft - i * adim()) > 2) git(i, 'instant'); }).observe(o);
+    let gor = false; new IntersectionObserver((e) => { gor = e[0].isIntersecting; }, { threshold: .6 }).observe(w); const say = setInterval(() => { if (dur || az.matches) return clearInterval(say); if (gor && !D.hidden && !D.querySelector('dialog[open]') && !w.matches(':hover') && Date.now() - son > 6000) git((i + 1) % l.length, i + 1 < l.length ? yum() : 'instant'); }, 6000);
+  }
+
+  /* raflar: parmakla kayar; fareli ekranda başlığın yanında iki ok. "Daha fazla göster" rafı iki sütunlu duvara çevirir */
+  function raf() {
+    const b = $('.onHm #Blog01>.blogP'); if (b) { const n = b.querySelectorAll(':scope>article').length; if (D.readyState !== 'loading') b.pnIlk ??= n; b.classList.toggle('pn-duvar', n > (b.pnIlk ?? 1e9)); }
+    if (D.readyState === 'loading' || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+    for (const [r, t] of [[b, $('.onHm #Blog01>.blogT .title')], [$('.aCat .blogP'), $('.aCat .blogT')], [$('.itemPp'), $('#PopularPosts01>.title')]]) {
+      if (!r || !t || r.pnOk) continue; r.pnOk = 1; const g = kutu('Geri kaydır', 'pn-ok geri', () => it(-1)), i = kutu('İleri kaydır', 'pn-ok', () => it(1)), k = el('span', { class: 'pn-oklar' }, g, i), it = (y) => r.scrollBy({ left: y * r.clientWidth * .85, behavior: yum() }); t.append(k);
+      const bak = () => { k.hidden = r.scrollWidth <= r.clientWidth + 4; g.disabled = r.scrollLeft < 8; i.disabled = r.scrollLeft + r.clientWidth > r.scrollWidth - 8; }; bak(); r.addEventListener('scroll', bak, { passive: true }); new ResizeObserver(bak).observe(r);
+    }
+  }
+
+  /* Yorumlar düğmesi panelin gölge ağacında: kutu biçimi oraya eklenir */
+  function yorum() {
+    const g = $('plus-yorum')?.shadowRoot; if (!g || g.querySelector('style[data-pn]') || !$('.pk-ac', g)) return; const s = el('style', { 'data-pn': '1' });
+    s.textContent = '@layer pano{:host{display:block!important;height:100%!important}section{height:100%!important}.pk-ac{display:grid!important;grid-template:1fr auto/auto 1fr!important;align-items:end!important;gap:0 6px!important;width:100%!important;height:100%!important;min-height:80px!important;margin:0!important;padding:12px!important;border:0!important;border-radius:4px!important;background:var(--pn-v)!important;color:var(--pn-vf)!important;text-align:start!important}.pk-ac svg{width:22px!important;height:22px!important;align-self:start!important;color:inherit!important}.pk-ac svg:last-of-type{display:none!important}.pk-ac small{grid-area:1/2!important;align-self:start!important;margin:0!important;padding:0!important;background:none!important;color:inherit!important;font-size:18px!important;font-weight:700!important;line-height:22px!important;opacity:1!important}.pk-ac b{grid-area:2/1/3/3!important;font-size:12px!important;font-weight:700!important;line-height:16px!important;color:inherit!important}.pk-ac:active{transform:scale(.97)!important}@media (min-width:897px){.pk-ac b{font-size:15px!important;line-height:20px!important}}}';
+    g.append(s); $('.pk-ac', g).addEventListener('keydown', (o) => { if (o.key === 'Enter' || o.key === ' ') { o.preventDefault(); o.currentTarget.click(); } });
+  }
+
+  const selam = () => { const h = new Date().getHours(); return h < 4 ? 'İyi uykular' : h < 12 ? 'Günaydın' : h < 17 ? 'İyi günler' : h < 22 ? 'İyi akşamlar' : 'İyi geceler'; };
+  /* temanın kumanda betiği aynı tuşta kutuya kendisi de basabiliyor: basmadıysa biz basarız (iki kez basılırsa pencere açılıp kapanıyordu) */
+  const tus = (e) => { let son = 0; e.tabIndex = 0; e.setAttribute('role', 'button'); e.addEventListener('click', () => { son = performance.now(); }); e.addEventListener('keydown', (o) => { if (o.repeat || (o.key !== 'Enter' && o.key !== ' ')) return; o.preventDefault(); setTimeout(() => { if (son < o.timeStamp) e.click(); }, 40); }); return e; };
+  function ekler() {
+    const m = $('.mainB'); if (m && D.body.classList.contains('onHm') && !$('.pn-selam')) { const t = new Date(), s = t.getHours(); m.append(el('button', { type: 'button', 'aria-label': 'İpuçları', 'aria-haspopup': 'dialog', class: 'pn pn-selam' + (s < 6 || s > 18 ? ' gece' : ''), onclick: (e) => { const ip = window.plusTema?.ipuclari; ip ? ip(!e.detail) : window.TVNav?.api?.help?.(); } }, el('b', {}, selam()), el('span', {}, t.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })))); } /* temanın kendi selam sınıfı verilmez: o, tuş listesini açıyor */
+    const f = $('.mainF .fotN'); if (f && !$('.pn-gor')) f.append(tus(el('label', { class: 'pn pn-gor', for: 'forAppearance' }, el('i'), el('b', {}, 'Görünüm'))));
+    if (f && !$('.pn-duz') && $('.qeF')) f.append(tus(el('label', { class: 'pn pn-duz', for: 'offQEdit' }, el('i'), el('b', {}, 'Düzenle'))));
+  }
+
+  /* alt menünün adları tema çevirisi gelene kadar İngilizce görünüyordu: okunurken Türkçeye çevrilir */
+  const AD = { Home: 'Ana sayfa', Search: 'Ara', Menu: 'Menü', Mode: 'Gece modu', Top: 'Yukarı', Comments: 'Yorumlar' };
+  const adlar = () => { if (!/^tr/i.test(K.lang || 'tr')) return; for (const e of $$('.mobM .mobC li>[data-text]')) { const y = AD[e.getAttribute('data-text')]; if (y) { e.setAttribute('data-text', y); if (AD[e.getAttribute('aria-label')]) e.setAttribute('aria-label', y); } } };
+  /* orta bölüm baştan sona okununca aşağıdaki kutular da görünür (bkz. ev-ilk.css) */
+  const tam = () => { if (!K.hasAttribute('data-pn-tam') && (D.readyState !== 'loading' || $('.mainF'))) K.setAttribute('data-pn-tam', ''); };
+
+  /* bağlantı sayfanın ortasında koparsa gelen kutular gizli kalmasın: 4 sn hiçbir şey gelmezse hepsi gösterilir */
+  let son = 0; const sayac = () => { clearTimeout(son); if (!K.hasAttribute('data-pn-tam')) son = setTimeout(() => K.setAttribute('data-pn-tam', ''), 4000); };
+
+  let bekle = 0; const hemen = () => { if (D.body) try { ekler(); isle(); adlar(); } finally { tam(); sayac(); } }; /* bir parça beklenmedik çıksa da sayfa gizli kalmaz */
+  new MutationObserver(() => { if (D.readyState === 'loading') return hemen(); if (!bekle) bekle = requestAnimationFrame(() => { bekle = 0; hemen(); }); }).observe(K, { childList: true, subtree: true });
+  D.addEventListener('DOMContentLoaded', hemen); addEventListener('load', hemen);
+  if (D.body) hemen(); /* dosya geç geldiyse sayfa zaten okunmuş olabilir */
+  }
+})();
