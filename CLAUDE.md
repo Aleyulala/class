@@ -28,6 +28,7 @@ Depo sahibi: "tüm kareler dikdörtgenler … her neye tasarım yapıyorsan bunu
 - Oyun havası renkle değil çizimle verilir: kendi çizdiğimiz tek renk, köşeli SVG'ler (kristal, kalkan, kupa, kılıç, roket…). Başka markaların logosu kullanılmaz (kullanıcının kararı, 2026-12-25).
 - Aramada "Etiketler" bölümü yok (Class, Saved, bloglar) (kullanıcının kararı, 2026-12-25).
 - Class ve Saved ana sayfasında yazı kaydırıcısı, forum kaydırıcısı ve "Sitelerimiz" paneli; en altta "Feed" ve "Görünümü düzenle" bulunur. Class'ın sol menüsünde "Görevler" yoktur (kullanıcının kararı, 2026-12-25).
+- ALİ YILDIZ blogunda dikdörtgen kapak resmi her yerde (yazı kartları, sabit yazı, raf, benzer yazılar, kaydırıcı) kenarına kadar bütün görünür: kesilmez, üstüne yazı ya da düğme gelmez (kullanıcının kararı, 2026-12-25).
 
 ## PR'lar yalnızca bu depoya: Aleyulala/class
 

@@ -42,6 +42,8 @@
 
   /* etiketler başlangıç ekranı gibi: en çok yazısı olan büyük kare, sonraki geniş, adı kısa iki tanesi küçük kare, ötekiler geniş (ölçüler ev-nsone.css'te) */
   const karele = (S) => {
+    /* ALİ: en çok yazısı olan boydan boya, ötekiler ikişer ikişer; tek kalan son etiket de boydan boya. Tonlar dama tahtası gibi dizilir (ölçüler ev-kapak.css'te) */
+    if (K.dataset.plus4 === 'ali') return S.forEach((a, i) => { a.dataset.b = !i ? 'b' : i === S.length - 1 && i % 2 ? 'gg' : 'g'; a.dataset.tn = !i ? 0 : [1, 2, 2, 0, 1, 2][(i - 1) % 6]; });
     if (K.dataset.plus4 !== 'nsone') return;
     const kisa = S.length > 4 ? S.slice(2).filter((a) => etiket(a).length <= 9).slice(0, 2) : [], iki = kisa.length === 2; let birim = 0;
     S.forEach((a, i) => { const b = !i ? 'b' : iki && kisa.includes(a) ? 'k' : 'g'; a.dataset.b = b; birim += { b: 4, g: 2, k: 1 }[b]; if (b === 'k') a.style.order = 1; });
