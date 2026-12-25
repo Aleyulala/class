@@ -972,12 +972,24 @@ function chatScr() {
   for (let n = b; n && n !== document.body; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 1) return n; }
   return b;
 }
-/* cevap akarken kullanıcı yukarıda okuyorsa görünüm en alta çekilmez; alta yakınsa akışı izler */
-const nearEnd = (px = 160, b = chatScr()) => !b || b.scrollHeight - b.scrollTop - b.clientHeight < px;
+/* Cevap akarken yukarı kaydıran kişi yerinde kalır; sona dönünce akış yeniden izlenir. Yalnız uzaklığa bakmak yetmiyordu: her yeni kelime,
+   sona 160 px'ten yakın olanı aşağı çektiği için yavaş kaydıran hiç yukarı çıkamıyordu */
+let off = false, offY = 0, offH = 0;
+const gap = (b) => b.scrollHeight - b.scrollTop - b.clientHeight;
+const nearEnd = (px = 160, b = chatScr()) => !b || (!off && gap(b) < px);
 let atEnd = true; /* kullanıcı sohbetin sonunda mı: klavye açılınca ya da telefon dönünce de sonda kalsın */
 let scrNow = null, scrH = 0; /* son ölçülen kaydırma alanı: boyu ya da kendisi değiştiyse gelen "scroll" kullanıcıdan değildir */
-const noteEnd = () => { const b = chatScr(); if (scrNow && (b !== scrNow || b.clientHeight !== scrH)) return; atEnd = nearEnd(160, b); };
-function toEnd() { const b = chatScr(); b.scrollTop = b.scrollHeight; atEnd = true; }
+const noteEnd = () => {
+  const b = chatScr(); if (scrNow && (b !== scrNow || b.clientHeight !== scrH)) return; const y = b.scrollTop, h = b.scrollHeight;
+  if (y < offY - 1 && h >= offH) off = gap(b) > 1; else if (gap(b) < (y > offY + 8 ? 160 : 24)) off = false; /* yazı kısalınca tarayıcının kendi kaydırması kullanıcıdan sayılmaz */
+  offY = y; offH = h; atEnd = gap(b) < 160; endSync(b);
+};
+function toEnd() { const b = chatScr(); b.scrollTop = b.scrollHeight; atEnd = true; off = false; }
+/* "En alta in": sohbette yukarıdayken yazı kutusunun üstünde çıkar; altta cevap yazılıyorsa noktası yanar */
+const endBtn = el('button', { type: 'button', id: 'endBtn', className: 'pu-ib', title: 'En alta in', 'aria-label': 'En alta in', hidden: true, innerHTML: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>', onclick: () => { toEnd(); endSync(); } });
+const endSync = (b = chatScr()) => { const far = pane === 'chat' && gap(b) > 320; endBtn.hidden = !far; endBtn.classList.toggle('new', far && chat.some((m) => m.live)); };
+endBtn.onmousedown = (e) => e.preventDefault(); /* odak yazı kutusunda kalır: telefonda klavye kapanıp açılmaz */
+$('#composer').append(endBtn);
 /** Çizim bitince görünecek yer: son mesaj. Ekrandan uzun yardım kartı başından gösterilir (başlık ve konu düğmeleri üstte kalmasın). */
 function toLast(box) {
   toEnd();
@@ -1134,7 +1146,7 @@ const chatF = { q: '' };
 const nq = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 function chatVisible(m) { if (chatF.q && !nq(m.text).includes(nq(chatF.q))) return false; if (regenOf?.gen === chatGen && m.role === 'user' && m.text === regenOf.text && !regenOf.had.has(m)) return false; /* yeniden üretilirken soru ikinci kez görünmez */ return true; }
 /* Sohbet / Son Aktiviteler / Tartışma Konuları seçimi üstteki ⋮ menüsünde; menü her açılışta durumu okur (sabit ray yok) */
-function updateChatRail() { const pc = $('#panelChat'); if (pc) pc.dataset.pane = pane; }
+function updateChatRail() { const pc = $('#panelChat'); if (pc) pc.dataset.pane = pane; endSync(); }
 function applyChatFilter() { for (const n of $('#msgs').children) { const m = n.classList.contains('msg') && !n.classList.contains('tpRoot') && byId(n.dataset.mid); if (m) n.hidden = !chatVisible(m); } paintNoHit(); paintLast(); paintSearch(); updateChatRail(); }
 /* arama doluyken hiçbir mesaj uymuyorsa boş ekran yerine tek satır: ne arandığı ve aramayı temizleme düğmesi */
 function paintNoHit() {
@@ -1538,10 +1550,10 @@ function msgMenu(anchor, m, i) {
   if (m.atts?.length === 1 && m.atts[0].bid) items.push({ icon: 'search', label: 'Eki önizle', sub: m.atts[0].name, run: () => openAtt(m.atts[0], m) });
   if (m.kind === 'slides') items.push({ icon: 'expand', label: 'Tam ekranda aç', run: () => { const o = outputs.find((x) => x.id === m.outId); if (o) openOutput(o); else toast('Bu çıktı silinmiş.'); } });
   items.push('-', { icon: 'trash', label: 'Mesajı sil', sub: thReplies(m.id).length ? `${thReplies(m.id).length} yanıtıyla birlikte` : '', danger: true, run: () => deleteMsg(m) });
-  showMenu(anchor, items, genView() && m.at ? { title: msgWhen(m.at) } : {});
+  showMenu(anchor, items, { title: [genView() && m.at && msgWhen(m.at), `“${snip(msgPreview(m), 60)}”`].filter(Boolean).join(' • ') }); /* hangi mesajın menüsü olduğu başlıkta (defterde saat mesajın altında zaten yazar) */
 }
 /* yeniden çizimde görünüm en alta fırlamasın (sabitle, sil, geri al) */
-const keepScroll = (fn) => { const b = chatScr(), y = b.scrollTop; fn(); b.scrollTop = y; noteEnd(); };
+const keepScroll = (fn) => { const b = chatScr(), y = b.scrollTop, o = off; fn(); b.scrollTop = y; off = o; noteEnd(); };
 /* cevap bitince / araç adımı değişince liste yeniden çizilir: kullanıcı yukarıda okuyorsa yerinde kalır, alta yakınsa sona iner */
 const renderStay = () => (nearEnd() ? renderChat() : keepScroll(renderChat));
 /* Mesajı sil: onay sorulmaz; silinen mesaj (ve konu yanıtları) birkaç saniye "Geri al" ile eski yerine döner. */
@@ -2564,7 +2576,7 @@ async function run({ userText, shownText, messages, cites, title, maxTokens, dem
     chat.push(reply); renderChat(); persistChat(); /* soru hemen kaydedilir: sayfa kapanırsa kaybolmaz */
     const node = () => { const n = $(`#msgs .msg[data-mid="${reply.id}"]`); return n?.querySelector('.mBd') || n || el('div'); };
     const sub = (s) => $(`#msgs .msg[data-mid="${reply.id}"] ${s}`);
-    const paint = livePaint(() => { if (!reply.live) return; const near = nearEnd(); node().innerHTML = md(reply.text); if (near) toEnd(); });
+    const paint = livePaint(() => { if (!reply.live) return; const near = nearEnd(); node().innerHTML = md(reply.text); if (near) toEnd(); else endSync(); });
     const paintNote = () => { const n = sub('.mWait'); if (n) { n.innerHTML = reply.note ? md(reply.note) : ''; n.hidden = !reply.note; } };
     const setSec = (s) => { const n = sub('.mLiveSec'), v = `${s} sn`; if (n && n.textContent !== v) n.textContent = v; };
     ticker = setInterval(() => {
@@ -2730,7 +2742,7 @@ async function askAgent(question, { reply: rq, atts, voice, fileCtx } = {}) {
     n.innerHTML = m.note ? md(m.note) : ''; n.hidden = !m.note;
     if (m.note && near) toEnd();
   };
-  const paint = livePaint(() => { const m = cur, n = m?.live && node(m); if (!n) return; const near = nearEnd(); n.innerHTML = md(m.text); if (near) toEnd(); });
+  const paint = livePaint(() => { const m = cur, n = m?.live && node(m); if (!n) return; const near = nearEnd(); n.innerHTML = md(m.text); if (near) toEnd(); else endSync(); });
   const paintThink = (m) => { if (m.text) return; const n = node(m); if (!n) return; let th = n.querySelector('.agThink'); if (!th) { n.innerHTML = '<span class="agThink"></span>'; th = n.firstChild; } th.textContent = thinkLabel({ chars: thinkN }); };
   const onLive = {
     start: () => { const m = { id: uid(), role: 'assistant', text: '', live: true, at: Date.now() }; chat.push(m); renderStay(); paintThink(m); liveEmit(m, 'start'); cur = m; act(); got = false; hinted = false; reading = false; thinkN = 0; finish = ''; return m; },

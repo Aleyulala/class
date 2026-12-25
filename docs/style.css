@@ -194,7 +194,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .helpT{border-collapse:collapse;width:100%;font-size:14px}.helpT th{text-align:left;font-weight:600;padding:7px 10px 7px 0;color:var(--ac);white-space:nowrap;vertical-align:top}.helpT td{padding:7px 0;color:var(--tx)}.helpT tr+tr{border-top:1px solid var(--line)}
 
 /* ---- Plus UI kabuğu: menüler, çekmece, kurulum sorusu ---- */
-.menuScrim{position:fixed;inset:0;z-index:59;background:rgba(0,0,0,.25);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:fsIn .18s ease both}
+.menuScrim{position:fixed;inset:0;z-index:59;background:rgb(0 0 0/.5);animation:fsIn .18s ease both}
 .menu{animation:menuIn .2s cubic-bezier(.16,1,.3,1) both;transform-origin:top right;box-shadow:0 14px 40px rgba(0,0,0,.45)}
 :root[data-theme="dark"] .menu,:root:not([data-theme="light"]) .menu{background:#111}
 @media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .menu{background:#fff}}
@@ -1074,9 +1074,10 @@ dialog.fs>.dlg:focus,dialog.fs>.dlg:focus-visible,dialog.fs>form.dlg:focus{outli
 .cGrip:hover span{opacity:.85}
 .cHead{display:block;flex:none;padding:0 14px 8px;font-size:13px;font-weight:600;color:var(--mu);cursor:grab;touch-action:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-drag]{touch-action:none;cursor:grab}
-.menuScrim{z-index:95;background:rgba(0,0,0,.38);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-:root[data-theme="light"] .menuScrim{background:rgba(15,23,42,.22)}
-@media (prefers-color-scheme:light){:root:not([data-theme]) .menuScrim{background:rgba(15,23,42,.22)}}
+/* perde bulanıklaştırmaz, yalnız koyulaştırır: hangi mesajın menüsü olduğu arkada okunur kalır (yavaş telefonda takılmayı da azaltır) */
+.menuScrim{z-index:95;background:rgb(0 0 0/.5)}
+:root[data-theme="light"] .menuScrim{background:rgb(15 23 42/.34)}
+@media (prefers-color-scheme:light){:root:not([data-theme]) .menuScrim{background:rgb(15 23 42/.34)}}
 .menu.cSheet{z-index:96;padding:0 10px calc(12px + env(safe-area-inset-bottom,0px))!important}
 .menu.cSheet button{padding:12px 14px;font-size:15px}
 .tcPop.cSheet{z-index:96;display:grid!important;padding:0 18px calc(18px + env(safe-area-inset-bottom,0px))!important;grid-template-columns:repeat(6,1fr)!important;justify-items:center;row-gap:16px}
@@ -2702,6 +2703,13 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .cmpRow,.cmpFoot{display:contents}
 .plusWrap{position:relative;display:flex}
 #composer svg{width:21px;height:21px}
+/* "En alta in": yukarıdayken kutunun üstünde. Yanıt şeridi ya da ekler açıkken yer onlarındır */
+#composer>#endBtn{position:absolute;z-index:5;inset-inline:0;bottom:calc(100% + 10px);margin-inline:auto;width:40px;height:40px;border:1px solid var(--pu-ln);background:var(--pu-s2);color:var(--pu-tx);box-shadow:0 2px 12px rgb(0 0 0/.26);animation:fsIn .16s ease both}
+#composer>#endBtn[hidden],:is(#replyBar,#attList):not([hidden])~#composer>#endBtn{display:none}
+#endBtn.new::after{content:"";position:absolute;top:0;inset-inline-end:0;width:10px;height:10px;border-radius:50%;background:var(--pu-ac)}
+/* cevap beklenirken yazan "Düşünüyor…" cevabın kendisi sanılmasın */
+.agThink{color:var(--mu);animation:agWait 1.1s ease-in-out infinite alternate}@keyframes agWait{from{opacity:.5}}
+@media (prefers-reduced-motion:reduce){.agThink,#composer>#endBtn{animation:none}}
 #composer .plusBtn svg{transition:transform .16s}#composer .plusBtn.on{color:var(--ac)}#composer .plusBtn.on svg{transform:rotate(45deg)}
 #composer #micBtn.on{background:#d93025;color:#fff}
 #composer #stop.wait{opacity:.55}
@@ -2731,6 +2739,13 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .plusSep{height:1px;margin:4px 8px;background:var(--line)}
 @media (pointer:coarse){.plusItem{min-height:52px}}
 @media (prefers-reduced-motion:reduce){.plusPop{animation:none}.plusItem{transition:none}}
+/* Yan tutulan telefon: + balonu ve alttan açılan menüler iki sütun olur, ekrandan taşmaz, çoğu kaydırmadan görünür */
+@media (pointer:coarse) and (max-height:500px) and (min-width:560px){
+ .plusPop{display:grid;grid-template-columns:1fr 1fr;width:min(540px,100vw - 120px);max-width:none;max-height:calc(var(--vvh,100dvh) - 76px);overflow-y:auto;overscroll-behavior:contain}
+ .plusPop::after,.plusSep,.menu.cSheet>hr{display:none}
+ .menu.cSheet{display:grid;grid-template-columns:1fr 1fr;align-content:start;column-gap:6px;max-width:min(700px,100vw - 40px)!important;max-height:calc(var(--vvh,100dvh) - 20px)!important}
+ .menu.cSheet>:not(button){grid-column:1/-1}.menu.cSheet>button{min-height:44px;padding:5px 12px}
+}
 /* Bilim açıkken alt çubukta durum çipi: "⚗ Hızlı" / "⚗ Derin +" — dokununca kip kartı sohbette açılır */
 
 /* v139 — kaynak balonu (Discord gibi): [n] ve yazar-yıl çipleri, alttan sayfa yerine çipin hemen yanında küçük kart açar.

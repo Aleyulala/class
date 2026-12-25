@@ -88,21 +88,33 @@ function key(e) {
   const f = [...side.querySelectorAll('button,input')].filter((b) => b.offsetParent && !b.disabled), i = f.indexOf(document.activeElement);
   if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
 }
-/* Sağa kaydırınca liste açılır, sola kaydırınca kapanır. Yana kayan şerit, tablo, kod ve yazı alanından başlayan hareket sayılmaz */
+/* Sağa çekince liste parmakla birlikte gelir, sola çekince gider; az çekip bırakan eski hâlini bulur, hızlı itme yeter.
+   Yana kayan şerit, tablo, kod ve yazı alanından başlayan hareket sayılmaz. Dinleyiciler dokunulan öğededir: cevap yazılırken o öğe yenilense de parmağın kalktığı duyulur */
 function swipe() {
-  const on = (n, dir, fn) => {
-    let s = null;
-    n.addEventListener('touchstart', (e) => {
-      s = null; if (!G()?.on() || !over() || e.touches.length > 1) return;
-      for (let x = e.target; x && x !== n; x = x.parentElement) if (x.matches('input,textarea,select,canvas,video,audio,iframe,[contenteditable]') || (x.scrollWidth > x.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(x).overflowX))) return;
-      const t = e.touches[0]; s = { x: t.clientX, y: t.clientY, t: Date.now() };
-    }, { passive: true });
-    n.addEventListener('touchend', (e) => {
-      if (!s) return; const t = e.changedTouches[0], dx = (t.clientX - s.x) * dir * (document.documentElement.dir === 'rtl' ? -1 : 1), dy = Math.abs(t.clientY - s.y), k = s; s = null;
-      if (dx > 64 && dy < 48 && dx > dy * 2 && Date.now() - k.t < 700 && !String(getSelection?.() || '').trim()) fn();
-    }, { passive: true });
+  const start = (e) => {
+    if (!G()?.on() || !over() || e.touches.length > 1) return;
+    for (let x = e.target; x && x !== e.currentTarget; x = x.parentElement) if (x.matches('input,textarea,select,canvas,video,audio,iframe,[contenteditable]') || (x.scrollWidth > x.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(x).overflowX))) return;
+    const n = e.target, f = e.touches[0], x0 = f.clientX, y0 = f.clientY, t0 = Date.now(), was = open, dir = document.documentElement.dir === 'rtl' ? -1 : 1;
+    const follow = !matchMedia('(max-height:500px)').matches; /* yan tutulan telefonda liste yerinde belirir: parmağı izlemez, sonucu aynıdır */
+    let dx = 0, w = 0;
+    const move = (v) => {
+      const q = v.touches[0]; dx = (q.clientX - x0) * dir; const dy = Math.abs(q.clientY - y0);
+      if (!w) {
+        if (dy > 12 && dy > Math.abs(dx)) { end(); return; } if (Math.abs(dx) < 14 || Math.abs(dx) < dy * 2 || dx > 0 === was) return; /* sohbet kaydırılıyor / henüz belli değil */
+        w = side.offsetWidth || 1; if (follow) { if (!was) draw(); for (const s of [side, scrim]) s.style.transition = 'none'; }
+      }
+      if (follow) { const k = Math.max(0, Math.min(1, (was ? 1 : 0) + dx / w)); side.style.visibility = 'visible'; side.style.transform = `translateX(${(k - 1) * 100 * dir}%)`; scrim.style.setProperty('opacity', k, 'important'); }
+    };
+    const end = (v) => {
+      if (v?.type === 'touchend' && !w) move({ touches: v.changedTouches }); /* çok hızlı itmede ara hareket gelmeyebilir */
+      n.removeEventListener('touchmove', move); n.removeEventListener('touchend', end); n.removeEventListener('touchcancel', end); if (!w) return;
+      const fast = Math.abs(dx) / Math.max(1, Date.now() - t0) > .25, to = Math.abs(dx) > (fast ? 48 : w * .35) ? dx > 0 : was; w = 0;
+      for (const s of [side, scrim]) for (const k of ['transition', 'transform', 'visibility', 'opacity']) s.style.removeProperty(k);
+      if (v?.type === 'touchend' && to !== open && !String(getSelection?.() || '').trim()) { if (to) show(); else hide(); }
+    };
+    n.addEventListener('touchmove', move, { passive: true }); n.addEventListener('touchend', end); n.addEventListener('touchcancel', end);
   };
-  on($('#panelChat'), 1, () => { if (!open) show(); }); on(side, -1, () => hide());
+  for (const n of [$('#panelChat'), side]) n.addEventListener('touchstart', start, { passive: true });
 }
 
 /* ---------- Liste ---------- */
