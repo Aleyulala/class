@@ -3,6 +3,13 @@
    Bloglar, Class ve Saved ile aynı renk, köşe (4px), yazı ve alt menü; ana sayfa düzeni Feed'in kendisi: irili ufaklı haber kareleri.
    Yalnız görünüm: sayfanın kodu, düğmelerin işi ve kimlikleri değişmez. */
 
+/* ---------- yazı ---------- (Class'taki ve bloglardaki yazı tipi; Chat adını yazıyor ama dosyasını hiç istemiyordu, düğmeleri de tarayıcının yazısındaydı) */
+@font-face{font-family:'Google Sans Text';font-style:normal;font-weight:400;font-display:swap;src:local('Google Sans Text'),local('Google-Sans-Text'),url(https://fonts.gstatic.com/s/googlesanstext/v16/5aUu9-KzpRiLCAt4Unrc-xIKmCU5qEp2iw.woff2) format('woff2')}
+@font-face{font-family:'Google Sans Text';font-style:normal;font-weight:700;font-display:swap;src:local('Google Sans Text'),local('Google-Sans-Text'),url(https://fonts.gstatic.com/s/googlesanstext/v16/5aUp9-KzpRiLCAt4Unrc-xIKmCU5oPFTnmhjtg.woff2) format('woff2')}
+@font-face{font-family:'Google Sans Text';font-style:normal;font-weight:400;font-display:swap;src:url(https://fonts.gstatic.com/s/googlesanstext/v29/5aUu9-KzpRiLCAt4Unrc-xIKmCU5qER2i1dC.woff2) format('woff2');unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Google Sans Text';font-style:normal;font-weight:700;font-display:swap;src:url(https://fonts.gstatic.com/s/googlesanstext/v29/5aUp9-KzpRiLCAt4Unrc-xIKmCU5oPFTnmZjtiu7.woff2) format('woff2');unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+button,input,textarea,select{font-family:inherit}
+
 /* ---------- renkler ---------- */
 :root{--g:8px;--ac:#60cdff;--acf:#000;--kare:#1B1C20;--kare2:#2B2D33;--yer:#0E0F11;--yz:#F6F6F4;--yz2:#A6A9AE;--ton:color-mix(in srgb,var(--ac) 24%,var(--kare))}
 :root[data-tema="acik"],html[data-theme="light"]{--ac:#1a73e8;--acf:#fff;--kare:#fff;--kare2:#D3D5DA;--yer:#E4E5E8;--yz:#131416;--yz2:#565960}
@@ -323,6 +330,8 @@ body{padding-inline-start:calc(72px + env(safe-area-inset-left,0px))}
 @media (pointer:coarse) and (max-height:500px) and (min-width:896px){:root:not(.cekmece-acik) .cekmece{display:none}.cekmece{top:0;height:100vh;height:100dvh}}
 
 /* ==================== CHAT ==================== */
+/* bloğun içindeki #İletişim çerçevesinde vurgu rengi, okurun blogda seçtiği renktir */
+html[data-embed="1"][data-custom-theme="1"][style*="--cf-accent"]{--ac:var(--cf-accent)}
 html,html[data-theme="light"],html[data-theme="dark"]{--cf-bg:var(--yer);--cf-text:var(--yz);--cf-body:var(--yz);--cf-muted:var(--yz2);--cf-bar:var(--ac);--cf-user-bar:var(--ac);--cf-surface:var(--kare);--cf-editor-bg:var(--kare);--cf-border:transparent;--cf-halo:var(--kare2);--cf-badge-bg:var(--kare2);--cf-badge-text:var(--yz2);--cf-pop-bg:var(--kare2);--cf-font-serif:var(--cf-font-sans)}
 .cf-main-area{gap:var(--g);padding:0 16px 16px}
 .cf-main-area > *,.cf-bottom-inner{width:100%;max-width:820px;margin-inline:auto}
