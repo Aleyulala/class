@@ -11,12 +11,20 @@
   if (!window.CSSLayerBlockRule || !CSS.supports('selector(:has(a))') || !CSS.supports('height:1svh') || !CSS.supports('color:color-mix(in srgb,red,blue)') || !CSS.supports('selector(:nth-child(even of a))') || !getComputedStyle(K).getPropertyValue('--pn-g').trim()) { if (stil) stil.disabled = true; K.removeAttribute('data-plus4'); return; }
   K.dataset.pn4 = '1';
   /* Renk. Temanın ilk rengi griydi: okur hiç renk seçmediyse bir kez Class'ın mavisine (11) geçilir; sonradan griyi seçerse gri kalır.
+     Temanın kumanda betiği kayıtlı maviyi her açılışta griye (0) çevirir: mavi, o betikten sonra (boyamadan önce) geri konur.
      Son görülen renk saklanır: temanın betiği gelene kadar sayfa yanlış renkte görünmesin. */
   const yaz4 = (k, v) => { try { localStorage.setItem(k, v); } catch { /* depolama kapalı */ } }, oku4 = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-  if (!oku4('pn4-renk')) { yaz4('pn4-renk', '1'); let p = null; try { p = JSON.parse(oku4('PLUS_UI_APPEARANCE') || '{}'); } catch { /* bozuk kayıt: temaya bırakılır */ } if (p && typeof p === 'object' && !Array.isArray(p) && !p.theme) yaz4('PLUS_UI_APPEARANCE', JSON.stringify({ ...p, theme: 11 })); }
+  const GOR = 'PLUS_UI_APPEARANCE', gor = () => { try { const p = JSON.parse(oku4(GOR) || '{}'); return p && typeof p === 'object' && !Array.isArray(p) ? p : null; } catch { return null; /* bozuk kayıt: temaya bırakılır */ } };
+  if (oku4('pn4-renk') !== '2') { yaz4('pn4-renk', '2'); const p = gor(); if (p && !p.theme) { yaz4(GOR, JSON.stringify({ ...p, theme: 11 })); yaz4('pn4-ac', '#60cdff #1a73e8'); } }
+  let mavi = gor()?.theme === 11;
+  const maviKal = () => { if (!mavi) return; const p = gor(); if (p && !p.theme) yaz4(GOR, JSON.stringify({ ...p, theme: 11 })); if (!K.classList.contains('th0')) return; const u = window.PU?.ui; if (typeof u?.sT === 'function') u.sT(11); if (K.classList.contains('th0')) K.classList.replace('th0', 'th11'); };
+  D.addEventListener('click', (e) => { const t = e.target.closest?.('.thmP [data-theme]'); if (t) mavi = t.dataset.theme === '11'; }, true);
+  D.addEventListener('DOMContentLoaded', () => setTimeout(maviKal)); addEventListener('load', maviKal); addEventListener('pagehide', maviKal);
+  /* başka sekmede renk seçildiyse bu sekme onu geri çevirmez */
+  addEventListener('storage', (e) => { if (e.key === GOR) mavi = gor()?.theme === 11; });
   { const m = /^(#[0-9a-f]{6}) (#[0-9a-f]{6})$/i.exec(oku4('pn4-ac') || ''); if (m) { K.style.setProperty('--pn-a0', m[1]); K.style.setProperty('--pn-a1', m[2]); } }
   const sakla = () => { if (!K.classList.contains('thS')) return; const s = getComputedStyle(K), r = K.classList.contains('th11') ? '#60cdff #1a73e8' : [14, 22].map((n) => s.getPropertyValue('--th-' + n).trim()).join(' '); if (oku4('pn4-ac') !== r) yaz4('pn4-ac', r); };
-  addEventListener('load', sakla); new MutationObserver(sakla).observe(K, { attributes: true, attributeFilter: ['class'] });
+  addEventListener('load', sakla); new MutationObserver(() => { maviKal(); sakla(); }).observe(K, { attributes: true, attributeFilter: ['class'] });
   const $ = (s, r = D) => r.querySelector(s), $$ = (s, r = D) => [...r.querySelectorAll(s)], az = matchMedia('(prefers-reduced-motion:reduce)'), yum = () => (az.matches ? 'instant' : 'smooth');
   const el = (t, o = {}, ...c) => { const e = D.createElement(t); for (const [k, v] of Object.entries(o)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : k === 'class' ? (e.className = v) : e.setAttribute(k, v); e.append(...c); return e; };
 
@@ -26,6 +34,9 @@
   const etiket = (a) => { const m = /\/search\/label\/([^?#]+)/.exec(a?.getAttribute('href') || ''); try { return m ? decodeURIComponent(m[1]) : ''; } catch { return ''; } };
   const boya = (e, k) => { k = String(k); if (e.getAttribute('data-pk') !== k) e.setAttribute('data-pk', k); };
 
+  /* gelmeyen resmin yerinde tarayıcının kırık resim simgesi durmaz (yazının içindekiler olduğu gibi kalır: açıklaması okunur) */
+  const kirik = (i) => { if (i.tagName === 'IMG' && !i.closest('#postBody,.pS,dialog') && !i.classList.contains('imgThm')) i.classList.toggle('pn-kirik', !i.naturalWidth); };
+  D.addEventListener('error', (e) => kirik(e.target), true); D.addEventListener('load', (e) => { if (e.target.classList?.contains('pn-kirik')) kirik(e.target); }, true); D.querySelectorAll('img').forEach((i) => { if (i.complete && i.getAttribute('src')) kirik(i); });
   /* resim gelmediyse kart yazıyla, kendi çizimiyle durur */
   const resim = (a) => { const i = $('.imgThm', a); if (!i || i.pn) return; i.pn = 1; const yok = () => { a.classList.add('pn-yok'); }; i.addEventListener('error', yok); i.addEventListener('load', () => { if (i.naturalWidth > 1) { a.classList.remove('pn-yok'); a.classList.toggle('pn-dik', i.naturalWidth < i.naturalHeight); } }); if (i.complete && i.src && !/^data:/.test(i.src)) i.naturalWidth ? a.classList.toggle('pn-dik', i.naturalWidth < i.naturalHeight) : yok(); };
 

@@ -28,6 +28,7 @@
 .sldW .sldO::-webkit-scrollbar{display:none!important}
 .sldW .sldA{position:relative!important;inset:auto!important;flex:0 0 calc(100% - 28px)!important;width:auto!important;height:auto!important;aspect-ratio:auto!important;margin:0!important;border-radius:4px!important;overflow:hidden!important;background:var(--k,var(--pn-1))!important;color:var(--f,var(--pn-t))!important;visibility:visible!important;opacity:1!important;transform:none!important;filter:none!important;transition:none!important;pointer-events:auto!important;scroll-snap-align:start!important;scroll-snap-stop:always!important;display:flex!important;flex-direction:column!important}
 .sldW .sldA:nth-child(even of .sldA){--k:var(--pn-h)!important;--f:var(--pn-t)!important}
+img.pn-kirik.pn-kirik.pn-kirik{opacity:0!important}
 .sldW .sldA::before,.sldW .sldA::after{content:none!important}
 .sldW .sldI{position:static!important;inset:auto!important;flex:none!important;width:100%!important;max-width:none!important;height:auto!important;aspect-ratio:16/10!important;object-fit:cover!important;object-position:50% 30%!important;border-radius:0!important;filter:none!important;opacity:1!important;transform:none!important;transition:none!important}
 .sldW .sldTitleWrap{position:static!important;display:block!important;flex:1!important;box-sizing:border-box!important;width:auto!important;max-width:none!important;height:auto!important;margin:0!important;padding:12px 16px 14px!important;background:none!important;color:inherit!important;transform:none!important;filter:none!important;opacity:1!important;animation:none!important;transition:none!important}
@@ -184,6 +185,11 @@ html[data-plus4] #Blog01>.blogP>.ntry .pLbls.pLbls a{max-width:190px!important}}
 [data-plus4=nsone] .onHm #Label01{grid-column:9/13!important;grid-row:2!important;order:3!important;display:flex!important;flex-direction:column!important;padding:14px!important;border-radius:4px!important;background:var(--pn-1)!important}
 [data-plus4=nsone] .onHm #Label01#Label01>.title{margin:0 0 12px!important;padding:0!important;font-size:24px!important;line-height:28px!important}
 [data-plus4=nsone] .onHm #Label01>.lbL{flex:1!important;grid-auto-rows:minmax(56px,1fr)!important}
+[data-plus4=nsone] .onHm #Label01>.lbL>.s{padding:7px 10px!important}
+[data-plus4=nsone] .onHm #Label01>.lbL>.s .pn-cz{inset:7px auto auto 9px!important;width:20px!important;height:20px!important}
+[data-plus4=nsone] .onHm #Label01>.lbL>.s[data-b=k] .pn-cz{inset:7px auto auto 8px!important;width:22px!important;height:22px!important}
+[data-plus4=nsone] .onHm #Label01>.lbL>.s[data-b=b] .pn-cz{inset:10px auto auto 10px!important;width:56px!important;height:56px!important}
+[data-plus4=nsone] .onHm #Label01>.lbL>.s::after{inset:7px 10px auto auto!important}
 [data-plus4=nsone] .onHm .itemPp>article::after{inset:24px 18px auto auto!important;width:96px!important;height:96px!important}
 [data-plus4=nsone] .onHm #LinkList06{grid-column:9/13!important;grid-row:3!important}
 [data-plus4=nsone] .onHm #Blog01>.blogP:not(.pn-duvar)>.ntry{flex:0 0 312px!important;width:312px!important}
