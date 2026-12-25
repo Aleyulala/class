@@ -258,7 +258,8 @@ html[data-plus4] #Blog01>.blogP>.ntry .pLbls.pLbls a{max-width:190px!important}}
 [data-plus4=ali] .onHm .pn-selam span{font-size:18px!important}
 [data-plus4=ali] .onHm .sldW{grid-column:1/8!important;grid-row:2/7!important;height:auto!important;min-height:600px!important}
 [data-plus4=ali] .onHm .sldW .sldT{min-height:128px!important;padding:0 84px 0 0!important}
-[data-plus4=ali] .onHm .sldW .sldT::before{font-size:clamp(38px,5.4vw,76px)!important}
+[data-plus4=ali] .onHm .sldW .sldA{container-type:inline-size!important}
+[data-plus4=ali] .onHm .sldW .sldT::before{font-size:clamp(34px,12cqi,76px)!important}
 [data-plus4=ali] .onHm .sldW .sldT::after{margin:0 0 16px!important;padding-right:0!important}
 [data-plus4=ali] .onHm .sldW .sldTitleWrap{padding:18px 24px 22px!important}
 [data-plus4=ali] .onHm .sldW .sldTitleWrap .sldL::after{inset:112px 24px auto auto!important;width:48px!important;height:48px!important}
