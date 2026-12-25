@@ -347,6 +347,8 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
     const off = (s) => page.evaluate((x) => { const e = [...document.querySelectorAll(x)].at(-1); return e ? !!e.closest('[translate="no"].notranslate') : null; }, s);
     await page.evaluate(() => { const d = document.createElement('dialog'); d.id = 'sonradan'; d.textContent = 'Sohbet adı'; document.body.append(d); }); await page.waitForTimeout(100); for (const s of ['#sonradan', 'title', '#vwDlg', '#srcDlg']) assert.equal(await off(s), true, s);
     await page.evaluate(() => document.querySelector('#srcList .x, #srcList [aria-label$="seçenekler"]').click()); await page.waitForSelector('.menu [role=menuitem]'); await page.waitForTimeout(100); assert.equal(await off('.menu .cHead'), true, 'menü başlığı: kaynağın adı'); assert.equal(await off('.menu [role=menuitem] .ml'), false, 'menü düğmesi çevrilir'); await page.evaluate(() => window.defterApp.closeMenu());
+    /* Genel sohbet: sohbetin adı (ilk sorusudur) ve sohbet listesi de çevrilmez */
+    await page.evaluate(() => window.defterApp.general()); await page.waitForSelector('#genTop'); await page.waitForTimeout(300); for (const s of ['#genName b', '#genSide .gsList', '#genSide .gsHd']) assert.equal(await off(s), true, s);
     const p2 = await ctx.newPage(); await p2.goto(page.url().split('#')[0]); await p2.waitForSelector('#transBtn'); await p2.waitForTimeout(800); assert.equal(hits.length, 1, 'eski çerez betiği kendiliğinden getirmez'); assert.equal(await p2.getAttribute('#transBtn', 'title'), 'Dili Çevir'); await p2.close(); assert.deepEqual(errs, []);
   });
 });

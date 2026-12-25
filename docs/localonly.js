@@ -15,7 +15,7 @@ function localHost(host) {
     return h === '0.0.0.0' || a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127); /* 100.64/10: Tailscale gibi özel ağlar */
   }
   if (h.startsWith('[')) return /^\[(?:::1\]|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/.test(h);
-  return /^[a-z0-9_-]{3,}$/.test(h) || /\.(?:local|lan|internal|home\.arpa|ts\.net)$/.test(h); /* ev ağındaki bilgisayar adları ("masaustu", "pc.local"); noktasız ad internette yoktur (iki harflileri ülke uzantısıdır: "ai"). ts.net: Tailscale'in kendi cihazlarına verdiği ad */
+  return /^[a-z0-9_-]{3,}$/.test(h) || /\.(?:local|localdomain|lan|home|internal|home\.arpa|ts\.net)$/.test(h); /* ev ağındaki bilgisayar adları ("masaustu", "pc.local", "pc.home"; .home ve .localdomain internette yoktur); noktasız ad internette yoktur (iki harflileri ülke uzantısıdır: "ai"). ts.net: Tailscale'in kendi cihazlarına verdiği ad */
 }
 /* OmniRoute bilgisayarda çalışır ama soruyu buluttaki sağlayıcılara dağıtır */
 const RELAY_PORT = '20128', RELAYS = ['router', 'omniroute'];
@@ -67,6 +67,7 @@ export async function ownServerLocal(signal) {
 /** Listeden internette çalışanları çıkarır (metin ya da { id | filename | name, isCloud }) */
 export const localModels = (list) => (Array.isArray(list) ? list : []).filter((m) => m && !m.isCloud && !cloudModel(typeof m === 'string' ? m : m.id || m.filename || m.name));
 
+const ONLINE = ['gemini', 'openai', 'openrouter', 'groq'];
 const GONE = ['apiKeys', 'keyPool', 'router', 'omniBase', 'route'];
 const blank = (api) => Object.values(api || {}).every((v) => !v);
 /**
@@ -79,10 +80,11 @@ export function localizeCfg(c = {}, def = {}) {
   const okApi = (a) => !!a?.base && !RELAYS.includes(a.provider) && localAddress(a.base);
   const keep = okApi(api) ? api : api.provider === 'router' && okApi(prev.api) ? { ...prev.api } : null; /* yönlendirici açılmadan önceki yerel model geri gelir */
   const online = c.engine === 'openai' && !blank(api) && (!okApi(api) || cloudModel(api.model)); /* Ollama'nın "-cloud" modeli de çevrimiçiydi */
-  const dead = new Set([...Object.entries(saved).filter(([id]) => !keep || id !== keep.provider).map(([, k]) => k), ...Object.values(c.keyPool || {}).flat(), okApi(api) ? '' : api.key].filter((k) => k && typeof k === 'string'));
+  const odd = !!keep && ONLINE.includes(keep.provider), was = keep?.key; if (odd) Object.assign(keep, { provider: 'other', key: '' }); /* çevrimiçi servisin kaydı duruyor, adresi sonradan yerel yapılmış: anahtarı o servisindi, evdeki sunucuya gitmesin */
+  const dead = new Set([odd ? was : '', ...Object.entries(saved).filter(([id]) => !keep || id !== keep.provider).map(([, k]) => k), ...Object.values(c.keyPool || {}).flat(), okApi(api) && keep === api ? '' : api.key].filter((k) => k && typeof k === 'string'));
   for (const k of GONE) delete o[k];
   if (keep) {
-    keep.key = keep.key || saved[keep.provider] || ''; if (cloudModel(keep.model)) keep.model = '';
+    if (!odd) keep.key = keep.key || saved[keep.provider] || ''; if (cloudModel(keep.model)) keep.model = '';
     o.api = { ...def.api, ...keep }; if (keep !== api) { o.engine = prev.engine || 'openai'; o.media = { ...def.media }; }
     else if (['image', 'tts', 'stt'].some((k) => cloudModel(c.media?.[k]))) o.media = Object.fromEntries(Object.entries(c.media).map(([k, v]) => [k, ['image', 'tts', 'stt'].includes(k) && cloudModel(v) ? '' : v]));
   } else {

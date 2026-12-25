@@ -24,7 +24,12 @@ async function serverStatus() { if (!isLocalHost()) return null; try { return aw
 async function restoreEngine() {
   const C = A().CFG;
   if (C.engine === 'openai' && C.api.base) A().setEngine('openai', serverLabel(C.api), C.ctx);
-  else if (C.engine === 'server') { const s = await serverStatus(); if (s?.ready && !s.settings?.isCloud) A().setEngine('server', ownLabel(String(s.settings?.model || '').split(/[\\/]/).pop()), C.ctx); }
+  else if (C.engine === 'server') {
+    const s = await serverStatus();
+    /* sunucuda internetteki bir model seçiliydi: bağlanılmaz; neden gittiği bir kez söylenir (app.js localNoteOnce) */
+    if (s?.settings?.isCloud) try { if (!localStorage.getItem('class-cloud-srv')) { localStorage.setItem('class-cloud-srv', '1'); localStorage.setItem('class-local-note', '0'); } } catch { /* yok say */ }
+    if (s?.ready && !s.settings?.isCloud) A().setEngine('server', ownLabel(String(s.settings?.model || '').split(/[\\/]/).pop()), C.ctx);
+  }
   /* tarayıcı modeli: son indirilen GGUF önbellekteyse yeniden indirmeden açılır (?nomodel ile atlanır) */
   else if (C.engine === 'wllama' && A().engine.kind === 'none' && !new URLSearchParams(location.search).has('nomodel')) A().restoreLastModel?.({ quiet: true });
 }

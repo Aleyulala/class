@@ -200,7 +200,7 @@ export async function genImage({ prompt, neg = '', model, w = 512, h = 512, step
     set('Görsel üretiliyor…');
     return { img: await apiImage(prompt, signal), text: prompt };
   }
-  if (!via && (await srvOk())) throw Object.assign(new Error('Bilgisayarında görsel modeli yok. “model seç” yazıp Görsel bölümünden birini indir.'), { off: true });
+  if (!via && (await srvOk())) throw Object.assign(new Error('Bilgisayarında görsel modeli yok. “model merkezi” yazıp bir görsel modeli indir.'), { off: true });
   if (!via) await need(`Görsel stüdyosu (${typeof navigator !== 'undefined' && navigator.gpu ? 'bu tarayıcıda WebGPU var ama ekran kartına ulaşılamadı' : 'bu tarayıcıda WebGPU yok'}; bu yüzden tarayıcı içinde de üretilemiyor)`, true);
   await need('Görsel stüdyosu');
   set('Görsel modeli hazırlanıyor…', 2);

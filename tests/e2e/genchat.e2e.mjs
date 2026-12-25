@@ -45,6 +45,10 @@ test('Genel sohbet: boş ekran ve mesajlar sade', opt, async (t) => {
     if (phone) assert.notEqual(await page.evaluate(() => document.activeElement?.id), 'q', 'telefonda klavye kendiliğinden açılmaz');
   });
 
+  await t.test('“Neler yapabilirsin?”: yarım yazı kutuda durur, gönderilmez; yardım gelir', async () => {
+    const n = A.bodies.length; await page.fill('#q', 'yarım kalan yazı'); await page.locator('.pu-empty .pu-chip', { hasText: 'Neler yapabilirsin' }).click(); await page.waitForSelector('#msgs .hpCard'); assert.equal(await page.inputValue('#q'), 'yarım kalan yazı'); assert.equal(A.bodies.length, n);
+    await page.fill('#q', ''); await A.fresh();
+  });
   await t.test('düğme cümleyi kutuya yazar, göndermez', async () => {
     await page.locator('.pu-chip', { hasText: 'Plan yap' }).click(); assert.equal(await page.inputValue('#q'), 'Şunun için adım adım plan yap: '); assert.equal(await A.count(), 0); assert.equal(A.bodies.length, 0); await page.fill('#q', '');
   });
@@ -118,6 +122,28 @@ test('Genel sohbet: sohbet listesi, ad, silme, arama', opt, async (t) => {
     if (!phone) await page.fill('.gsFind input', ''); await A.list(); await page.fill('.gsFind input', 'zzz yok'); await wait(page, 450); assert.match((await A.rows()).join(), /hiçbir sohbette geçmiyor/); await page.fill('.gsFind input', ''); await wait(page, 350); assert.equal((await A.rows())[0], 'Bugün');
   });
 
+  await t.test('arama açıkken başka sohbet açılınca satırlar tazelenir: “Sil” yazan satırdakini siler; silinen “Geri al” ile döner', async () => {
+    await A.list(); await page.fill('.gsFind input', 'cevap'); await wait(page, 450); const all = (await A.rows()).map((x) => x.replace(/^• /, '')).sort(); assert.equal(all.length, 3, all.join(' | '));
+    const to = all.find((x) => x !== 'akşama hangi çorba?'); await page.locator('#genSide .pu-go', { hasText: to }).click(); await wait(page, 600); assert.equal(await A.title(), to);
+    if (phone) { await A.list(); await page.fill('.gsFind input', 'cevap'); await wait(page, 450); }
+    assert.deepEqual((await A.rows()).filter((x) => x.startsWith('•')), ['• ' + to], 'seçili satır yeni açılan sohbet');
+    await A.rowMenu('akşama hangi çorba?', /^Sil/); await wait(page, 400); assert.equal(await A.title(), to, 'açık sohbete dokunulmadı'); let r = await A.rows();
+    assert.ok(r[0].startsWith('[silindi] “akşama hangi çorba?”'), r.join(' | ')); assert.ok(!r.includes('akşama hangi çorba?'), 'silinen satır sonuçlardan çıktı'); await page.locator('#genSide .gsGone button').click(); await wait(page, 500); r = await A.rows(); assert.ok(r.includes('akşama hangi çorba?'), r.join(' | '));
+    /* eskimiş satır başka sohbete iş yaptıramaz */
+    assert.match(await page.evaluate(() => window.defterApp.gen.remove('', { fid: 'eski-satir' }).then(() => 'silindi', (e) => e.message)), /eskimiş/); assert.equal(await A.title(), to);
+    await page.fill('.gsFind input', ''); await wait(page, 350); await page.locator('#genSide .pu-go', { hasText: 'akşama hangi çorba?' }).click(); await wait(page, 500); assert.equal(await A.title(), 'akşama hangi çorba?');
+  });
+
+  await t.test('sohbet açılırken başka yere dokunulsa da hiçbir sohbet kaybolmaz ve iki kez görünmez', async () => {
+    const G = 'akşama hangi çorba?', hepsi = () => page.evaluate(async () => { const A = window.defterApp, id = A.notebooks().find((n) => n.general).id, T = (m) => m.find((x) => x.chatName)?.chatName || m.find((x) => x.role === 'user')?.text || ''; return [T((await A.db.get('chat:' + id)) || []), ...((await A.db.get('chats:' + id)) || []).map((h) => T(h.msgs))].sort(); });
+    const once = await hepsi(); assert.equal(new Set(once).size, once.length); const ids = () => page.evaluate(() => window.defterApp.gen.list().map((x) => ({ id: x.id, title: x.title, at: x.at })));
+    let L = await ids(); assert.deepEqual(await page.evaluate(([b, c]) => Promise.all([window.defterApp.gen.open(b), window.defterApp.gen.open(c)]), [L[0], L[1]]), [true, false], 'ikinci dokunuş sayılmaz'); await wait(page, 400); assert.deepEqual(await hepsi(), once, 'iki sohbete art arda dokunma'); assert.equal(await A.title(), L[0].title);
+    L = await ids(); await page.evaluate(([b]) => { window.defterApp.gen.open(b); window.defterApp.goHome(); }, [L[0]]); await wait(page, 700); assert.deepEqual(await hepsi(), once, 'açılırken ana sayfaya dönme');
+    await page.evaluate(() => window.defterApp.general()); await page.waitForSelector('#genTop'); await wait(page, 400); L = await ids();
+    await page.evaluate(([b]) => { window.defterApp.gen.open(b); return window.defterApp.newChat(); }, [L[0]]); await wait(page, 500); assert.deepEqual((await hepsi()).filter(Boolean), once, 'açılırken yeni sohbet'); assert.equal(await A.title(), 'Yeni sohbet');
+    const g = (await ids()).find((x) => x.title === G); await page.evaluate((x) => window.defterApp.gen.open(x), g); await wait(page, 500); assert.equal(await A.title(), G); assert.deepEqual(await hepsi(), once);
+  });
+
   await t.test('indir: sohbetin adıyla, bütün mesajlarıyla', async () => {
     if (phone && (await vis(page, '#genSide'))) { await page.evaluate(() => window.defterGen.back()); await wait(page, 350); }
     await page.click('#genName'); const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /^İndir/ }).click()]); assert.match(d.suggestedFilename(), /^aks?ama-hangi-corba\.md$|^akşama hangi çorba/i); const s = await readFile(await d.path(), 'utf8'); assert.match(s, /^# akşama hangi çorba\?/); assert.match(s, /\*\*Sen:\*\* akşama hangi çorba\?/); assert.match(s, /Mercimeği yıkayıp haşla/);
@@ -189,7 +215,11 @@ test('Genel sohbet: sohbet işleri yazıyla', opt, async (t) => {
     await yaz('sohbetlerim'); assert.match((await A.lastMsg()).text, /Konular · 1 eski sohbet/); await yaz('sohbetlerde hücre ara'); const m = await A.lastMsg(); assert.match(m.text, /1 sohbette geçiyor/); assert.deepEqual(m.picks, ['hücre nedir?']); await A.pick('hücre nedir?'); await wait(page, 300); assert.match(await A.text(), /hücre nedir\?/); assert.ok(!/ribozom nedir/.test(await A.text())); assert.equal(A.bodies.length, k + 2);
     await yaz('genel sohbeti aç'); await wait(page, 300); assert.equal(await vis(page, '#genTop'), true); assert.equal(await A.title(), 'fotosentez nedir?');
   });
-  assert.equal(A.bodies.length, 7, 'komutların hiçbiri modele gitmedi'); assert.deepEqual(A.errs, []); assert.deepEqual(A.dialogs, []);
+  await t.test('yeni sohbete verilen ad, ilk mesajdan önce sayfa kapansa da durur; sohbet değişince gider', async () => {
+    await page.evaluate(() => window.defterApp.general()); await page.waitForSelector('#genTop'); await wait(page, 300); await yaz('yeni sohbet: Coğrafya'); assert.equal(await A.title(), 'Coğrafya'); await page.reload(); await page.waitForFunction(() => document.querySelector('#genName b')?.textContent === 'Coğrafya', null, { timeout: 15000 }); await A.closeDlgs(); await wait(page, 300);
+    await A.ask('en uzun nehir hangisi?'); assert.equal(await A.title(), 'Coğrafya'); await A.fresh(); assert.equal(await A.title(), 'Yeni sohbet'); await page.reload(); await page.waitForFunction(() => window.defterApp?.current?.() && window.defterJarvis?.runPlan); await wait(page, 400); await A.closeDlgs(); assert.equal(await A.title(), 'Yeni sohbet');
+  });
+  assert.equal(A.bodies.length, 8, 'komutların hiçbiri modele gitmedi'); assert.deepEqual(A.errs, []); assert.deepEqual(A.dialogs, []);
 });
 
 test('Genel sohbet: dosyalar, menüler, geri tuşu', opt, async (t) => {

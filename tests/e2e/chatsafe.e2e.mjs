@@ -229,7 +229,7 @@ test('Konular: silinen eski sohbet satırındaki "Geri al" ile geri gelir', { sk
 
 test('Cevap yarıdayken sayfa yenilenirse soru ve o ana dek gelen cevap kalır ("Yarım kaldı"); Durdur da aynı işareti koyar', { skip: !pw && 'playwright yok', timeout: 120000 }, async (t) => {
   const P = await slowProvider(); t.after(() => { for (const r of P.st.open) r.destroy(); P.srv.close(); });
-  const A = await openApp(t, { cfg: { engine: 'openai', api: { base: P.base, key: 'test-key', model: 'yavas', provider: 'openai' } } });
+  const A = await openApp(t, { cfg: { engine: 'openai', api: { base: P.base, key: 'test-key', model: 'yavas', provider: 'other' } } });
   const { page } = A;
   const partial = () => page.waitForFunction(() => /Evren yaklaşık/.test([...document.querySelectorAll('#msgs > .msg')].at(-1)?.querySelector('.mBd')?.innerText || ''), null, { timeout: 20000 });
   await page.fill('#q', 'Evren nasıl oluştu?'); await page.press('#q', 'Enter');
@@ -355,7 +355,7 @@ test('"Son cevabı not al": web sonucu yazıyla kaydedilir; kart mesajı atlanı
 
 test('Cevap akarken yukarıda okuyan kullanıcı en alta çekilmez; alttaysa akışı izler', { skip: !pw && 'playwright yok', timeout: 120000 }, async (t) => {
   const P = await slowProvider(); t.after(() => { for (const r of P.st.open) r.destroy(); P.srv.close(); });
-  const A = await openApp(t, { cfg: { engine: 'openai', api: { base: P.base, key: 'test-key', model: 'yavas', provider: 'openai' } } });
+  const A = await openApp(t, { cfg: { engine: 'openai', api: { base: P.base, key: 'test-key', model: 'yavas', provider: 'other' } } });
   const { page } = A;
   await A.inject(14, 'Kaydırma'); await page.waitForTimeout(200);
   const pos = () => page.evaluate(() => { const b = document.querySelector('#msgs'); return { top: Math.round(b.scrollTop), max: Math.round(b.scrollHeight - b.clientHeight) }; });
@@ -479,7 +479,7 @@ test('Saklama sınırı: 300 mesajı aşınca en eski bölüm silinmez, Konular�
 
 test('Konu görünümünde sorulan soru daha ilk kayıtta konusuyla saklanır (cevap gelmeden sayfa kapansa da konunun içinde kalır)', { skip: !pw && 'playwright yok', timeout: 120000 }, async (t) => {
   const P = await slowProvider(); t.after(() => { for (const r of P.st.open) r.destroy(); P.srv.close(); });
-  const A = await openApp(t, { cfg: { engine: 'openai', api: { base: P.base, key: 'test-key', model: 'yavas', provider: 'openai' } } });
+  const A = await openApp(t, { cfg: { engine: 'openai', api: { base: P.base, key: 'test-key', model: 'yavas', provider: 'other' } } });
   const { page } = A;
   P.st.hold = false;
   await A.send('Evren nasıl oluştu?');

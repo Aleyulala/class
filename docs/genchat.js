@@ -27,7 +27,7 @@ const CHIPS = [
   ['yaz', 'Yazı yaz', (g) => g.fill('Şunu yaz: ')],
   ['plan', 'Plan yap', (g) => g.fill('Şunun için adım adım plan yap: ')],
   ['src', 'Dosya özetle', (g) => { g.fill('Bu dosyayı özetle'); $('#chatFile')?.click(); }],
-  ['help', 'Neler yapabilirsin?', (g) => { g.fill('Neler yapabilirsin?'); $('#composer').requestSubmit(); }],
+  ['help', 'Neler yapabilirsin?', (g) => g.cmd('neler yapabilirsin')],
 ];
 export function genEmpty() {
   return el('div', { className: 'welcome pu pu-empty' }, el('h2', {}, greet() + ',', el('br'), 'ne yapalım?'),
@@ -35,7 +35,7 @@ export function genEmpty() {
 }
 
 /* ---------- Parçalar ---------- */
-let top, name, side, scrim, list, find, open = false, drawnKey = '', query = '', hits = null, T = 0, tok = 0;
+let top, name, side, scrim, list, find, open = false, drawnKey = '', hitsKey = '', query = '', hits = null, T = 0, tok = 0;
 const gone = new Map(); /* az önce silinen sohbetler: yerinde "Geri al" satırı durur */
 const PREF = 'class-gen-list';
 const pref = () => { try { return localStorage.getItem(PREF) !== '0'; } catch { return true; } };
@@ -43,15 +43,16 @@ const pref = () => { try { return localStorage.getItem(PREF) !== '0'; } catch { 
 const over = () => !wide() || document.body.classList.contains('docked');
 const modelName = (m) => { const t = plainModel(m?.label); return !t || t === 'Model yüklenmedi' ? 'Model seçilmedi' : t; };
 
+/* ad ve liste kullanıcının yazılarıdır: Google Çeviri açıksa da çevrilmez, Google'a gitmez (translate.js OWN) */
 function build() {
-  name = el('button', { type: 'button', id: 'genName', className: 'pu-name', title: 'Bu sohbet: adı, modeli, indirme, silme', 'aria-haspopup': 'menu', onclick: nameMenu }, el('b'), el('small'));
+  name = el('button', { type: 'button', id: 'genName', className: 'pu-name notranslate', translate: false, title: 'Bu sohbet: adı, modeli, indirme, silme', 'aria-haspopup': 'menu', onclick: nameMenu }, el('b'), el('small'));
   top = el('header', { className: 'pu pu-top', id: 'genTop' }, ib('genList', 'bars', 'Sohbetler', toggle), name,
     el('div', { className: 'pu-grp' }, ib('genNew', 'pen', 'Yeni sohbet', fresh), ib('genMore', 'dots', 'Daha fazla', () => G().more())));
   $('#panelChat').prepend(top);
   find = el('input', { type: 'search', placeholder: 'Sohbetlerde ara', 'aria-label': 'Sohbetlerde ara', autocomplete: 'off', enterKeyHint: 'search', oninput: () => { clearTimeout(T); T = setTimeout(seek, 160); } });
   list = el('div', { className: 'gsList' });
   const f = (k, icon, t, run) => el('button', { type: 'button', className: 'gsF', 'data-k': k, onclick: () => { hide(); run(); } }, el('span', { innerHTML: I[icon] }), el('span', { textContent: t }));
-  side = el('aside', { className: 'pu pu-side', id: 'genSide', 'aria-label': 'Sohbetler' },
+  side = el('aside', { className: 'pu pu-side notranslate', translate: false, id: 'genSide', 'aria-label': 'Sohbetler' },
     el('div', { className: 'gsHd' }, el('b', { textContent: 'Sohbetler' }), ib('gsNew', 'pen', 'Yeni sohbet', () => { hide(); fresh(); })),
     el('label', { className: 'gsFind' }, el('span', { innerHTML: I.ara }), find), list,
     el('div', { className: 'gsFoot' }, f('home', 'home', 'Ana sayfa', () => A().goHome()), f('files', 'src', 'Dosyalar', () => A().setTab('sources')),
@@ -123,22 +124,24 @@ const say = (e) => A().toast?.(String(e?.message || e || 'Yapılamadı').replace
 function clearFind() { clearTimeout(T); tok++; query = ''; hits = null; if (find.value) find.value = ''; }
 async function seek() {
   const q = find.value.trim(), k = ++tok; if (q.length < 2) { query = ''; hits = null; paint(true); return; }
-  const r = await G().search(q).catch(() => []); if (k !== tok) return; query = q; hits = r; paint(true);
+  const at = listKey(), r = await G().search(q).catch(() => []); if (k !== tok) return; query = q; hits = r; hitsKey = at; paint(true);
 }
+/* listenin hâli: bir sohbet açılınca, silinince, adı değişince değişir */
+const listKey = () => { const c = G().cur(); return JSON.stringify([c.title, c.fid, c.at && new Date(c.at).toDateString(), G().list().map((x) => [x.id, x.title]), new Date().toDateString()]); };
 /** Adı yerinde değiştirir: Enter ya da dışarı dokunma kaydeder, Esc vazgeçer. */
 function edit(host, x) {
   const was = x.title || '', inp = el('input', { type: 'text', className: 'pu-in', value: was, maxLength: NAME_MAX, 'aria-label': 'Sohbetin adı', autocomplete: 'off', enterKeyHint: 'done' });
   let done = false;
   const end = async (ok) => {
     if (done) return; done = true; const t = inp.value.trim(); inp.replaceWith(host); drawnKey = '';
-    if (ok && t && t !== was) try { const undo = await G().rename(x.id, t); if (undo) window.defterJarvis?.record?.({ said: `sohbetin adını “${t}” yap`, label: 'Sohbetin adını değiştir', undo, act: 'chatRename' }); } catch (e) { say(e); }
+    if (ok && t && t !== was) try { const undo = await G().rename(x.id, t, x.fid); if (undo) window.defterJarvis?.record?.({ said: `sohbetin adını “${t}” yap`, label: 'Sohbetin adını değiştir', undo, act: 'chatRename' }); } catch (e) { say(e); }
     paint(true);
   };
   inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); end(false); } };
   inp.onblur = () => end(true); host.replaceWith(inp); inp.focus(); inp.select();
 }
 async function drop(x) {
-  const put = await G().remove(x.id).catch((e) => { say(e); return null; }); if (!put) return;
+  const put = await G().remove(x.id, { fid: x.fid }).catch((e) => { say(e); return null; }); if (!put) return;
   const k = Symbol('silinen'); gone.set(k, { x, put }); setTimeout(() => { if (gone.delete(k)) paint(true); }, 12000); paint(true);
 }
 const acts = (x, host) => [
@@ -164,7 +167,7 @@ const goneRow = (k, { x, put }) => el('div', { className: 'pu-row gsGone', role:
   el('button', { type: 'button', className: 'pu-chip', textContent: 'Geri al', onclick: async () => { gone.delete(k); await put().catch(say); paint(true); } }));
 function draw() {
   for (const [k, g] of gone) if (g.put.done) gone.delete(k); /* bildirimden ya da yazarak geri alındı */
-  const c = G().cur(), out = hits ? [] : [...gone].map(([k, g]) => goneRow(k, g));
+  const c = G().cur(), out = [...gone].map(([k, g]) => goneRow(k, g));
   if (hits) { out.push(...hits.map((x) => row(x, x.id === ''))); if (!hits.length) out.push(el('p', { className: 'gsNone', textContent: `“${query}” hiçbir sohbette geçmiyor.` })); }
   else {
     const all = [...(c.n ? [c] : []), ...G().list()];
@@ -179,8 +182,7 @@ function paint(force = false) {
   name.firstChild.textContent = c.title || 'Yeni sohbet'; name.lastChild.textContent = modelName(g.model());
   $('.gsF[data-k="files"]', side).lastChild.textContent = n ? `Dosyalar (${n})` : 'Dosyalar';
   if (!open || list.querySelector('.pu-in')) return; /* kapalı liste çizilmez; ad yazılırken satır yerinde kalır */
-  const k = JSON.stringify([c.title, c.n > 0, c.at && new Date(c.at).toDateString(), g.list().map((x) => [x.id, x.title]), new Date().toDateString()]);
-  if (force || (k !== drawnKey && !hits)) { drawnKey = k; draw(); }
+  const k = listKey(); if (force || k !== drawnKey) { drawnKey = k; draw(); if (hits && k !== hitsKey) seek(); } /* arama açıkken liste değişti: sonuçlar tazelenir (eski satır başka sohbeti gösterebilir) */
 }
 /* yazıyla istenince (app.js appOp): ad kutusunu açar; listeyi aranan sözle açar */
 const rename = () => { if (G()?.on()) edit(name, G().cur()); };

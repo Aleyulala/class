@@ -447,7 +447,8 @@ try {
   for (const k of ['class-router-state', 'class-router-prices']) localStorage.removeItem(k);
   if (cfgWas.keys || cfgWas.online) {
     localStorage.setItem(LOCAL_NOTE, String(cfgWas.keys));
-    const task = JSON.parse(localStorage.getItem('class-task-cfg') || '{}'); if (task.reviewer || task.compare) localStorage.setItem('class-task-cfg', JSON.stringify({ ...task, reviewer: '', compare: '' })); /* görevlerin inceleyici ve karşılaştırma modeli de çevrimiçi bir ad olabilir */
+    const task = JSON.parse(localStorage.getItem('class-task-cfg') || '{}'), bad = (v) => !!v && (cfgWas.online || cloudModel(v)); /* görevlerin inceleyici ve karşılaştırma modeli de çevrimiçi bir ad olabilir; sohbet zaten yereldeyse adlar yereldir, kalır */
+    if (bad(task.reviewer) || bad(task.compare)) localStorage.setItem('class-task-cfg', JSON.stringify({ ...task, reviewer: bad(task.reviewer) ? '' : task.reviewer, compare: bad(task.compare) ? '' : task.compare }));
   }
 } catch {}
 /* OpenAI uyumlu akış (Class sunucusu /api/llm/chat, LM Studio, Ollama, llama-server…): SSE "data:" satırları. İstek yalnız yerel adrese gider (modelFetch). */
@@ -1128,8 +1129,8 @@ function slideNode(m) {
 /** Yardım kartındaki örnek yazı kutusuna gelir (gönderilmez). Kutuda kullanıcının kendi yazısı varsa ezilmez. */
 let helpFill = '';
 function fillBox(t) {
-  if (q.value.trim() && q.value !== helpFill) { toast('Kutuda yazdığın bir şey var; önce onu gönder ya da sil.'); q.focus(); return; }
-  helpFill = t; q.value = t; q.dispatchEvent(new Event('input')); q.focus(); q.setSelectionRange(t.length, t.length);
+  if (q.value.trim() && q.value !== helpFill) { toast('Kutuda yazdığın bir şey var; önce onu gönder ya da sil.'); q.focus(); return false; }
+  helpFill = t; q.value = t; q.dispatchEvent(new Event('input')); q.focus(); q.setSelectionRange(t.length, t.length); return true;
 }
 const helpCard = () => helpNode({ el, md, fill: fillBox });
 const topicsMsg = (h) => ({ topics: h.map((x) => ({ id: x.id, title: x.title, at: x.at, n: x.n })),
@@ -1223,7 +1224,7 @@ function moreMenuItems() {
 }
 /** Genel sohbetin ⋮ menüsü: üst çubukta düğmesi kalmayan her şey. Sohbetin kendi işleri (adı, silme, indirme) adına dokununca açılan menüdedir (genchat.js). */
 function genMenuItems() {
-  const tm = window.defterJarvis?.timers?.() || 0, u = undoInfo(), dark = getTheme() !== 'light';
+  const tm = window.defterJarvis?.timers?.() || 0, u = undoInfo(), dark = themeShown() !== 'light';
   return [
     { icon: 'undo', label: 'Geri al', sub: u || 'Geri alınacak iş yok', disabled: !u, run: () => railCmd('geri al') },
     ...(tm ? [{ label: 'Zamanlayıcıları iptal et', sub: `${tm} zamanlayıcı kurulu`, icon: 'timerOff', run: () => railCmd('zamanlayıcıyı iptal et') }] : []),
@@ -1535,7 +1536,9 @@ function speak(m) {
 }
 /** "Yeniden üret" bu cevapta var mı? Özet mesajında yok: özeti silip yeniden yazdırmak, sınırın dışında kalan eski mesajların tek kaydını kaybettirebilir
     ("sıkıştırmayı geri al" açıkça sorar). Uygulama komutunun cevabında da yok ("Not alındı"…): komutu modele soru diye gönderirdi. */
-const canRegen = (m, i) => m.role !== 'user' && !m.err && !m.live && !m.card && !m.sum && m.via !== 'Sıkıştırma' && !(m.via === 'Jarvis' && chat[i - 1]?.cmd) && m.kind !== 'slides' && chat[i - 1]?.role === 'user';
+/* uygulama komutunun cevabı yeniden üretilmez: komut modele soru diye gider, uydurduğu yazı gerçek sonucun yerine geçerdi (ajan ve stüdyo işleri yeniden çalışır) */
+const CMD_VIA = new Set(['Jarvis', 'Ayarlar', 'Class', 'Model', 'Komutlar', 'Kurulum', 'Konular', 'Kaynaklar', 'Çeviri ajanı', 'Sıkıştırma']);
+const canRegen = (m, i) => m.role !== 'user' && !m.err && !m.live && !m.card && !m.sum && m.via !== 'Sıkıştırma' && !(chat[i - 1]?.cmd && CMD_VIA.has(m.via)) && m.kind !== 'slides' && chat[i - 1]?.role === 'user';
 const editMsg = (m) => { $('#q').value = m.text; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); setTab('chat'); };
 function msgMenu(anchor, m, i) {
   const me = m.role === 'user', last = i === chat.length - 1 || (i === chat.length - 2 && chat[chat.length - 1].role !== 'user');
@@ -1933,7 +1936,7 @@ function addPending(files) {
     const swf = isSwfName(f.name) || f.type === 'application/x-shockwave-flash';
     const ok = !swf && readableAttachment(f), img = isImageFile(f);
     const media = MEDIA_RX.test(f.name) || /^(audio|video)\//.test(f.type);
-    const sub = swf ? 'Flash (SWF) · gönderince sohbette oynar' : img ? (visionOk() ? 'görsel · modele gönderilecek (görüntü girişi doğrulandı)' : 'görsel · model görmez (görüntü girişi doğrulanmadı; Model → “Görüntü girişini test et”)')
+    const sub = swf ? 'Flash (SWF) · gönderince sohbette oynar' : img ? (visionOk() ? 'görsel · modele gönderilecek (görüntü girişi doğrulandı)' : engine.kind === 'openai' ? 'görsel · model görmez (görüntü girişi doğrulanmadı; Model → “Görüntü girişini test et”)' : 'görsel · model görmez (“model seç” yazıp adında “Görür” olan bir model seç)')
       : ok ? (media ? 'yazıya dökülüp kaynak olarak eklenecek (Whisper)' : nb?.general ? 'model okur' : 'kaynak olarak eklenecek · model okur') : 'okunamaz, yalnızca ad gider';
     const p = { file: f, name: f.name, size: f.size, sub: fmtSize(f.size) + ' · ' + sub, ok, img, swf, url: img ? URL.createObjectURL(f) : '' };
     pending.push(p);
@@ -1994,15 +1997,18 @@ const histKey = (id) => 'chats:' + id;
 const loadHist = async (id) => (await DB.get(histKey(id))) || [];
 /* Açık sohbete kullanıcının verdiği ad ('': verilmedi, ilk sorudan yazılır). Kaydedilirken ilk mesaja geçer (chatlist.js stampName). */
 let chatNm = '';
+/* Daha hiç mesajı olmayan sohbete verilen ad ("yeni sohbet: Fizik"): ad ilk mesajda saklandığı için o yazılana dek bu cihazda ayrıca durur */
+const NAME_KEEP = 'class-chat-name';
+const namePut = (id, name) => { if (name) lsPut(NAME_KEEP, JSON.stringify({ id, name })); else if (nameGet(id)) lsPut(NAME_KEEP, null); };
+const nameGet = (id) => { try { const x = JSON.parse(lsRaw(NAME_KEEP) || 'null'); return x?.id === id ? cleanName(x.name) : ''; } catch { return ''; } };
 /* Konular tek kayıtta durur: oku-değiştir-yaz işleri sıraya girer (eski bölüm taşınırken "Yeni sohbet" ya da Konular’da silme araya girip
    öbürünün yazdığını ezmesin). */
 let histQ = Promise.resolve();
 const histLock = (fn) => { const r = histQ.then(fn); histQ = r.catch(() => {}); return r; };
 /* Konular’daki eski sohbetlerde duran mesajların kimlikleri */
 const histIds = async (id) => { const s = new Set(); for (const h of await loadHist(id)) for (const m of h.msgs || []) if (m && m.id) s.add(m.id); return s; };
-/* Açık sohbeti Konular’a yazar. Dönen: sınır yüzünden listeden çıkan sohbet varsa bunu söyleyen cümle (çağıran kendi bildirimine ekler).
-   cap: false → sınır uygulanmaz (konu açılırken: hemen ardından bir sohbet listeden çıkacağı için sayı artmaz). */
-async function archiveCurrent({ cap = true } = {}) {
+/* Açık sohbeti Konular’a yazar. Dönen: sınır yüzünden listeden çıkan sohbet varsa bunu söyleyen cümle (çağıran kendi bildirimine ekler). */
+async function archiveCurrent() {
   stampName(chat, chatNm); const msgs = storable(chat.filter((m) => !m.live));
   if (!nb || !msgs.length) return '';
   const id = nb.id;
@@ -2010,7 +2016,6 @@ async function archiveCurrent({ cap = true } = {}) {
     const h = await loadHist(id);
     /* arşive sohbetin tamamı gider (önceden yalnız son 60 mesaj gidiyor, "N mesaj" sayısı ise hepsini sayıyordu) */
     h.unshift({ id: uid(), title: chatTitle(msgs), at: msgs[msgs.length - 1].at || Date.now(), n: msgs.length, msgs });
-    if (!cap) { await DB.set(histKey(id), h); return ''; }
     return saveHist(id, h);
   });
 }
@@ -2031,11 +2036,12 @@ async function updateHistN() {
 /** Açık sohbeti boşaltır; keep: önce Konular’a yazılır. Önce kayıt: yazılamazsa açık sohbet olduğu gibi durur. Öbür sekmede yazılmış mesajlar da birlikte gider;
     tam bu sırada yazdığı kayıtta kalır. Dönen: { note, rows: boşaltılan mesajlar } ya da null (bu arada defter değişti ya da iş başladı). */
 async function emptyChat({ keep = true, fail = 'Yeni sohbet başlatılamadı' } = {}) {
+  if (swapping) await swapping.catch(() => {}); if (!nb) return null;
   const id = nb.id, R = chatRec; let note = '', old, rows;
   try { const c = await DB.get('chat:' + id); if (nb?.id !== id || busy) return null; if (c) takeChat(c); old = new Set(chat); stampName(chat, chatNm); rows = storable(chat.filter((m) => !m.live)); if (keep) note = await archiveCurrent();
     const gone = new Set([...old].map(msgKey)); await DB.edit([['kv', 'chat:' + id]], ([k]) => ({ puts: [{ s: 'kv', row: { key: 'chat:' + id, value: (k?.value || []).filter((m) => !m.cut && !gone.has(msgKey(m))) } }] })); sawRec(R, []); R.rows = null; }
   catch (e) { throw Object.assign(new Error(`${fail}; bu sohbet duruyor. ${dbErr(e)}`), { db: true }); }
-  unsaved.delete(id); if (nb?.id !== id) return { note, rows };
+  unsaved.delete(id); namePut(id, ''); if (nb?.id !== id) return { note, rows };
   releaseBlobUrls(); closeVitrin(); chat = chat.filter((m) => !old.has(m)); chatNm = nameOf(chat); chatGen++; cancelReply(); clearChatFilter(); foldOld = true; renderChat(); updateHistN(); setTab('chat');
   return { note, rows };
 }
@@ -2057,31 +2063,46 @@ function histDlg() {
   d.addEventListener('close', () => { histGone = []; });
   HD = { d, list, sub: d.querySelector('.histSub') }; return HD;
 }
-/* Konuyu aç: önce kimliğiyle, yoksa başlık + tarihle (konu açılıp yeniden arşivlenince kimliği değişir) */
-async function openTopic(it, { drop = false } = {}) {
-  if (!nb) return false;
-  if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return false; }
-  const id = nb.id;
+/* Konuyu aç: önce kimliğiyle, yoksa başlık + tarihle (konu açılıp yeniden arşivlenince kimliği değişir).
+   Açık sohbetin listeye geçmesi, seçilenin listeden çıkıp açık sohbet olması tek kayıt işlemidir: ya hepsi olur ya hiçbiri. Önceden üç ayrı kayıttı; arada
+   başka sohbete, ana sayfaya ya da başka deftere dokunulursa seçilen sohbet hiçbir yerde kalmayabiliyordu. */
+let swapping = null; /* sohbet açılırken ikinci dokunuş sayılmaz; silme ve yeni sohbet bitmesini bekler */
+function openTopic(it, o) {
+  if (!nb || swapping) return Promise.resolve(false);
+  if (busy) { toast('Yanıt sürüyor; Durdur ile iptal edebilirsin.'); return Promise.resolve(false); }
+  const p = swapChat(it, o).finally(() => { if (swapping === p) swapping = null; }); return (swapping = p);
+}
+async function swapChat(it, { drop = false } = {}) {
+  const id = nb.id, R = chatRec, histK = histKey(id), chatK = 'chat:' + id;
   const find = (a) => { const k = a.findIndex((x) => x.id === it.id); return k >= 0 ? k : a.findIndex((x) => x.title === it.title && x.at === it.at); };
-  const a0 = await loadHist(id); const k0 = find(a0);
-  if (k0 < 0) { toast('Bu konu artık Konular’da yok (açılmış ya da silinmiş olabilir).'); return false; }
-  const pick = a0[k0];
-  /* Sıra, yarıda kesilirse hiçbir sohbet kaybolmayacak biçimdedir: açık sohbet önce Konular’a yazılır, seçilen konu açık sohbet olarak
-     kaydedilir, en son Konular’dan çıkarılır (en kötü hâlde konu iki yerde birden durur; önceden bir an için hiçbir yerde durmuyordu). */
-  if (!drop) await archiveCurrent({ cap: false });
-  chat = pick.msgs || []; chatNm = nameOf(chat); chatGen++; cancelReply(); clearChatFilter(); foldOld = true; await persistChat();
-  await histLock(async () => { const a = await loadHist(id); const k = find(a); if (k >= 0) { a.splice(k, 1); await DB.set(histKey(id), a); } });
+  let pick = null, old = null, left = false;
+  await histLock(() => DB.edit([['kv', histK], ['kv', chatK], ['notebooks', id]], ([H, C, N]) => {
+    pick = null; left = !N || nb?.id !== id || busy; if (left) return null; /* sırada beklerken başka yere geçildi ya da soru soruldu: hiçbir şey değişmez */
+    const h = [...(H?.value || [])], k = find(h); if (k < 0) return null; [pick] = h.splice(k, 1);
+    old = new Set(chat); stampName(chat, chatNm); const mine = storable(chat.filter((m) => !m.live)), db = Array.isArray(C?.value) ? C.value : null;
+    /* öbür sekmede yazılmış mesajlar da birlikte listeye geçer. drop: bu ekrandaki sohbet bilerek atılıyor (geri alma) */
+    const cur = (drop ? (db || []).filter((m) => !R.has.has(msgKey(m))) : db ? mergeTabs(mine, db, R.has, R.heard) : mine).filter((m) => !m.cut);
+    if (cur.length) h.unshift({ id: uid(), title: chatTitle(cur), at: cur[cur.length - 1].at || Date.now(), n: cur.length, msgs: cur });
+    return { puts: [{ s: 'kv', row: { key: histK, value: h } }, { s: 'kv', row: { key: chatK, value: pick.msgs || [] } }] };
+  }));
+  if (!pick) { if (!left) toast('Bu konu artık Konular’da yok (açılmış ya da silinmiş olabilir).'); updateHistN(); return false; }
+  const rows = pick.msgs || []; R.n = (R.n || 0) + 1; R.rows = null; R.heard = false; unsaved.delete(id); sawRec(R, rows.map(msgKey)); namePut(id, '');
+  if (nb?.id !== id) return false; /* kayıt tamam: o defter yeniden açılınca seçilen sohbet açık gelir */
+  chat = [...rows, ...chat.filter((m) => !old.has(m))]; chatNm = nameOf(chat); chatGen++; cancelReply(); clearChatFilter(); foldOld = true;
   renderChat(); updateHistN(); setTab('chat');
   return true;
 }
 /* ---------- Sohbetler: adını değiştir, sil, ara, indir ----------
    Ekranı genchat.js çizer; burada yalnız kayıt vardır. id '' açık sohbettir, ötekiler Konular kaydındadır. Yalnız açık defterin sohbetlerine dokunur. */
 const topicGone = 'bu sohbet artık listede yok (açılmış ya da silinmiş olabilir)';
+/* "açık sohbet" satırı çizildikten sonra başka sohbet açılmış olabilir: fid (satırdaki sohbetin ilk mesajı) tutmuyorsa hiçbir şey yapılmaz */
+const curIs = async (fid) => { if (swapping) await swapping.catch(() => {}); if (fid != null && fid !== openChat().fid) throw new Error('listedeki bu satır eskimiş; sohbeti listeden yeniden seç'); };
 /** Sohbete ad verir; boş sohbette ad ilk mesajla kaydedilir. Dönen: eski adına çeviren işlev (sohbeti kimliğinden değil ilk mesajından bulur: açılıp kapanan sohbetin kimliği değişir). */
-async function renameChat(id, name) {
+async function renameChat(id, name, fid) {
+  if (!id) await curIs(fid);
   const to = cleanName(name), nbId = nb?.id; if (!nbId) return null; if (!to) throw new Error('sohbete boş ad verilemez');
   const put = async (want, nm, title = '') => {
-    if (nb?.id === nbId && want(chat, '')) { const was = chatNm, fid = chat.find((m) => !m.card && !m.live)?.id || ''; chatNm = nm; await persistChat(); genTell(); return { was, fid, title: '' }; }
+    if (nb?.id === nbId && want(chat, '')) { const was = chatNm, fid = chat.find((m) => !m.card && !m.live)?.id || ''; chatNm = nm; namePut(nbId, fid ? '' : nm); await persistChat(); genTell(); return { was, fid, title: '' }; }
     const r = await histLock(async () => {
       const a = await loadHist(nbId), x = a.find((h) => want(h.msgs || [], h.id)); if (!x) return null;
       const old = { was: nameOf(x.msgs), fid: x.msgs?.[0]?.id || '', title: x.title }; stampName(x.msgs, nm); x.title = title || chatTitle(x.msgs || []); await DB.set(histKey(nbId), a); return old;
@@ -2094,7 +2115,8 @@ async function renameChat(id, name) {
   return undoOnce(async () => { if (!(await put(same, r.was, r.title))) throw new Error('adı değişen sohbet artık yok'); });
 }
 /** Sohbeti siler; açık sohbet silinirse yerine boş sohbet gelir. Başka hiçbir şeye (dosya, not, defter) dokunmaz. Dönen: geri getiren işlev ya da null (silinecek bir şey yok). */
-async function removeChat(id = '') {
+async function removeChat(id = '', fid) {
+  if (!id) await curIs(fid);
   const nbId = nb?.id; if (!nbId) return null; let it = null, k = 0;
   if (id) {
     it = await histLock(async () => { const a = await loadHist(nbId); k = a.findIndex((x) => x.id === id); if (k < 0) return null; const [x] = a.splice(k, 1); await DB.set(histKey(nbId), a); return x; });
@@ -2114,13 +2136,13 @@ async function removeChat(id = '') {
   put.title = it.title; return put;
 }
 /** Sohbeti siler, "Geri al" düğmeli bildirim gösterir. cmd: yazılı komutla geldi (işlem geçmişine onu çalıştıran yazar). */
-async function dropChat(id = '', { cmd = false } = {}) {
-  const put = await removeChat(id); if (!put) return null;
+async function dropChat(id = '', { cmd = false, fid } = {}) {
+  const put = await removeChat(id, fid); if (!put) return null;
   if (!cmd) window.defterJarvis?.record?.({ said: 'sohbeti sil', label: 'Sohbeti sil', undo: put, act: 'chatDel' });
   notify(`“${qt(put.title, 40)}” sohbeti silindi.`, { action: { label: 'Geri al', run: () => put().catch((e) => toast('Geri konamadı: ' + (e?.message || e))) } });
   return put;
 }
-const openChat = () => { const rows = storable(chat); return { id: '', title: chatNm || (rows.length ? chatTitle(rows) : ''), at: rows[rows.length - 1]?.at || 0, n: rows.length, msgs: rows }; };
+const openChat = () => { const rows = storable(chat); return { id: '', title: chatNm || (rows.length ? chatTitle(rows) : ''), at: rows[rows.length - 1]?.at || 0, n: rows.length, fid: rows[0]?.id || '', msgs: rows }; };
 /** Açık sohbette ve eskilerde arar. Yazarken her harfte bütün kayıt yeniden okunmasın diye son okunan kısa süre durur (liste değişince atılır). */
 async function searchChats(q) {
   const id = nb?.id, S = searchChats; if (!id) return []; const cur = openChat();
@@ -4459,7 +4481,7 @@ async function appOp(c, { voice = false } = {}) {
       return hush(`“${name}” sohbeti açıldı; yazmaya başla.${note ? ' ' + note : ''}`, { ok: chatNm === name && !openChat().n, undo: async () => {
         stay(kept); if (busy) throw Object.assign(new Error('yanıt sürüyor; bitince yeniden yaz'), { later: true });
         if (openChat().n) throw new Error('yeni sohbette artık mesaj var; önceki sohbete listeden dönebilirsin');
-        chatNm = prev; if (back) await openTopic(back, { drop: true }); else { await persistChat(); genTell(); }
+        chatNm = prev; namePut(kept, prev); if (back) await openTopic(back, { drop: true }); else { await persistChat(); genTell(); }
       } });
     }
     case 'chatRename': {
@@ -4540,7 +4562,7 @@ async function appOp(c, { voice = false } = {}) {
       if (!nb) return needNb('Yeniden üretmek');
       if (busy) return tell('Yanıt sürüyor; önce Durdur’a bas.', { ok: false });
       const seen = chat.filter((x) => !planIds.has(x.id)), m = seen[seen.length - 1], p = seen[seen.length - 2], i = chat.indexOf(m);
-      if (!m || m.role === 'user' || m.err || m.live || m.card || m.sum || m.via === 'Sıkıştırma' || (m.via === 'Jarvis' && p?.cmd) || m.kind === 'slides' || p?.role !== 'user' || chat[i - 1] !== p)
+      if (!m || !p || chat[i - 1] !== p || !canRegen(m, i))
         return tell('Yeniden üretilecek bir cevap yok: son mesaj bir sorunun cevabı olmalı. Hata veren cevap için “yeniden dene” yaz.', { ok: false });
       let job = null; setTimeout(() => { job = regen(m); }, 0); /* mesaj menüsündeki "Yeniden üret" ile aynı yol; eskisi yeni cevap gelene kadar durur */
       return hush('', { undo: async () => {
@@ -5103,7 +5125,7 @@ function redo(t) {
   if (naturalCmd(t)) return;
   const st = STUDIO.find((x) => x.label === t); if (st) return studio(st);
   const ty = Object.keys(TYPES).find((k) => TYPES[k].label === t); if (ty) return makeRich(ty);
-  return ask(t);
+  toast('Bu komut buradan yinelenmiyor; yeniden yazman yeter.'); /* komut modele soru diye gitmez */
 }
 /* ajanların kapsamadığı stüdyo işleri için açık emirler: "… çiz", "… videosu üret", "web'de … ara" */
 /* Doğal stüdyo emirleri, araç adları, model/sistem ve stüdyo komutlarının tabloları: agents/route.js (Node'da derlemle sınanır). */
@@ -5472,7 +5494,7 @@ async function jobState(kind) {
   const to = await window.defterHub?.gen?.route?.(kind);
   if (to === 'server') return { ok: 'yes', text: `Class sunucusu · ${{ image: 'Stable Diffusion', tts: 'Türkçe seslendirme', stt: 'Whisper' }[kind]}` };
   if (to === 'api') return { ok: 'yes', text: `${serverName(CFG.api)} · ${CFG.media[kind]}` };
-  if (to !== 'browser') return { ok: '' };
+  if (to !== 'browser') return kind === 'image' && (await srvUp()) ? { ok: '', how: 'noimg' } : { ok: '' }; /* sunucu açık ama içinde görsel modeli yok */
   return DLQ.get(WEBIMG_JOB)?.state === 'done' || (await webImgCached()) ? { ok: 'yes', text: 'bu tarayıcıda · Janus-Pro 1B (WebGPU; indirildi)' } : { ok: '', how: 'webimg' };
 }
 /* Modeli indirip açar (cihazdaysa yalnız açar); kart ilerlemeyi canlı yazar. ready: sohbet açıldı · fail(neden): indirilemedi, durduruldu ya da açılamadı */
@@ -5521,7 +5543,7 @@ function askAgentCard(t, plan) {
   const start = () => { finish(); withOwn(files, rq, plan.fn); return 'ran'; };
   const no = { label: 'Hayır, sohbet et', sub: 'Mesajın ajana değil, sohbete gider.', say: ['hayir', 'vazgec', 'iptal'], run: () => go('no') };
   const whoEl = el('small', { className: 'ccWho', textContent: 'İşi yapacak: bakılıyor…' });
-  const paintWho = () => { whoEl.textContent = st.ok ? `İşi yapacak: ${st.text}` : text || st.how === 'webimg' ? 'Bu iş için model yok; “tamam” dersen birlikte seçeriz.' : 'İşi yapacak: Class sunucusu gerekiyor (şu an bağlı değil)'; };
+  const paintWho = () => { whoEl.textContent = st.ok ? `İşi yapacak: ${st.text}` : text || st.how === 'webimg' ? 'Bu iş için model yok; “tamam” dersen birlikte seçeriz.' : st.how === 'noimg' ? 'Bilgisayarındaki Class sunucusunda görsel modeli yok.' : 'İşi yapacak: Class sunucusu gerekiyor (şu an bağlı değil)'; };
   /* model hazır: süren başka bir iş varsa o bitince başlar */
   const auto = () => { if (finished || !card.alive()) return; if (busy || checking) { setTimeout(auto, 500); return; } stage = 'wait'; go('ok'); };
   const get = (p) => { stage = 'get'; modelWait(card, p, { ready: auto, fail: askNeed, opts: [no] }); };
@@ -5543,12 +5565,13 @@ function askAgentCard(t, plan) {
     stage = 'need'; card.chose('');
     const p = !text || capabilityNote().blocked ? null : kind === 'vision' ? (MOBILE ? null : PRESETS.find((x) => x.vision)) : bestPreset(), here = presetCached(p);
     offer = p ? { run: () => get(p), here } : kind === 'image' && st?.how === 'webimg' ? { run: getImage } : null;
-    const other = { label: offer ? 'Başka model seç' : 'Model seç', rec: !offer && text, say: ['model sec', 'model indir', 'baska', 'baska model', 'modeller'], run: list };
-    card.ask({ cancel: false, title: offer || text ? 'Bu iş için model yok' : 'Class sunucusu bağlı değil', short: 'Model',
-      who: text ? (offer ? 'Bu cihaza uygun olanı önerdim; model açılınca iş kendiliğinden başlar.' : 'Bir model seç; açılınca iş kendiliğinden başlar.') : offer ? 'Görseller bu tarayıcıda üretilir; model inince iş kendiliğinden başlar.' : 'Bu iş bilgisayarındaki Class sunucusuyla yapılır: Class’ı başlatıcıyla (windows.bat / linux.sh / mac.sh) aç, sonra yeniden dene.',
+    const noImg = !offer && st?.how === 'noimg';
+    const other = noImg ? { label: 'Görsel modeli indir', sub: 'Model Merkezi açılır', rec: true, say: ['model sec', 'model indir', 'indir'], run: () => { card.chose(''); decideLater(); window.defterHub?.open('models'); } } : { label: offer ? 'Başka model seç' : 'Model seç', rec: !offer && text, say: ['model sec', 'model indir', 'baska', 'baska model', 'modeller'], run: list };
+    card.ask({ cancel: false, title: offer || text ? 'Bu iş için model yok' : noImg ? 'Görsel modeli yok' : 'Class sunucusu bağlı değil', short: 'Model',
+      who: text ? (offer ? 'Bu cihaza uygun olanı önerdim; model açılınca iş kendiliğinden başlar.' : 'Bir model seç; açılınca iş kendiliğinden başlar.') : offer ? 'Görseller bu tarayıcıda üretilir; model inince iş kendiliğinden başlar.' : noImg ? 'Class sunucusu açık, ama içinde görsel modeli yok. Model Merkezi’nden bir görsel modeli indir, sonra “yeniden dene” yaz.' : 'Bu iş bilgisayarındaki Class sunucusuyla yapılır: Class’ı başlatıcıyla (windows.bat / linux.sh / mac.sh) aç, sonra yeniden dene.',
       opts: [p ? { label: `${presetShort(p)} ${here ? 'aç' : 'indir'}`, rec: true, sub: here ? 'Bu cihazda hazır' : `${presetSize(p)} · bir kez iner, sonra internetsiz çalışır`, say: ['indir', 'indir ve basla'], run: offer.run }
         : offer ? { label: 'Janus-Pro 1B indir', rec: true, sub: '1 GB’tan büyük · bir kez iner, sonra internetsiz çalışır', say: ['indir'], run: offer.run }
-          : text ? null : { label: 'Yeniden dene', rec: true, say: ['dene', 'tekrar dene', 'actim'], run: () => { card.chose(''); return decide(); } }, other, no].filter(Boolean),
+          : text ? null : { label: 'Yeniden dene', rec: !noImg, say: ['dene', 'tekrar dene', 'actim'], run: () => { card.chose(''); return decide(); } }, other, no].filter(Boolean),
       tip: offer ? `“${here ? 'aç' : 'indir'}” ya da “hayır” yazman yeter.` : '',
       free: (x) => {
         if (YES_RX.test(x)) { go('ok'); return true; } if (!text) return false;
@@ -5558,6 +5581,9 @@ function askAgentCard(t, plan) {
         stage = 'wait'; card.chose(''); serverSteps(card, { id: s, back: () => askNeed() }); return true;
       } });
     if (why) card.note(why);
+  }
+  function decideLater() {
+    card.ask({ cancel: false, title: 'Model inince devam et', short: 'Model', opts: [{ label: 'Yeniden dene', rec: true, say: ['dene', 'tekrar dene', 'devam', 'indi'], run: () => { card.chose(''); return decide(); } }, no] });
   }
   async function decide() {
     checking = true; card.busy('Bakılıyor…');
@@ -5735,6 +5761,17 @@ async function hfCard(said, value = '') {
     card.end(r?.ok ? '**Hugging Face anahtarı kaydedildi** · anahtarın kendisi sohbete yazılmadı.' : '**Hugging Face anahtarı kaydedilemedi** · Class sunucusu kabul etmedi ya da cevap vermedi.');
   } });
 }
+/* 2.1.32 ve öncesi çevrimiçi anahtarları bilgisayardaki Class sunucusuna da yazıyordu. Sunucu ilk görüldüğünde onlar da silinir (Hugging Face anahtarı ayrı yerdedir, kalır). → silinen sayısı; silinemediyse -1; sunucu yoksa null */
+const SRV_KEYS = 'class-server-keys-gone';
+async function dropServerKeys() {
+  if (!(await srvUp())) return null;
+  try {
+    const U = '/api/providers/config', left = async () => { const r = await fetch(U, { cache: 'no-store' }); return r.ok ? Object.keys((await r.json()).keys || {}).length : r.status === 404 ? 0 : -1; };
+    const n = await left(); if (n < 0) return null;
+    if (n) { await fetch(U, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"keys":{}}' }); if (await left()) return -1; } /* sunucu dosyaya yazamasa da "tamam" der: yeniden sorulur */
+    lsPut(SRV_KEYS, '1'); return n;
+  } catch { return null; }
+}
 /** "anahtarımı sil": kayıtlı olabilecek iki anahtar var — bilgisayardaki sunucunun isteğe bağlı anahtarı (bu tarayıcıda) ve Hugging Face anahtarı (Class sunucusunda) */
 async function forgetKey(id) {
   if (id === 'hf') {
@@ -5743,6 +5780,7 @@ async function forgetKey(id) {
   }
   let had = '';
   if (CFG.api.key && (!id || id === 'server' || id === 'other' || id === serverId(CFG.api))) { had = `${serverName(CFG.api)} (${hostOf(CFG.api.base)}) için kayıtlı anahtar silindi. `; CFG.api.key = ''; saveCfg(); }
+  const old = await dropServerKeys(); if (old < 0) return `${had}Class sunucusundaki eski çevrimiçi anahtarlar silinemedi; sunucuyu yeniden başlatıp bir daha dene.`; if (old) had += `Class sunucusunda kalan ${old} eski çevrimiçi anahtar silindi. `;
   const hf = !id && (await srvUp()) && (await fetch('/api/hf-token', { cache: 'no-store' }).then((r) => r.json()).catch(() => null))?.hasToken;
   return `${had}Kayıtlı anahtar yok${hf ? '; yalnız Hugging Face anahtarın Class sunucusunda duruyor. Silmek için “hugging face anahtarımı sil” yaz' : ''}.`;
 }
@@ -5890,7 +5928,7 @@ function cookieNoteOnce() {
 /* Eski sürümde çevrimiçi yapay zekâ kullanan ya da anahtar kaydeden kullanıcıya: ne değişti, ne silindi (bir kez) */
 function localNoteOnce() {
   const n = lsRaw(LOCAL_NOTE); if (n == null || onbAlive() || !nb) return;
-  lsPut(LOCAL_NOTE, null); const has = engine.kind !== 'none' || restoring || lastSource() || CFG.api.base;
+  lsPut(LOCAL_NOTE, null); const has = CFG.engine === 'openai' ? CFG.api.base && (CFG.api.model || serverId(CFG.api) !== 'ollama') : engine.kind !== 'none' || restoring || lastSource();
   classSay(`**Class artık yalnız yerel modelle çalışıyor.** Çevrimiçi yapay zekâ kaldırıldı; yazdıkların internetteki bir modele gönderilmez.${+n ? ` Kayıtlı ${n} API anahtarı bu tarayıcıdan silindi.` : ''}${has ? '' : '\n\nSohbet için bir model gerekiyor: “model seç” yaz.'}`, 'Class');
 }
 /* shell.js: tarayıcı "kurulabilir" deyince soru sohbette, kendi kartıyla sorulur. İlk açılış ya da başka bir soru cevap bekliyorsa ("1" yazınca karışmasın)
@@ -5905,10 +5943,10 @@ function askInstall() {
   const go = {
     yes: async () => {
       card.chose(''); card.end(`**${S.title}:** Kur ✓`);
-      const r = await window.defterShell?.promptInstall?.(), say = { ios: 'Safari’de **Paylaş** düğmesine, sonra **Ana Ekrana Ekle**’ye dokun.', manual: 'Tarayıcı menüsünden **Uygulamayı yükle** ya da **Ana ekrana ekle**’yi seç.', no: 'Kurulum iptal edildi; istersen ⋮ → Uygulama olarak kur.' }[r];
+      const r = await window.defterShell?.promptInstall?.(), say = { ios: 'Safari’de **Paylaş** düğmesine, sonra **Ana Ekrana Ekle**’ye dokun.', manual: 'Tarayıcı menüsünden **Uygulamayı yükle** ya da **Ana ekrana ekle**’yi seç.', no: 'Kurulum iptal edildi; istersen “uygulama olarak kur” yaz.' }[r];
       if (say) classSay(say, 'Class');
     },
-    no: () => { lsPut('defter-install-no', String(Date.now())); card.chose(''); card.end(`**${S.title}:** Şimdi değil ✓ (7 gün sonra yeniden sorulur; istersen ⋮ → Uygulama olarak kur)`); },
+    no: () => { lsPut('defter-install-no', String(Date.now())); card.chose(''); card.end(`**${S.title}:** Şimdi değil ✓ (7 gün sonra yeniden sorulur; istersen “uygulama olarak kur” yaz)`); },
   };
   card.ask({ title: S.title, cancel: false, who: 'Class’ı ana ekrana uygulama olarak kurayım mı? Kendi penceresinde, tam ekran açılır; internetsiz de çalışır.', opts: S.options.map((o) => ({ label: o.label, run: go[o.v] })),
     free: (t) => { const o = matchOption('install', t); if (!o || o.how === 'number') return false; go[o.v](); return true; }, tip: '“kur” ya da “şimdi değil” yazman yeter.' });
@@ -5996,7 +6034,7 @@ function settingsCmd(t) {
 }
 q.addEventListener('keydown', (e) => { if (e.key === 'Escape' && replyTo && !(thr && replyTo.id === thr)) { e.stopPropagation(); cancelReply(); } });
 let lastStopAt = 0;
-const stopActive = () => { const now = Date.now(); if (now - lastStopAt < 150) return; lastStopAt = now; if (!abortTasks('Kullanıcı durdurdu')) toast('Durdurulacak bir işlem yok.'); };
+const stopActive = () => { const now = Date.now(); if (now - lastStopAt < 150) return; lastStopAt = now; if (!abortTasks('Kullanıcı durdurdu') && !activeTasks.size) toast('Durdurulacak bir işlem yok.'); };
 $('#stop').addEventListener('click', stopActive);
 $('#stop').addEventListener('pointerdown', stopActive);
 $('#clearChat').onclick = () => newChat(); /* eski "Temizle" onaysız ve geri alınamaz biçimde siliyordu; artık yazılan "sohbeti temizle" gibi sohbeti Konular'a taşır */
@@ -6214,7 +6252,7 @@ async function openNb(id) {
   const token = ++nbOpenToken; closeMenu();
   const rows = await Promise.all([LITE.rows('sources', id).then((a) => a.sort((a, b) => a.addedAt - b.addedAt)), LITE.rows('notes', id), LITE.rows('outputs', id), DB.get('chat:' + id).then((c) => c || [])]);
   if (token !== nbOpenToken || busy) return;
-  releaseBlobUrls(); closeVitrin(); nb = n; [sources, notes, outputs, chat] = rows; chat = openRec(id, chat); chatNm = nameOf(chat); chatGen++;
+  releaseBlobUrls(); closeVitrin(); nb = n; [sources, notes, outputs, chat] = rows; chat = openRec(id, chat); chatNm = nameOf(chat) || (chat.length ? '' : nameGet(id)); chatGen++;
   setView('nb'); $('#nbTitle').value = n.title; document.title = `${n.title} — CLASS`;
   if (location.hash !== '#nb-' + id) history.pushState(null, '', '#nb-' + id);
   resetBox(); clearChatFilter(); foldOld = true;
@@ -6222,6 +6260,7 @@ async function openNb(id) {
   loadTodos().then(() => { if (nb === n && chat.some((m) => m.kind === 'todo')) renderChat(); }).catch(() => {});
   scList().catch(() => {}); /* kısayol listesi önden yüklenir: gönderimde "dosya ekle" denetimi beklemeden (dokunuş sürerken) yapılabilsin */
   cookieNoteOnce(); localNoteOnce();
+  if (!lsRaw(SRV_KEYS)) dropServerKeys().then((k) => { if (k > 0 && nb) classSay(`Class sunucusunda kayıtlı ${k} eski çevrimiçi API anahtarı da silindi. Hugging Face anahtarın duruyor.`, 'Class'); });
 }
 /* Üretim sürerken başka sayfaya geçiş: iş durdurulur, turun kaydedilmesi için bitmesi beklenir (en çok 5 sn), sonra gidilir.
    Önceden ← düğmesi tıklama olayını "force" sanıp korumayı atlıyordu: soru ve cevap kaydedilmeden ana sayfaya düşülüyordu. */
@@ -6645,7 +6684,7 @@ function useSettings(from) {
     CFG.media = { ...CFG_DEF.media, ...(CFG.media || {}) }; saveCfg();
   };
   /* yedek çevrimiçi bir modelle alınmışsa motor, adres ve ses/görsel modeli alınmaz: bu cihazdaki yerel model kalır */
-  const raw = safeSettings(from), L = localizeCfg(raw, CFG_DEF), s = L.cfg, off = L.online || (raw.api?.base && raw.api.base !== s.api.base);
+  const raw = safeSettings(from), L = localizeCfg(raw, CFG_DEF), s = L.cfg, off = L.online || (raw.api?.base && raw.api.base !== s.api.base) || (!raw.api?.base && !!old.base); /* yedek sunucusuz bir cihazda alınmış: buradaki sunucu bağlantısı kalır */
   for (const k of ['engine', 'api', 'media']) if (off || !(k in raw)) delete s[k];
   put(s); const now = snap(); if (same(was, now)) return null;
   return () => { /* yüklemeden sonra elle değiştirilen ayar durur */
@@ -6772,7 +6811,7 @@ window.defterApp = { chatBox: () => chatScr(), pickProvider: () => { if (!nb) re
   /* gen: Genel sohbetin ekranı (genchat.js) — sohbet listesi, adı, araması, silmesi */
   gen: { on: () => !!nb?.general, busy: () => busy, cur: () => { const { msgs, ...x } = openChat(); void msgs; return x; }, list: () => (histLite.nb === nb?.id ? histLite.rows : []), files: () => sources.length, model: () => modelNow,
     open: goChat,
-    rename: renameChat, remove: dropChat, search: searchChats, save: saveChatMd, find: openChatSearch, more: openMore, fill: fillBox },
+    rename: renameChat, remove: dropChat, search: searchChats, save: saveChatMd, find: openChatSearch, more: openMore, fill: fillBox, cmd: railCmd },
   room: cardRoom, general: async () => { const n = await generalNb(); await openNb(n.id); if (nb?.id === n.id && !matchMedia('(pointer: coarse)').matches) q.focus({ preventScroll: true }); },
   chatTask, chatFiles, newChat, compact: { run: (o) => compactChat(o), intent: compactIntent, summary: () => ctxSummary(), folded: () => foldOld && lastSumIndex(chat) > 0, lastFit: () => lastFit, lastRun: () => lastRun }, thread: { open: openThread, close: closeThread, current: () => thr, context: () => ctxPool().map((m) => ({ role: m.role, text: m.text, th: m.th || null })) }, visionOk, todoOp, appOp, openNote: (id) => { const n = notes.find((x) => x.id === id); if (n) openNote(n); return !!n; }, say: (text, via = 'Jarvis', extra) => { if (!nb) { toast(String(text).replace(/[*_`]/g, '')); return; } chat.push({ id: uid(), role: 'assistant', via, at: Date.now(), text, ...(extra && typeof extra === 'object' ? extra : {}) }); renderChat(); persistChat(); }, lastAnswer: () => lastAnswer(), saveNote, studioCmd, md, db: DB, wasmWorks, beginTask, endTask, abortTasks, hardStopWllama, putOutput: async (o) => { await DB.put('outputs', o); }, addOutput: addOutputExt, openOutput, complete, completeWith, addSource: addSourceExt, srcBatch, readFile: (f) => readFile(f), srcEdit: srcEd, nbSourceFiles, upsertSource, submitText, attach: (files) => addPending(files), presets: PRESETS, firstPreset: FIRST_PRESET, loadPreset, restoreLastModel, lastModel: () => lastSource(), addChatMedia, transcribe, enabledSources: () => enabledSources(), toast, CFG, saveCfg, engine, setEngine, exportAll, importAll, diagnose, setTab, settingsChat, searchData: async () => ({ notebooks, sources: await DB.all('sources'), notes: await DB.all('notes') }), notebooks: () => notebooks, current: () => nb, openNb, createNb, goHome, showMenu, closeMenu, setTheme, getTheme, IC, openModel: () => $('#modelDlg').showModal(), addUsage: (r) => usage.add(r), usage: { get: () => usage.get(), reset: () => usage.reset(), estimate: estimateTokens }, perf: { state: () => perf.state(), probe: () => perf.probe(true), count: (t) => perf.count(t), compact: (t, max) => perf.compact(t, max), search: (q, items, limit) => perf.search(q, items, limit) } };
 document.dispatchEvent(new Event('defter-ready'));

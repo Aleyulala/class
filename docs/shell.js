@@ -323,7 +323,7 @@ function boot() {
   window.defterShell = {
     /* görünüm değişti (Genel sohbet ↔ defter): üst çubuğun boyu ve menü yeniden hesaplanır */
     nav, sync: () => { syncRail(); nav?.(); }, menu: openDrawer, closeMenu: () => { if (!drawer) return false; closeDrawer(); return true; },
-    toggleWm: () => setWm(!dockOn()), install: () => installSheet(true), canInstall, promptInstall, standalone, wide,
+    dockOn, toggleWm: () => setWm(!dockOn()), install: () => installSheet(true), canInstall, promptInstall, standalone, wide,
     menuItems: () => [
       '-',
       ...(D()?.wide() ? [{ icon: 'win', label: 'Pencere düzeni', sub: dockOn() ? 'Açık: sekmeleri sürükle, yüzdür, yerleştir' : 'Krita gibi sekmeli ve yüzen pencereler', check: dockOn(), run: () => setWm(!dockOn()) }] : []),

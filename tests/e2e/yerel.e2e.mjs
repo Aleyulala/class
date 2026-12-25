@@ -161,6 +161,32 @@ test('Yalnız yerel model', { skip: !pw && 'playwright yok', timeout: 380000 }, 
     st.settings = { model: '/models/gemma-3-4b-it-Q4_K_M.gguf', isCloud: false }; await B.page.evaluate(() => window.defterModels.close()); await B.cmd('class sunucusuna geç', /Sohbet artık Class sunucusu · gemma-3-4b-it-Q4_K_M ile çalışıyor\./); await B.cmd('class sunucusu', /Zaten Class sunucusundasın: Class sunucusu · gemma-3-4b-it-Q4_K_M\./); await B.cmd('merhaba', /Class sunucusundan merhaba/); assert.equal(st.chats, 3); assert.deepEqual([...T.errs, ...B.errs], []); await ctx.close();
   });
 
+  await t.test('Class sunucusuna eski sürümün yazdığı çevrimiçi anahtarlar silinir ve söylenir; Hugging Face anahtarı kalır; tarayıcı modelli yedek çalışan sunucu bağlantısını silmez', async () => {
+    const K = { keys: { gemini: 'AIza…gizli', groq: 'gsk_…gizli' }, posts: [], hfDel: 0 };
+    const ctx = await fresh(browser, { done: true, cfg: onOllama(), api: {
+      '/api/health': (r) => r.fulfill(json({ ok: true, build: 'test', checks: [] })), '/api/hf-token': (r) => { if (r.request().method() === 'DELETE') K.hfDel++; return r.fulfill(json({ ok: true, hasToken: true })); },
+      '/api/providers/config': (r) => { if (r.request().method() === 'POST') { K.posts.push(r.request().postData()); K.keys = JSON.parse(r.request().postData()).keys; } return r.fulfill(json({ ok: true, keys: K.keys, customModels: {} })); } } });
+    await mockSrv(ctx, OLLAMA); const T = await openRoom(ctx, url); await T.has(/Class sunucusunda kayıtlı 2 eski çevrimiçi API anahtarı da silindi/); assert.deepEqual(K.posts, ['{"keys":{}}']); assert.equal(K.hfDel, 0);
+    K.keys = { openai: 'sk-…' }; await T.cmd('anahtarımı sil', /Class sunucusunda kalan 1 eski çevrimiçi anahtar silindi/); assert.deepEqual(K.keys, {});
+    await T.page.evaluate(() => window.defterApp.importAll(JSON.stringify({ app: 'Class', version: 1, at: new Date().toISOString(), settings: { sys: 'Telefondan.', engine: 'wllama', api: { base: '', model: '', provider: '' } }, notebooks: [], sources: [], notes: [], outputs: [], kv: [] })));
+    const c = await T.cfg(); assert.equal(c.engine, 'openai'); assert.equal(c.api.base, OLLAMA + '/v1'); assert.equal(c.api.model, 'gemma3:1b'); assert.equal(c.sys, 'Telefondan.'); assert.deepEqual(T.errs, []); await ctx.close();
+  });
+  await t.test('mikrofon: ses tarayıcının internetteki hizmetine gidecekse ilk seferinde söylenir, ikinci basışta başlar; cihazda çalışabiliyorsa sorulmaz', async () => {
+    for (const local of [false, true]) {
+      const ctx = await fresh(browser, { done: true, cfg: onOllama() }); await mockSrv(ctx, OLLAMA);
+      await ctx.addInitScript((yerel) => { window.__ses = []; const C = class { start() { window.__ses.push(!!this.processLocally); } stop() { this.onend?.(); } abort() { this.onend?.(); } }; if (yerel) C.available = async () => 'available'; window.SpeechRecognition = window.webkitSpeechRecognition = C; }, local);
+      const T = await openRoom(ctx, url), bar = () => T.page.locator('.vcBar').innerText(), ses = () => T.page.evaluate(() => window.__ses); await T.page.evaluate(() => window.defterVoice.start()); await T.page.waitForTimeout(500);
+      if (!local) { assert.deepEqual(await ses(), [], 'önce söylenir'); assert.match(await bar(), /internetteki konuşma hizmetine gider[\s\S]*mikrofona bir daha bas/); await T.shot('yerel-12-mikrofon'); await T.page.evaluate(() => window.defterVoice.start()); await T.page.waitForTimeout(500); }
+      assert.deepEqual(await ses(), [local]); assert.deepEqual(T.errs, []); await ctx.close();
+    }
+  });
+  await t.test('komut cevabında “Yeniden üret” yok, sorunun cevabında var; sunucuda görsel modeli yokken kart bunu söyler', async () => {
+    const ctx = await fresh(browser, { done: true, cfg: onOllama(), api: { '/api/health': (r) => r.fulfill(json({ ok: true, build: 'test', checks: [] })), '/api/models': (r) => r.fulfill(json({ ok: true, models: [] })) } }); const oll = await mockSrv(ctx, OLLAMA), T = await openRoom(ctx, url);
+    const again = () => T.page.evaluate(() => !![...document.querySelectorAll('#msgs > .msg')].at(-1).querySelector('button[title="Yeniden üret"], button[aria-label="Yeniden üret"]'));
+    await T.cmd('merhaba', /ben yerel model/); await ready(T); assert.equal(await again(), true); const n = oll.asked();
+    for (const [x, rx] of [['çerez politikası', /Çerez politikası:/], ['ollama adresini http://localhost:11434 yap', /ile çalışıyor|11434/]]) { await T.cmd(x, rx); await ready(T); assert.equal(await again(), false, x); } await T.cmd('yeniden üret', /Yeniden üretilecek bir cevap yok/); assert.equal(oll.asked(), n, 'komut modele soru diye gitmez');
+    await T.say('bir kedi resmi çiz'); await T.has(/Class sunucusunda görsel modeli yok/); await T.say('tamam'); await T.has(/Görsel modeli yok[\s\S]*Model Merkezi/); assert.doesNotMatch(await T.page.locator('#msgs').innerText(), /sunucusu bağlı değil/); assert.deepEqual(T.errs, []); await ctx.close();
+  });
   await t.test('“model indir” ve “model seç” tek liste açar, hiçbir şey indirmez; listede çevrimiçi bir şey yok', async () => {
     const ctx = await fresh(browser, { done: true }), hf = await mockHf(ctx), T = await openRoom(ctx, url), jobs = () => T.page.evaluate(() => window.defterApp.downloads.list().length);
     for (const s of ['model indir', 'bir model indir', 'model seç', 'model indirmek istiyorum']) {

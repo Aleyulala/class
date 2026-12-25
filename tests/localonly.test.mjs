@@ -93,6 +93,13 @@ test('geçiş: kendi bilgisayarındaki sunucu adresi, modeli, ses/görsel modeli
   assert.equal(cloud.cfg.api.base, 'http://localhost:11434/v1'); assert.equal(cloud.online, true, 'sohbet çevrimiçi bir modeldeydi: kullanıcıya bir kez söylenir; yedekten gelirse bu cihazdaki model ezilmez');
 });
 
+test('geçiş: ev ağındaki .home / .localdomain adları yereldir; çevrimiçi servisin anahtarı yerel adrese taşınmaz', () => {
+  for (const h of ['pc.home', 'pc.localdomain', 'pc.home.arpa', 'pc.local']) assert.equal(localAddress(`http://${h}:11434/v1`), true, h);
+  for (const h of ['pc.home.com', 'home', 'evhome.net']) assert.equal(localAddress(`http://${h}/v1`), h === 'home', h);
+  const a = run({ engine: 'openai', api: { base: 'http://localhost:1234/v1', key: 'sk-GERCEK', model: 'qwen3', provider: 'openai' }, apiKeys: { openai: 'sk-GERCEK', other: 'baska-anahtar' } });
+  assert.deepEqual(a.cfg.api, { base: 'http://localhost:1234/v1', key: '', model: 'qwen3', provider: 'other' }, 'adres ve model kalır, OpenAI anahtarı evdeki sunucuya gitmez'); assert.equal(a.keys, 1); assert.equal(a.online, false);
+});
+
 test('geçiş: yönlendirici ve OmniRoute kapanır; önceki model yerelse o geri gelir', () => {
   const RT = { provider: 'router', base: 'class://router', key: '', model: 'auto' };
   const a = run({ engine: 'openai', api: RT, router: { prev: { engine: 'openai', api: { base: 'http://localhost:11434/v1', model: 'gemma3:1b', provider: 'ollama' } } }, apiKeys: { gemini: 'AIzaX' } });

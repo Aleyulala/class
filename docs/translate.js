@@ -18,7 +18,7 @@ function setCookie(v) {
   if (h && h !== 'localhost' && !/^[\d.]+$/.test(h)) { document.cookie = `googtrans=${val}; domain=.${h}; path=/${exp}`; document.cookie = `googtrans=${val}; domain=${h}; path=/${exp}`; }
 }
 /* Google'a gitmesin: kullanıcının yazıları (sohbet, kaynak, not, defter adı; menüde seçilen şeyin adı) */
-const OWN = 'title, #nbTitle, #hiTx, #nbGrid, #homePopList, #homeTags, #usageHome, #srcList, #noteList, #outList, #msgs, #chPane, #genBar, #replyBar, #attList, #composer, .menu .cHead, .menu small';
+const OWN = 'title, #nbTitle, #hiTx, #nbGrid, #homePopList, #homeTags, #usageHome, #srcList, #noteList, #outList, #msgs, #chPane, #genName, #genSide, #genBar, #replyBar, #attList, #composer, .menu .cHead, .menu small';
 /* çevrilen yerler; gövdedeki öteki her şey (geçmiş, dosya, stüdyo pencereleri… sonradan açılanlar da) çeviri dışında kalır */
 const UI = '#top, #tabs, #home, #cols, #mobM, #rail, .drWrap, .menu, .aprPop, .tcPop';
 function keepOwn() { for (const x of [...document.querySelectorAll(OWN), ...[...document.body.children].filter((e) => !e.matches(UI))]) { x.classList.add('notranslate'); x.setAttribute('translate', 'no'); } }

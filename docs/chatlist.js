@@ -39,7 +39,7 @@ export function groupChats(list, now = Date.now()) {
 
 const plain = (t) => line(String(t || '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>|~]+/g, ''));
 /** Sohbetlerin adında ve mesajlarında arar; yazılan bütün sözcükler aynı adda ya da aynı mesajda geçmelidir.
-    list: [{ id, title, at, n, msgs }]. Dönen: [{ id, title, at, n, snip, mid }] (snip, mid: mesajda bulunduysa parçası ve kimliği), adında geçenler önce, sonra yeniden eskiye. */
+    list: [{ id, title, at, n, msgs }]. Dönen: [{ id, title, at, n, fid (açık sohbette), snip, mid }] (snip, mid: mesajda bulunduysa parçası ve kimliği), adında geçenler önce, sonra yeniden eskiye. */
 export function findChats(list, q, { max = 50 } = {}) {
   const words = foldTr(line(q)).split(' ').filter(Boolean); if (!words.length) return [];
   const has = (t) => { const f = foldTr(t); return words.every((w) => f.includes(w)); }, hit = [];
@@ -48,7 +48,7 @@ export function findChats(list, q, { max = 50 } = {}) {
     const inT = has(c.title || ''), m = inT ? null : (c.msgs || []).find((x) => x?.text && !x.live && !x.card && !x.cmd && x.via !== 'Jarvis' && has(x.text)); if (!inT && !m) continue;
     let snip = '';
     if (m) { const t = plain(m.text), k = foldTr(t).indexOf(words[0]), from = Math.max(0, k - 24); snip = (from ? '…' : '') + t.slice(from, from + 90).trim() + (from + 90 < t.length ? '…' : ''); }
-    hit.push({ id: c.id, title: c.title, at: c.at, n: c.n, ...(m ? { snip, mid: m.id } : {}), inT });
+    hit.push({ id: c.id, title: c.title, at: c.at, n: c.n, ...(c.fid != null ? { fid: c.fid } : {}), ...(m ? { snip, mid: m.id } : {}), inT });
   }
   return hit.sort((a, b) => b.inT - a.inT || (b.at || 0) - (a.at || 0)).slice(0, max).map(({ inT, ...x }) => x);
 }

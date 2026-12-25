@@ -50,7 +50,7 @@ test('Düşünen / takılan modelde sohbet dürüst ve canlı', { skip: !pw && '
   const ctx = await appContext(browser, { phone });
   await ctx.addInitScript((b) => {
     window.CLASS_IDLE = { hint: 1, first: 4, stall: 3 }; /* testte kısa sınırlar */
-    if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: b, key: 'test-key', model: 'reasoner', provider: 'openai' } }));
+    if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: b, key: 'test-key', model: 'reasoner', provider: 'other' } }));
   }, P.base);
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
   const page = await ctx.newPage(); const errs = [];
