@@ -91,17 +91,17 @@ dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin
   fetch('depo.json', { cache: 'no-cache' }).then((r) => r.json()).then((j) => { ortak = String(j.depo || ''); yaz(); }, () => {}); /* adres ortak dosyadaysa satıra yazılmaz: adres değişince siteleri tek tek düzeltmek gerekmez */
   const kod = fetch('Kod.gs', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw 0; return r.text(); }); kod.then((t) => { $('kod').value = t; }, () => {});
   async function kopyala(d, metin, yedek) {
-    const eski = d.textContent; try { await navigator.clipboard.writeText(await metin); d.textContent = 'Kopyalandı'; } catch { d.textContent = 'Kopyalanamadı, elle seç'; yedek?.(); }
-    setTimeout(() => { d.textContent = eski; }, 1800);
+    const eski = (d.dataset.ad ||= d.textContent); let t = null; try { t = await metin; await navigator.clipboard.writeText(t); d.textContent = 'Kopyalandı'; } catch { d.textContent = t == null ? 'Kod inmedi, sayfayı yenile' : 'Kopyalanamadı, elle seç'; if (t != null) yedek(); }
+    clearTimeout(d.sure); d.sure = setTimeout(() => { d.textContent = eski; }, 2200);
   }
   $('kodAl').onclick = (e) => kopyala(e.currentTarget, kod, () => { $('kodD').open = true; $('kod').select(); });
-  $('satirAl').onclick = (e) => kopyala(e.currentTarget, $('satir').textContent);
+  $('satirAl').onclick = (e) => kopyala(e.currentTarget, $('satir').textContent, () => getSelection().selectAllChildren($('satir')));
   $('dene').onclick = async () => {
     const u = $('adres').value.trim(), s = $('sonuc'); if (!GECER.test(u)) { s.textContent = 'Adres https://script.google.com/macros/s/ ile başlamalı, /exec ile bitmeli.'; return; }
-    s.textContent = 'Deneniyor…';
-    try { const j = await (await fetch(u + '?is=dene', { credentials: 'omit', cache: 'no-store' })).json(); if (j.ad !== 'Plus Sohbet') throw 0;
-      if (j.tablo === false) { s.textContent = 'Kod çalışıyor ama tabloyu açamıyor. İzin adımını tamamladın mı, bir bak. Tabloyu sildiysen Drive çöp kutusundan geri al.'; return; } adres = u; try { localStorage.setItem('plus-panel-adres', u); } catch { /* yalnız bu açılışta */ } yaz(); s.textContent = adres === ortak ? 'Çalışıyor. Bu adres zaten bağlı.' : 'Çalışıyor. Aşağıdaki satıra adresin eklendi.'; }
-    catch { s.textContent = 'Cevap gelmedi. Erişimi olan “Herkes” mi, izin verildi mi, bir bak.'; }
+    const bu = (s.sira = (s.sira || 0) + 1); s.textContent = 'Deneniyor…'; /* yeni adres denenirken eskisinin geç gelen cevabı sayılmaz */
+    try { const j = await (await fetch(u + '?is=dene', { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout?.(45000) })).json(); if (bu !== s.sira) return; if (j.ad !== 'Plus Sohbet') throw 0;
+      if (j.tablo === false) { s.textContent = 'Kod çalışıyor ama tabloya yazamıyor. İzin adımını tamamladın mı, bir bak. Tabloyu sildiysen Drive çöp kutusundan geri al. Google depolama alanın dolduysa yer aç.'; return; } adres = u; try { localStorage.setItem('plus-panel-adres', u); } catch { /* yalnız bu açılışta */ } yaz(); s.textContent = adres === ortak ? 'Çalışıyor. Bu adres zaten bağlı.' : 'Çalışıyor. Aşağıdaki satıra adresin eklendi.'; }
+    catch { if (bu === s.sira) s.textContent = 'Cevap gelmedi. Erişimi olan “Herkes” mi, izin verildi mi, bir bak.'; }
   };
 })();
 </script>
