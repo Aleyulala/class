@@ -223,25 +223,22 @@ function buildMobileMenu() {
     for (const s of ['#hubSheet.on .hsBody', '#panelChat', '#msgs', '#panelSources', '#home']) { const e = $(s); if (e && e.scrollTop > 0) e.scrollTo({ top: 0, behavior: 'smooth' }); }
     scrollTo({ top: 0, behavior: 'smooth' });
   };
-  /* at: 'new' en üstte, 'end' en altta, 'land' arada (üçü yalnız yan çevrilince); 'port' yalnız dik ekranda */
+  /* at: 'end' en altta, 'land' arada (ikisi yalnız yan çevrilince); 'port' yalnız dik ekranda. Menüde "+" yok (depo sahibinin kararı): yeni sohbet üst çubukta, yeni defter ana sayfada */
   const settings = { k: 'set', i: 'gear', t: 'Ayarlar', at: 'end', run: () => window.defterSettings?.open() };
   /* Genel sohbet: bu menü yalnız yan çevrilince görünür; dikte yerini üst çubuk ve sohbet listesi tutar (style.css body.gen) */
-  const gen = () => [{ k: 'new', i: 'plus', t: 'Yeni sohbet', at: 'new', run: () => A().newChat() },
-    { k: 'chats', i: 'chats', t: 'Sohbetler', on: !!window.defterGen?.isOpen(), run: () => window.defterGen?.toggle() },
+  const gen = () => [{ k: 'chats', i: 'chats', t: 'Sohbetler', on: !!window.defterGen?.isOpen(), run: () => window.defterGen?.toggle() },
     { k: 'home', i: 'home', t: 'Ana sayfa', run: () => A().goHome() },
     { k: 'sources', i: 'src', t: 'Dosyalar', on: hs() === 'sources', run: () => (hs() === 'sources' ? window.defterSlide?.hideHub() : A().setTab('sources')) },
     { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer }, settings];
   const defs = () => document.body.classList.contains('gen') ? gen() : view() === 'nb'
-    ? [{ k: 'new', i: 'plus', t: 'Yeni sohbet', at: 'new', run: () => A().newChat() },
-       { k: 'home', i: 'home', t: 'Ana sayfa', run: () => A().goHome() },
+    ? [{ k: 'home', i: 'home', t: 'Ana sayfa', run: () => A().goHome() },
        /* Kaynaklar aç / kapa: kayan modda alttan sayfa, sekme modunda Kaynaklar ↔ Sohbet */
        { k: 'sources', i: 'src', t: 'Kaynaklar', on: tab() === 'sources' || document.body.dataset.hs === 'sources', run: () => press(tab() === 'sources' ? 'chat' : 'sources') },
        { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer },
        /* Saved ile aynı düzen: Yukarı en sağda, bir önceki yerde #İletişim (#Sohbet şeritteki yazı slaytında) */
        { k: 'contact', i: 'smsEdit', t: '#İletişim', on: contactOn(), run: openContact },
        { k: 'top', i: 'top', t: 'Yukarı', at: 'port', run: toTop }, settings]
-    : [{ k: 'new', i: 'plus', t: 'Yeni not defteri', at: 'new', run: () => A().createNb() },
-       { k: 'home', i: 'home', t: 'Ana sayfa', on: true, run: () => scrollTo({ top: 0 }) || $('#home').scrollTo?.({ top: 0, behavior: 'smooth' }) },
+    : [{ k: 'home', i: 'home', t: 'Ana sayfa', on: true, run: () => scrollTo({ top: 0 }) || $('#home').scrollTo?.({ top: 0, behavior: 'smooth' }) },
        { k: 'search', i: 'search', t: 'Ara', at: 'port', run: () => $('#searchBtn').click() },
        /* yan çevrilince arama üst çubukta durur; yerine sohbet gelir */
        { k: 'chat', i: 'chat', t: 'Genel sohbet', at: 'land', run: () => A().general() },
@@ -249,7 +246,7 @@ function buildMobileMenu() {
        /* Saved ile aynı: Yukarı en sağda, bir önceki yerde #İletişim. #Sohbet şeritteki yazı slaytında; tema üst çubuktaki düğmede */
        { k: 'contact', i: 'smsEdit', t: '#İletişim', on: contactOn(), run: openContact },
        { k: 'top', i: 'top', t: 'Yukarı', at: 'port', run: toTop }, settings];
-  const AT = { new: 'pu-land pu-new', end: 'pu-land pu-end', land: 'pu-land', port: 'pu-port' };
+  const AT = { end: 'pu-land pu-end', land: 'pu-land', port: 'pu-port' };
   function render() {
     bar.classList.toggle('isHome', view() === 'home');
     const ul = bar.firstChild; ul.replaceChildren();
