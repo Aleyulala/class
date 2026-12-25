@@ -14,6 +14,7 @@ test('Defter, kaynak, not, sohbet ve görünüm işleri sohbetten yapılır', { 
   const A = await open(t, { model }); const { page, errs, dialogs, bodies, closeDlgs, mk, cur, nbs, srcs, notes, count, lastMsg, note, say, pick } = A;
   await mk('Fizik 101'); await mk('Fizik 102'); await mk('Biyoloji');
   await page.evaluate(async ([a, b]) => { const X = window.defterApp; await X.addSource('Hücre', a, 'Metin'); await X.addSource('Fotosentez', b, 'Metin'); await X.saveNote('Mitokondri notu', 'Mitokondri enerji üretir.'); await X.saveNote('Sınav tarihi', 'Yarın sınav var.'); }, [HUCRE, FOTO]);
+  await page.waitForFunction(() => /2 kaynak eklendi/.test(document.querySelector('#msgs').textContent)); /* toplu kaynak notu gecikmeli düşer: ilk komutun cevabıyla karışmasın */
   await closeDlgs(); if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
   assert.deepEqual(await nbs(), ['Biyoloji', 'Fizik 101', 'Fizik 102']);
 
