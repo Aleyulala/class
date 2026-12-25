@@ -561,6 +561,14 @@ test('blog 4: tema maviyi griye çevirse de mavi kalır; bilerek seçilen renge 
     once = 'window.GEC=1;'; assert.deepEqual(await yenile(), ['th11', 11], 'temanın betiği geç gelse de'); assert.deepEqual(E.hatalar, []);
   } finally { await E.bitir(); }
 });
+test('blog 4: "Sitelerimiz" altı kare, bulunulan site bağlantı değil; kapanmamış çizim onarılır', T, async () => {
+  let E; E = await ortam({ govde: () => BLOG4(E, 1) + '<div id="postBody"><svg id="cz" viewBox="0 0 24 24"><defs><linearGradient id="g"><stop offset="0"><stop offset="1"></linearGradient></defs><circle id="c1" r="4"><path id="c2" d="M0 0h9"><circle id="c3" r="2"></svg><svg id="cd" viewBox="0 0 24 24"><g><path d="M0 0h9"></path></g><circle r="1"></circle></svg></div>' }); try {
+    const p = await E.ac('/'); await p.locator('.pn-site .pn-sk').first().waitFor();
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.pn-site .pn-sk')].map((e) => `${e.tagName} ${e.querySelector('b').textContent} ${e.target || '-'} ${e.rel || '-'} ${e.href ? new URL(e.href).host : e.getAttribute('aria-current')}`)), ['DIV NSONE - - page', 'A ALİ YILDIZ _blank noopener aleyulala.blogspot.com', 'A Saved _blank noopener aleyulala.github.io', 'A Class _blank noopener aleyulala.github.io', 'A Feed _blank noopener script.google.com', 'A Chat _blank noopener script.google.com']);
+    assert.deepEqual(await p.evaluate(() => { const s = document.querySelector('.pn-site'), r = (e) => e.getBoundingClientRect(), k = [...s.querySelectorAll('.pn-sk')], h = r(s.querySelector('h2')); return [document.querySelectorAll('.pn-site').length, h.bottom <= r(k[0]).top + 1, k.every((e) => e.scrollWidth <= e.clientWidth + 1 && r(e).width >= 44 && r(e).height >= 44), k.every((e) => getComputedStyle(e).borderTopLeftRadius === '4px'), document.documentElement.scrollWidth <= innerWidth]; }), [1, true, true, true, true], 'başlık karelerin üstünde, hiçbir şey taşmaz');
+    assert.deepEqual(await p.evaluate(() => { const q = (s) => [...document.querySelectorAll(s)]; return [q('#cz>circle,#cz>path').map((e) => e.id).join(), q('#cz circle *,#cz path *,#cz stop *').length, q('#cz linearGradient>stop').length, q('#cd>g>path').length]; }), ['c1,c2,c3', 0, 2, 1], 'sıra korunur, düzgün çizime dokunulmaz'); assert.deepEqual(E.hatalar, []);
+  } finally { await E.bitir(); }
+});
 test('blog 4: eski tarayıcıda ya da stil dosyası gelmezse önceki görünüm olduğu gibi kalır', T, async () => {
   let once = 'delete window.CSSLayerBlockRule;', E; E = await ortam({ govde: () => BLOG4(E, 1, once) }); try {
     const bak = (p) => p.evaluate(() => [document.documentElement.hasAttribute('data-plus4'), document.documentElement.hasAttribute('data-pn4'), document.querySelectorAll('[data-pk],.pn-say,.pn-selam').length, getComputedStyle(document.querySelector('.mainF')).visibility, document.querySelector('#s0').checked]);

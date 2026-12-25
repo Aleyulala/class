@@ -35,7 +35,7 @@
   const boya = (e, k) => { k = String(k); if (e.getAttribute('data-pk') !== k) e.setAttribute('data-pk', k); };
 
   /* gelmeyen resmin yerinde tarayıcının kırık resim simgesi durmaz (yazının içindekiler olduğu gibi kalır: açıklaması okunur) */
-  const kirik = (i) => { if (i.tagName === 'IMG' && !i.closest('#postBody,.pS,dialog') && !i.classList.contains('imgThm')) i.classList.toggle('pn-kirik', !i.naturalWidth); };
+  const kirik = (i) => { if (i.tagName === 'IMG' && (!i.closest('#postBody,.pS,dialog') || i.closest('.post-media-slider')) && !i.classList.contains('imgThm')) i.classList.toggle('pn-kirik', !i.naturalWidth); };
   D.addEventListener('error', (e) => kirik(e.target), true); D.addEventListener('load', (e) => { if (e.target.classList?.contains('pn-kirik')) kirik(e.target); }, true); D.querySelectorAll('img').forEach((i) => { if (i.complete && i.getAttribute('src')) kirik(i); });
   /* resim gelmediyse kart yazıyla, kendi çizimiyle durur */
   const resim = (a) => { const i = $('.imgThm', a); if (!i || i.pn) return; i.pn = 1; const yok = () => { a.classList.add('pn-yok'); }; i.addEventListener('error', yok); i.addEventListener('load', () => { if (i.naturalWidth > 1) { a.classList.remove('pn-yok'); a.classList.toggle('pn-dik', i.naturalWidth < i.naturalHeight); } }); if (i.complete && i.src && !/^data:/.test(i.src)) i.naturalWidth ? a.classList.toggle('pn-dik', i.naturalWidth < i.naturalHeight) : yok(); };
@@ -95,11 +95,20 @@
     g.append(s); $('.pk-ac', g).addEventListener('keydown', (o) => { if (o.key === 'Enter' || o.key === ' ') { o.preventDefault(); o.currentTarget.click(); } });
   }
 
+  /* kardeş siteler: Class ve Saved'deki panelin aynısı. Yalnız bağlantıdır, dışarıya istek atılmaz */
+  const GS = 'https://script.google.com/macros/s/', GH = 'https://aleyulala.github.io/', SITE = [['NSONE', 'negronshow.blogspot.com', 'kol', 'https://negronshow.blogspot.com/', 'nsone'], ['ALİ YILDIZ', 'aleyulala.blogspot.com', 'yildiz', 'https://aleyulala.blogspot.com/', 'ali'], ['Saved', '', 'bayrak', GH + 'saved/'], ['Class', '', 'kitap', GH + 'class/docs/'], ['Feed', '', 'gazete', GS + 'AKfycbyaUSFxtkX8oUuB5OksKBqPIarPwpV_DRiCvpyElHYUG3m-l1Rv1vw_GTsIjYt4vJ5V/exec?source=ali'], ['Chat', '', 'sohbet', GS + 'AKfycby2BbaRplWrOLZDiTba4Wnn9LAy6m2IuIBDmhFS6aSYr-fagSGVKbw_PYb9aajK39jZ/exec']];
+  const siteler = () => el('section', { class: 'pn-site', 'aria-label': 'Sitelerimiz' }, el('h2', {}, 'Sitelerimiz'), el('div', {}, ...SITE.map(([ad, alt, cz, href, bu]) => { const ic = [el('b', {}, ad), ...(alt ? [el('span', {}, alt)] : [])]; return bu && bu === K.dataset.plus4 ? el('div', { class: 'pn-sk burada', 'data-cz': cz, 'aria-current': 'page' }, ...ic) : el('a', { class: 'pn-sk', 'data-cz': cz, href, target: '_blank', rel: 'noopener', 'aria-label': `${ad} (yeni sekmede açılır)` }, ...ic); })));
+
+  /* yazıdaki çizimde kapanmamış etiketler iç içe düşüyor ve görünmüyordu (Öneriler sayfasındaki yıldız): sırası bozulmadan yan yana dizilir */
+  const SEK = /^(circle|path|rect|line|ellipse|polygon|polyline|stop)$/i;
+  const onar = () => { for (const s of $$('#postBody svg:not([data-pn])')) { s.dataset.pn = '1'; for (const e of $$('circle,path,rect,line,ellipse,polygon,polyline,stop', s)) { let u = e.parentNode; if (!SEK.test(u.nodeName)) continue; while (SEK.test(u.nodeName)) u = u.parentNode; u.append(e); } } };
+
   const selam = () => { const h = new Date().getHours(); return h < 4 ? 'İyi uykular' : h < 12 ? 'Günaydın' : h < 17 ? 'İyi günler' : h < 22 ? 'İyi akşamlar' : 'İyi geceler'; };
   /* temanın kumanda betiği aynı tuşta kutuya kendisi de basabiliyor: basmadıysa biz basarız (iki kez basılırsa pencere açılıp kapanıyordu) */
   const tus = (e) => { let son = 0; e.tabIndex = 0; e.setAttribute('role', 'button'); e.addEventListener('click', () => { son = performance.now(); }); e.addEventListener('keydown', (o) => { if (o.repeat || (o.key !== 'Enter' && o.key !== ' ')) return; o.preventDefault(); setTimeout(() => { if (son < o.timeStamp) e.click(); }, 40); }); return e; };
   function ekler() {
     const m = $('.mainB'); if (m && D.body.classList.contains('onHm') && !$('.pn-selam')) { const t = new Date(), s = t.getHours(); m.append(el('button', { type: 'button', 'aria-label': 'İpuçları', 'aria-haspopup': 'dialog', class: 'pn pn-selam' + (s < 6 || s > 18 ? ' gece' : ''), onclick: (e) => { const ip = window.plusTema?.ipuclari; ip ? ip(!e.detail) : window.TVNav?.api?.help?.(); } }, el('b', {}, selam()), el('span', {}, t.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })))); } /* temanın kendi selam sınıfı verilmez: o, tuş listesini açıyor */
+    if (m && D.readyState !== 'loading' && D.body.classList.contains('onHm') && !$('.pn-site')) m.append(siteler());
     const f = $('.mainF .fotN'); if (f && !$('.pn-gor')) f.append(tus(el('label', { class: 'pn pn-gor', for: 'forAppearance' }, el('i'), el('b', {}, 'Görünüm'))));
     if (f && !$('.pn-duz') && $('.qeF')) f.append(tus(el('label', { class: 'pn pn-duz', for: 'offQEdit' }, el('i'), el('b', {}, 'Düzenle'))));
   }
@@ -113,7 +122,7 @@
   /* bağlantı sayfanın ortasında koparsa gelen kutular gizli kalmasın: 4 sn hiçbir şey gelmezse hepsi gösterilir */
   let son = 0; const sayac = () => { clearTimeout(son); if (!K.hasAttribute('data-pn-tam')) son = setTimeout(() => K.setAttribute('data-pn-tam', ''), 4000); };
 
-  let bekle = 0; const hemen = () => { if (D.body) try { ekler(); isle(); adlar(); } finally { tam(); sayac(); } }; /* bir parça beklenmedik çıksa da sayfa gizli kalmaz */
+  let bekle = 0; const hemen = () => { if (D.body) try { ekler(); isle(); adlar(); if (D.readyState !== 'loading') onar(); } finally { tam(); sayac(); } }; /* bir parça beklenmedik çıksa da sayfa gizli kalmaz */
   new MutationObserver(() => { if (D.readyState === 'loading') return hemen(); if (!bekle) bekle = requestAnimationFrame(() => { bekle = 0; hemen(); }); }).observe(K, { childList: true, subtree: true });
   D.addEventListener('DOMContentLoaded', hemen); addEventListener('load', hemen);
   if (D.body) hemen(); /* dosya geç geldiyse sayfa zaten okunmuş olabilir */
