@@ -10,12 +10,14 @@
   /* eski tarayıcı (katman, :has, svh bilmeyen televizyon ve telefonlar) ya da gelmeyen stil dosyası: önceki görünüm olduğu gibi kalır */
   if (!window.CSSLayerBlockRule || !CSS.supports('selector(:has(a))') || !CSS.supports('height:1svh') || !CSS.supports('color:color-mix(in srgb,red,blue)') || !CSS.supports('selector(:nth-child(even of a))') || !getComputedStyle(K).getPropertyValue('--pn-g').trim()) { if (stil) stil.disabled = true; K.removeAttribute('data-plus4'); return; }
   K.dataset.pn4 = '1';
-  /* Renk. Temanın ilk rengi griydi: okur hiç renk seçmediyse bir kez Class'ın mavisine (11) geçilir; sonradan griyi seçerse gri kalır.
-     Temanın kumanda betiği kayıtlı maviyi her açılışta griye (0) çevirir: mavi, o betikten sonra (boyamadan önce) geri konur.
+  /* Renk. Blogun kendi rengi, tanıtımdaki profil resminden: ALİ YILDIZ altın sarısı (4), NSONE petrol yeşili (9). Renk seçmemiş okur ile bizim daha önce
+     maviye (11) çevirdiğimiz okur bir kez bu renge geçer; sonradan başka renk seçen onda kalır.
+     Temanın kumanda betiği kayıtlı 11'i her açılışta griye (0) çevirir: mavi seçen okurun mavisi, o betikten sonra (boyamadan önce) geri konur.
      Son görülen renk saklanır: temanın betiği gelene kadar sayfa yanlış renkte görünmesin. */
   const yaz4 = (k, v) => { try { localStorage.setItem(k, v); } catch { /* depolama kapalı */ } }, oku4 = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const KENDI = K.dataset.plus4 === 'ali' ? 4 : 9, TON = { 4: '#ecb22e #dda21f', 9: '#4fa9ad #2f7478', 11: '#60cdff #1a73e8' };
   const GOR = 'PLUS_UI_APPEARANCE', gor = () => { try { const p = JSON.parse(oku4(GOR) || '{}'); return p && typeof p === 'object' && !Array.isArray(p) ? p : null; } catch { return null; /* bozuk kayıt: temaya bırakılır */ } };
-  if (oku4('pn4-renk') !== '2') { yaz4('pn4-renk', '2'); const p = gor(); if (p && !p.theme) { yaz4(GOR, JSON.stringify({ ...p, theme: 11 })); yaz4('pn4-ac', '#60cdff #1a73e8'); } }
+  if (oku4('pn4-renk') !== '3') { yaz4('pn4-renk', '3'); const p = gor(); if (p && (!p.theme || p.theme === 11)) { yaz4(GOR, JSON.stringify({ ...p, theme: KENDI })); yaz4('pn4-ac', TON[KENDI]); } }
   let mavi = gor()?.theme === 11;
   const maviKal = () => { if (!mavi) return; const p = gor(); if (p && !p.theme) yaz4(GOR, JSON.stringify({ ...p, theme: 11 })); if (!K.classList.contains('th0')) return; const u = window.PU?.ui; if (typeof u?.sT === 'function') u.sT(11); if (K.classList.contains('th0')) K.classList.replace('th0', 'th11'); };
   D.addEventListener('click', (e) => { const t = e.target.closest?.('.thmP [data-theme]'); if (t) mavi = t.dataset.theme === '11'; }, true);
@@ -23,7 +25,7 @@
   /* başka sekmede renk seçildiyse bu sekme onu geri çevirmez */
   addEventListener('storage', (e) => { if (e.key === GOR) mavi = gor()?.theme === 11; });
   { const m = /^(#[0-9a-f]{6}) (#[0-9a-f]{6})$/i.exec(oku4('pn4-ac') || ''); if (m) { K.style.setProperty('--pn-a0', m[1]); K.style.setProperty('--pn-a1', m[2]); } }
-  const sakla = () => { if (!K.classList.contains('thS')) return; const s = getComputedStyle(K), r = K.classList.contains('th11') ? '#60cdff #1a73e8' : [14, 22].map((n) => s.getPropertyValue('--th-' + n).trim()).join(' '); if (oku4('pn4-ac') !== r) yaz4('pn4-ac', r); };
+  const sakla = () => { if (!K.classList.contains('thS')) return; const s = getComputedStyle(K), n = [4, 9, 11].find((x) => K.classList.contains('th' + x)), r = n ? TON[n] : [14, 22].map((n) => s.getPropertyValue('--th-' + n).trim()).join(' '); if (oku4('pn4-ac') !== r) yaz4('pn4-ac', r); };
   addEventListener('load', sakla); new MutationObserver(() => { maviKal(); sakla(); }).observe(K, { attributes: true, attributeFilter: ['class'] });
   const $ = (s, r = D) => r.querySelector(s), $$ = (s, r = D) => [...r.querySelectorAll(s)], az = matchMedia('(prefers-reduced-motion:reduce)'), yum = () => (az.matches ? 'instant' : 'smooth');
   const el = (t, o = {}, ...c) => { const e = D.createElement(t); for (const [k, v] of Object.entries(o)) k.startsWith('on') ? e.addEventListener(k.slice(2), v) : k === 'class' ? (e.className = v) : e.setAttribute(k, v); e.append(...c); return e; };
@@ -80,11 +82,10 @@
     let gor = false; new IntersectionObserver((e) => { gor = e[0].isIntersecting; }, { threshold: .6 }).observe(w); const say = setInterval(() => { if (dur || az.matches) return clearInterval(say); if (gor && !D.hidden && !D.querySelector('dialog[open]') && !w.matches(':hover') && Date.now() - son > 6000) git((i + 1) % l.length, i + 1 < l.length ? yum() : 'instant'); }, 6000);
   }
 
-  /* raflar: parmakla kayar; fareli ekranda başlığın yanında iki ok. "Daha fazla göster" rafı iki sütunlu duvara çevirir */
+  /* raflar: parmakla kayar; fareli ekranda başlığın yanında iki ok */
   function raf() {
-    const b = $('.onHm #Blog01>.blogP'); if (b) { const n = b.querySelectorAll(':scope>article').length; if (D.readyState !== 'loading') b.pnIlk ??= n; b.classList.toggle('pn-duvar', n > (b.pnIlk ?? 1e9)); }
     if (D.readyState === 'loading' || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
-    for (const [r, t] of [[b, $('.onHm #Blog01>.blogT .title')], [$('.aCat .blogP'), $('.aCat .blogT')], [$('.itemPp'), $('#PopularPosts01>.title')]]) {
+    for (const [r, t] of [[$('.aCat .blogP'), $('.aCat .blogT')], [$('.itemPp'), $('#PopularPosts01>.title')]]) {
       if (!r || !t || r.pnOk) continue; r.pnOk = 1; const g = kutu('Geri kaydır', 'pn-ok geri', () => it(-1)), i = kutu('İleri kaydır', 'pn-ok', () => it(1)), k = el('span', { class: 'pn-oklar' }, g, i), it = (y) => r.scrollBy({ left: y * r.clientWidth * .85, behavior: yum() }); t.append(k);
       const bak = () => { k.hidden = r.scrollWidth <= r.clientWidth + 4; g.disabled = r.scrollLeft < 8; i.disabled = r.scrollLeft + r.clientWidth > r.scrollWidth - 8; }; bak(); r.addEventListener('scroll', bak, { passive: true }); new ResizeObserver(bak).observe(r);
     }
@@ -100,6 +101,44 @@
   /* kardeş siteler: Class ve Saved'deki panelin aynısı. Yalnız bağlantıdır, dışarıya istek atılmaz */
   const GS = 'https://script.google.com/macros/s/', GH = 'https://aleyulala.github.io/', SITE = [['NSONE', 'negronshow.blogspot.com', 'kol', 'https://negronshow.blogspot.com/', 'nsone'], ['ALİ YILDIZ', 'aleyulala.blogspot.com', 'yildiz', 'https://aleyulala.blogspot.com/', 'ali'], ['Saved', '', 'bayrak', GH + 'saved/'], ['Class', '', 'kitap', GH + 'class/docs/'], ['Feed', '', 'gazete', GS + 'AKfycbyaUSFxtkX8oUuB5OksKBqPIarPwpV_DRiCvpyElHYUG3m-l1Rv1vw_GTsIjYt4vJ5V/exec?source=ali'], ['Chat', '', 'sohbet', GS + 'AKfycby2BbaRplWrOLZDiTba4Wnn9LAy6m2IuIBDmhFS6aSYr-fagSGVKbw_PYb9aajK39jZ/exec']];
   const siteler = () => el('section', { class: 'pn-site', 'aria-label': 'Sitelerimiz' }, el('h2', {}, 'Sitelerimiz'), el('div', {}, ...SITE.map(([ad, alt, cz, href, bu]) => { const ic = [el('b', {}, ad), ...(alt ? [el('span', {}, alt)] : [])]; return bu && bu === K.dataset.plus4 ? el('div', { class: 'pn-sk burada', 'data-cz': cz, 'aria-current': 'page' }, ...ic) : el('a', { class: 'pn-sk', 'data-cz': cz, href, target: '_blank', rel: 'noopener', 'aria-label': `${ad} (yeni sekmede açılır)` }, ...ic); })));
+
+  /* Sayfa Düzeni'nden eklenen RSS (Akış) kutusu. Blogger listeyi sayfa sonunda <kutu>_feedItemListDisplay kimlikli yere yazar; temada o yer yoktu, yerine "desteklenmiyor" yazıyordu.
+     Yer burada açılır, liste gelince kareye çevrilir. Abonelik kutusunda da iki hazır bağlantı durur. */
+  function akis() {
+    for (const w of $$('.widget.Feed,.widget.Subscribe')) {
+      const n = $('.note', w), a = w.classList.contains('Subscribe');
+      if (n && a) n.replaceWith(el('div', { class: 'widget-content pn-ab' }, ...[['Yazılar', 'posts'], ['Yorumlar', 'comments']].map(([ad, y]) => el('a', { href: `/feeds/${y}/default?alt=rss`, target: '_blank', rel: 'noopener', 'aria-label': `${ad} için RSS (yeni sekmede açılır)` }, el('b', {}, ad), el('span', {}, 'RSS')))));
+      else if (n) n.replaceWith(el('div', { class: 'widget-content pn-rs', id: w.id + '_feedItemListDisplay' }, 'Yükleniyor…'));
+      if (a) continue; const k = D.getElementById(w.id + '_feedItemListDisplay'); if (!k) continue; k.classList.add('pn-rs');
+      const u = $('ul', k); if (!u) { if (/^Error loading/.test(k.textContent)) k.textContent = 'Akış şu an yüklenemedi.'; continue; } if (u.pn) continue; u.pn = 1;
+      for (const e of $$('.item-date,.item-author', u)) e.textContent = e.textContent.replace(/^[\s\u00a0-]+/, '');
+    }
+  }
+
+  /* reklam panelleri: temanın üst üste binen iki karesi yerine yana kayan kareler, "1 / 4". Panelde reklam yoksa ana sayfada kendi sitelerimiz tanıtılır (yalnız ilk açık panelde);
+     öteki sayfalarda ve kapalı panelde hiçbir şey görünmez. Sayfa Düzeni'nde adresi düz bağlantı olan satır da kare olur; adı "Başlık | açıklama" diye yazılır. Gerçek reklam kendiliğinden kaymaz. */
+  const TANIT = { NSONE: 'Bilgisayar, oyun ve teknoloji', 'ALİ YILDIZ': 'Bilim, dersler ve öneriler', Saved: 'Beğendiğin bağlantılar tek yerde', Class: 'Notlarını yükle, sor, öğren', Feed: 'Haberler ve yazılar bir arada', Chat: 'Mesaj bırak, sohbete katıl' };
+  const tanit = (ust, ad, alt, cz, href) => el('a', { class: 'pn-rkk', 'data-cz': cz, href, target: '_blank', rel: 'noopener', 'aria-label': `${ad} (yeni sekmede açılır)` }, el('small', {}, ust), el('b', {}, ad), ...(alt ? [el('span', {}, alt)] : []));
+  function reklam() {
+    for (const w of $$('.ad-slider-wrap')) {
+      w.dataset.adSliderInit = '1'; const t = $('.ad-slider-track', w); if (w.pn || !t || (D.readyState === 'loading' && !w.nextSibling)) continue; w.pn = 1;
+      let L = [...t.children]; const CZ = ['roket', 'simsek', 'kristal', 'yildiz', 'kol'];
+      L.forEach((s, i) => { const y = s.textContent.trim(); if (s.children.length || !/^https?:\/\/\S+$/.test(y)) return; let u; try { u = new URL(y); } catch { return; } const [ad, alt] = (s.dataset.ad || '').split('|').map((x) => x.trim()); s.replaceChildren(tanit('Tanıtım', ad && ad !== 'noamp' ? ad : u.hostname.replace(/^www\./, ''), alt, CZ[i % 5], u.href)); });
+      const dolu = (s) => !$('.adB', s) && (s.children.length > 0 || !!s.textContent.trim()), ayni = L.length === 2 && dolu(L[0]) && L[0].firstElementChild && L[1].firstElementChild?.isEqualNode(L[0].firstElementChild);
+      L.forEach((s, i) => { if (!dolu(s) || (ayni && i)) s.classList.add('pn-bos'); }); L = L.filter((s) => !s.classList.contains('pn-bos')); const bos = !L.length;
+      if (bos) { if (!D.body.classList.contains('onHm') || !w.closest('#LinkList81,#LinkList82,#LinkList83,#LinkList85') || $('.pn-rk.tanit')) { (w.closest('.widget') || w).classList.add('pn-gizle'); continue; } L = ['Class', 'Saved', K.dataset.plus4 === 'ali' ? 'NSONE' : 'ALİ YILDIZ', 'Feed', 'Chat'].map((x) => SITE.find((s) => s[0] === x)).map(([ad, , cz, href]) => el('div', { class: 'ad-slide' }, tanit('Sitelerimizden', ad, TANIT[ad], cz, href))); t.append(...L); w.classList.add('tanit'); }
+      w.classList.add('pn-rk'); w.classList.toggle('kendi', L.every((s) => $(':scope>.pn-rkk', s))); if (L.length > 1) serit(w, t, L, w.classList.contains('kendi'));
+    }
+  }
+  function serit(w, t, L, oto) {
+    let i = 0, son = 0, dur = !oto || az.matches; const s = el('span', { class: 'pn-say', 'aria-hidden': 'true' }), adim = () => L[1].offsetLeft - L[0].offsetLeft || 1, uc = () => t.scrollLeft + t.clientWidth > t.scrollWidth - 4;
+    const yaz = () => { s.textContent = `${i + 1} / ${L.length}`; }, git = (n) => t.scrollTo({ left: n * adim(), behavior: yum() }), ok = (y) => () => { dur = true; git(y > 0 && uc() ? 0 : Math.max(0, i + y)); };
+    w.append(el('div', { class: 'pn-kz', role: 'group', 'aria-label': oto ? 'Tanıtımlar' : 'Reklamlar' }, kutu('Önceki', 'pn-ok geri', ok(-1)), s, kutu('Sonraki', 'pn-ok', ok(1)))); yaz();
+    t.addEventListener('scroll', () => { const n = uc() ? L.length - 1 : Math.min(L.length - 1, Math.round(t.scrollLeft / adim())); if (n !== i) { i = n; yaz(); } }, { passive: true });
+    for (const x of ['touchstart', 'pointerdown', 'wheel', 'keydown', 'focusin']) w.addEventListener(x, () => { son = Date.now(); if (x !== 'focusin') dur = true; }, { passive: true, capture: true });
+    if (dur) return; let gor = false; new IntersectionObserver((e) => { gor = e[0].isIntersecting; }, { threshold: .6 }).observe(t);
+    const z = setInterval(() => { if (dur || az.matches) return clearInterval(z); if (gor && !D.hidden && !D.querySelector('dialog[open]') && !w.matches(':hover') && Date.now() - son > 7000) git(uc() ? 0 : i + 1); }, 7000);
+  }
 
   /* yazıdaki çizimde kapanmamış etiketler iç içe düşüyor ve görünmüyordu (Öneriler sayfasındaki yıldız): sırası bozulmadan yan yana dizilir */
   const SEK = /^(circle|path|rect|line|ellipse|polygon|polyline|stop)$/i;
@@ -124,7 +163,7 @@
   /* bağlantı sayfanın ortasında koparsa gelen kutular gizli kalmasın: 4 sn hiçbir şey gelmezse hepsi gösterilir */
   let son = 0; const sayac = () => { clearTimeout(son); if (!K.hasAttribute('data-pn-tam')) son = setTimeout(() => K.setAttribute('data-pn-tam', ''), 4000); };
 
-  let bekle = 0; const hemen = () => { if (D.body) try { ekler(); isle(); adlar(); if (D.readyState !== 'loading') onar(); } finally { tam(); sayac(); } }; /* bir parça beklenmedik çıksa da sayfa gizli kalmaz */
+  let bekle = 0; const hemen = () => { if (D.body) try { ekler(); isle(); akis(); reklam(); adlar(); if (D.readyState !== 'loading') onar(); } finally { tam(); sayac(); } }; /* bir parça beklenmedik çıksa da sayfa gizli kalmaz */
   new MutationObserver(() => { if (D.readyState === 'loading') return hemen(); if (!bekle) bekle = requestAnimationFrame(() => { bekle = 0; hemen(); }); }).observe(K, { childList: true, subtree: true });
   D.addEventListener('DOMContentLoaded', hemen); addEventListener('load', hemen);
   if (D.body) hemen(); /* dosya geç geldiyse sayfa zaten okunmuş olabilir */
