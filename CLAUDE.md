@@ -19,6 +19,7 @@ Depo sahibi: "tüm kareler dikdörtgenler … her neye tasarım yapıyorsan bunu
   köşe **4px**, zemin düz dolgu, görünür kenar çizgisi yok (1px saydam; üzerine gelince ya da odakta vurgu rengi).
 - Yuvarlak kalanlar: kişi resimleri, nokta ve çizgi göstergeleri, aç/kapa anahtarları, oynat düğmesi, ilerleme halkası.
 - Blog yazısının altında yorumlar kendiliğinden görünmez; yalnız "Yorumlar" düğmesi durur.
+- Telefon yan çevrilince soldaki menüde "+" düğmesi olmaz (kullanıcının kararı, 2026-12-25).
 
 ## PR'lar yalnızca bu depoya: Aleyulala/class
 
