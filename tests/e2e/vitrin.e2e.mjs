@@ -47,7 +47,7 @@ test('ana sayfa slaytı: Saved vitrinindeki bütün düğmeler çalışır', { s
     const tools = await page.$$eval('#vtr .vtrBar button', (b) => b.filter((x) => x.getClientRects().length).map((x) => x.getAttribute('aria-label')));
     assert.deepEqual(tools, ['Uzaklaştır', 'Yakınlaştır', 'Sola Döndür', 'Sağa Döndür', 'İndir', 'Bağlantıyı Kopyala', 'Kayan Pencere', 'Tam Ekran']);
     const box = await page.$$eval('#vtr .vtrBar button', (b) => b.filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(x).borderRadius, Math.round(r.right), Math.round(r.top)]; }));
-    for (const [w, h, rad, right, topY] of box) { assert.equal(w, 36); assert.equal(h, 36); assert.equal(rad, '12px'); assert.ok(right <= vw.width && topY >= 0, 'düğme ekranın içinde'); }
+    for (const [w, h, rad, right, topY] of box) { assert.equal(w, 36); assert.equal(h, 36); assert.equal(rad, '4px'); assert.ok(right <= vw.width && topY >= 0, 'düğme ekranın içinde'); }
     const oneRow = new Set(box.map((b) => b[4])).size === 1; assert.ok(oneRow, 'araç çubuğu tek satır');
     assert.ok(await page.$eval('#vtr .vtrBar [aria-label="Uzaklaştır"]', (b) => b.disabled), '1×\'te Uzaklaştır kapalı');
 
@@ -164,7 +164,7 @@ test('ana sayfa slaytı: Saved vitrinindeki bütün düğmeler çalışır', { s
     const fl = await page.$$eval('#vtrFl .vtrFlBar button', (b) => b.map((x) => x.getAttribute('aria-label')));
     assert.deepEqual(fl, ['Önceki', 'Sonraki', 'Tam ekrana büyüt', 'Kayan pencereyi kapat']);
     const fr = await page.$eval('#vtrFl', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, rad: getComputedStyle(e).borderRadius }; });
-    assert.equal(Math.round(fr.w), vw.width >= 897 ? 330 : 260); assert.equal(Math.round(fr.h), Math.round(fr.w * 9 / 16)); assert.equal(fr.rad, '12px');
+    assert.equal(Math.round(fr.w), vw.width >= 897 ? 330 : 260); assert.equal(Math.round(fr.h), Math.round(fr.w * 9 / 16)); assert.equal(fr.rad, '4px');
     assert.ok(fr.x >= 8 && fr.x + fr.w <= vw.width - 8 && fr.y + fr.h <= vw.height - 8, 'pencere ekranın içinde');
     /* arkadaki sayfa kullanılabilir: slaytın düğmesine dokunulabiliyor */
     const behind = await page.evaluate(() => { const r = document.querySelector('#sldW .car-nav .car-btn').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#sldW') != null; });
