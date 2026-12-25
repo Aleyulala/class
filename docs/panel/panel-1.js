@@ -13,6 +13,8 @@
    Siteden açmak için: data-plus-ac taşıyan her öğe ya da plusPanel.ac().
    Yazının altında son yorumlar ve "Yorum yaz": oraya <div data-plus-yorum="data-plus-yorum"></div> konur, içini panel doldurur (panel yüklenemezse öğenin kendi içeriği durur).
 
+   Saat simgesi: sitenin bütün yazılarındaki son yorumlar, aranabilir. Plus UI temasının kendi yorum penceresi de oradan açılır.
+
    Nasıl çalışır: her şey kendi gölge ağacında (Shadow DOM) durur; sitenin teması paneli, panel de siteyi bozamaz. Renkleri siteden alır.
    Kurallar: mesajlar ve adlar yalnız düz metin olarak basılır, HTML çalışmaz; bağlantı yalnız http/https; kaydolmayan mesaja "gönderildi" denmez,
    yazı kaybolmaz ("Yeniden dene"). Blogger'ın eski yorumları yalnız okunur olarak aynı listede görünür. Mesaj yeri bağlı değilse sitenin
@@ -38,7 +40,7 @@
     for (const [k, v] of Object.entries(p)) { if (v == null || v === false) continue; if (typeof v === 'function') e.addEventListener(k, v); else if (k in e && !k.includes('-')) e[k] = v; else e.setAttribute(k, v === true ? '' : v); }
     e.append(...kids.flat().filter((x) => x != null && x !== false && x !== '')); return e;
   }
-  const YOL = { dis: 'M14 5h5v5M19 5l-8 8M17 14v3.500a2 2 0 0 1-2 2H6.500a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2H10', chat: 'M20.5 11.6a8.4 8.4 0 0 1-12.2 7.500L3.5 20.500l1.4-4.600a8.4 8.4 0 1 1 15.6-4.300z', x: 'M6 6l12 12M18 6 6 18', back: 'M19 12H5M12 19l-7-7 7-7', send: 'M12 19V5M6 11l6-6 6 6', rep: 'M9.5 6 4 11.5 9.5 17M4.5 11.500H14a6 6 0 0 1 6 6V19', copy: 'M11.5 8.500h6a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-6a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3zM15.5 5.500a2 2 0 0 0-2-2h-7a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2', ok: 'M5 12.5 10 17.5 19.5 7', del: 'M4 7h16M9.5 7V5a1.5 1.5 0 0 1 1.5-1.500h2A1.5 1.5 0 0 1 14.5 5v2M6 7l.9 11.200A2 2 0 0 0 8.9 20h6.200a2 2 0 0 0 2-1.800L18 7M10 11v5M14 11v5', re: 'M20 11.500a8 8 0 1 0-2.3 6.200M20 5v6.500h-6.5', kisi: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.500a7.5 7.5 0 0 1 15 0' };
+  const YOL = { dis: 'M14 5h5v5M19 5l-8 8M17 14v3.500a2 2 0 0 1-2 2H6.500a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2H10', chat: 'M20.5 11.6a8.4 8.4 0 0 1-12.2 7.500L3.5 20.500l1.4-4.600a8.4 8.4 0 1 1 15.6-4.300z', x: 'M6 6l12 12M18 6 6 18', back: 'M19 12H5M12 19l-7-7 7-7', send: 'M12 19V5M6 11l6-6 6 6', rep: 'M9.5 6 4 11.5 9.5 17M4.5 11.500H14a6 6 0 0 1 6 6V19', copy: 'M11.5 8.500h6a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-6a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3zM15.5 5.500a2 2 0 0 0-2-2h-7a3 3 0 0 0-3 3v7a2 2 0 0 0 2 2', ok: 'M5 12.5 10 17.5 19.5 7', del: 'M4 7h16M9.5 7V5a1.5 1.5 0 0 1 1.5-1.500h2A1.5 1.5 0 0 1 14.5 5v2M6 7l.9 11.200A2 2 0 0 0 8.9 20h6.200a2 2 0 0 0 2-1.800L18 7M10 11v5M14 11v5', re: 'M20 11.500a8 8 0 1 0-2.3 6.200M20 5v6.500h-6.5', saat: 'M12 7.200V12l3.200 2M12 20.500a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z', kisi: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.500a7.5 7.5 0 0 1 15 0' };
   function ikon(ad) { const N = 'http://www.w3.org/2000/svg', s = D.createElementNS(N, 'svg'), p = D.createElementNS(N, 'path'); for (const [k, v] of [['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', '1.7'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) s.setAttribute(k, v); p.setAttribute('d', YOL[ad]); s.append(p); return s; }
   const dugme = (ad, yazi, click, c = '') => h('button', { type: 'button', className: ('pu-ib ' + c).trim(), 'aria-label': yazi, title: yazi, click }, ikon(ad));
 
@@ -87,6 +89,7 @@
     },
     async yaz(m) { const x = duz((await iste(url, { is: 'yaz', oda: m.oda, ad: m.ad, sifre: mem.get('sifre', ''), metin: m.metin, ust: m.ust, no: m.no, kim: kim() })).mesaj); if (!x.id) throw Object.assign(new Error('cevap'), { kod: 'cevap' }); return x; },
     async sil(id, o) { await iste(url, { is: 'sil', oda: o, id, kim: kim(), sifre: mem.get('sifre', '') }); },
+    async son() { const u = new URL(url); u.searchParams.set('is', 'son'); u.searchParams.set('site', location.host); return ((await iste(u.href)).son || []).map((m) => ({ ...duz(m), oda: String(m.oda || '') })).filter((m) => m.id && m.metin); },
     /* yazı kartları için yorum sayıları: { '/2026/12/yazi.html': 3 }; sayfadan sayfaya geçerken 3 dakika saklanan kullanılır */
     async sayi() {
       const s = mem.get('sayi', null); if (s?.u === url && Math.abs(Date.now() - s.t) < 18e4) return s.o; const u = new URL(url); u.searchParams.set('is', 'sayi'); u.searchParams.set('site', location.host);
@@ -98,8 +101,9 @@
     async oku(o) { return al(o).map(duz); },
     async yaz(m) { const x = { id: uid(), z: Date.now(), ad: m.ad, metin: m.metin, ust: m.ust, no: m.no }; mem.set('deneme:' + m.oda, [...al(m.oda), x].slice(-200)); return duz(x); },
     async sil(id, o) { mem.set('deneme:' + o, al(o).filter((x) => x.id !== id)); },
+    async son() { const l = []; try { for (const k of Object.keys(localStorage)) if (k.startsWith('plus-panel:deneme:')) { const o = k.slice(18); l.push(...al(o).map((m) => ({ ...duz(m), oda: o }))); } } catch { /* saklama kapalı */ } return l; },
   }; };
-  const yok = { yazilir: false, bekle: 0, async oku() { return []; } };
+  const yok = { yazilir: false, bekle: 0, async oku() { return []; }, async son() { return []; } };
   const adres = (u) => { try { const x = new URL(u); return x.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(x.hostname) ? x.href : ''; } catch { return ''; } };
   let depo = null, depoHazir = null;
   const depoAl = () => (depoHazir ||= (async () => {
@@ -130,8 +134,11 @@
   }
   async function eskiler(o) {
     if (o.uzak && !o.akis) await yerAl(o); const p = yer(o).akis; if (!p) return [];
-    const j = await sureli(async (signal) => { const r = await fetch(p + '?alt=json&max-results=200', { signal, credentials: 'omit' }); if (!r.ok) throw new Error('akis'); return r.json(); }), kok = [], id = (s) => /\.post-(\d+)$/.exec(String(s ?? ''))?.[1] || '';
-    for (const e of j.feed?.entry || []) { const a = e.author?.[0], ust = (e.link || []).find((l) => l.rel === 'related')?.href; kok.push({ id: 'b' + id(e.id?.$t), z: Date.parse(e.published?.$t) || 0, ad: temizAd(a?.name?.$t) || 'Adsız', metin: htmlMetin(e.content?.$t ?? e.summary?.$t), ust: ust ? 'b' + (/\/(\d+)(?:\?|$)/.exec(ust)?.[1] || '') : '', sahip: false, no1: yazarNo(a?.uri?.$t), eski: true, resim: resim(a?.gd$image?.src) }); }
+    return akisOku(p, 200);
+  }
+  async function akisOku(p, n) {
+    const j = await sureli(async (signal) => { const r = await fetch(`${p}?alt=json&max-results=${n}`, { signal, credentials: 'omit' }); if (!r.ok) throw new Error('akis'); return r.json(); }), kok = [], id = (s) => /\.post-(\d+)$/.exec(String(s ?? ''))?.[1] || '';
+    for (const e of j.feed?.entry || []) { const a = e.author?.[0], ust = (e.link || []).find((l) => l.rel === 'related')?.href, y = e['thr$in-reply-to']; kok.push({ id: 'b' + id(e.id?.$t), z: Date.parse(e.published?.$t) || 0, ad: temizAd(a?.name?.$t) || 'Adsız', metin: htmlMetin(e.content?.$t ?? e.summary?.$t), ust: ust ? 'b' + (/\/(\d+)(?:\?|$)/.exec(ust)?.[1] || '') : '', sahip: false, no1: yazarNo(a?.uri?.$t), eski: true, resim: resim(a?.gd$image?.src), yazi: [String(y?.href ?? ''), id(y?.ref)] }); }
     return kok.filter((m) => m.metin);
   }
   const resim = (u) => { try { const x = new URL(u, 'https://a.b'); return x.protocol === 'https:' && /(^|\.)(googleusercontent|bp\.blogspot|blogger)\.com$/.test(x.hostname) ? x.href : ''; } catch { return ''; } };
@@ -165,10 +172,10 @@
   /* ---------- panel ---------- */
   const ic = !!opt.yer; /* sayfanın içinde duran panel */
   const host = D.createElement('plus-panel'), root = host.attachShadow({ mode: 'open' });
-  const kucuk = h('small'), baslik = h('b', { id: 'pp-ad', textContent: opt.ad || '#Sohbet' }), yaziyaD = h('a', { className: 'pu-ib', hidden: true, title: 'Yazıyı aç', 'aria-label': 'Yazıyı aç' }, ikon('dis')), geri = dugme('back', 'Mesajlara dön', () => cerceveKapat()), kapatD = dugme('x', 'Kapat', () => kapat());
+  const kucuk = h('small'), baslik = h('b', { id: 'pp-ad', textContent: opt.ad || '#Sohbet' }), yaziyaD = h('a', { className: 'pu-ib', hidden: true, title: 'Yazıyı aç', 'aria-label': 'Yazıyı aç' }, ikon('dis')), geri = dugme('back', 'Mesajlara dön', () => cerceveKapat()), kapatD = dugme('x', 'Kapat', () => kapat()), sonD = dugme('saat', 'Son yorumlar', () => sonAc());
   geri.hidden = true; if (ic) kapatD.hidden = true;
   const sekme = h('div', { className: 'pp-tabs', role: 'tablist', 'aria-label': 'Odalar', hidden: ODALAR.length < 2 }, ODALAR.map((o) => h('button', { type: 'button', role: 'tab', className: 'pu-chip', textContent: o.ad, click: () => odaya(o) })));
-  const ust = h('header', { className: 'pu-top' }, geri, h('div', { className: 'pu-name' }, baslik, kucuk), sekme, h('div', { className: 'pu-grp' }, yaziyaD, kapatD));
+  const ust = h('header', { className: 'pu-top' }, geri, h('div', { className: 'pu-name' }, baslik, kucuk), sekme, h('div', { className: 'pu-grp' }, sonD, yaziyaD, kapatD));
   const liste = h('div', { className: 'pu-list', role: 'log', 'aria-label': 'Mesajlar', tabIndex: 0 });
   const cer = h('div', { className: 'pp-cer', hidden: true });
   const bilgi = h('div', { className: 'pu-note pp-not', hidden: true }), adKutu = h('input', { type: 'text', className: 'pu-in', maxLength: 80, autocomplete: 'nickname', placeholder: 'Adın ne?', 'aria-label': 'Adın' });
@@ -179,7 +186,11 @@
   const kutu = h('form', { className: 'pu-box', submit: (e) => { e.preventDefault(); gonder(); } }, bilgi, adSatir, adD, yaziK, gonderD);
   const cerD = h('button', { type: 'button', className: 'pp-hap', hidden: true, click: () => cerceveAc() }, h('span', { textContent: 'Yorum yaz' }), h('i', { className: 'pu-ib pu-send' }, ikon('send')));
   const durum = h('p', { className: 'pp-durum', role: 'status', hidden: true });
-  const tut = h('i', { className: 'pu-grip' }), panel = h('section', { className: 'pu-panel' + (ic ? '' : ' sheet'), tabIndex: -1, 'aria-labelledby': 'pp-ad' }, ic ? null : tut, ust, liste, cer, h('div', { className: 'pu-foot' }, durum, kutu, cerD));
+  /* son yorumlar: bütün yazılardan, aranabilir. Panelin üstüne açılır, altındaki sohbet olduğu yerde durur */
+  const soAra = h('input', { type: 'search', className: 'pu-in', placeholder: 'Yorumlarda ara', 'aria-label': 'Yorumlarda ara', maxLength: 80, enterKeyHint: 'search', input: () => sonCiz() }), soTur = ['Hepsi', 'Konular'].map((s, i) => h('button', { type: 'button', className: 'pu-chip', 'aria-pressed': String(!i), textContent: s, click: () => { soTur.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j))); sonCiz(); } }));
+  const soSay = h('small'), soGeri = dugme('back', 'Geri', () => sonKapat()), soUst = h('header', { className: 'pu-top' }, soGeri, h('div', { className: 'pu-name' }, h('b', { textContent: 'Son yorumlar' }), soSay), h('div', { className: 'pu-grp' }, dugme('x', 'Kapat', () => kapat()))), soSatir = h('div', { 'aria-live': 'polite' });
+  const soEski = h('button', { type: 'button', className: 'pp-dev pp-eskiD', hidden: true, textContent: 'Eski yorum penceresini aç', click: () => eskiAc() }), soV = h('section', { className: 'pp-so', 'aria-label': 'Son yorumlar' }, soUst, h('div', { className: 'pp-ara' }, soAra, soTur), h('div', { className: 'pu-list', tabIndex: 0, 'aria-label': 'Son yorumlar' }, soSatir, soEski)); if (ic) soUst.lastChild.hidden = true;
+  const ayak = h('div', { className: 'pu-foot' }, durum, kutu, cerD), tut = h('i', { className: 'pu-grip' }), panel = h('section', { className: 'pu-panel' + (ic ? '' : ' sheet'), tabIndex: -1, 'aria-labelledby': 'pp-ad' }, ic ? null : tut, ust, liste, cer, ayak);
   const kap = ic ? h('div', { className: 'pu pp pp-ic' }, panel) : h('dialog', { className: 'pu pp', 'aria-labelledby': 'pp-ad' }, panel); kap.lang = 'tr';
   const fab = h('button', { type: 'button', className: 'pu pu-ib pp-fab', 'aria-label': opt.ad || 'Sohbet', title: opt.ad || 'Sohbet', hidden: true, click: () => ac() }, ikon('chat'));
   const stil = h('link', { rel: 'stylesheet', href: BASE + 'plusui-1.css' }), stilHazir = new Promise((r) => { stil.onload = stil.onerror = r; setTimeout(r, 5000); });
@@ -206,13 +217,17 @@ dialog.pp .sheet{bottom:var(--pk,0px);height:min(calc(var(--ph)*.86),860px,calc(
 .pp-bak>.pu-tx{border-radius:3px;animation:pp-bak 1.6s}@keyframes pp-bak{0%,40%{background:var(--pu-tint);box-shadow:0 0 0 6px var(--pu-tint)}}.pu-msg.gidiyor{animation:pp-an .22s cubic-bezier(.2,.8,.2,1)}@keyframes pp-an{from{opacity:0;transform:translateY(16px)}}
 dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,overlay .2s allow-discrete}dialog.pp .sheet{transition:transform .2s cubic-bezier(.3,.7,.3,1)}dialog.pp:not([open]){pointer-events:none}dialog.pp:not([open]) .sheet{transform:translateY(105%)}dialog.pp:not([open])::backdrop{opacity:0;pointer-events:none}
 @media (max-height:500px){.pp-ali{display:flex;gap:8px}.pp-ali b{flex:none;max-width:45%}}@media (max-height:500px) and (min-width:560px){.pu-acts.sor .pu-ib:not(.emin){display:none}}
-@media (prefers-reduced-motion:reduce){dialog.pp .sheet,.pu-msg.gidiyor{animation:none}.pp-fab,dialog.pp,dialog.pp::backdrop,dialog.pp .sheet{transition:none}}
+@media (pointer:coarse){.pp .pu-acts{margin:2px 0 0 -11px}.pp .pu-acts .pu-ib{min-width:40px;height:40px}.pp .pp-not .pu-ib{width:40px;height:40px}.pp :is(.pp-yeni,.pp-hata .pu-chip,.pp-tabs .pu-chip){min-height:40px}}
+@media (pointer:coarse) and (max-height:500px) and (min-width:560px){.pp .pu-msg.cm>.pu-acts{top:-10px;right:-2px;margin:0}.pp .pu-msg.cm .pu-who{padding-right:128px}.pp .pp-not .pu-ib{height:34px}}
+.pp-so{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;background:var(--pu-at,var(--pu-bg));animation:pp-so .18s ease-out}.sheet .pp-so{top:14px}.pp-ic .pu-panel{position:relative}@keyframes pp-so{from{opacity:0;transform:translateX(18px)}}
+.pp-ara{flex:none;display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:calc(var(--pu-w) + 24px);margin-inline:auto;padding:4px 12px 8px}.pp-ara .pu-in{flex:1 1 200px;max-width:none;height:42px;border-color:var(--pu-ln);border-radius:21px;padding:0 16px}.pp-ara .pu-in:focus{border-color:var(--pu-ac)}@media (max-width:559px){.pp-ara .pu-in{flex-basis:100%}}.pp-ara .pu-chip{min-height:42px;color:var(--pu-mu)}.pp-ara [aria-pressed=true]{background:var(--pu-s2);color:var(--pu-tx);font-weight:600}.pp-so .pp-nere{display:block;grid-column:2;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--pu-mu);font-size:13px}.pp-eskiD{display:block;margin-top:18px!important;color:var(--pu-mu);text-align:center}
+@media (prefers-reduced-motion:reduce){.pp-so,dialog.pp .sheet,.pu-msg.gidiyor{animation:none}.pp-fab,dialog.pp,dialog.pp::backdrop,dialog.pp .sheet{transition:none}}
 .pp-tx.kisa{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:8;overflow:hidden}.pp-dev{justify-self:start;margin:4px 0 0;padding:4px 0;border:0;background:none;color:var(--pu-ac);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .pp-sim{display:grid;place-items:center;width:64px;height:64px;margin-bottom:14px;border-radius:50%;background:var(--pu-tint);color:var(--pu-ac)}.pp-sim svg{width:28px;height:28px}@media (max-height:500px){.pp-sim{display:none}}
 .pp-isk>div{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:12px;animation:pp-isk 1.3s ease-in-out infinite alternate}.pp-isk>div+div{margin-top:24px}.pp-isk .pu-av{grid-row:1/3;background:var(--pu-s2)}.pp-isk i{display:block;height:12px;margin:5px 0 7px;border-radius:6px;background:var(--pu-s2)}.pp-isk i:nth-child(2){width:32%}.pp-isk i:last-child{width:78%}.pp-isk>:nth-child(2n) i:last-child{width:54%}@keyframes pp-isk{to{opacity:.45}}
 .pu-av.ton{background:hsl(var(--h) 52% 88%);color:hsl(var(--h) 60% 27%)}.koyu .pu-av.ton{background:hsl(var(--h) 26% 30%);color:hsl(var(--h) 62% 84%)}.pu-av{position:relative}.pu-av img{position:absolute;inset:0;opacity:0;transition:opacity .2s}.pu-av img.var{opacity:1}.pp .pu-reps{padding-inline-start:12px;border-inline-start:2px solid var(--pu-ln)}
 .pk{display:block;margin:0;padding:16px;border:1px solid var(--pu-ln);border-radius:20px;background:var(--pu-sf);text-align:start}.pk>header{display:flex;align-items:center;gap:8px;min-height:36px;margin-bottom:10px}.pk>header>b{font-size:18px;letter-spacing:-.01em}.pk>header>small{flex:1;color:var(--pu-mu);font-size:14px}.pk .pu-chip{min-height:36px;padding:0 14px;font-size:14px}.pk .pp-hap{margin-top:14px;box-shadow:none}
-.pk .pk-m{width:calc(100% + 16px);margin:0 -8px;padding:8px;border:0;border-radius:14px;background:none;color:inherit;font:inherit;font-size:15px;line-height:1.5;text-align:start;cursor:pointer}.pk .pk-m+.pk-m{margin-top:4px}.pk .pk-m .pu-tx{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.pk-bos{margin:0;color:var(--pu-mu);font-size:15px}@media (hover:hover){.pk .pk-m:hover{background:var(--pu-s1)}}
+:is(.pk,.pp-so) .pk-m{width:calc(100% + 16px);margin:0 -8px;padding:8px;border:0;border-radius:14px;background:none;color:inherit;font:inherit;font-size:15px;line-height:1.5;text-align:start;cursor:pointer}:is(.pk,.pp-so) .pk-m+.pk-m{margin-top:4px}:is(.pk,.pp-so) .pk-m .pu-tx{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.pk-bos{margin:0;color:var(--pu-mu);font-size:15px}@media (hover:hover){:is(.pk,.pp-so) .pk-m:hover{background:var(--pu-s1)}}
 .pp :is(.pk-m,.pp-hap,.pp-dev,a.pu-ib):focus-visible{outline:2px solid var(--pu-ac);outline-offset:2px}@media (prefers-reduced-motion:reduce){.pp-isk>div{animation:none}}` }); root.append(stil, ekStil, kap, fab);
 
   /* ---------- veri ---------- */
@@ -241,7 +256,7 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
   /* Blogger'ın eski yorumları ayrı gelir: gecikirse yeni mesajları bekletmez */
   async function eskiOku(o) { if (eskiYolda === o) return; eskiYolda = o; if (o.uzak && !o.yer) depoAl().catch(() => {}).then(() => { if (o !== oda || (depo?.yazilir && o.akis)) return; return yerAl(o).then(() => { if (o === oda) ciz(); }); }).catch(() => {}); /* Google'ın kutusu gerekmeyecekse yazının sayfası boşuna indirilmez */ let l = null; try { l = await eskiler(o); } catch { /* aşağıda söylenir */ } if (eskiYolda !== o) return; eskiYolda = null; if (o !== oda) return; eskiHata = !l; if (l) { eskiL = l; eskiAlindi = true; } ciz(); }
   const kur = () => { clearTimeout(saat); if (acik && !D.hidden && depo?.bekle) saat = setTimeout(() => tazele(true), hata ? 60000 : depo.bekle); };
-  function odaya(o) { if (o === oda) return; mem.set('taslak:' + oda.id, yaziK.value.trim() ? yaziK.value : null); oda = o; yeniler.clear(); bilinen = null; sunucu = []; eskiL = []; eskiAlindi = eskiHata = false; eskiYolda = null; hata = ''; yanitla(null); odaYukle(); tazele(); }
+  function odaya(o) { if (o === oda) return; mem.set('taslak:' + oda.id, yaziK.value.trim() ? yaziK.value : null); oda = o; yeniler.clear(); bilinen = null; sunucu = []; eskiL = []; eskiAlindi = eskiHata = false; eskiYolda = null; hata = ''; hedef = ''; yanitla(null); odaYukle(); tazele(); }
   function odaYukle() { bekleyen = mem.get('bekleyen:' + oda.id, []).filter((m) => m && m.no && m.metin).map((m) => yolda.get(m.no) || agda.get(m.no) || { ...m, durum: 'kaldi', neden: 'Gönderilemedi.' }); yaziK.value = mem.get('taslak:' + oda.id, '') || ''; boy(); ciz(); }
 
   /* ---------- çizim ---------- */
@@ -252,6 +267,10 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
     if (m.resim) { const i = h('img', { alt: '', decoding: 'async', referrerPolicy: 'no-referrer', load: () => i.classList.add('var'), error: () => i.remove(), src: m.resim }); av.append(i); } /* resim gelene kadar (ya da hiç gelmezse) baş harf görünür */
     return av;
   }
+  /* kısa satır: yazının altındaki kartta ve "Son yorumlar"da; dokununca o yoruma götürür */
+  const ozet = (m, ustAd, click, nere) => h('button', { type: 'button', className: 'pu-msg cm pk-m', 'aria-label': `${m.ad}: ${m.metin.slice(0, 80)}. ${nere ? nere + '. ' : ''}Yorumlarda aç`, click }, profil(m),
+    h('span', { className: 'pu-who' }, h('b', { textContent: m.ad }), m.sahip ? h('span', { className: 'pu-tag', textContent: 'Yazar' }) : benim.has(m.id) ? h('span', { className: 'pu-tag', textContent: 'Sen' }) : null, h('time', { 'data-z': String(m.z), textContent: once(m.z) })),
+    h('span', { className: 'pu-tx' }, ustAd ? h('span', { className: 'pp-kim', textContent: '@' + ustAd + ' ' }) : null, m.metin.replace(/\s+/g, ' ')), nere ? h('span', { className: 'pp-nere', textContent: nere }) : null);
   const uzun = (s) => s.length > 700 || s.split('\n').length > 12, acilan = new Set(); /* çok uzun yorum listeyi kaplamasın */
   function satir(m, alt) {
     const av = profil(m), kisa = !m.durum && uzun(m.metin) && !acilan.has(m.id), kisi = benim.has(m.id) || m.durum, yazar = m.ustAd ? [h('span', { className: 'pp-kim', textContent: '@' + m.ustAd }), ' '] : [];
@@ -284,7 +303,7 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
     if (od && et && !odak.isConnected) [...liste.querySelectorAll('.pu-msg')].find((x) => x.dataset.id === od)?.querySelectorAll('button').forEach((x) => { if ((x.getAttribute('aria-label') || x.textContent) === et) x.focus({ preventScroll: true }); });
     if (odak && !odak.isConnected && !root.activeElement) liste.focus({ preventScroll: true }); /* silinen satırdaki düğmeyle birlikte klavye odağı sayfaya düşmesin */
     if (dip) liste.scrollTop = liste.scrollHeight; else if (yeri) { const e = bul(yeri[0]); if (e) liste.scrollTop += basi(e).top - yeri[1]; }
-    const d = [kutu.hidden, sekme.hidden, durum.hidden || durum.textContent].join(); if (d !== duzen) { duzen = d; boy(); } yeniBak(); if (oda === ODALAR[0]) kart?.(hepsi, id, h1); if (oda.sayfa && eskiAlindi && !yukleniyor && !h1) sayiYaz(oda.yol || yol, eskiL.length + sunucu.length);
+    const d = [kutu.hidden, sekme.hidden, durum.hidden || durum.textContent].join(); if (d !== duzen) { duzen = d; boy(); } yeniBak(); gitHedef(); sonD.hidden = !!opt.oda || betik || !(depo?.yazilir || blogda()); if (oda === ODALAR[0]) kart?.(hepsi, id, h1); if (oda.sayfa && eskiAlindi && !yukleniyor && !h1) sayiYaz(oda.yol || yol, eskiL.length + sunucu.length);
   }
   const iskelet = (n) => h('div', { className: 'pp-isk', role: 'status', 'aria-label': 'Yükleniyor…' }, Array.from({ length: n }, () => h('div', {}, h('span', { className: 'pu-av' }), h('i'), h('i'))));
   let duzen = '', sonda = true, boyu = 0; const enAlt = () => liste.scrollHeight - liste.scrollTop - liste.clientHeight < 60;
@@ -295,6 +314,7 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
   const bul = (id) => [...liste.querySelectorAll('.pu-msg')].find((x) => x.dataset.id === id), basi = (e) => e.querySelector('.pu-who').getBoundingClientRect();
   const okunan = () => { const t = liste.getBoundingClientRect().top; for (const e of liste.querySelectorAll('.pu-msg')) { const y = basi(e); if (y.bottom > t + 4) return [e.dataset.id, y.top]; } return null; };
   const gotur = (e) => { liste.scrollTop += basi(e).top - liste.getBoundingClientRect().top - liste.clientHeight / 3; e.classList.remove('pp-bak'); void e.offsetWidth; e.classList.add('pp-bak'); };
+  let hedef = ''; const gitHedef = () => { const e = hedef && bul(hedef); if (e) { hedef = ''; requestAnimationFrame(() => gotur(e)); } }; /* başka yazının yorumuna gidilirken önce o yazının listesi gelir */
   /* Yukarıda okurken gelen mesaj sessiz kalmaz: "↓ 2 yeni yorum". Ekrana giren mesaj yeni olmaktan çıkar */
   const yeniler = new Set(); let bilinen = null; /* null: oda yeni açıldı, gelenler "yeni" sayılmaz */
   const yeniD = h('button', { type: 'button', className: 'pu-chip pp-yeni', hidden: true, mousedown: (e) => e.preventDefault(), click: () => { const e = yeniBak(); if (root.activeElement === yeniD) liste.focus({ preventScroll: true }); if (e) gotur(e); } });
@@ -304,7 +324,7 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
     yeniD.hidden = !k.length; if (!k.length) return null; const yukari = basi(k[0]).top < l.top, yer = yukari ? ust : durum.parentElement, s = `${yukari ? '↑' : '↓'} ${k.length} yeni ${oda.sayfa ? 'yorum' : 'mesaj'}`;
     if (yeniD.parentElement !== yer) yer.append(yeniD); if (yeniD.textContent !== s) yeniD.textContent = s; return k[0];
   }
-  const saatler = () => { for (const e of [...liste.querySelectorAll('time[data-z]'), ...(kartY?.querySelectorAll('time[data-z]') || [])]) { const s = once(+e.dataset.z); if (e.textContent !== s) e.textContent = s; } };
+  const saatler = () => { for (const e of [...panel.querySelectorAll('time[data-z]'), ...(kartY?.querySelectorAll('time[data-z]') || [])]) { const s = once(+e.dataset.z); if (e.textContent !== s) e.textContent = s; } };
   const hataSatir = (s) => h('div', { className: 'pp-hata' }, h('span', { textContent: s }), h('button', { type: 'button', className: 'pu-chip', textContent: 'Yeniden dene', click: () => tazele() }));
   const dibe = () => requestAnimationFrame(() => { sonda = true; liste.scrollTop = liste.scrollHeight; });
   /* yazdığım mesaj görünsün: yanıtsa listenin ortasındadır */
@@ -391,6 +411,33 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
   }
   function cerceveKapat() { cer.replaceChildren(); cer.hidden = true; liste.hidden = false; geri.hidden = true; eskiAlindi = false; tazele(); }
 
+  /* ---------- son yorumlar ---------- */
+  const blogda = () => !!plusTema() || !!D.querySelector('link[rel="alternate"][type="application/atom+xml"][href*="/feeds/"]'), kucult = (s) => s.toLocaleLowerCase('tr').normalize('NFKD').replace(/\p{M}/gu, '').replace(/ı/g, 'i');
+  let soL = null, soYolda = false, soHata = false;
+  /* yorumun odası: bu sayfanınki, Genel ya da başka bir yazınınki. Yazının adı bilinmiyorsa adresinden çıkarılır */
+  function sonOda(m) {
+    let y = ''; if (m.yazi) { try { y = kisaYol(new URL(m.yazi[0]).pathname); } catch { return null; } if (y === SOHBET && genel) return genel; } else if (m.oda === GENEL) return genel || null; else if (m.oda.startsWith(location.host + '/')) y = m.oda.slice(location.host.length); if (!y) return null;
+    return ODALAR.find((o) => o.id === (location.host + y).slice(0, 160)) || uzakOda(y, m.yazi?.[1]);
+  }
+  const odaAdi = (o) => { if (o.id === GENEL) return '#Sohbet'; if (!o.uzak) return o.ad; const b = o.bas || o.yer?.bas || mem.get('yer:' + o.uzak, null)?.bas; if (b) return b; let s = o.yol.split('/').pop().replace(/\.html?$/i, ''); try { s = decodeURIComponent(s); } catch { /* olduğu gibi */ } s = s.replace(/[-_]+/g, ' ').trim(); return s ? s[0].toLocaleUpperCase('tr') + s.slice(1) : 'Ana sayfa'; };
+  function sonAc() { panel.append(soV); for (const e of [ust, liste, cer, ayak]) e.inert = true; soEski.hidden = !alindi; (fine() ? soAra : soGeri).focus({ preventScroll: true }); sonOku(); }
+  function sonKapat(odak = true) { if (!soV.isConnected) return; soV.remove(); for (const e of [ust, liste, cer, ayak]) e.inert = false; if (odak) sonD.focus({ preventScroll: true }); }
+  async function sonOku() {
+    if (soYolda) return; soYolda = true; soHata = false; sonCiz(); const [a, b] = await Promise.allSettled([depoAl().then((d) => d.son()), blogda() ? akisOku('/feeds/comments/default', 100) : []]);
+    soYolda = false; soHata = a.status === 'rejected' || b.status === 'rejected'; if (!soHata || !soL) soL = [...(a.value || []), ...(b.value || [])].map((m) => ({ ...m, o: sonOda(m) })).filter((m) => m.o); sonCiz();
+  }
+  function sonCiz() {
+    const l = (soL || []).filter((m) => !silinen.has(m.id)), id = new Map(l.map((m) => [m.id, m])), kok = new Map(), konu = soTur[1].getAttribute('aria-pressed') === 'true', ara = kucult(soAra.value).split(/\s+/).filter(Boolean);
+    for (const m of l) { let p = m, k = 0; while (id.get(p.ust) && k++ < 50) p = id.get(p.ust); const x = kok.get(p) || kok.set(p, { n: 0, z: 0 }).get(p); if (p !== m) x.n++; x.z = Math.max(x.z, m.z); }
+    const g = (konu ? [...kok].sort((a, b) => b[1].z - a[1].z).map((x) => x[0]) : l.sort((a, b) => b.z - a.z)).filter((m) => { const s = kucult([m.ad, m.metin, odaAdi(m.o)].join(' ')); return ara.every((w) => s.includes(w)); });
+    soSay.textContent = g.length ? `${g.length} ${konu ? 'konu' : 'yorum'}` : ''; const satir = g.map((m) => ozet(m, id.get(m.ust)?.ad, () => { sonKapat(false); (fine() ? liste : panel).focus({ preventScroll: true }); odaya(m.o); hedef = m.id; gitHedef(); }, odaAdi(m.o) + (kok.get(m)?.n ? ` · ${kok.get(m).n} yanıt` : '')));
+    soSatir.replaceChildren(...(soHata ? [h('div', { className: 'pp-hata' }, h('span', { textContent: 'Yorumların hepsi alınamadı.' }), h('button', { type: 'button', className: 'pu-chip', textContent: 'Yeniden dene', click: () => sonOku() }))] : []), ...(satir.length ? satir : soYolda && !soL ? [iskelet(5)] : soHata ? [] : [h('p', { className: 'pk-bos', textContent: ara.length ? 'Bu sözle yorum bulunamadı.' : 'Henüz yorum yok.' })]));
+  }
+  /* Temanın kendi penceresi de durur (komut kutusu, sınıf ve yapay zekâ bölümleri onda). O açıkken temanın düğmelerine karışılmaz, kapanınca panel işi geri alır */
+  let eskide = false; const devral = (k) => Object.defineProperty(k, 'checked', { configurable: true, get: () => acik, set: (v) => { v ? ac() : kapat(); } });
+  function eskiAc() { const k = D.getElementById('forComments'); if (!k || !alindi) return; kapat(); eskide = true; delete k.checked; k.checked = true; k.dispatchEvent(new Event('change', { bubbles: true })); }
+  const eskideMi = () => { if (!eskide) return false; const k = D.getElementById('forComments'); if (k?.checked) return true; eskide = false; if (k) devral(k); return false; };
+
   /* ---------- açma / kapama ---------- */
   let tasma = null; /* null: sayfanın kaydırması bizde kilitli değil */
   let fabdan = false; /* köşe düğmesiyle açıldıysa kapanınca odak ona döner */
@@ -401,16 +448,16 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
     fab.hidden = true; boy(); dibe(); if (is === 'yaz') yazmaya(); else if (is) requestAnimationFrame(() => { const e = bul(is); if (e) gotur(e); }); saatler(); await tazele(!!(sunucu.length || eskiL.length)); if (!ic && fine() && !kutu.hidden && root.activeElement === panel) yaziK.focus({ preventScroll: true }); if (is === 'yaz' && cer.hidden && !root.activeElement?.closest?.('.pu-box')) yazmaya();
   }
   function kapat() { if (ic || !acik) return; if (kap.open) kap.close(); kapandi(); }
-  function kapandi() { if (!acik || kap.open) return; acik = false; clearTimeout(saat); if (tasma != null) { K.style.overflow = tasma; tasma = null; }
+  function kapandi() { if (!acik || kap.open) return; acik = false; sonKapat(false); clearTimeout(saat); if (tasma != null) { K.style.overflow = tasma; tasma = null; }
     if (alindi) D.getElementById('forComments')?.dispatchEvent(new Event('change', { bubbles: true })); /* tema kendi penceresini kapanmış saysın: yoksa sayfanın kaydırması kilitli kalıyor, #comment bağlantısıyla gelende pencere yeniden açılıyor */
     if (!fabYok) renk(fab); if (!cer.hidden) { cer.replaceChildren(); cer.hidden = true; liste.hidden = false; geri.hidden = true; eskiAlindi = false; /* az önce Google'ın kutusuna yazılan yorum açılınca görünsün */ } fab.hidden = fabYok; yerBul(); if (fabdan && !fab.hidden && (!root.activeElement || kap.contains(root.activeElement))) fab.focus({ preventScroll: true }); }
   const vv = W.visualViewport, sigdir = () => { if (!vv || !acik || vv.scale > 1.05) return; const k = Math.max(0, W.innerHeight - vv.height - vv.offsetTop); kap.style.setProperty('--pk', (k > 60 ? k : 0) + 'px'); kap.style.setProperty('--pv', vv.height + 'px'); boy(); };
   if (!ic) {
     let basilan = null; kap.addEventListener('pointerdown', (e) => { basilan = e.target; }, true); /* yazı seçerken fare dışarıda bırakılırsa tıklama pencereye gelir: içeride basılmışsa kapanmaz */
-    kap.addEventListener('close', kapandi); kap.addEventListener('click', (e) => { if (e.target === kap && basilan === kap && e.detail < 2) kapat(); /* çift tıklamayla açanın ikinci tıklaması kapatmasın */ }); vv?.addEventListener('resize', sigdir); vv?.addEventListener('scroll', sigdir);
+    kap.addEventListener('cancel', (e) => { if (e.target === kap && soV.isConnected) { e.preventDefault(); sonKapat(); } }); /* Esc ve telefonun Geri tuşu önce son yorumlardan döner */ kap.addEventListener('close', kapandi); kap.addEventListener('click', (e) => { if (e.target === kap && basilan === kap && e.detail < 2) kapat(); /* çift tıklamayla açanın ikinci tıklaması kapatmasın */ }); vv?.addEventListener('resize', sigdir); vv?.addEventListener('scroll', sigdir);
     let y0 = 0, dy = 0, t0 = 0, tutan = 0; const bas = (e) => { if (e.target.closest('button') || e.pointerType === 'mouse') return; tutan = e.pointerId; y0 = e.clientY; dy = 0; t0 = e.timeStamp; panel.style.transition = 'none'; e.currentTarget.setPointerCapture?.(tutan); };
     const cek = (e) => { if (e.pointerId !== tutan) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = dy ? `translateY(${dy}px)` : ''; }, birak = (e) => { if (e.pointerId !== tutan) return; tutan = 0; panel.style.transition = ''; panel.style.transform = ''; if (e.type === 'pointerup' && (dy > 90 || (dy > 30 && dy / Math.max(1, e.timeStamp - t0) > .5))) kapat(); }; /* hızlı itme de kapatır; telefonun yarıda kestiği hareket kapatmaz */
-    for (const el of [tut, ust]) { el.addEventListener('pointerdown', bas); el.addEventListener('pointermove', cek); el.addEventListener('pointerup', birak); el.addEventListener('pointercancel', birak); }
+    for (const el of [tut, ust, soUst]) { el.addEventListener('pointerdown', bas); el.addEventListener('pointermove', cek); el.addEventListener('pointerup', birak); el.addEventListener('pointercancel', birak); }
   }
   D.addEventListener('visibilitychange', () => { if (acik && !D.hidden) tazele(true); else clearTimeout(saat); });
   W.addEventListener('online', () => { kalaniYolla(); if (acik) tazele(true); });
@@ -444,9 +491,7 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
     kart = (hepsi, id, h1) => {
       const l = hepsi.filter((m) => !m.durum).reverse(), bekle = !l.length && (yukleniyor || eskiYolda || (!depo && !h1)), yeni = JSON.stringify([l.slice(0, N), l.length, h1, !!bekle, yazD.hidden = !(depo?.yazilir || yer(o).cer)]); if (yeni === iz) return; iz = yeni;
       say.textContent = l.length || ''; tum.hidden = l.length <= N && !l.some((m) => m.ust); yazS.textContent = l.length || bekle || h1 ? 'Yorum yaz' : 'İlk yorumu yaz';
-      son.replaceChildren(...(l.length ? l.slice(0, N).map((m) => h('button', { type: 'button', className: 'pu-msg cm pk-m', 'aria-label': `${m.ad}: ${m.metin.slice(0, 80)}. Yorumlarda aç`, click: () => ac(o, m.id) }, profil(m),
-        h('span', { className: 'pu-who' }, h('b', { textContent: m.ad }), m.sahip ? h('span', { className: 'pu-tag', textContent: 'Yazar' }) : benim.has(m.id) ? h('span', { className: 'pu-tag', textContent: 'Sen' }) : null, h('time', { 'data-z': String(m.z), textContent: once(m.z) })),
-        h('span', { className: 'pu-tx' }, id.get(m.ust) ? h('span', { className: 'pp-kim', textContent: '@' + id.get(m.ust).ad + ' ' }) : null, m.metin.replace(/\s+/g, ' ')))) : [bekle ? iskelet(2) : h1 ? h('p', { className: 'pk-bos' }, 'Yorumlar alınamadı. ', h('button', { type: 'button', className: 'pp-dev', textContent: 'Yeniden dene', click: () => tazele() })) : h('p', { className: 'pk-bos', textContent: 'Henüz yorum yok. Düşünceni ilk sen yaz.' })]));
+      son.replaceChildren(...(l.length ? l.slice(0, N).map((m) => ozet(m, id.get(m.ust)?.ad, () => ac(o, m.id))) : [bekle ? iskelet(2) : h1 ? h('p', { className: 'pk-bos' }, 'Yorumlar alınamadı. ', h('button', { type: 'button', className: 'pp-dev', textContent: 'Yeniden dene', click: () => tazele() })) : h('p', { className: 'pk-bos', textContent: 'Henüz yorum yok. Düşünceni ilk sen yaz.' })]));
     };
     ciz();
     /* yorumlar ancak kart ekrana yaklaşınca istenir: sayfanın açılışını yavaşlatmaz */
@@ -466,16 +511,17 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
   const plusTema = () => D.getElementById('forComments') || D.querySelector('.ntf-sohbet-link'); /* Plus UI teması: kendi #Sohbet düğmeleri var */
   const buSayfa = (e) => { const u = e.getAttribute('data-href') || e.getAttribute('href') || '#'; if (u[0] === '#') return true; try { const x = new URL(u, location.href), s = (p) => p.replace(/\/+$/, ''); return x.origin === location.origin && s(x.pathname) === s(location.pathname); } catch { return false; } };
   /* Başka sayfadaki yorumlar da burada açılır: ana sayfadaki yazı kartının yorum simgesi o yazınınkini, #Sohbet her yerde sohbet sayfasınınkini getirir */
-  const genel = ODALAR.find((o) => o.id === GENEL), odalar = new Map(), m1 = /[?&]m=1\b/.test(location.search) ? '?m=1' : '', genelKur = () => { if (genel && !genel.eski && !opt.oda && plusTema()) { genel.eski = true; genel.uzak = SOHBET + m1; } };
+  const BLOG = /^\/(\d{4}\/\d{2}|p)\/[^/]+\.html$/, genel = ODALAR.find((o) => o.id === GENEL), odalar = new Map(), m1 = /[?&]m=1\b/.test(location.search) ? '?m=1' : '', genelKur = () => { if (genel && !genel.eski && !opt.oda && plusTema()) { genel.eski = true; genel.uzak = SOHBET + m1; } };
+  const uzakOda = (y, no = '', bas = '') => { let o = odalar.get(y); if (!o) odalar.set(y, (o = { id: (location.host + y).slice(0, 160), ad: 'Yorumlar', sayfa: true, eski: BLOG.test(y) && blogda(), uzak: y + m1, yol: y, akis: '', bas: '' })); if (/^\d+$/.test(no)) o.akis ||= `/feeds/${no}/comments/default`; o.bas ||= bas; return o; };
   function yaziOdasi(t) {
     let u; try { u = new URL(t.getAttribute('data-href') || t.getAttribute('href') || '', location.href); } catch { return null; } const y = kisaYol(u.pathname);
-    if (opt.oda || u.origin !== location.origin || !/^#(comment|sohbet)/i.test(u.hash) || !/^\/(\d{4}\/\d{2}|p)\/[^/]+\.html$/.test(y)) return null; if (y === SOHBET) return genel; if (odalar.has(y)) return odalar.get(y);
+    if (opt.oda || u.origin !== location.origin || !/^#(comment|sohbet)/i.test(u.hash) || !BLOG.test(y)) return null; if (y === SOHBET) return genel;
     const k = t.closest('[data-id]'), no = k?.dataset.id || '', b = k?.querySelector('.aTtl [data-text],.aTtl[data-text]')?.getAttribute('data-text') || k?.querySelector('img[alt]')?.alt;
-    const o = { id: (location.host + y).slice(0, 160), ad: 'Yorumlar', sayfa: true, eski: true, uzak: y + m1, yol: y, akis: /^\d+$/.test(no) ? `/feeds/${no}/comments/default` : '', bas: temizMetin(b).replace(/\s+/g, ' ').slice(0, 120) }; odalar.set(y, o); return o;
+    return uzakOda(y, no, temizMetin(b).replace(/\s+/g, ' ').slice(0, 120));
   }
   /* window üzerinde: temanın kendi dinleyicisi (document) aynı tıklamada başka sayfaya götürüyor, ondan önce davranılır */
   W.addEventListener('click', (e) => {
-    if (!fab.hidden) yerSonra(); if (ic || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return; const t = e.target?.closest?.(HEP) || (plusTema() ? e.target?.closest?.(TEMA) : null); if (!t) return; genelKur();
+    if (!fab.hidden) yerSonra(); if (ic || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return; const t = e.target?.closest?.(HEP) || (plusTema() ? e.target?.closest?.(TEMA) : null); if (!t || eskideMi()) return; genelKur();
     const bizim = t.matches(HEP), o = t.matches('.ntf-sohbet-link,#siSlideSohbet,.cm-sidebar-trigger-btn') || t.dataset.plusAc === GENEL ? genel : bizim ? undefined : buSayfa(t) ? ODALAR[0] : yaziOdasi(t);
     if (!bizim && (!o || !acilir(o))) return; /* panelde gösterecek bir şey yoksa sitenin kendi düğmesi işini yapar */
     const m = D.getElementById('offNav'); if (m?.checked && !bizim) { m.checked = false; m.dispatchEvent(new Event('change', { bubbles: true })); } /* temanın yan menüsü açık kalmasın */
@@ -485,7 +531,7 @@ dialog.pp,dialog.pp::backdrop{transition:opacity .2s,display .2s allow-discrete,
   function hazirla() { /* iki kez çalışır: sayfaya yerleşince ve mesaj yerinin adresi öğrenilince */
     genelKur(); const kY = D.querySelector('[data-plus-yorum]'); if (kY && !kart && acilir(ODALAR[0])) kartKur(kY); if (depo) (W.requestIdleCallback || setTimeout)(sayilar);
     const kutucuk = D.getElementById('forComments');
-    if (kutucuk && !alindi && acilir(ODALAR[0])) { /* temanın kendi yorum penceresi yerine bu panel açılır */ alindi = true; const vardi = kutucuk.checked; kutucuk.checked = false; Object.defineProperty(kutucuk, 'checked', { configurable: true, get: () => acik, set: (v) => { v ? ac() : kapat(); } }); if (vardi) ac(); }
+    if (kutucuk && !alindi && acilir(ODALAR[0])) { /* temanın kendi yorum penceresi yerine bu panel açılır */ alindi = true; const vardi = kutucuk.checked; kutucuk.checked = false; devral(kutucuk); kutucuk.addEventListener('change', eskideMi); if (vardi) ac(); }
     fabYok = sustu || !depo?.yazilir || opt.dugme === 'hayir' || (opt.dugme !== 'evet' && !/^\d{1,3}$/.test(opt.dugme || '') && (!!D.getElementById('forComments') || !!D.querySelector(HEP))); /* Plus UI'ın ana sayfasında #Sohbet yalnız dönen şeritte, birkaç saniye görünüyor: orada düğme çıkar */ fab.hidden = fabYok || acik; if (!fab.hidden) { renk(fab); yerBul(); }
     if (capa && !acik && acilir(capa)) { const o = capa; capa = null; ac(o); }
   }

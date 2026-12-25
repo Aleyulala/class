@@ -40,6 +40,13 @@ test('Kod.gs: Blogger yorumuna yanıt saklanır; yazı kartlarındaki sayılar t
   /* iki dakika saklanır: her ziyarette tablo okunmaz */ const o = A.say.okuma; A.al({ is: 'sayi', site: S }); assert.equal(A.say.okuma, o); assert.deepEqual(apps().al({ is: 'sayi', site: S }).sayi, {}, 'tablo yokken boş, tablo oluşturmaz');
   for (let i = 0; i < 450; i++) satirKoy(A, S + '/2025/01/' + i + '.html', i, 'x'); A.cache.clear(); const s = A.al({ is: 'sayi', site: S }).sayi; assert.equal(Object.keys(s).length, 400); assert.equal(s['/2025/01/449.html'], 1);
 });
+test('Kod.gs: "Son yorumlar" bir sitenin bütün yazılarından ve Genel\'den gelir; başka site, gizli mesaj ve sır çıkmaz; az okur', () => {
+  const A = apps(), S = 'x.blogspot.com'; A.saatKur(1e12); const son = (site = S) => A.al({ is: 'son', site }).son; assert.deepEqual(son(), []); assert.equal(A.tablolar.size, 0, 'yalnız okuyan ziyaretçi tablo oluşturmaz'); A.cache.clear();
+  const a = yaz(A, { oda: S + '/2026/12/bir.html', metin: 'bir' }).mesaj; A.saatKur(1e12 + 1e3); yaz(A, { oda: S + '/2026/12/bir.html', metin: 'x'.repeat(1500), ust: a.id }); A.saatKur(1e12 + 2e3); yaz(A, { metin: 'genelden' }); yaz(A, { oda: 'y.blogspot.com/2026/12/bir.html', metin: 'başka site' }); yaz(A, { oda: S + '.kotu.com/a.html', metin: 'taklit' }); const g = yaz(A, { oda: S + '/p/x.html', metin: 'silinecek' }).mesaj; sil(A, g.id, { oda: S + '/p/x.html', kim: K1 });
+  A.cache.clear(); const l = son(); assert.deepEqual(l.map((m) => [m.oda, m.metin.length, m.ust]), [[S + '/2026/12/bir.html', 3, ''], [S + '/2026/12/bir.html', 300, a.id], ['genel', 8, '']]); assert.deepEqual(Object.keys(l[0]).sort(), ['ad', 'id', 'metin', 'no', 'oda', 'sahip', 'ust', 'z']); assert.ok(!JSON.stringify(l).includes(K1)); assert.equal(A.al({ is: 'son' }).hata, 'oda');
+  const o = A.say.okuma; son(); assert.equal(A.say.okuma, o, 'bir dakika saklanır');
+  for (let i = 0; i < 20000; i++) satirKoy(A, i % 100 ? 'başka' : S + '/2025/01/' + i + '.html', 1e12 + 1e4 + i, 'm' + i); A.cache.clear(); A.say.okuma = 0; const u = son(); assert.equal(u.length, 100); assert.equal(u.at(-1).metin, 'm19900'); assert.ok(A.say.okuma <= 9, A.say.okuma + ' okuma');
+});
 test('Kod.gs: mesajı yazan siler, başkası silemez; Gizle sütunu da gizler', () => {
   const A = apps(); A.saatKur(1e12); const a = yaz(A).mesaj, b = yaz(A, { metin: 'ikinci' }).mesaj;
   assert.equal(sil(A, a.id, { kim: K2 }).hata, 'izin'); assert.equal(sil(A, a.id).hata, 'izin'); assert.equal(sil(A, a.id, { kim: K2, sifre: '' }).hata, 'izin', 'şifre konmamışken boş şifre sahip sayılmaz'); sil(A, a.id, { kim: K1, oda: 'başka' }); assert.equal(liste(A).length, 2);
