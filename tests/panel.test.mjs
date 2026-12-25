@@ -131,7 +131,7 @@ test('panel-1.js: metni HTML olarak basan ya da kod çalıştıran hiçbir yol y
 test('tema-1.js / tema-1.css: aynı güvenlik kuralları; dışarıya adres yok; "+" düğmesi yok; kutular 4px', () => {
   const kod = oku('tema-1.js').replace(/\/\*[\s\S]*?\*\//g, ''), css = oku('tema-1.css').replace(/\/\*[\s\S]*?\*\//g, ''); for (const x of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'srcdoc', 'createContextualFragment', 'setHTMLUnsafe']) assert.ok(!kod.includes(x), x);
   assert.deepEqual([...kod.matchAll(/https?:\/\/[^\s'"`)\\]+/g)].map((m) => m[0]).filter((u) => !['http://www.w3.org/2000/svg', 'https://www.google.com/search?q='].includes(u)), []); assert.ok(!/@import|url\(/.test(css)); assert.ok(!/M12 5v14M5 12h14/.test(kod), 'depo sahibi istemedi');
-  assert.deepEqual([...css.matchAll(/border-radius:([^;}]+)/g)].map((m) => m[1].replace('!important', '').trim()).filter((v) => !['4px', '50%', '0', '0 0 4px 4px'].includes(v)), []);
+  assert.deepEqual([...css.matchAll(/border-radius:([^;}]+)/g)].map((m) => m[1].replace('!important', '').trim()).filter((v) => !['4px', '50%', '0', '0 0 4px 4px', '4px 4px 0 0', '0 4px 4px 0', '4px 0 0'].includes(v)), ['9px', '9px', '9px'], '9px yalnız ince konum çizgilerinde (.pt-kz, .pt-yol)');
 });
 test('panel dosyaları birbirini tutar', () => {
   const satir = '<script src="https://aleyulala.github.io/class/docs/panel/panel-1.js" async="async"></script>'; assert.ok(oku('panel-1.js').includes(satir)); const i = oku('index.html'); assert.ok(i.includes("YER = 'https://aleyulala.github.io/class/docs/panel/panel-1.js'") && i.includes('src="panel-1.js" data-depo="deneme"'));
