@@ -211,7 +211,7 @@ test('panel: yazının altında yalnız "Yorumlar" düğmesi durur, yorumlar bas
   } finally { await B.bitir(); }
 });
 
-test('panel: "Son yorumlar" bütün yazılardan gelir, aranır, dokununca o yoruma götürür; temanın kendi penceresi de açılabilir', T, async () => {
+test('panel: "Son yorumlar" bütün yazılardan gelir, dokununca o yoruma götürür; temanın kendi penceresi de açılabilir', T, async () => {
   const E = await ortam(), sv = (p) => k(p).locator('.pp-so'), satir = (p) => sv(p).locator('.pk-m').evaluateAll((l) => l.map((e) => [e.querySelector('.pu-who b').textContent, e.querySelector('.pu-tx').textContent, e.querySelector('.pp-nere').textContent])); try {
     const host = new URL(E.SITE).host, no = (i) => String(i).padStart(32, '0'), g = (oda, ad, metin, i, ust = '') => E.A.gonder({ is: 'yaz', oda, ad, metin, ust, no: no(i), kim: no(900 + i) }).mesaj, t0 = Date.now(); E.A.saatKur(t0 - 6e5);
     const a = g(host + '/2026/12/oteki.html', 'Işıl', 'hangi oyun bu <b>x</b>', 1); E.A.saatKur(t0 - 5e5); g('genel', 'Can', 'selam herkese', 2); E.A.saatKur(t0 - 4e5); g(host + '/2026/12/oteki.html', 'Ece', 'cevabı bende', 3, a.id); E.A.saatKur(t0 - 3e5);
@@ -220,8 +220,8 @@ test('panel: "Son yorumlar" bütün yazılardan gelir, aranır, dokununca o yoru
     const p = await E.ac('/2026/12/yazi.html'); await p.click('.cmBtn'); await k(p).getByText('eskiye yanıt').waitFor(); await tusla(p, 'yarım kalan'); await k(p).getByRole('button', { name: 'Son yorumlar' }).click(); await sv(p).getByText('selam herkese').waitFor(); await sv(p).getByText('blogdaki öteki').waitFor();
     assert.deepEqual(await satir(p), [['Ece', '@Işıl cevabı bende', 'Oteki'], ['Can', 'selam herkese', '#Sohbet'], ['Işıl', 'hangi oyun bu <b>x</b>', 'Oteki · 1 yanıt'], ['Ayşe', 'eski yorum ikinci satır', 'Bu yazı'], ['Ali', 'blogdaki öteki', 'Uzun bir yazi adi']]); assert.equal(await sv(p).locator('header small').innerText(), '5 yorum'); await p.waitForTimeout(300); /* açılış hareketi bitsin */
     assert.ok(await p.evaluate(() => { const q = (s) => plusPanel.kok.querySelector(s), s = q('.pp-so').getBoundingClientRect(), d = q('.pu-panel').getBoundingClientRect(); return s.left >= d.left && s.right <= d.right + 1 && s.bottom <= d.bottom + 1 && q('.pp-so').scrollWidth <= q('.pp-so').clientWidth && q('.pp-ara').getBoundingClientRect().height > 40; }), 'taşma yok'); assert.ok(await kutu(p).evaluate((e) => !!e.closest('[inert]')), 'alttaki sohbet klavyeyle gezilmez');
-    /* arama Türkçe harf ayırmaz, yazının adında da arar; konular: yalnız ilk mesajlar, son yanıta göre */
-    const ara = sv(p).getByLabel('Yorumlarda ara'); await ara.click(); await ara.pressSequentially('ISIL oyun'); assert.deepEqual((await satir(p)).map((x) => x[0]), ['Işıl']); await ara.fill('UZUN YAZI'); assert.deepEqual((await satir(p)).map((x) => x[0]), ['Ali']); await ara.fill('olmayan söz'); await sv(p).getByText('Bu sözle yorum bulunamadı.').waitFor(); await ara.fill('');
+    /* arama kutusu yok; konular: yalnız ilk mesajlar, son yanıta göre */
+    assert.equal(await sv(p).locator('input').count(), 0);
     await sv(p).getByRole('button', { name: 'Konular' }).click(); assert.deepEqual((await satir(p)).map((x) => x[0]), ['Işıl', 'Can', 'Ayşe', 'Ali']); await sv(p).getByRole('button', { name: 'Hepsi' }).click();
     /* geri: sohbet ve yarım yazı olduğu gibi */ await sv(p).getByRole('button', { name: 'Geri' }).click(); assert.equal(await kutu(p).inputValue(), 'yarım kalan'); assert.equal(await sv(p).isVisible(), false); assert.ok(await kutu(p).evaluate((e) => !e.closest('[inert]')));
     /* Esc önce geri döner, ikincisi kapatır */ await k(p).getByRole('button', { name: 'Son yorumlar' }).click(); await sv(p).getByText('selam herkese').waitFor(); await p.keyboard.press('Escape'); await p.waitForTimeout(200); assert.deepEqual([await acik(p), await sv(p).isVisible()], [true, false]);
