@@ -3303,9 +3303,9 @@ body.gen .chBody .msgs:not(.inTopic){padding:14px 16px 20px}body.gen .chBody .ms
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){:root body.gen #cols{padding:0}}
 /* dik telefonda alt menü yerine üst çubuk ve liste */
 @media (max-width:900px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){body.gen #mobM{display:none}}
-/* yan çevrilince liste, yeni sohbet ve öteki yerler sol menüdedir: üst çubukta yinelenmez; liste menünün yanında açılır */
+/* yan çevrilince liste ve öteki yerler sol menüdedir: üst çubukta yinelenmez; yeni sohbet üst çubukta kalır (menüde "+" yok); liste menünün yanında açılır */
 @media (pointer:coarse) and (max-height:500px) and (min-width:560px){
- #genTop #genList,#genTop #genNew,#genSide .gsFoot{display:none}
+ #genTop #genList,#genSide .gsFoot{display:none}
  #genTop{--pu-l:8px}#genTop .pu-grp .pu-ib{border-radius:4px}
  html.kbOpen body.gen #genTop{display:none}
  :root body.gen #panelChat>#composer,:root body.gen #panelChat.inTopic>#composer{width:calc(100% - 28px);margin:2px auto calc(8px + env(safe-area-inset-bottom,0px))}
