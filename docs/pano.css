@@ -773,4 +773,12 @@ html.kbOpen #textBody{height:120px!important;min-height:0!important}
 .railOpen .pnSay[data-uz="3"] b{font-size:38px!important;line-height:32px!important}
 .railOpen .pnSay[data-uz="4"] b{font-size:27px!important;line-height:26px!important}}
 :is(.vtrTool,.vtrNav):is(:hover,:focus-visible){border-color:var(--ac)!important}
+.ccStep .ccOpt.rec:not(.on){background:color-mix(in srgb,var(--ac) 20%,var(--pn-1))!important}
+.ccStep .ccOpt.rec:not(.on,:hover,:focus-visible){border-color:var(--bl)!important}
+.ccStep .ccOpt.rec:not(.on) .ccRec{background:var(--ac)!important;color:var(--acfg)!important}
+.qOpt:is(.ok,.bad){border-color:var(--bl)!important}
+.qOpt.ok{background:color-mix(in srgb,var(--ok) 34%,var(--pn-1))!important}
+.qOpt.bad{background:color-mix(in srgb,var(--er) 34%,var(--pn-1))!important}
+:is(.sciNotes,.sciBadge,.ccFlash .flStage){border-color:var(--bl)!important}
+:is(.msMore,#composer .sciChip):not(:hover,:focus-visible){border-color:var(--bl)!important}
 }

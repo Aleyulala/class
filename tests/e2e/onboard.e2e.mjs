@@ -22,6 +22,8 @@ test('İlk açılış sohbette: tek kart, cevap yazıyla', { skip: !pw && 'playw
     const txt = await T.chat(); assert.match(txt, /Merhaba, ben Class/); assert.match(txt, /çerez politikası/, 'gizlilik / çerez notu sohbette');
     assert.equal(await page.textContent('#genName b'), 'Merhaba, ben Class.', 'üstteki ad kısa ve yıldızsız');
     assert.deepEqual(await T.opts('.ccOnb'), ['İndir ve başla', 'Başka model seç', 'Bilgisayarımdaki Ollama / LM Studio', 'Şimdi değil']);
+    const kenar = await page.evaluate(() => { document.activeElement?.blur(); return [...document.querySelectorAll('.ccOnb .ccOpt:not(:hover)')].map((e) => { const c = getComputedStyle(e); return { onerilen: e.classList.contains('rec'), gorunur: !/^(transparent|rgba\(.*, 0\)|color\(.*\/ 0\))$/.test(c.borderTopColor), zemin: c.backgroundColor }; }); });
+    assert.ok(kenar.length === 4 && kenar.every((x) => !x.gorunur), 'kart seçeneklerinde duran kenar çizgisi yok: ' + JSON.stringify(kenar)); assert.ok(kenar[0].onerilen && kenar[0].zemin !== kenar[1].zemin, 'önerilen seçenek dolgusuyla ayrılır');
     await T.shot('onb-1-karsilama');
 
     await installable(page); await page.waitForTimeout(300);
