@@ -20,6 +20,9 @@ Depo sahibi: "tüm kareler dikdörtgenler … her neye tasarım yapıyorsan bunu
 - Yuvarlak kalanlar: kişi resimleri, nokta ve çizgi göstergeleri, aç/kapa anahtarları, oynat düğmesi, ilerleme halkası.
 - Blog yazısının altında yorumlar kendiliğinden görünmez; yalnız "Yorumlar" düğmesi durur.
 - Telefon yan çevrilince soldaki menüde "+" düğmesi olmaz (kullanıcının kararı, 2026-12-25).
+- Kaydırıcıların altında çizgi ya da nokta dizisi olmaz; gerekiyorsa yalnız "1 / 10" yazısı (kullanıcının kararı, 2026-12-25).
+- Bütün Plus UI siteleri (iki blog, Class, sonra Saved ve Google Script sayfaları) aynı stildedir: renk, yazı, köşe, çubuk, düğme, pencere, hareket. Ana sayfanın düzeni ve kartları siteden siteye farklıdır (kullanıcının kararı, 2026-12-25).
+- Blogda "RSS ile takip et" yok (kullanıcının kararı, 2026-12-25).
 
 ## PR'lar yalnızca bu depoya: Aleyulala/class
 
