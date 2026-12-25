@@ -11,6 +11,16 @@ Depo sahibi PR yerine doğrudan `main` dalına gönderilmesini istedi.
 - Gönderim yalnızca `origin` = `Aleyulala/class` deposuna yapılır.
 - Kullanıcı PR isterse aşağıdaki kural geçerlidir.
 
+## Tasarım kuralı: bütün kutular etiket kutusu gibi (kullanıcının kararı, 2026-12-25)
+
+Depo sahibi: "tüm kareler dikdörtgenler … her neye tasarım yapıyorsan bunu asla unutma". Panel, Blogger teması, Class ve sonraki her tasarım için geçerlidir.
+
+- Kare ve dikdörtgen olan her şey (düğme, kart, pencere, yazı kutusu, sekme, çip, resim) sitedeki etiket kutularıyla aynıdır:
+  köşe **4px**, zemin düz dolgu, görünür kenar çizgisi yok (1px saydam; üzerine gelince ya da odakta vurgu rengi).
+- Yuvarlak kalanlar: kişi resimleri, nokta ve çizgi göstergeleri, aç/kapa anahtarları, oynat düğmesi, ilerleme halkası.
+- Blog yazısının altında yorumlar kendiliğinden görünmez; yalnız "Yorumlar" düğmesi durur.
+- Telefon yan çevrilince soldaki menüde "+" düğmesi olmaz (kullanıcının kararı, 2026-12-25).
+
 ## PR'lar yalnızca bu depoya: Aleyulala/class
 
 Bu depo GitHub'da `DDYapayZeka/SansursuzLokalAIStudyosu-V2` deposunun kopyasıdır (fork).
