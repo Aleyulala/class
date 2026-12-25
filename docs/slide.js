@@ -28,7 +28,7 @@ const DESC = {
   convert: 'Görsel, PDF, ses, video dönüştür',
   web: 'Web araması, adresten kaynak ekle',
   models: 'Google Edge Gallery GGUF modelleri',
-  system: 'Güncelleme, temizlik, anahtarlar',
+  system: 'Güncelleme, temizlik, donanım',
 };
 /* Stüdyo listesi (Görsel, Ses, Yazıya dök…): alttan açılan sayfada gösterilir */
 let TL = null;

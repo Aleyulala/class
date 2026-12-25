@@ -78,20 +78,20 @@ export function personalIntent(t) {
   return null;
 }
 
-/** Geçiş listesi (gerçek durumdan). st: { counts:{notebooks,sources,notes,outputs}, keyProviders:[ad], models:[{name,bytes}], shortcuts, agents } */
+/** Geçiş listesi (gerçek durumdan). st: { counts:{notebooks,sources,notes,outputs}, keyProviders:[anahtarı kayıtlı sunucunun adı], models:[{name,bytes}], shortcuts, agents } */
 export function migrateSteps(st = {}) {
   const c = st.counts || {};
   const recs = (c.notebooks || 0) + (c.sources || 0) + (c.notes || 0) + (c.outputs || 0);
   const steps = [
     { id: 'backup', title: 'Yedeği indir', text: `Yedek dosyası (.json) ${c.notebooks || 0} defter, ${c.sources || 0} kaynak, ${c.notes || 0} not, ${c.outputs || 0} çıktı ve sohbetlerin yazılarını taşır (sohbetteki görsel, ses ve video dosyaları yedeğe girmez); mini ajanlar, kısayollar ve ayarlar (tema, motor, bellek profili, rozet, titreşim) da içindedir.`, empty: !recs },
-    { id: 'keys', title: 'API anahtarları', text: st.keyProviders?.length ? `Güvenlik için anahtarlar yedeğe girmez. Yeni cihazda yeniden gir: ${st.keyProviders.join(', ')}.` : 'Kayıtlı API anahtarı yok; taşınacak bir şey yok.' },
+    ...(st.keyProviders?.length ? [{ id: 'keys', title: 'Sunucu anahtarı', text: `Güvenlik için yedeğe girmez. Yeni cihazda “sunucu anahtarı kaydet” yazıp yeniden gir: ${st.keyProviders.join(', ')}.` }] : []),
     { id: 'models', title: 'İndirilen modeller', text: st.models?.length ? `Modeller yedeğe girmez (çok büyükler). Yeni cihazda ilk kullanımda yeniden iner: ${st.models.map((x) => x.name).join(', ')}.` : 'Bu cihazda indirilmiş model yok.' },
     { id: 'restore', title: 'Yeni cihazda', text: 'Class’ı aç → Ayarlar → Veri ve yedek → “Yedeği yükle” ile bu dosyayı seç. Yükleyince defterlerin ve ayarların gelir.' },
     { id: 'old', title: 'Eski cihaz', text: 'Yeni cihazda her şeyi gördükten sonra istersen eski cihazda Ayarlar → Veri ve yedek’ten verileri silebilirsin. Class bunu kendiliğinden yapmaz.' },
   ];
   return steps;
 }
-/** Yedeğe girecek ayarlar: gizli bilgiler (API anahtarları, anahtar havuzu) çıkarılır */
+/** Yedeğe girecek ayarlar: gizli bilgiler (anahtarlar) çıkarılır */
 export function safeSettings(cfg = {}) {
   const o = JSON.parse(JSON.stringify(cfg || {}));
   /* her derinlikte: adı anahtar / token / parola gibi olan alanlar ve "sk-…", "AIza…", "gsk_…" biçimli değerler atılır */

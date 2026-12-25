@@ -260,13 +260,17 @@ test('rozet görünümü ve titreşim desenleri', () => {
   assert.equal(vibeId('Kalp atışı'), 'heart'); assert.equal(vibeId('sessiz'), 'off'); assert.equal(vibeId('zzz'), '');
   assert.deepEqual(VIBES.off.pattern, []); assert.ok(VIBES.heart.pattern.length > 3);
 });
-test('geçiş listesi gerçek durumdan; ayarlar yedeğe anahtarsız girer', () => {
-  const st = migrateSteps({ counts: { notebooks: 2, sources: 5, notes: 3, outputs: 1 }, keyProviders: ['Gemini', 'Groq'], models: [{ name: 'NLLB-200' }] });
+test('geçiş listesi gerçek durumdan; anahtar adımı yalnız kayıtlı sunucu anahtarı varken; ayarlar yedeğe anahtarsız girer', () => {
+  const st = migrateSteps({ counts: { notebooks: 2, sources: 5, notes: 3, outputs: 1 }, keyProviders: ['LM Studio'], models: [{ name: 'NLLB-200' }] });
   assert.deepEqual(st.map((x) => x.id), ['backup', 'keys', 'models', 'restore', 'old']);
-  assert.match(st[0].text, /2 defter, 5 kaynak/); assert.match(st[1].text, /Gemini, Groq/); assert.match(st[2].text, /NLLB-200/);
-  assert.match(migrateSteps({})[1].text, /anahtarı yok/);
+  assert.match(st[0].text, /2 defter, 5 kaynak/); assert.match(st[1].text, /yedeğe girmez/); assert.match(st[1].text, /“sunucu anahtarı kaydet”/); assert.match(st[1].text, /LM Studio/); assert.match(st[2].text, /NLLB-200/);
+  assert.deepEqual(migrateSteps({}).map((x) => x.id), ['backup', 'models', 'restore', 'old'], 'kayıtlı anahtar yoksa anahtardan söz edilmez');
   const safe = safeSettings({ theme: 'dark', apiKeys: { gemini: 'AIzaTEST' }, keyPool: { g: ['x'] }, api: { base: 'b', key: 'k', model: 'm' }, hfToken: 'hf_x', mem: { profile: '6' } });
   assert.deepEqual(safe, { theme: 'dark', api: { base: 'b', model: 'm' }, mem: { profile: '6' } });
   const deep = safeSettings({ router: { combos: [{ name: 'c', targets: [{ provider: 'groq', apiKey: 'gsk_x' }] }], extra: ['AIzaABC', 'ok'] }, omniBase: 'http://localhost:20128', note: 'sk-live-123' });
   assert.deepEqual(deep, { router: { combos: [{ name: 'c', targets: [{ provider: 'groq' }] }], extra: ['ok'] }, omniBase: 'http://localhost:20128' });
+  /* sunucunun kısa, öneki tanınmayan anahtarı da alan adından yakalanır; kalan ayar bozulmaz, verilen nesneye dokunulmaz */
+  const own = { engine: 'openai', api: { base: 'http://192.168.1.5:1234/v1', key: 'ev-7', model: 'qwen3', provider: 'lmstudio' }, media: { stt: 'whisper-1' } };
+  assert.deepEqual(safeSettings(own), { engine: 'openai', api: { base: 'http://192.168.1.5:1234/v1', model: 'qwen3', provider: 'lmstudio' }, media: { stt: 'whisper-1' } }); assert.equal(own.api.key, 'ev-7');
+  assert.doesNotMatch(JSON.stringify(safeSettings({ a: [{ b: { parola: 'x1', authHeader: 'x2', deep: ['hf_x3', 'Bearer x4', 'xai-x5', { clientSecret: 'x6' }] } }] })), /x[1-6]/);
 });

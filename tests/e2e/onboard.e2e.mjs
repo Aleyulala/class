@@ -1,178 +1,103 @@
-/* İlk açılış soruları sohbette: pencere (çerez / kurulum sihirbazı / kur alt sayfası) açılmaz; Class soruları sohbet
-   mesajı olarak sorar, cevap yazılarak verilir. Model seçme kartı ve sağlayıcı kartı da yazıyla (numara / ad) çalışır.
-   Hugging Face taklit edilir (ağa çıkılmaz); model bellekte üretilen küçücük test modelidir (tinygguf.mjs).
+/* İlk açılış sohbette: pencere (çerez / kurulum sihirbazı / kur alt sayfası) açılmaz; karşılamanın altında tek kart durur: "cihazına uygun model — indireyim mi?".
+   Cevap yazılarak ya da dokunarak verilir; onay verilmeden hiçbir model inmez; kart beklerken komutlar çalışır, yenileyince aynı kart gelir.
+   Model listesi ve "uygulama olarak kur" kartı da yazıyla çalışır. Hugging Face, Ollama ve Class sunucusu taklittir (yerel-lib.mjs); model küçücük test modelidir.
    Çalıştırma:  node --test tests/e2e/onboard.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/onboard.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pw, serve } from './helpers.mjs';
-import { tinyGguf } from './tinygguf.mjs';
+import { phone, fresh, mockHf, mockSrv, openRoom, talk, json, OLLAMA } from './yerel-lib.mjs';
 
-const SHOTS = process.env.E2E_SHOTS || '';
-const phone = process.env.E2E_DEVICE === 'phone';
+const ls = (page, k) => page.evaluate((x) => localStorage.getItem(x), k), noWindow = (page) => page.locator('dialog[open], .sheetWrap').count();
+/* tarayıcı "bu site uygulama olarak kurulabilir" der */
+const installable = (page) => page.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.__prompted = (window.__prompted || 0) + 1; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); });
 
-/* Açılış anahtarları önceden YAZILMAZ (appContext'ten farkı bu); yalnız istenirse "kurma" kararı yazılır. */
-async function freshContext(browser, { declined = false } = {}) {
-  const ctx = await browser.newContext({ ...(phone ? pw.devices['Pixel 7'] : { viewport: { width: 1366, height: 860 } }), permissions: ['clipboard-read', 'clipboard-write'] });
-  if (declined) await ctx.addInitScript(() => { if (!localStorage.getItem('defter-install-no')) localStorage.setItem('defter-install-no', String(Date.now())); });
-  await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
-  return ctx;
-}
-async function mockHf(ctx) {
-  const TINY = tinyGguf();
-  await ctx.route(/(huggingface\.co|hf\.co)\//, (r) => {
-    const u = new URL(r.request().url()); const H = { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*', 'accept-ranges': 'bytes', etag: '"tiny1"' };
-    if (u.pathname.includes('/raw/')) return r.fulfill({ status: 200, headers: { ...H, 'content-type': 'text/plain' }, body: 'version https://git-lfs.github.com/spec/v1\nsize ' + TINY.length + '\n' });
-    if (!u.pathname.endsWith('.gguf')) return r.fulfill({ status: 404, headers: H, body: '' });
-    if (r.request().method() === 'HEAD') return r.fulfill({ status: 200, headers: { ...H, 'content-type': 'application/octet-stream', 'content-length': String(TINY.length) }, body: '' });
-    const m = /bytes=(\d+)-(\d*)/.exec(r.request().headers().range || '');
-    const a = m ? +m[1] : 0, b = m && m[2] ? +m[2] : TINY.length - 1; const part = TINY.subarray(a, b + 1);
-    return r.fulfill({ status: m ? 206 : 200, headers: { ...H, 'content-type': 'application/octet-stream', 'content-length': String(part.length), ...(m ? { 'content-range': `bytes ${a}-${b}/${TINY.length}` } : {}) }, body: part });
-  });
-}
-function watch(page) {
-  const errs = [];
-  page.on('pageerror', (e) => errs.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|\/api\//.test(m.text())) errs.push(m.text().slice(0, 200)); });
-  return errs;
-}
-/* Sohbet kutusuna yazıp gönderir */
-async function say(page, text) { await page.fill('#q', text); await page.press('#q', 'Enter'); }
-const onbTitle = (page) => page.locator('#msgs .ccOnb .ccTitle').last().innerText().catch(() => '');
-const waitTitle = (page, re) => page.waitForFunction((src) => { const t = [...document.querySelectorAll('#msgs .ccOnb .ccTitle')].at(-1)?.textContent || ''; return new RegExp(src).test(t); }, re.source, { timeout: 15000 });
-const lastText = (page) => page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1)?.innerText || '');
-const chatText = (page) => page.evaluate(() => document.getElementById('msgs')?.innerText || '');
-const shot = async (page, name) => { if (SHOTS) { await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}/${name}-${phone ? 'telefon' : 'pc'}.png` }); } };
-
-test('İlk açılış soruları sohbette, cevaplar yazıyla', { skip: !pw && 'playwright yok', timeout: 240000 }, async (t) => {
-  const srv = await serve(); t.after(() => srv.close());
-  const base = `http://127.0.0.1:${srv.address().port}`;
+test('İlk açılış sohbette: tek kart, cevap yazıyla', { skip: !pw && 'playwright yok', timeout: 300000 }, async (t) => {
+  const srv = await serve(); t.after(() => srv.close()); const url = `http://127.0.0.1:${srv.address().port}/index.html?nocoi`;
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
+  const first = async (ctx) => { const T = talk(await ctx.newPage()); await T.page.goto(url); await T.title('.ccOnb', /^Sana uygun model$/, 20000); await T.has(/(İndireyim|Başlatayım) mi\?|Başlatayım mı\?/); return T; };
 
-  await t.test('yazıyla: koyu → büyük → (kur) → bu cihazda + model adı; pencere açılmaz', async () => {
-    const ctx = await freshContext(browser); await mockHf(ctx);
-    const page = await ctx.newPage(); const errs = watch(page);
-    await page.goto(`${base}/index.html?nocoi`);
-    await page.waitForSelector('#msgs .ccOnb', { timeout: 20000 });
-    await page.waitForTimeout(600);
-    assert.equal(await page.locator('dialog[open]').count(), 0, 'çerez / kurulum penceresi açılmaz');
-    assert.equal(await page.locator('.sheetWrap').count(), 0, 'kur alt sayfası açılmaz');
-    const txt = await chatText(page);
-    assert.match(txt, /Merhaba, ben Class/);
-    assert.match(txt, /çerez politikası/, 'gizlilik / çerez notu sohbette');
-    assert.match(await onbTitle(page), /^1\/\d · Görünüm/);
-    await shot(page, 'onb-1-karsilama');
+  await t.test('karşılama ve tek kart; beklerken komutlar çalışır; adı yazılan model iner ve açılır; yenileyince sorulmaz', async () => {
+    const ctx = await fresh(browser, { install: true }), hf = await mockHf(ctx, { slow: 200 }), T = await first(ctx), { page } = T; await page.waitForTimeout(600);
+    assert.equal(await noWindow(page), 0, 'çerez / kurulum penceresi ve kur alt sayfası açılmaz');
+    const txt = await T.chat(); assert.match(txt, /Merhaba, ben Class/); assert.match(txt, /çerez politikası/, 'gizlilik / çerez notu sohbette');
+    assert.deepEqual(await T.opts('.ccOnb'), ['İndir ve başla', 'Başka model seç', 'Bilgisayarımdaki Ollama / LM Studio', 'Şimdi değil']);
+    await T.shot('onb-1-karsilama');
 
-    /* Tarayıcı "kurulabilir" derse (taklit olay) soru sorulara eklenir; "kur" yazınca tarayıcının kur penceresi istenir */
-    await page.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.__prompted = (window.__prompted || 0) + 1; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); });
-    await page.waitForTimeout(300);
-    assert.equal(await page.locator('.sheetWrap').count(), 0, 'kurulabilir olunca da alt sayfa değil, sohbette sorulur');
+    await installable(page); await page.waitForTimeout(300);
+    assert.equal(await noWindow(page), 0, 'kurulabilir olunca da alt sayfa açılmaz'); assert.equal(await T.count('.ccOnb'), 1, 'soru beklerken ikinci soru çıkmaz');
 
-    await say(page, 'koyu olsun');
+    await T.say('koyu temaya geç');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark' && localStorage.getItem('defter-theme') === 'dark');
-    await waitTitle(page, /^2\/4 · Yazı boyutu/);
-    assert.match(await chatText(page), /koyu olsun[\s\S]*Görünüm:\s*Koyu ✓/, 'önce yazılan cevap, sonra sonucu');
+    await T.say('çerez politikası'); await T.has(/Çerez politikası:/);
+    assert.equal(await T.count('.ccOnb'), 1, 'soru beklemeye devam eder'); assert.equal(hf.hits, 0, 'onaysız indirme yok');
 
-    await say(page, 'çerez politikası');
-    await page.waitForFunction(() => /Çerez politikası:/.test(document.getElementById('msgs').innerText));
-    assert.match(await onbTitle(page), /^2\/4 · Yazı boyutu/, 'soru beklemeye devam eder');
+    await T.say('gemma 270m'); await T.title('.ccOnb', /270M hazırlanıyor/); await T.shot('onb-2-iniyor');
+    await page.waitForFunction(() => window.defterApp.engine.kind === 'wllama', null, { timeout: 60000 }); await T.has(/Hazırsın\./);
+    assert.match(await page.evaluate(() => window.defterApp.engine.label), /Gemma 3 270M IT/); assert.ok(hf.hits > 0);
+    assert.equal(await T.count('.ccOnb'), 0, 'kart sonuç mesajına döndü'); await T.has(/Model: Gemma 3 270M IT ✓/);
+    assert.ok(await ls(page, 'class-setup-done'), 'kurulum bitti olarak işaretlendi'); assert.equal(await ls(page, 'class-setup-step'), null);
 
-    await say(page, 'büyük');
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('class-zoom') || '0') === 1.1);
-    await waitTitle(page, /^3\/4 · Uygulama/);
-    await say(page, 'kur');
-    await page.waitForFunction(() => window.__prompted === 1);
-    await waitTitle(page, /^4\/4 · Yapay zekâ/);
-    await shot(page, 'onb-2-motor');
-
-    await say(page, 'bu cihazda gemma 270m');
-    await page.waitForSelector('#msgs .ccPick .msCard');
-    assert.equal(await page.locator('#msgs .ccOnb').count(), 0, 'soru kartları kapandı (cevapları sohbette kaldı)');
-    assert.ok(await page.evaluate(() => !!localStorage.getItem('class-setup-done')), 'kurulum bitti olarak işaretlendi');
-    await page.waitForFunction(() => window.defterApp.engine.kind === 'wllama', null, { timeout: 60000 });
-    assert.match(await page.evaluate(() => window.defterApp.engine.label), /Gemma 3 270M IT/);
-    assert.match(await chatText(page), /Gemma 3 270M IT\*{0,2} seçildi/);
-    assert.ok(await page.locator('#msgs .ccPick .msNo').count() > 0, 'model kartlarında numara var');
-    assert.equal(await page.locator('#msgs .ccPick .msHint').count(), 1, 'kartta "numarasını ya da adını yaz" notu');
-    await shot(page, 'onb-3-model');
-
-    await page.reload(); await page.waitForFunction(() => window.defterApp?.engine);
-    await page.waitForTimeout(1200);
-    assert.equal(await page.locator('#msgs .ccOnb').count(), 0, 'yenileyince sorular tekrar sorulmaz');
-    assert.equal(await page.locator('dialog[open]').count(), 0);
-    assert.deepEqual(errs, []);
-    await ctx.close();
+    await page.reload(); await page.waitForFunction(() => window.defterApp?.engine); await page.waitForTimeout(1200);
+    assert.equal(await T.count('.ccOnb'), 0, 'yenileyince soru tekrar sorulmaz'); assert.equal(await noWindow(page), 0);
+    assert.deepEqual(T.errs, []); await ctx.close();
   });
 
-  await t.test('atla, numara, yarıda yenileme, “çevrimiçi gemini” → anahtar kartı; sağlayıcı ve model kartı yazıyla', async () => {
-    const ctx = await freshContext(browser, { declined: true });
-    const page = await ctx.newPage(); const errs = watch(page);
-    await page.goto(`${base}/index.html?nocoi`);
-    await page.waitForSelector('#msgs .ccOnb', { timeout: 20000 });
-    assert.match(await onbTitle(page), /^1\/3 · Görünüm/, '“kurma” kararı 7 gün geçerli: kurulum sorusu yok');
-    await say(page, 'atla');
-    await waitTitle(page, /^2\/3 · Yazı boyutu/);
-    assert.match(await chatText(page), /Görünüm:\s*atlandı/);
-    await say(page, '2');
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('class-zoom') || '0') === 1);
-    await waitTitle(page, /^3\/3 · Yapay zekâ/);
-
-    await page.reload();
-    await page.waitForSelector('#msgs .ccOnb', { timeout: 20000 });
-    assert.match(await onbTitle(page), /^3\/3 · Yapay zekâ/, 'yenileyince kaldığı sorudan sürer');
-
-    await say(page, 'merhaba nasılsın');
-    await page.waitForTimeout(500);
-    assert.match(await onbTitle(page), /^3\/3/, 'anlaşılmayan yazı soruyu kapatmaz');
-
-    await say(page, 'çevrimiçi gemini');
-    await page.waitForSelector('#msgs .ccKey', { timeout: 10000 });
-    assert.match(await page.locator('#msgs .ccKey').last().innerText(), /Gemini/);
-    assert.ok(await page.evaluate(() => !!localStorage.getItem('class-setup-done')));
-
-    /* sağlayıcı kartı: numara (4 = Groq) */
-    await page.evaluate(() => window.defterApp.pickProvider());
-    await page.waitForSelector('#msgs .ccProv .ccNo');
-    await shot(page, 'onb-4-saglayici');
-    await say(page, '4');
-    await page.waitForFunction(() => /Groq/.test([...document.querySelectorAll('#msgs .ccKey')].at(-1)?.innerText || ''));
-
-    /* model kartı: kategori, taraf, sıra dışı numara, kapat */
-    await page.evaluate(() => window.defterModels.open('chat', { side: 'local', task: 'Sohbet' }));
-    await page.waitForSelector('#msgs .ccPick .msCard');
-    const n = await page.locator('#msgs .ccPick .msCard').count();
-    await say(page, '99');
-    await page.waitForFunction((k) => new RegExp(`Listede ${k} model var`).test([...document.querySelectorAll('#msgs > .msg')].at(-1)?.innerText || ''), n);
-    await say(page, 'yapay zekâ');
-    await page.waitForFunction(() => /Yapay zekâ \(çevrimiçi\)/.test([...document.querySelectorAll('#msgs > .msg')].at(-1)?.innerText || ''));
-    assert.equal(await page.locator('#msgs .ccPick .msSideB.on').innerText(), 'Yapay zekâ');
-    await say(page, 'görsel');
-    await page.waitForFunction(() => /Görsel modelleri/.test([...document.querySelectorAll('#msgs > .msg')].at(-1)?.innerText || ''));
-    assert.match(await lastText(page), /Gemini ile görsel/);
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1).querySelectorAll('ol > li').length), 2, 'numaralı liste');
-    await say(page, 'kapat');
-    await page.waitForFunction(() => !document.querySelector('#msgs .ccPick'));
-    assert.match(await lastText(page), /Model seçimi kapatıldı/);
-    assert.equal(await page.locator('dialog[open]').count(), 0);
-    assert.deepEqual(errs, []);
-    await ctx.close();
+  await t.test('yarıda yenileyince aynı kart gelir; anlaşılmayan yazı kapatmaz; “şimdi değil” bitirir, sonraki soru model listesini açar', async () => {
+    const ctx = await fresh(browser), hf = await mockHf(ctx), T = await first(ctx), { page } = T;
+    await page.reload(); await T.title('.ccOnb', /^Sana uygun model$/, 20000); await T.has(/İndireyim mi\?/);
+    assert.equal((await T.chat()).split('Merhaba, ben Class').length - 1, 1, 'karşılama yinelenmez'); assert.equal(await T.count('.ccOnb'), 1);
+    await T.say('merhaba nasılsın'); await page.waitForTimeout(500);
+    assert.equal(await T.count('.ccOnb'), 1, 'anlaşılmayan yazı soruyu kapatmaz'); assert.equal(await page.inputValue('#q'), 'merhaba nasılsın', 'yazdığı kaybolmaz');
+    await T.say('şimdi değil'); await T.has(/Hazırsın\.[\s\S]*Model seçmedin/); assert.equal(await T.count('.ccOnb'), 0); assert.ok(await ls(page, 'class-setup-done'));
+    await T.say('merhaba nasılsın'); await page.waitForSelector('#msgs .ccPick .msCard'); assert.equal(hf.hits, 0, 'hiçbir şey inmedi');
+    assert.equal(await page.locator('dialog[open]').count(), 0); assert.deepEqual(T.errs, []); await ctx.close();
   });
 
-  await t.test('kurulum bitmişken tarayıcı “kurulabilir” derse soru sohbette tek kart; “şimdi değil” 7 gün sormaz', async () => {
-    const ctx = await freshContext(browser);
-    await ctx.addInitScript(() => { localStorage.setItem('class-setup-done', '"25"'); });
-    const page = await ctx.newPage(); const errs = watch(page);
-    await page.goto(`${base}/index.html?nocoi`); await page.waitForFunction(() => window.defterApp?.createNb);
-    await page.evaluate(() => window.defterApp.createNb({ title: 'Kur testi', quiet: true })); await page.waitForTimeout(400);
-    if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
-    await page.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.__prompted = 1; }; e.userChoice = Promise.resolve({ outcome: 'dismissed' }); window.dispatchEvent(e); });
-    await page.waitForSelector('#msgs .ccOnb', { timeout: 6000 });
-    assert.match(await onbTitle(page), /^Uygulama$/, 'tek soruluk kart (sıra numarası yok)');
-    assert.equal(await page.locator('.sheetWrap').count(), 0);
-    await say(page, 'şimdi değil');
-    await page.waitForFunction(() => !document.querySelector('#msgs .ccOnb'));
-    assert.ok(await page.evaluate(() => Date.now() - JSON.parse(localStorage.getItem('defter-install-no')) < 60000));
-    assert.equal(await page.evaluate(() => window.__prompted || 0), 0, 'tarayıcının kur penceresi istenmedi');
-    assert.deepEqual(errs, []);
-    await ctx.close();
+  await t.test('bilgisayardaki Ollama: kapalıysa nedeni yazar ve geri dönülür; açıksa modelini seçtirir', async () => {
+    const ctx = await fresh(browser), hf = await mockHf(ctx), oll = await mockSrv(ctx, OLLAMA, { down: true }), T = await first(ctx), { page } = T;
+    await T.say('ollama'); await T.title('.ccOnb', /Ollama’ya bağlanılamadı/); await T.shot('onb-3-ollama-kapali');
+    await T.say('geri'); await T.title('.ccOnb', /^Sana uygun model$/); oll.down = false;
+    await page.locator('#msgs .ccOnb .ccOpt', { hasText: 'Bilgisayarımdaki Ollama / LM Studio' }).click(); await T.title('.ccOnb', /^Bilgisayarındaki sunucu$/);
+    assert.deepEqual(await T.opts('.ccOnb'), ['Ollama', 'LM Studio', 'Başka adres']);
+    await T.say('1'); await T.title('.ccOnb', /Hangi modelle çalışsın\?/); await T.say('qwen'); await T.has(/Hazırsın\./);
+    const c = await T.cfg(); assert.equal(c.engine, 'openai'); assert.deepEqual(c.api, { base: 'http://localhost:11434/v1', key: '', model: 'qwen2.5:3b', provider: 'ollama' });
+    assert.equal(await page.evaluate(() => window.defterApp.engine.label), 'Ollama · qwen2.5:3b');
+    await T.say('merhaba'); await T.has(/ben yerel model/); assert.equal(hf.hits, 0); assert.deepEqual(T.errs, []); await ctx.close();
+  });
+
+  await t.test('Class sunucusu açıksa oradaki yerel model önerilir (bulut modeli ve görüntü dosyası sayılmaz); “evet” başlatır', async () => {
+    const started = []; let run = '';
+    const ctx = await fresh(browser, { api: {
+      '/api/health': (r) => r.fulfill(json({ ok: true, build: 'test', checks: [] })),
+      '/api/llm/status': (r) => r.fulfill(json({ ok: true, ready: !!run, running: !!run, settings: { model: run, isCloud: false } })),
+      '/api/llm/models': (r) => r.fulfill(json({ ok: true, models: [{ filename: 'cloud:gemini-3', name: 'Gemini', isCloud: true, sizeBytes: 1 }, { filename: 'mmproj-x.gguf', name: 'mmproj-x.gguf', sizeBytes: 2, isProjector: true }, { filename: 'gemma-3-4b-it-Q4_K_M.gguf', name: 'gemma-3-4b-it-Q4_K_M.gguf', sizeBytes: 2.5e9, size: '2.3 GB' }, { filename: 'gemma-3-270m-it-Q4_K_M.gguf', name: 'gemma-3-270m-it-Q4_K_M.gguf', sizeBytes: 2.4e8, size: '230 MB' }] })),
+      '/api/llm/start': (r) => { const b = r.request().postDataJSON(); started.push(b.model); run = `/models/${b.model}`; return r.fulfill(json({ ok: true })); },
+      '/api/llm/chat': (r) => r.fulfill({ status: 200, contentType: 'text/event-stream', body: `data: ${JSON.stringify({ choices: [{ delta: { content: 'Class sunucusundan merhaba.' } }] })}\n\ndata: [DONE]\n\n` }),
+    } }), hf = await mockHf(ctx), T = await first(ctx);
+    assert.match(await T.card('.ccOnb'), /gemma-3-270m-it-Q4_K_M · 230 MB\. Class sunucusunda hazır\. Başlatayım mı\?/);
+    await T.say('evet'); await T.has(/Hazırsın\./); assert.deepEqual(started, ['gemma-3-270m-it-Q4_K_M.gguf']);
+    await T.say('merhaba'); await T.has(/Class sunucusundan merhaba/); assert.equal(hf.hits, 0); assert.deepEqual(T.errs, []); await ctx.close();
+  });
+
+  await t.test('model listesi yazıyla: olmayan numara, kategori, kapat', async () => {
+    const ctx = await fresh(browser, { done: true }); await mockHf(ctx); const T = await openRoom(ctx, url), { page } = T;
+    await T.say('model seç'); await page.waitForSelector('#msgs .ccPick .msCard'); const n = await T.count('.ccPick .msCard');
+    assert.ok(await T.count('.ccPick .msNo') > 0, 'model kartlarında numara var'); assert.equal(await T.count('.ccPick .msHint'), 1, 'kartta "numarasını ya da adını yaz" notu'); await T.shot('onb-4-liste');
+    await T.say('99'); await T.lastHas(new RegExp(`Listede ${n} model var`));
+    await T.say('görsel'); await T.lastHas(/Görsel modelleri/); assert.match(await T.last(), /Janus-Pro 1B/);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('#msgs > .msg')].at(-1).querySelectorAll('ol > li').length) > 0, 'numaralı liste');
+    await T.say('kapat'); await page.waitForFunction(() => !document.querySelector('#msgs .ccPick')); assert.match(await T.last(), /Model seçimi kapatıldı/);
+    assert.equal(await page.locator('dialog[open]').count(), 0); assert.deepEqual(T.errs, []); await ctx.close();
+  });
+
+  await t.test('kurulum bitmişken tarayıcı “kurulabilir” derse soru sohbette tek kart; “kur” tarayıcının penceresini ister, “şimdi değil” 7 gün sormaz', async () => {
+    for (const yes of [true, false]) {
+      const ctx = await fresh(browser, { done: true, install: true }), T = await openRoom(ctx, url), { page } = T;
+      await installable(page); await T.title('.ccOnb', /^Uygulama$/); assert.equal(await T.count('.ccOnb'), 1); assert.equal(await noWindow(page), 0);
+      if (yes) { await T.say('kur'); await page.waitForFunction(() => window.__prompted === 1); } else await T.say('şimdi değil');
+      await page.waitForFunction(() => !document.querySelector('#msgs .ccOnb'));
+      if (!yes) { assert.ok(Date.now() - JSON.parse(await ls(page, 'defter-install-no')) < 60000); assert.equal(await page.evaluate(() => window.__prompted || 0), 0, 'tarayıcının kur penceresi istenmedi'); }
+      assert.deepEqual(T.errs, []); await ctx.close();
+    }
   });
 });

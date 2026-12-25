@@ -1,9 +1,9 @@
 /* Cihaz yöneticisi, mini görev ajanları, ekip işi, fotoğraf gizliliği ve kişiselleştirme — hepsi sohbetten yazıyla, adım adım.
-   Uçtan uca, gerçek tarayıcı; ağ TEST TAKLİDİ (sahte bulut modeli; gerçek anahtar yok).
+   Uçtan uca, gerçek tarayıcı; ağ TEST TAKLİDİ (sahte yerel model sunucusu; gerçek anahtar yok).
    Çalıştırma:  node --test tests/e2e/devtools.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/devtools.e2e.mjs
    - mini ajan: oluşturma sihirbazı (görev → izinli kaynaklar → sonuç yeri → ad), çalıştırma; modele giden istekte İZİNSİZ kaynak YOK
    - e-posta taslağı nota yazılır (gönderilmez); ajanlarım → menü → sil
-   - ekip işi: plan → onay → kaynak → sonuç; alt görevler bulutta aynı anda (taklit sunucuda eşzamanlı istek sayılır) */
+   - ekip işi: plan → onay → kaynak → sonuç; alt görevler sırayla (yerel model aynı anda tek iş yapar; taklit sunucuda eşzamanlı istek sayılır) */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -37,22 +37,23 @@ test('Cihaz araçları ve mini ajanlar sohbetten', { skip: !pw && 'playwright yo
   const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const ctx = await appContext(browser, { phone });
-  /* sohbet: Groq (çevrimiçi) — taklit */
-  await ctx.addInitScript((k) => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'https://api.groq.com/openai/v1', key: k, model: 'llama-3.1-8b-instant', provider: 'groq' }, apiKeys: { groq: k } })); }, QKEY);
+  /* sohbet: bilgisayardaki Ollama (anahtarlı) — taklit */
+  await ctx.addInitScript((k) => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: k, model: 'gemma3:4b', provider: 'ollama' } })); }, QKEY);
   /* titreşim: çağrılar kaydedilir (gerçek motor test edilemez) */
   await ctx.addInitScript(() => { window.__vib = []; navigator.vibrate = (p) => { window.__vib.push(Array.isArray(p) ? p : [p]); return true; }; });
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
-  await ctx.route(/^http:\/\/(localhost|127\.0\.0\.1):(11434|1234)\//, (r) => r.abort('failed'));
+  await ctx.route(/^http:\/\/(localhost|127\.0\.0\.1):1234\//, (r) => r.abort('failed'));
   const seen = []; let inflight = 0, peak = 0;
-  await ctx.route('https://api.groq.com/**', async (r) => {
+  await ctx.route('http://localhost:11434/**', async (r) => {
     const req = r.request();
     if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
-    if (new URL(req.url()).pathname.endsWith('/models')) return r.fulfill(json(200, { data: [{ id: 'llama-3.1-8b-instant' }] }));
+    if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: CORS });
+    if (new URL(req.url()).pathname.endsWith('/models')) return r.fulfill(json(200, { data: [{ id: 'gemma3:4b' }] }));
     const b = JSON.parse(req.postData() || '{}'); seen.push(b);
     const s = sys(b);
     if (/alt göreve böl/.test(s)) return r.fulfill(reply('[{"title":"Özet","task":"Fizik notlarını 3 cümlede özetle"},{"title":"Sorular","task":"Fizik notlarından 3 soru yaz"},{"title":"Sözlük","task":"Fizik notlarındaki terimlerden sözlük yap"}]'));
     if (/sonuçlarını tek, düzenli bir cevapta birleştir/.test(s)) return r.fulfill(reply('Birleşik çalışma kâğıdı: özet, sorular ve sözlük bir arada.'));
-    if (/Ekip üyesi/.test(s)) { inflight++; peak = Math.max(peak, inflight); await new Promise((x) => setTimeout(x, 700)); inflight--; return r.fulfill(reply(`Alt görev tamam: ${String(b.messages.at(-1)?.content || '').slice(0, 40)}`)); }
+    if (/Ekip üyesi/.test(s)) { inflight++; peak = Math.max(peak, inflight); await new Promise((x) => setTimeout(x, 700)); inflight--; return r.fulfill(reply('Alt görev tamam.')); }
     if (/e-posta taslağı/.test(s)) return r.fulfill(reply('Konu: Toplantı ertelendi\n\nMerhaba,\nYarınki toplantı haftaya ertelendi.\nSevgiler'));
     if (/mini görev ajanısın/.test(s)) return r.fulfill(reply('Özet: Işık hem dalga hem parçacıktır [Fizik notları].'));
     return r.fulfill(reply('Sohbet cevabı.'));
@@ -157,7 +158,7 @@ test('Cihaz araçları ve mini ajanlar sohbetten', { skip: !pw && 'playwright yo
     await waitLast(/1 mini ajan/);
   });
 
-  await t.test('ekip işi: plan → onay → kaynak → sonuç; alt görevler aynı anda', async () => {
+  await t.test('ekip işi: plan → onay → kaynak → sonuç; alt görevler sırayla', async () => {
     peak = 0;
     await say('ekip işi: fizik notlarından özet, 3 soru ve sözlük hazırla');
     await waitTitle('.ccMini', /3 alt göreve böldüm/);
@@ -169,10 +170,9 @@ test('Cihaz araçları ve mini ajanlar sohbetten', { skip: !pw && 'playwright yo
     await waitTitle('.ccMini', /Sonuç nereye gitsin\?/);
     await say('1');
     await waitLast(/Birleşik çalışma kâğıdı/, 30000);
-    await page.waitForFunction(() => /alt görevlerin toplamı/.test([...document.querySelectorAll('#msgs > .msg')].at(-1)?.innerText || ''), null, { timeout: 15000 });
-    const t5 = await lastMsg();
-    assert.match(t5, /aynı anda en çok 3/);
-    assert.ok(peak >= 2, `alt görevler aynı anda gitti (en çok ${peak} eşzamanlı istek)`);
+    await page.waitForFunction(() => /3 alt görev · sırayla[^·]* · süre/.test([...document.querySelectorAll('#msgs > .msg')].at(-1)?.innerText || ''), null, { timeout: 15000 });
+    assert.doesNotMatch(await lastMsg(), /aynı anda en çok|bulut|çevrimiçi/i);
+    assert.equal(peak, 1, `yerel modele aynı anda tek alt görev gitti (en çok ${peak})`);
     const member = seen.filter((b) => /Ekip üyesi/.test(sys(b)));
     assert.equal(member.length, 3);
     for (const b of member) assert.doesNotMatch(allText(b), new RegExp(SECRET), 'ekip de izinsiz kaynağı görmez');
@@ -225,7 +225,7 @@ test('Cihaz araçları ve mini ajanlar sohbetten', { skip: !pw && 'playwright yo
   });
 
   await t.test('gizlilik açıkken modele giden fotoğrafta konum yok', async () => {
-    await page.evaluate(() => localStorage.setItem('class-model-verified', JSON.stringify({ 'openai:llama-3.1-8b-instant': { image: true } })));
+    await page.evaluate(() => localStorage.setItem('class-model-verified', JSON.stringify({ 'openai:gemma3:4b': { image: true } })));
     await attachJpeg('oda.jpg');
     await page.waitForFunction(() => /silindi/.test(document.querySelector('#attList')?.innerText || ''), null, { timeout: 10000 });
     const before = seen.length;
@@ -302,12 +302,12 @@ test('Cihaz araçları ve mini ajanlar sohbetten', { skip: !pw && 'playwright yo
     const dl = page.waitForEvent('download');
     await say('indir');
     const backup = JSON.parse(readFileSync(await (await dl).path(), 'utf8'));
-    assert.ok(!JSON.stringify(backup).includes(QKEY), 'yedekte API anahtarı yok');
+    assert.ok(!JSON.stringify(backup).includes(QKEY), 'yedekte sunucu anahtarı yok');
     assert.equal(backup.settings.badge, 'number'); assert.equal(backup.settings.vibe, 'double');
-    assert.equal(backup.settings.api.provider, 'groq'); assert.equal(backup.settings.api.key, undefined);
+    assert.equal(backup.settings.api.provider, 'ollama'); assert.equal(backup.settings.api.key, undefined);
     assert.ok(backup.kv.some((r) => String(r.key).startsWith('mini:')), 'mini ajanlar yedekte');
-    await waitTitle('.ccPers', /2\/5 · API anahtarları/);
-    assert.match(await page.locator('.ccPers').last().innerText(), /Groq/);
+    await waitTitle('.ccPers', /2\/5 · Sunucu anahtarı/);
+    assert.match(await page.locator('.ccPers').last().innerText(), /Ollama/);
     for (let i = 0; i < 4; i++) await say('tamam');
     await waitLast(/Geçiş listesi tamam/);
     assert.match(await lastMsg(), /✓ Yedeği indir/);
@@ -315,7 +315,7 @@ test('Cihaz araçları ve mini ajanlar sohbetten', { skip: !pw && 'playwright yo
     backup.settings.badge = 'dot';
     await page.evaluate((o) => window.defterApp.importAll(o), backup);
     const c = await cfg();
-    assert.equal(c.badge, 'dot'); assert.equal(c.apiKeys.groq, QKEY, 'bu cihazdaki anahtar korunur'); assert.equal(c.api.key, QKEY);
+    assert.equal(c.badge, 'dot'); assert.equal(c.api.key, QKEY, 'bu cihazdaki sunucu anahtarı korunur');
     await page.evaluate((id) => window.defterApp.openNb(id), nbId); await page.waitForTimeout(400);
     if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
   });

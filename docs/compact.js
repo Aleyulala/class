@@ -64,9 +64,9 @@ export function compactIntent(text) {
 }
 
 /* ---------- bütçe: model büyüklüğüne göre ---------- */
-/** nctx: bağlam uzunluğu (token); api: çevrimiçi sağlayıcı (geniş bağlam). Karakter ≈ token × 3 (Türkçe için ihtiyatlı). */
-export function budgets(nctx, api = false) {
-  const n = api ? Math.max(Number(nctx) || 0, 16384) : Number(nctx) || 4096;
+/** nctx: bağlam uzunluğu (token). Karakter ≈ token × 3 (Türkçe için ihtiyatlı). */
+export function budgets(nctx) {
+  const n = Number(nctx) || 4096;
   if (n <= 2048) return { input: 2600, clip: 260, maxOut: 200, maxSummary: 600, points: 5 };
   if (n <= 4096) return { input: 6000, clip: 480, maxOut: 300, maxSummary: 1000, points: 7 };
   if (n <= 8192) return { input: 13000, clip: 800, maxOut: 420, maxSummary: 1500, points: 9 };

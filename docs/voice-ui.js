@@ -87,8 +87,8 @@ async function listenBrowser({ signal, onPartial }) {
       const c = e.error;
       if (c === 'no-speech' || c === 'aborted') return; /* sessizlik: onend boş metinle biter, yeniden dinlenir */
       if (c === 'not-allowed') return done(() => reject(Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' })));
-      if (c === 'service-not-allowed') return done(() => reject(new Error('Bu tarayıcıda konuşma tanıma hizmeti kapalı. PC’de yerel sunucuyla (Whisper) ya da başka bir tarayıcıyla dene; yazıyla sohbet çalışıyor.')));
-      if (c === 'network') return done(() => reject(transient('Konuşma tanıma internete ulaşamadı. Telefon tarayıcısının konuşma tanıması çevrim içi çalışır; çevrimdışı konuşmak için PC’de yerel sunucuyu (Whisper) kullan.')));
+      if (c === 'service-not-allowed') return done(() => reject(new Error('Bu tarayıcıda konuşma tanıma hizmeti kapalı. PC’de Class sunucusuyla (Whisper) ya da başka bir tarayıcıyla dene; yazıyla sohbet çalışıyor.')));
+      if (c === 'network') return done(() => reject(transient('Konuşma tanıma internete ulaşamadı. Telefon tarayıcısının konuşma tanıması çevrim içi çalışır; çevrimdışı konuşmak için PC’de Class sunucusunu (Whisper) kullan.')));
       if (c === 'audio-capture') return done(() => reject(new Error('Mikrofon bulunamadı ya da başka bir uygulama kullanıyor.')));
       if (c === 'language-not-supported') return done(() => reject(new Error('Bu tarayıcının konuşma tanıması Türkçeyi desteklemiyor.')));
       done(() => reject(transient(`Konuşma tanıma hatası: ${c}`)));
@@ -235,7 +235,7 @@ async function start() {
   unlockAudio(); /* dokunuş anında, beklemeden önce */
   if (!A().current() && !(await A().room?.())) return; /* ana sayfadan başlatıldıysa konuşma Genel sohbet'te sürer */
   const mode = await sttMode();
-  if (!mode) { paint({ state: VSTATE.error, message: 'Yazıya dökme yok: yerel sunucu (Whisper), API yazıya dökme modeli ya da tarayıcının konuşma tanıması gerekir. Yazıyla sohbet çalışıyor.' }); return; }
+  if (!mode) { paint({ state: VSTATE.error, message: 'Yazıya dökme yok: Class sunucusu (Whisper), bağlı sunucuda bir yazıya dökme modeli ya da tarayıcının konuşma tanıması gerekir. Yazıyla sohbet çalışıyor.' }); return; }
   if (mode === 'whisper' && !navigator.mediaDevices?.getUserMedia) { paint({ state: VSTATE.error, message: 'Bu tarayıcı mikrofona erişemiyor.' }); return; }
   tts = await ttsRoute();
   ensureBar().dataset.mode = mode;

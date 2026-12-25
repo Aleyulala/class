@@ -10,7 +10,7 @@ import { open, phone, reply } from './appcmd-lib.mjs';
 
 const opt = { skip: !pw && 'playwright yok', timeout: 240000 };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' };
-const API = 'https://generativelanguage.googleapis.com/**';
+const API = 'http://localhost:11434/**', KEY = 'yerel-sunucu-anahtari-0042'; /* kendi sunucusuna anahtar koyan kullanıcı: anahtar yedeğe girmez, yedek de onu silmez */
 const ENG = /Failed to execute|IDBDatabase|QuotaExceeded|JSON|Unexpected|undefined|\[object/;
 
 /** Bütün depoların dökümü: "depo|anahtar" → içerik (dosyalar boyu ve türüyle) */
@@ -43,7 +43,7 @@ const kv = (page, k) => page.evaluate((x) => window.defterApp.db.get(x), k);
 const titles = (page) => page.evaluate(async () => (await window.defterApp.db.all('notebooks')).map((n) => n.title).sort());
 
 test('“Yedeği yükle” hiçbir şey silmez, birleştirir; “geri al” yüklemeden önceki hâle döner', opt, async (t) => {
-  const { page, errs, dialogs, mk, cur, go, say, send, lastMsg, asked, text } = await open(t, { model: () => reply('Kısa cevap.') });
+  const { page, errs, dialogs, mk, cur, go, say, send, lastMsg, asked, text } = await open(t, { model: () => reply('Kısa cevap.'), key: KEY });
   await mk('Biyoloji'); const biyo = (await cur()).id; let yedek = '';
 
   await t.test('yedek alınır; fotoğraf ve görselin yedekte olmadığı söylenir', async () => {
@@ -56,7 +56,7 @@ test('“Yedeği yükle” hiçbir şey silmez, birleştirir; “geri al” yük
       await window.defterApp.addChatMedia({ blob: new Blob(['g'.repeat(500)], { type: 'image/png' }), text: 'Üretilen görsel' });
     });
     const [dl] = await Promise.all([page.waitForEvent('download'), say('yedek al', { wait: 'msg' })]); yedek = readFileSync(await dl.path(), 'utf8');
-    assert.match((await lastMsg()).text, /Yedek indirildi/); assert.match((await lastMsg()).text, /Fotoğraf, ses ve üretilen görseller/); assert.ok(!yedek.includes('AIza'), 'yedekte API anahtarı yok');
+    assert.match((await lastMsg()).text, /Yedek indirildi/); assert.match((await lastMsg()).text, /Fotoğraf, ses ve üretilen görseller/); assert.ok(!yedek.includes(KEY), 'yedekte sunucu anahtarı yok');
   });
 
   let once = null;
@@ -128,17 +128,17 @@ test('yükleme yarıda kesilirse ya hepsi gelir ya hiçbiri; eldekiler durur', o
 });
 
 test('yeni cihazda yedek: Genel sohbet iki tane olmaz, konuşmalar ve ayarlar gelir', opt, async (t) => {
-  const { page, errs, send, say, go, text } = await open(t); await page.evaluate(() => window.defterApp.room()); const g = await page.evaluate(() => window.defterApp.current().id), t0 = await page.evaluate(() => window.defterApp.CFG.temperature);
+  const { page, errs, send, say, go, text } = await open(t, { key: KEY }); await page.evaluate(() => window.defterApp.room()); const g = await page.evaluate(() => window.defterApp.current().id), t0 = await page.evaluate(() => window.defterApp.CFG.temperature);
   const at = Date.now() - 9e6, y = { app: 'Class', version: 1, settings: { temperature: 1.1 }, notebooks: [{ id: 'g-eski', title: 'Genel sohbet', icon: '💬', general: true, createdAt: at, updatedAt: at }, { id: 'k1', title: 'Kimya', icon: '🧪', createdAt: at, updatedAt: at }],
     sources: [{ id: 's1', nbId: 'g-eski', title: 'Eski kaynak', text: 'Su H2O', kind: 'Metin', addedAt: at }], notes: [{ id: 'n1', nbId: 'k1', title: 'Asit', text: 'ekşi', addedAt: at }], outputs: [],
     kv: [{ key: 'chat:g-eski', value: [{ id: 'e1', role: 'user', text: 'eski telefondaki soru', at }, { id: 'e2', role: 'assistant', text: 'eski cevap', at }] }, { key: 'chats:g-eski', value: [{ id: 'h1', title: 'Eski konu', at, n: 1, msgs: [{ id: 'h1a', role: 'user', text: 'konu', at }] }] }, { key: 'att:zz', value: {} }] };
   const r = await restore(page, send, JSON.stringify(y)); assert.match(r, /1 defter/); assert.match(r, /geri geldi/); assert.doesNotMatch(r, /sonradan/);
   const d = await dump(page); assert.equal(Object.values(d).filter((x) => x.general).length, 1); assert.equal(Object.values(d).find((x) => x.general).id, g);
   assert.match(await text(), /eski telefondaki soru/); assert.equal(d['sources|s1'].nbId, g); assert.equal(d['kv|chats:' + g].value.length, 1); assert.ok(!d['kv|chat:g-eski'] && !d['kv|att:zz']);
-  assert.equal(await page.evaluate(() => window.defterApp.CFG.temperature), 1.1); assert.ok(await page.evaluate(() => !!window.defterApp.CFG.api.key), 'bu cihazdaki anahtar durur');
+  assert.equal(await page.evaluate(() => window.defterApp.CFG.temperature), 1.1); assert.equal(await page.evaluate(() => window.defterApp.CFG.api.key), KEY, 'bu cihazdaki anahtar durur');
   await page.evaluate(() => window.defterApp.goHome()); await page.waitForFunction(() => /Kimya/.test(document.querySelector('#home').innerText));
   await go(g); await say('geri al', { wait: 'msg' }); assert.deepEqual(await titles(page), ['Genel sohbet']); assert.doesNotMatch(await text(), /eski telefondaki soru/);
-  assert.equal(await page.evaluate(() => window.defterApp.CFG.temperature), t0, 'ayar da eski hâline döner'); assert.ok(await page.evaluate(() => !!window.defterApp.CFG.api.key)); assert.deepEqual(errs, []);
+  assert.equal(await page.evaluate(() => window.defterApp.CFG.temperature), t0, 'ayar da eski hâline döner'); assert.equal(await page.evaluate(() => window.defterApp.CFG.api.key), KEY); assert.deepEqual(errs, []);
 });
 
 /** Plan isteğini bekletir; bırak() cevabı yollar */
@@ -215,7 +215,7 @@ test('veritabanı bağlantısı koparsa kendiliğinden yeniden kurulur; soru, no
 test('cevap akarken sayfadan çıkılırsa o ana dek yazılan kısım kayıtta kalır; gerçek kopmada neden kaydedilir', opt, async (t) => {
   const { page, errs, mk, cur, send } = await open(t, { model: () => reply('Kısa cevap.') }); await mk('Tarih'); const id = (await cur()).id, rec = async () => (await kv(page, 'chat:' + id)) || [];
   /* parçaları testin verdiği, istenince kopan akış */
-  await page.evaluate(() => { const f = window.fetch; window.fetch = (u, o) => (/generativelanguage/.test(String(u?.url || u)) ? Promise.resolve(new Response(new ReadableStream({ start(c) { window.__sse = c; } }), { status: 200, headers: { 'content-type': 'text/event-stream' } })) : f(u, o)); });
+  await page.evaluate(() => { const f = window.fetch; window.fetch = (u, o) => (/localhost:11434\/v1/.test(String(u?.url || u)) ? Promise.resolve(new Response(new ReadableStream({ start(c) { window.__sse = c; } }), { status: 200, headers: { 'content-type': 'text/event-stream' } })) : f(u, o)); });
   const flow = async (q, x) => { await page.evaluate(() => { window.__sse = null; }); await send(q); await page.waitForFunction(() => window.__sse); await page.evaluate((y) => window.__sse.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: y } }] })}\n\n`)), x); await until(async () => (await rec()).some((m) => m.text.includes(x.trim())), 'ara kayıt', 9000); };
   await flow('Osmanlı ne zaman kuruldu?', 'Osmanlı 1299 yılında ');
   /* tarayıcı sayfadan çıkarken önce isteği keser (tur hatayla biter), sonra sayfayı gizler */

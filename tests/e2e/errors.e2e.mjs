@@ -1,13 +1,13 @@
-/* Sohbette hata: ham İngilizce API mesajı ya da "HTTP 400" gibi kod yerine ne olduğu + ne yapılacağı (Türkçe).
-   Ham mesaj katlı "Teknik ayrıntı"da durur; anahtar ayrıntıda görünmez. Ağa çıkılmaz (Gemini taklit).
+/* Sohbette hata: ham İngilizce sunucu mesajı ya da "HTTP 400" gibi kod yerine ne olduğu + ne yapılacağı (Türkçe).
+   Ham mesaj katlı "Teknik ayrıntı"da durur; sunucunun geri yazdığı anahtar ayrıntıda da görünmez. Ağa çıkılmaz: bilgisayardaki model sunucusu (Ollama, LM Studio) taklittir.
    Çalıştırma:  node --test tests/e2e/errors.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/errors.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pw, serve, appContext } from './helpers.mjs';
 
-const KEY = 'AIzaTEST_not_a_real_key_000000000000';
+const KEY = 'ev-Sunucum-42'; /* kısa sunucu anahtarı: bilinen anahtar kalıplarına uymaz, kayıtlı olduğu için gizlenir */
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' };
-const gemErr = (status, message, st) => ({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify([{ error: { code: status, message, status: st } }]) });
+const srvErr = (status, message, wrap = (x) => x) => ({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(wrap({ error: { code: status, message } })) });
 
 test('Sohbet hatası: anlaşılır Türkçe açıklama, kod yalnız katlı ayrıntıda', { skip: !pw && 'playwright yok', timeout: 120000 }, async (t) => {
   const srv = await serve(); t.after(() => srv.close());
@@ -15,10 +15,10 @@ test('Sohbet hatası: anlaşılır Türkçe açıklama, kod yalnız katlı ayrı
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const phone = process.env.E2E_DEVICE === 'phone';
   const ctx = await appContext(browser, { phone });
-  await ctx.addInitScript((k) => localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: k, model: 'gemini-3.5-flash-lite', provider: 'gemini' }, apiKeys: { gemini: k } })), KEY);
+  await ctx.addInitScript((k) => localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: k, model: 'gemma3:1b', provider: 'ollama' } })), KEY);
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
-  let next = gemErr(400, 'API key not valid. Please pass a valid API key.', 'INVALID_ARGUMENT');
-  await ctx.route('https://generativelanguage.googleapis.com/**', (r) => (r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS }) : next === 'abort' ? r.abort() : r.fulfill(next)));
+  let next = srvErr(400, `API key not valid: ${KEY}. Please pass a valid API key.`, (x) => [x]), asked = 0; /* kimi sunucu hatayı diziye sarar */
+  await ctx.route('http://localhost:11434/**', (r) => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS }); if (/chat\/completions/.test(r.request().url())) asked++; return next === 'abort' ? r.abort() : r.fulfill(next); });
   const page = await ctx.newPage(); const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(`${base}/index.html?nocoi`); await page.waitForFunction(() => window.defterApp?.createNb);
@@ -34,41 +34,41 @@ test('Sohbet hatası: anlaşılır Türkçe açıklama, kod yalnız katlı ayrı
   };
 
   const a = await send('merhaba');
-  assert.equal(a.bold, 'Gemini anahtarı geçersiz, eksik ya da süresi dolmuş.');
-  assert.match(a.shown, /“gemini anahtarımı kaydet”/);
-  assert.doesNotMatch(a.shown, /Hata:|API key|HTTP|400|INVALID/, 'görünen metinde ham kod ve İngilizce yok');
+  assert.equal(a.bold, 'Ollama anahtarı eksik ya da yanlış.');
+  assert.match(a.shown, /“sunucu anahtarı kaydet”/);
+  assert.doesNotMatch(a.shown, /Hata:|API key|HTTP|400|valid/, 'görünen metinde ham kod ve İngilizce yok');
   assert.ok(a.det && !a.det.open, 'teknik ayrıntı katlı');
-  assert.match(a.det.text, /Teknik ayrıntı.*HTTP 400 · API key not valid/);
-  assert.doesNotMatch(a.det.text, /AIzaTEST/, 'anahtar ayrıntıda da görünmez');
+  assert.match(a.det.text, /Teknik ayrıntı.*HTTP 400 · API key not valid: \[gizli\]\./);
+  assert.ok(!(await page.content()).includes(KEY), 'sunucunun geri yazdığı anahtar ayrıntıda da görünmez');
 
-  next = gemErr(429, 'You exceeded your current quota, please check your plan and billing details.', 'RESOURCE_EXHAUSTED');
+  next = srvErr(429, 'server busy, please try again. maximum pending requests exceeded');
   const b = await send('fotosentez nedir?');
-  assert.equal(b.bold, 'Gemini kullanım sınırı doldu.'); assert.doesNotMatch(b.shown, /quota|429|HTTP/);
+  assert.equal(b.bold, 'Ollama şu an meşgul.'); assert.doesNotMatch(b.shown, /busy|pending|429|HTTP/); assert.match(b.det.text, /HTTP 429 · server busy/);
 
-  next = gemErr(404, 'models/gemini-3.5-flash-lite is not found for API version v1beta.', 'NOT_FOUND');
+  next = srvErr(404, 'model "gemma3:1b" not found, try pulling it first'); asked = 0;
   const c = await send('mitoz nedir?');
-  assert.match(c.bold, /“gemini-3\.5-flash-lite” ve yedek “gemini-3\.8-flash” modelleri Gemini tarafında bulunamadı\./, 'yedek de denendi ve dürüstçe söylendi');
+  assert.equal(c.bold, '“gemma3:1b” modeli Ollama tarafında bulunamadı.');
   assert.match(c.shown, /modelleri listele/);
-  assert.doesNotMatch(await page.evaluate(() => window.defterApp.noteText?.() || ''), /devam edildi/, 'yedek de başarısızsa "devam edildi" denmez');
+  assert.equal(asked, 1, 'soru başka bir modele kendiliğinden gönderilmez');
 
   next = 'abort';
   const d = await send('ozmoz nedir?');
-  assert.equal(d.bold, 'Gemini ile bağlantı kurulamadı.'); assert.doesNotMatch(d.shown, /Failed to fetch/);
+  assert.equal(d.bold, 'Ollama kapalı ya da ulaşılamıyor.'); assert.doesNotMatch(d.shown, /Failed to fetch/);
 
   if (process.env.SHOT_DIR) { await page.evaluate(() => { const x = [...document.querySelectorAll('#msgs .mErrDet')].at(-1); if (x) x.open = true; x?.scrollIntoView({ block: 'end' }); }); await page.waitForTimeout(200); await page.screenshot({ path: `${process.env.SHOT_DIR}/errors-${phone ? 'phone' : 'pc'}.png` }); }
   assert.deepEqual(errs, []);
 });
 
-/* Yeni OpenAI modelleri "max_tokens" ve sıcaklığı 400 ile reddeder: istek kendiliğinden düzeltilir (docs/fitreq.js), kullanıcı hata görmez */
+/* Kimi sunucu "max_tokens" ve sıcaklığı 400 ile reddeder: istek kendiliğinden düzeltilir (docs/fitreq.js), kullanıcı hata görmez */
 test('Model bir ayarı kabul etmezse istek düzeltilip yeniden gönderilir; cevap gelir', { skip: !pw && 'playwright yok', timeout: 120000 }, async (t) => {
   const srv = await serve(); t.after(() => srv.close()); const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const phone = process.env.E2E_DEVICE === 'phone', bodies = [], J = (status, body) => ({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const no = (message) => J(400, { error: { message, type: 'invalid_request_error' } });
   for (const agent of [true, false]) await t.test(agent ? 'asistan açık' : 'asistan kapalı', async () => {
     const ctx = await appContext(browser, { phone }); bodies.length = 0;
-    await ctx.addInitScript((a) => localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', agent: a, api: { base: 'https://api.openai.com/v1', key: 'sk-test-not-a-real-key-0000', model: 'gpt-yeni', provider: 'openai' } })), agent);
+    await ctx.addInitScript((a) => localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', agent: a, api: { base: 'http://localhost:1234/v1', key: 'sk-test-not-a-real-key-0000', model: 'gpt-oss-20b', provider: 'lmstudio' } })), agent);
     await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '404' }));
-    await ctx.route('https://api.openai.com/**', (r) => {
+    await ctx.route('http://localhost:1234/**', (r) => {
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS }); if (!/chat\/completions/.test(r.request().url())) return r.fulfill(J(200, { data: [] }));
       const b = r.request().postDataJSON(); bodies.push(b);
       if (b.max_tokens != null) return r.fulfill(no("Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead."));

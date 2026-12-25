@@ -9,7 +9,7 @@ export const CLASS_VER = '2.1.32';
 
 export const SECTIONS = [
   { id: 'look', label: 'Görünüm', sub: 'tema, yazı boyutu, animasyonlar', say: ['gorunum', 'gorunus', 'tema ayarlari', 'gorunum ayarlari'] },
-  { id: 'engine', label: 'Yapay zekâ motoru', sub: 'model, API sağlayıcısı, yerel sunucu', say: ['motor', 'yapay zeka', 'yapay zeka motoru', 'model ayarlari', 'motor ayarlari', 'yapay zeka ayarlari'] },
+  { id: 'engine', label: 'Yapay zekâ motoru', sub: 'model, bilgisayarındaki sunucu', say: ['motor', 'yapay zeka', 'yapay zeka motoru', 'model ayarlari', 'motor ayarlari', 'yapay zeka ayarlari'] },
   { id: 'chat', label: 'Sohbet', sub: 'yaratıcılık, cevap uzunluğu, ek talimat', say: ['sohbet', 'sohbet ayarlari', 'cevap ayarlari'] },
   { id: 'data', label: 'Veri ve yedek', sub: 'yedek indir / yükle, depolama, silme', say: ['veri', 'yedek', 'veri ve yedek', 'yedek ayarlari', 'veri ayarlari', 'depolama', 'depolama ayarlari'] },
   { id: 'about', label: 'Hakkında ve cihaz', sub: 'sürüm, uygulama olarak kur, tanılama', say: ['hakkinda', 'cihaz', 'surum', 'tanilama', 'cihaz bilgisi', 'hakkinda ve cihaz'] },

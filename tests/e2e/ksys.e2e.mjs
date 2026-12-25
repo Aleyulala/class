@@ -7,7 +7,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pw, serve, appContext } from './helpers.mjs';
 
-const KEY = 'AIzaTEST_not_a_real_key_000000000000';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' };
 const say = (text) => ({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }] }) });
 const ANSWER = `## 1. Yönetici sentezi
@@ -29,11 +28,12 @@ test('Bilgi sistemi: 4 bölüm, kaynak atıflı, denetimli', { skip: !pw && 'pla
   const browser = await pw.chromium.launch(); t.after(() => browser.close());
   const phone = process.env.E2E_DEVICE === 'phone';
   const ctx = await appContext(browser, { phone });
-  await ctx.addInitScript((k) => { localStorage.setItem('defter-theme', 'light'); localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', key: k, model: 'gemini-3.5-flash-lite', provider: 'gemini' }, apiKeys: { gemini: k } })); }, KEY);
+  await ctx.addInitScript(() => { localStorage.setItem('defter-theme', 'light'); localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' } })); });
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
   const bodies = [];
-  await ctx.route('https://generativelanguage.googleapis.com/**', (r) => {
+  await ctx.route('http://localhost:11434/**', (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: CORS });
     bodies.push(JSON.parse(r.request().postData() || '{}'));
     return r.fulfill(say(ANSWER));
   });
@@ -77,6 +77,8 @@ test('Bilgi sistemi: 4 bölüm, kaynak atıflı, denetimli', { skip: !pw && 'pla
     assert.match(a.text, /Denetim \(Class\): 4\/4 bölüm · 3 atıf\./, 'yalnız geçerli atıflar sayılır');
     assert.match(a.text, /⚠ Kaynağa bağlanmamış bölüm: Çelişkiler ve boşluklar/, 'yalnız geçersiz atıfı olan bölüm atıfsız sayılır');
     assert.equal(await page.locator('#msgs > .msg:not(.me) .mdTbl th').count(), 4, 'tablo başlıklı çizilir');
+    const wide = await page.evaluate(() => { const x = document.querySelector('#msgs > .msg:not(.me) .mdTbl'); return [x.scrollWidth, x.clientWidth, ...[...x.querySelectorAll('th')].map((h) => h.offsetWidth)]; });
+    assert.ok(wide[0] - wide[1] <= 1, `tablo yana kaymaz (${wide})`);
     assert.match(a.text, /⚠ Geçersiz atıf: 5 numaralı kaynak — defterde 2 kaynak var; bu iddiaları doğrulanmamış say\./);
     await page.click('#msgs > .msg:not(.me) .cite-chip >> nth=0');
     await page.waitForSelector('.chatBub.citeBub');

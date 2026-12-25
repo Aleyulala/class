@@ -130,7 +130,7 @@ export function cleanAnswer(text, nSources) {
 }
 /** Model yokken: uydurmadan, her kaynağın ilk (tekrarsız) cümleleri. */
 export function sourceDigest(question, sources) {
-  if (!sources.length) return `“${question}” için kaynak bulunamadı. Başka sözcüklerle dene ya da yerel sunucuyla tüm web’de ara.`;
+  if (!sources.length) return `“${question}” için kaynak bulunamadı. Başka sözcüklerle dene ya da Class sunucusuyla tüm web’de ara.`;
   const used = [];
   const parts = sources.slice(0, 5).map((s, i) => {
     const fresh = dedupeSentences([...used, ...sentencesOf(s.content || s.snippet)]).slice(used.length, used.length + 2);

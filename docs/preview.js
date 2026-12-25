@@ -373,7 +373,7 @@ async function convertOffer(ctx, box, info) {
   const video = info?.tracks?.some((t) => t.type === 'video') && !info?.audioOnly;
   let st = null; if (isLocalHost()) { try { st = await (await fetch('/api/convert/status')).json(); } catch {} }
   if (!st?.ok || !st.ffmpeg) {
-    box.append(el('p', { className: 'pvMuted', text: st?.ok ? 'Bilgisayarındaki Class sunucusunda ffmpeg yok; kurarsan buradan MP4 / MP3’e çevirebilirsin (Windows: winget install Gyan.FFmpeg · macOS: brew install ffmpeg).' : 'Dönüştürmek için Class’ı bilgisayarında yerel sunucuyla aç (ffmpeg gerekir) ya da dosyayı indirip VLC gibi bir oynatıcıyla aç.' }));
+    box.append(el('p', { className: 'pvMuted', text: st?.ok ? 'Bilgisayarındaki Class sunucusunda ffmpeg yok; kurarsan buradan MP4 / MP3’e çevirebilirsin (Windows: winget install Gyan.FFmpeg · macOS: brew install ffmpeg).' : 'Dönüştürmek için Class’ı bilgisayarında başlatıcıyla aç (ffmpeg gerekir) ya da dosyayı indirip VLC gibi bir oynatıcıyla aç.' }));
     return;
   }
   const go = async (o, label) => {

@@ -2,6 +2,7 @@
    Üstte sohbetin adı ve çalışan model, solda sohbet listesi, ortada yalnız konuşma. Telefonda liste soldan açılır (☰, sağa kaydırma ya da yan çevrilince
    sol menüdeki Sohbetler); bilgisayarda sohbetin yanında durur ve ☰ ile gizlenir. Kayıt işleri app.js'tedir (defterApp.gen); burada yalnız ekran var.
    Ekran, app.js'in "class-gen" haberiyle yenilenir: sohbet, liste, model ya da görünüm değiştiğinde. */
+import { plainModel } from './providers.js';
 import { wide } from './ekran.js';
 import { greet, groupChats, NAME_MAX } from './chatlist.js';
 
@@ -40,7 +41,7 @@ const PREF = 'class-gen-list';
 const pref = () => { try { return localStorage.getItem(PREF) !== '0'; } catch { return true; } };
 /** Liste sohbetin üstüne mi açılıyor (telefon; bilgisayarda pencere düzeni açıkken) yoksa yanında mı duruyor? */
 const over = () => !wide() || document.body.classList.contains('docked');
-const modelName = (m) => { const t = String(m?.label || '').replace(/^(API|Yerel sunucu|Tarayıcı) · /, ''); return !t || t === 'Model yüklenmedi' ? 'Model seçilmedi' : t; };
+const modelName = (m) => { const t = plainModel(m?.label); return !t || t === 'Model yüklenmedi' ? 'Model seçilmedi' : t; };
 
 function build() {
   name = el('button', { type: 'button', id: 'genName', className: 'pu-name', title: 'Bu sohbet: adı, modeli, indirme, silme', 'aria-haspopup': 'menu', onclick: nameMenu }, el('b'), el('small'));

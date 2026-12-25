@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { cloudHit } from '../bulut.mjs';
 
 export const ROOT = fileURLToPath(new URL('../../docs/', import.meta.url));
 export let pw = null; try { pw = createRequire(import.meta.url)('playwright'); } catch {}
@@ -22,9 +23,26 @@ export function serve() {
   });
   return new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv)));
 }
+/* Class yalnız yerel modelle çalışır: hiçbir testte çevrimiçi yapay zekâ servisine (tests/bulut.mjs) istek gidemez. */
+const sent = new Map(); /* tarayıcı → giden istekler */
+const farText = (list) => `Çevrimiçi yapay zekâ servisine ${list.length} istek gitti (Class yalnız yerel modelle çalışır): ${[...new Set(list)].slice(0, 5).join(' · ')}`;
+/** Bağlamdaki istekleri izler; böyle bir istek gittiyse tarayıcı kapanırken (`t.after(() => browser.close())`) hata verir, test kalır. Yalnız bakar: isteği durdurmaz, yönlendirme eklemez.
+    appContext kendisi çağırır; bağlamını kendi açan test `guard(await browser.newContext(…))` yazar. */
+export function guard(ctx) {
+  const b = ctx.browser(); let list = sent.get(b);
+  if (!list) {
+    sent.set(b, list = []); const close = b.close.bind(b);
+    b.close = async (...a) => { await close(...a); if (list.length) throw new Error(farText(list.splice(0))); };
+  }
+  const see = (how, url) => { if (cloudHit(url)) list.push(`${how} ${url.split('?')[0]}`); };
+  ctx.on('request', (r) => see(r.method(), r.url())); ctx.on('page', (p) => p.on('websocket', (w) => see('WebSocket', w.url())));
+  return ctx;
+}
+/* tarayıcısını kapatmadan biten test de kalır */
+process.on('exit', () => { const list = [...sent.values()].flat(); if (list.length) { console.error(farText(list)); process.exitCode = 1; } });
 /** Uygulamayı açılış ekranları (çerez, kurulum, yükleme önerisi) olmadan açan bağlam. */
 export async function appContext(browser, { phone = false } = {}) {
-  const ctx = await browser.newContext({ ...(phone ? pw.devices['Pixel 7'] : { viewport: { width: 1366, height: 860 } }), permissions: ['clipboard-read', 'clipboard-write'] });
+  const ctx = guard(await browser.newContext({ ...(phone ? pw.devices['Pixel 7'] : { viewport: { width: 1366, height: 860 } }), permissions: ['clipboard-read', 'clipboard-write'] }));
   await ctx.addInitScript(() => { localStorage.setItem('defter_cookie_ok_v1', '1'); localStorage.setItem('defter-install-no', String(Date.now())); localStorage.setItem('class-setup-done', '"25"'); });
   return ctx;
 }
