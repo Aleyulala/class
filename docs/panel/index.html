@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Plus paneli</title>
+<meta name="description" content="Blogger, Google Script ve GitHub sitelerine tek satırla takılan sohbet ve yorum paneli.">
+<link rel="icon" href="../icon.svg">
+<style>
+:root{--bg:#1e1e1e;--p:#252526;--tx:#fffdfc;--mu:#a3a6aa;--ac:#60cdff;--ln:rgb(255 255 255/.11);--s:#313132;--on:#101418}
+@media (prefers-color-scheme:light){:root{--bg:#f6f6f7;--p:#fff;--tx:#1f1f1f;--mu:#5f6368;--ac:#0b57d0;--ln:rgb(0 0 0/.12);--s:#ececee;--on:#fff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 "Google Sans Text","Google Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:680px;margin:0 auto;padding:44px 20px 120px}
+h1{margin:0;font-size:clamp(30px,8vw,42px);line-height:1.15;letter-spacing:-.02em}
+h1+p{margin:12px 0 22px;color:var(--mu);font-size:18px;text-wrap:pretty}
+h2{margin:52px 0 6px;font-size:22px;line-height:1.3;letter-spacing:-.01em}
+h3{margin:26px 0 2px;font-size:17px;line-height:1.35}
+p{margin:.5em 0}
+ol{margin:18px 0 0;padding:0;list-style:none;counter-reset:a}
+li{position:relative;padding:0 0 20px 46px;counter-increment:a}
+li::before{content:counter(a);position:absolute;left:0;top:-2px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--s);font-size:14px;font-weight:700}
+li:not(:last-child)::after{content:"";position:absolute;left:14.5px;top:34px;bottom:8px;width:1px;background:var(--ln)}
+a{color:var(--ac);text-underline-offset:3px}
+small,.not{color:var(--mu);font-size:14px}
+button{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border:0;border-radius:23px;background:var(--s);color:inherit;font:inherit;font-weight:600;cursor:pointer}
+button.ana{background:var(--ac);color:var(--on)}
+button:active{transform:scale(.98)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+pre{margin:14px 0 12px;padding:16px;border:1px solid var(--ln);border-radius:18px;background:var(--p);font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+.kutu{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+input{flex:1 1 230px;min-width:0;height:46px;padding:0 18px;border:1px solid var(--ln);border-radius:23px;background:var(--p);color:inherit;font:inherit}
+input:focus{outline:0;border-color:var(--ac)}
+textarea{width:100%;height:220px;margin-top:10px;padding:14px;border:1px solid var(--ln);border-radius:18px;background:var(--p);color:inherit;font:12px/1.5 ui-monospace,monospace}
+summary{min-height:44px;padding:10px 0;color:var(--mu);cursor:pointer}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;margin:6px 0 0;font-size:15px}
+dt{font-family:ui-monospace,monospace;font-size:13.5px;line-height:1.7}dd{margin:0;color:var(--mu)}
+@media (max-width:480px){dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:10px}}
+#sonuc:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Plus paneli</h1>
+<p>Sohbet ve yorum paneli. Blogger, Google Script ve GitHub sitelerine tek satırla takılır, rengini siteden alır.</p>
+<button type="button" class="ana" data-plus-ac>Paneli dene</button>
+<p class="not">Buradaki deneme yalnız senin tarayıcında durur, kimse görmez.</p>
+
+<h2>1. Mesajların duracağı yer</h2>
+<p>Google, Blogger’a dışarıdan yorum yazılmasına izin vermiyor. Bu yüzden mesajlar senin Google E-Tablonda durur. Bunu bir kez yaparsın; bilgisayarda yapmak daha kolay, telefonda tarayıcının menüsünden <b>Masaüstü sitesi</b>’ni aç.</p>
+<ol>
+<li><button type="button" id="kodAl">Kodu kopyala</button></li>
+<li><a href="https://script.google.com" target="_blank" rel="noopener">script.google.com</a> adresinde <b>Yeni proje</b> aç. İçindekini sil, kodu yapıştır, kaydet.</li>
+<li><b>Dağıt → Yeni dağıtım</b> de. “Tür seçin” yazısının yanındaki dişliden <b>Web uygulaması</b>’nı seç. Yürüten (Execute as) <b>Ben</b>, erişimi olan (Who has access) <b>Herkes</b> olsun, “Google hesabı olan herkes” değil. Dağıt’a bas.</li>
+<li>Google izin ister. “Google bu uygulamayı doğrulamadı” derse <b>Gelişmiş</b>’e, sonra altındaki <b>projesine git</b> bağlantısına bas ve izin ver. İzin yazısında bütün E-Tabloların geçer; kod yalnız kendi açtığı “Plus Sohbet mesajları” tablosunu kullanır.</li>
+<li>Çıkan adresi buraya yapıştır:
+<div class="kutu"><input id="adres" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Web uygulaması adresi" placeholder="https://script.google.com/macros/s/…/exec"><button type="button" id="dene">Dene</button></div>
+<p id="sonuc" role="status"></p></li>
+</ol>
+<p class="not">Kodda sonradan bir şey değiştirirsen (şifre dahil) kaydetmek yetmez: <b>Dağıt → Dağıtımları yönet → kalem → Yeni sürüm → Dağıt</b>. “Yeni dağıtım” deme, adres değişir.</p>
+<details id="kodD"><summary>Kodu burada göster</summary><textarea id="kod" readonly aria-label="Kod.gs"></textarea></details>
+
+<h2>2. Siteye tak</h2>
+<p>Satır her sitede aynı:</p>
+<pre id="satir"></pre>
+<button type="button" id="satirAl">Satırı kopyala</button>
+<h3>Blogger</h3>
+<p><b>Düzen → Sol Çekmece Menüsü → Gadget ekle → HTML/JavaScript</b>. Başlığı boş bırak, satırı yapıştır, kaydet. Bir kez eklemen yeter: bütün sayfalarda çalışır. #Sohbet ve yorum düğmelerin bu paneli açar, ana sayfada köşede yuvarlak bir düğme de çıkar.</p>
+<h3>Google Script</h3>
+<p>Projedeki <b>.html</b> dosyasında satırı <code>&lt;/body&gt;</code> yazısından önce yapıştır, kaydet. Sonra <b>Dağıt → Dağıtımları yönet → kalem → Yeni sürüm → Dağıt</b>. Bunu yapmazsan site eski hâliyle kalır.</p>
+<h3>GitHub</h3>
+<p>Sitenin <b>index.html</b> dosyasında satırı <code>&lt;/body&gt;</code> yazısından önce yapıştır, kaydet. Site birkaç dakikada yenilenir.</p>
+<p class="not">Mesaj gizlemek için tablodaki “Gizle” sütununa x yaz.</p>
+
+<details><summary>İsteğe bağlı ayarlar</summary>
+<dl>
+<dt>data-ad="#Sohbet"</dt><dd>Panelin adı.</dd>
+<dt>data-renk="#60cdff"</dt><dd>Ana renk. Yazılmazsa siteden alınır.</dd>
+<dt>data-oda="oyun"</dt><dd>Tek oda. Yazılmazsa her yazının kendi odası ve bir de Genel olur.</dd>
+<dt>data-yer="#sohbet"</dt><dd>Panel pencere olmaz, o öğenin içinde durur.</dd>
+<dt>data-dugme="80"</dt><dd>Köşedeki düğmenin alttan uzaklığı. Yazılmazsa alttaki menünün üstüne kendiliğinden çıkar. “hayir” yazılırsa düğme çıkmaz.</dd>
+</dl></details>
+</main>
+<script>
+(() => {
+  const $ = (i) => document.getElementById(i), GECER = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/, YER = 'https://aleyulala.github.io/class/docs/panel/panel-1.js';
+  let adres = '', ortak = ''; try { adres = localStorage.getItem('plus-panel-adres') || ''; } catch { /* gizli pencere */ }
+  const yaz = () => { $('satir').textContent = '<script src="' + YER + '"' + (adres && adres !== ortak ? ' data-depo="' + adres + '"' : '') + ' async="async"></' + 'script>'; };
+  if (!GECER.test(adres)) adres = ''; $('adres').value = adres; yaz();
+  fetch('depo.json', { cache: 'no-cache' }).then((r) => r.json()).then((j) => { ortak = String(j.depo || ''); yaz(); }, () => {}); /* adres ortak dosyadaysa satıra yazılmaz: adres değişince siteleri tek tek düzeltmek gerekmez */
+  const kod = fetch('Kod.gs', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw 0; return r.text(); }); kod.then((t) => { $('kod').value = t; }, () => {});
+  async function kopyala(d, metin, yedek) {
+    const eski = (d.dataset.ad ||= d.textContent); let t = null; try { t = await metin; await navigator.clipboard.writeText(t); d.textContent = 'Kopyalandı'; } catch { d.textContent = t == null ? 'Kod inmedi, sayfayı yenile' : 'Kopyalanamadı, elle seç'; if (t != null) yedek(); }
+    clearTimeout(d.sure); d.sure = setTimeout(() => { d.textContent = eski; }, 2200);
+  }
+  $('kodAl').onclick = (e) => kopyala(e.currentTarget, kod, () => { $('kodD').open = true; $('kod').select(); });
+  $('satirAl').onclick = (e) => kopyala(e.currentTarget, $('satir').textContent, () => getSelection().selectAllChildren($('satir')));
+  $('adres').oninput = () => { const s = $('sonuc'); s.sira = (s.sira || 0) + 1; s.textContent = ''; }; /* süren denemenin cevabı artık kutudaki adresin değil */
+  $('dene').onclick = async () => {
+    const u = $('adres').value.trim(), s = $('sonuc'), bu = (s.sira = (s.sira || 0) + 1); if (!GECER.test(u)) { s.textContent = 'Adres https://script.google.com/macros/s/ ile başlamalı, /exec ile bitmeli.'; return; }
+    s.textContent = 'Deneniyor…'; /* yeni adres denenirken eskisinin geç gelen cevabı sayılmaz */
+    try { const j = await (await fetch(u + '?is=dene', { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout?.(45000) })).json(); if (bu !== s.sira) return; if (j.ad !== 'Plus Sohbet') throw 0;
+      if (j.tablo === false) { s.textContent = 'Kod çalışıyor ama tabloya yazamıyor. İzin adımını tamamladın mı, bir bak. Tabloyu sildiysen Drive çöp kutusundan geri al. Google depolama alanın dolduysa yer aç.'; return; } adres = u; try { localStorage.setItem('plus-panel-adres', u); } catch { /* yalnız bu açılışta */ } yaz(); s.textContent = adres === ortak ? 'Çalışıyor. Bu adres zaten bağlı.' : 'Çalışıyor. Aşağıdaki satıra adresin eklendi.'; }
+    catch { if (bu === s.sira) s.textContent = 'Cevap gelmedi. Erişimi olan “Herkes” mi, izin verildi mi, bir bak.'; }
+  };
+})();
+</script>
+<script src="panel-1.js" data-depo="deneme" data-dugme="evet" async="async"></script>
+</body>
+</html>
