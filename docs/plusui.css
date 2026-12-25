@@ -50,9 +50,9 @@
 .pu-msg.me{display:flex;justify-content:flex-end}.pu-msg.me>.pu-tx{max-width:min(86%,560px);padding:10px 16px;border-radius:4px;background:var(--pu-tint)}
 .pu-tx>:first-child{margin-top:0}.pu-tx>:last-child{margin-bottom:0}.pu-tx p{margin:.65em 0}.pu-tx :is(ul,ol){margin:.55em 0;padding-inline-start:1.5em}.pu-tx li{margin:.3em 0;padding-inline-start:.15em}.pu-tx li::marker{color:var(--pu-mu)}
 .pu-msg.cm{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:12px;font-size:15px;line-height:1.55}.pu-msg.cm>*{grid-column:2}
-.pu-msg.cm>.pu-av{grid-area:1/1/span 3}.pu-av{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;overflow:hidden;background:var(--pu-tint);color:var(--pu-ac);font-size:15px;font-weight:700}.pu-av img{width:100%;height:100%;object-fit:cover}
+.pu-msg.cm>.pu-av{grid-area:1/1/span 3}.pu-av{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;overflow:hidden;background:var(--pu-tint);color:var(--acT,var(--pu-ac));font-size:15px;font-weight:700}.pu-av img{width:100%;height:100%;object-fit:cover}
 .pu-who{display:flex;flex-wrap:wrap;align-items:center;gap:0 7px;min-height:20px;font-size:14px}.pu-who time{color:var(--pu-mu);font-size:12.5px}.pu-who>b{min-width:0}.pu-who>:is(.pu-tag,time){flex:none}
-.pu-tag{padding:1px 8px;border-radius:4px;background:var(--pu-tint);color:var(--pu-ac);font-size:11.5px;line-height:1.6}
+.pu-tag{padding:1px 8px;border-radius:4px;background:var(--pu-tint);color:var(--acT,var(--pu-ac));font-size:11.5px;line-height:1.6}
 .pu-acts{display:flex;gap:2px;margin:6px 0 0 -9px;color:var(--pu-mu)}.pu-acts .pu-ib{width:36px;height:36px;background:none;color:inherit}.pu-acts .pu-ib svg{width:18px;height:18px}
 @media (hover:hover){.pu-acts .pu-ib:hover{background:var(--pu-s2);color:var(--pu-tx)}}
 .pu-msg.cm>.pu-reps{margin-top:14px}.pu-reps .pu-msg+.pu-msg{margin-top:16px}.pu-reps .pu-av{width:28px;height:28px;font-size:12.5px}.pu-reps .pu-msg{grid-template-columns:28px minmax(0,1fr);column-gap:10px}
@@ -71,7 +71,7 @@
 .pu-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px 20px;text-align:center;background:radial-gradient(closest-side,color-mix(in srgb,var(--pu-ac) 15%,transparent),transparent) center/min(560px,100%) min(330px,100%) no-repeat}
 .pu-empty h2{margin:0;font-size:clamp(26px,7vw,36px);line-height:1.2;font-weight:700;letter-spacing:-.015em;text-wrap:balance}
 .pu-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:560px}
-.pu-chip{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 15px;border:1px solid var(--bl,transparent);border-radius:4px;background:var(--pu-s2);color:inherit;font:inherit;font-size:14px;cursor:pointer;transition:background-color .16s}.pu-chip svg{width:18px;height:18px;color:var(--pu-ac)}
+.pu-chip{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 15px;border:1px solid var(--bl,transparent);border-radius:4px;background:var(--pu-s2);color:inherit;font:inherit;font-size:14px;cursor:pointer;transition:background-color .16s}.pu-chip svg{width:18px;height:18px;color:var(--acT,var(--pu-ac))}
 @media (hover:hover){.pu-chip:hover{background:var(--pu-s1)}}
 
 /* ---- Sohbet listesi: soldan açılan çekmece ya da sol sütun ---- */

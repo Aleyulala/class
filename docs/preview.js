@@ -402,7 +402,7 @@ async function wave(ctx, m, wrap) {
     for (let i = 0; i < N; i++) { let mx = 0; for (let j = i * step, e = Math.min(d.length, j + step); j < e; j += 4) { const v = Math.abs(d[j]); if (v > mx) mx = v; } peaks[i] = mx; }
     const draw = () => {
       const w = c.clientWidth || 600, h = 64, dpr = devicePixelRatio || 1; c.width = w * dpr; c.height = h * dpr; const g = c.getContext('2d'); g.scale(dpr, dpr);
-      const cs = getComputedStyle(c), ac2 = cs.getPropertyValue('--ac').trim() || '#60cdff', mu = cs.getPropertyValue('--mu').trim() || '#888';
+      const cs = getComputedStyle(c), ac2 = cs.getPropertyValue('--ac').trim() || '#ecb22e', mu = cs.getPropertyValue('--mu').trim() || '#888';
       const p = m.duration ? m.currentTime / m.duration : 0; const bw = w / N;
       for (let i = 0; i < N; i++) { const bh = Math.max(1, peaks[i] * (h - 4)); g.fillStyle = i / N < p ? ac2 : mu; g.globalAlpha = i / N < p ? 1 : 0.5; g.fillRect(i * bw, (h - bh) / 2, Math.max(1, bw - 0.5), bh); }
     };

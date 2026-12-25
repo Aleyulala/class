@@ -29,7 +29,7 @@
 .ntfBar .ntfX svg{width:14px!important;height:14px!important}
 .ntfBar .ntfS{height:100%}
 .ntfBar .ntfSl a{font-size:14px;font-weight:700;letter-spacing:4px}
-.ntfBar .ntfAmp{font-size:14px;font-weight:700;opacity:1;color:var(--ac);padding:2px 6px;margin:0 2px}
+.ntfBar .ntfAmp{font-size:14px;font-weight:700;opacity:1;color:var(--acT);padding:2px 6px;margin:0 2px}
 
 /* Etiketler: tek satır yatay kaydırma + başlıkta çizgi göstergeler (Saved .lbL + .car-nav) */
 #homeTags.lbL{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth;padding-bottom:4px;cursor:grab}

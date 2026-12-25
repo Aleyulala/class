@@ -20,10 +20,10 @@ css.textContent = `#srcDlg .dsc{display:flex;flex-direction:column;gap:8px;paddi
 #srcDlg .dscT b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #srcDlg .dscT small{color:var(--mu);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #srcDlg .dscS{font-size:12.5px;color:var(--mu);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#srcDlg .dscOpen{color:var(--mu);display:grid;place-items:center;width:30px;height:30px;border-radius:4px;flex:none}#srcDlg .dscOpen:hover{color:var(--ac);background:var(--p2)}
+#srcDlg .dscOpen{color:var(--mu);display:grid;place-items:center;width:30px;height:30px;border-radius:4px;flex:none}#srcDlg .dscOpen:hover{color:var(--acT);background:var(--p2)}
 #srcDlg .dscFoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}#srcDlg .dscFoot[hidden]{display:none}
 #srcDlg .dlg .dscFoot label.chk{color:var(--mu);font-size:13px}
-#srcDlg .dscHead{flex-direction:row;align-items:baseline;justify-content:space-between;gap:8px}#srcDlg .dscX{font-size:12px;color:var(--mu);background:none;border:0;padding:2px 4px;cursor:pointer}#srcDlg .dscX:hover{color:var(--ac)}`;
+#srcDlg .dscHead{flex-direction:row;align-items:baseline;justify-content:space-between;gap:8px}#srcDlg .dscX{font-size:12px;color:var(--mu);background:none;border:0;padding:2px 4px;cursor:pointer}#srcDlg .dscX:hover{color:var(--acT)}`;
 document.head.append(css);
 
 function mount() {

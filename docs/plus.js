@@ -33,14 +33,15 @@ const P = {
   smile: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8M9 9.5h.01M15 9.5h.01"/>',
 };
 /* ---------- Tema rengi (Saved'deki THEME_COLORS ile aynı renk adları) ---------- */
-/* Renk seçilmemişse '' durur ve temanın kendi mavisi kullanılır (style.css --ac: açıkta #1a73e8, koyuda #60cdff). Gri seçilebilir. */
-const COLORS = [['', 'Varsayılan (mavi)'], ['#9aa0a6', 'Gri'], ['#ea4335', 'Kırmızı'], ['#1e8e3e', 'Yeşil'], ['#4285f4', 'Mavi'], ['#f9ab00', 'Sarı'], ['#9334e6', 'Mor'], ['#e52592', 'Pembe'], ['#12b5cb', 'Camgöbeği'], ['#fa7b17', 'Turuncu'], ['#00897b', 'Teal'], ['#3949ab', 'İndigo'], ['#1a73e8', 'Google Mavi'], ['#188038', 'Koyu Yeşil'], ['#1967d2', 'Derin Mavi'], ['#a142f4', 'Açık Mor'], ['#d93025', 'Koyu Kırmızı'], ['#60cdff', 'Açık Mavi']];
+/* Renk seçilmemişse '' durur ve Class'ın kendi rengi kullanılır: ALİ avatarının altın sarısı (style.css --ac: açıkta #dda21f, koyuda #ecb22e).
+   --acT: açık temada yazı olarak kullanılan koyu tonu; parlak renk beyazda okunmaz, --acK kadar koyulaştırılır. */
+const COLORS = [['', 'Varsayılan (altın)'], ['#9aa0a6', 'Gri'], ['#ea4335', 'Kırmızı'], ['#1e8e3e', 'Yeşil'], ['#4285f4', 'Mavi'], ['#f9ab00', 'Sarı'], ['#9334e6', 'Mor'], ['#e52592', 'Pembe'], ['#12b5cb', 'Camgöbeği'], ['#fa7b17', 'Turuncu'], ['#00897b', 'Teal'], ['#3949ab', 'İndigo'], ['#1a73e8', 'Google Mavi'], ['#188038', 'Koyu Yeşil'], ['#1967d2', 'Derin Mavi'], ['#a142f4', 'Açık Mor'], ['#d93025', 'Koyu Kırmızı'], ['#60cdff', 'Açık Mavi']];
 const curColor = () => lsGet('class-theme-color', '') || '';
 const lum = (h) => { const n = parseInt(h.slice(1), 16); const f = (v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(n >> 16) + .7152 * f((n >> 8) & 255) + .0722 * f(n & 255); };
 function applyAccent() {
   const r = document.documentElement.style, c = curColor();
-  ['--ac', '--ac2', '--acfg', '--ca', '--cb'].forEach((k) => r.removeProperty(k)); if (!c) return;
-  r.setProperty('--ac', c); r.setProperty('--ac2', c); r.setProperty('--acfg', lum(c) > .184 ? '#0a0a0b' : '#ffffff');
+  ['--ac', '--ac2', '--acfg', '--ca', '--cb', '--acK'].forEach((k) => r.removeProperty(k)); if (!c) return;
+  r.setProperty('--ac', c); r.setProperty('--ac2', c); r.setProperty('--acfg', lum(c) > .184 ? '#0a0a0b' : '#ffffff'); r.setProperty('--acK', lum(c) > .4 ? '55%' : lum(c) > .184 ? '72%' : '100%');
   r.setProperty('--ca', `color-mix(in srgb, ${c} 28%, var(--bg))`); r.setProperty('--cb', `color-mix(in srgb, ${c} 14%, var(--bg))`);
 }
 let pop = null;

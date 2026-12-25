@@ -1,4 +1,4 @@
-const ACC = () => (getComputedStyle(document.documentElement).getPropertyValue('--ac') || '#60cdff').trim();
+const ACC = () => (getComputedStyle(document.documentElement).getPropertyValue('--ac') || '#ecb22e').trim();
 // Stüdyo çıktılarının görüntüleyicileri: bilgi kartları, quiz, zihin haritası, görsel özet, sesli özet.
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); kids.flat().forEach((k) => e.append(k)); return e; };
 const NS = 'http://www.w3.org/2000/svg';
@@ -109,7 +109,7 @@ export function drawInfographic(d) {
     g.fillStyle = ACC(); g.font = `700 32px ${font}`; g.fillText(p.title, P + 122, y + 52); g.fillStyle = '#e8eaed'; g.font = `400 28px ${font}`; tl.forEach((l, k) => g.fillText(l, P + 122, y + 52 + 38 * (k + 1)));
     y += h + 20;
   });
-  if (d.takeaway) { g.font = `600 30px ${font}`; const tl = wrap(g, d.takeaway, W - 2 * P - 60); const h = tl.length * 42 + 40; g.fillStyle = ACC(); rr(g, P, y, W - 2 * P, h, 22); g.fill(); g.fillStyle = '#0d1b24'; tl.forEach((l, k) => g.fillText(l, P + 30, y + 52 + 42 * k)); }
+  if (d.takeaway) { g.font = `600 30px ${font}`; const tl = wrap(g, d.takeaway, W - 2 * P - 60); const h = tl.length * 42 + 40; g.fillStyle = ACC(); rr(g, P, y, W - 2 * P, h, 22); g.fill(); g.fillStyle = (getComputedStyle(document.documentElement).getPropertyValue('--acfg') || '#101113').trim(); tl.forEach((l, k) => g.fillText(l, P + 30, y + 52 + 42 * k)); }
   return c;
 }
 function viewInfographic(d, out, actions) {
