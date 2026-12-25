@@ -16,12 +16,18 @@ export function stampName(msgs, name) {
   if (first && name && first.chatName !== name) first.chatName = name;
   return first || null;
 }
-/** Sohbetin adı. Uygulama komutu ("koyu temaya geç") ada yazılmaz; yalnız komut varsa ilki yazılır. */
+const plain = (t) => line(String(t || '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>|~]+/g, ''));
+/** Sohbetin adı. Uygulama komutu ("koyu temaya geç") ada yazılmaz; yalnız komut varsa ilki yazılır.
+    Hiç soru yoksa (karşılama mesajı) ilk mesajın ilk cümlesi, biçim işaretleri olmadan. */
 export function chatTitle(msgs) {
   const own = nameOf(msgs); if (own) return own;
-  const mine = (msgs || []).filter((m) => m?.role === 'user' && line(m.text)), u = mine.find((m) => !m.cmd) || mine[0] || (msgs || []).find((m) => line(m?.text));
-  return line(u?.text || 'Sohbet').slice(0, 80);
+  const mine = (msgs || []).filter((m) => m?.role === 'user' && line(m.text)), u = mine.find((m) => !m.cmd) || mine[0];
+  if (u) return line(u.text).slice(0, 80);
+  return firstLine((msgs || []).find((m) => plain(m?.text))?.text) || 'Sohbet';
 }
+
+/** Cevabın ilk cümlesi, biçim işaretleri olmadan; eski sürümün "**Merhaba, ben Class.** Kaynak…" diye kaydettiği adlar da bununla düzelir. */
+export const firstLine = (t) => plain(t).split(/(?<=[.!?…])\s/)[0].slice(0, 80);
 
 /** Günün saatine göre selam. */
 export const greet = (h = new Date().getHours()) => (h < 5 ? 'İyi geceler' : h < 12 ? 'Günaydın' : h < 18 ? 'İyi günler' : 'İyi akşamlar');
@@ -37,7 +43,6 @@ export function groupChats(list, now = Date.now()) {
   return out.filter((g) => g.rows.length);
 }
 
-const plain = (t) => line(String(t || '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>|~]+/g, ''));
 /** Sohbetlerin adında ve mesajlarında arar; yazılan bütün sözcükler aynı adda ya da aynı mesajda geçmelidir.
     list: [{ id, title, at, n, msgs }]. Dönen: [{ id, title, at, n, fid (açık sohbette), snip, mid }] (snip, mid: mesajda bulunduysa parçası ve kimliği), adında geçenler önce, sonra yeniden eskiye. */
 export function findChats(list, q, { max = 50 } = {}) {

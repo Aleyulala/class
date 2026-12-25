@@ -20,6 +20,7 @@ test('İlk açılış sohbette: tek kart, cevap yazıyla', { skip: !pw && 'playw
     const ctx = await fresh(browser, { install: true }), hf = await mockHf(ctx, { slow: 200 }), T = await first(ctx), { page } = T; await page.waitForTimeout(600);
     assert.equal(await noWindow(page), 0, 'çerez / kurulum penceresi ve kur alt sayfası açılmaz');
     const txt = await T.chat(); assert.match(txt, /Merhaba, ben Class/); assert.match(txt, /çerez politikası/, 'gizlilik / çerez notu sohbette');
+    assert.equal(await page.textContent('#genName b'), 'Merhaba, ben Class.', 'üstteki ad kısa ve yıldızsız');
     assert.deepEqual(await T.opts('.ccOnb'), ['İndir ve başla', 'Başka model seç', 'Bilgisayarımdaki Ollama / LM Studio', 'Şimdi değil']);
     await T.shot('onb-1-karsilama');
 

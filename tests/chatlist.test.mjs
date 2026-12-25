@@ -1,7 +1,7 @@
 /* Sohbet listesi (v2.1.33): ad verme, adın mesajla birlikte taşınması, gün grupları, sohbetlerde arama. Ekranı tests/e2e/genchat.e2e.mjs dener. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NAME_MAX, cleanName, nameOf, stampName, chatTitle, groupChats, findChats, greet } from '../docs/chatlist.js';
+import { NAME_MAX, cleanName, nameOf, stampName, chatTitle, firstLine, groupChats, findChats, greet } from '../docs/chatlist.js';
 
 const u = (id, text, extra = {}) => ({ id, role: 'user', text, ...extra }), a = (id, text, extra = {}) => ({ id, role: 'assistant', text, ...extra });
 
@@ -29,6 +29,9 @@ test('chatTitle: verilen ad; yoksa ilk gerçek soru; uygulama komutu ada yazılm
   assert.equal(chatTitle([u('1', 'yardım', { cmd: true })]), 'yardım', 'yalnız komut varsa ilki');
   assert.equal(chatTitle([a('1', 'Süre doldu')]), 'Süre doldu'); assert.equal(chatTitle([]), 'Sohbet'); assert.equal(chatTitle([u('1', '')]), 'Sohbet');
   assert.equal(chatTitle([u('1', 'a'.repeat(300))]).length, 80);
+  assert.equal(chatTitle([a('1', '**Merhaba, ben Class.** Kaynaklarını (PDF, Word…) ekle.')]), 'Merhaba, ben Class.', 'karşılama: ilk cümle, yıldızsız');
+  assert.equal(chatTitle([a('1', '**Merhaba**'), u('2', '2 ** 3 kaç eder?')]), '2 ** 3 kaç eder?', 'kullanıcının sorusu olduğu gibi');
+  assert.equal(firstLine('**Merhaba, ben Class.** Kaynaklarını (PDF, Word, ses, web'), 'Merhaba, ben Class.'); assert.equal(firstLine(''), '');
 });
 
 test('groupChats: yeniden eskiye, gün başlıklarıyla; boş başlık gelmez', () => {

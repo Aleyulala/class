@@ -54,7 +54,7 @@ import { model3dIntent, model3dInstallIntent, model3dMessages, extractProgram, f
 import { compactIntent, budgets as sumBudgets, summarizable, isChatter, transcriptChunks, summaryPrompt, cleanSummary, digest as sumDigest, summaryNote, lastSumIndex, contextWindow, promptLimit, fitMessages, compactStat, promptProfile, isSmallTalk, isAck, readingLabel, speedNote, autoDue, AUTO_MIN, leanIntent, trimUrl } from './compact.js';
 import { restoreRemoved, sameChat, undoOnce, retryIntent, storable, cutRow, splitOverflow, windowStart, capHist, saveGap, heavyBytes, CHAT_MAX, HIST_MAX } from './chatsafe.js';
 import { attachIntent, attachHelp } from './attachcmd.js';
-import { nameOf, stampName, cleanName, chatTitle, findChats } from './chatlist.js';
+import { nameOf, stampName, cleanName, chatTitle, firstLine, findChats } from './chatlist.js';
 import { genEmpty } from './genchat.js';
 import { APP_ACTS, APP_MODEL_OK, APP_MOVES, almostApp, pickByName, hasExt, flatName, countHits, snippetOf, pickColor } from './appcmd.js';
 import { rulesFor } from './sysrules.js';
@@ -1994,7 +1994,7 @@ function needModel() {
    Açık sohbet 'chat:<defter>' anahtarında kalır; "Yeni sohbet" onu 'chats:<defter>' arşivine taşır,
    arşivden seçilen sohbet yeniden açık sohbet olur. */
 const histKey = (id) => 'chats:' + id;
-const loadHist = async (id) => (await DB.get(histKey(id))) || [];
+const loadHist = async (id) => { const a = (await DB.get(histKey(id))) || []; for (const x of a) if (x?.title?.startsWith('**Merhaba, ben Class.')) x.title = firstLine(x.title); return a; };
 /* Açık sohbete kullanıcının verdiği ad ('': verilmedi, ilk sorudan yazılır). Kaydedilirken ilk mesaja geçer (chatlist.js stampName). */
 let chatNm = '';
 /* Daha hiç mesajı olmayan sohbete verilen ad ("yeni sohbet: Fizik"): ad ilk mesajda saklandığı için o yazılana dek bu cihazda ayrıca durur */
