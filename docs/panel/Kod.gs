@@ -22,6 +22,7 @@ const SINIR = { metin: 2000, ad: 40, oda: 160, liste: 200, okuma: 8, kisiDakika:
 function doGet(e) {
   return cevap_(() => {
     const p = (e && e.parameter) || {}; if (p.is === 'dene') return { ad: 'Plus Sohbet', surum: 1, tablo: dene_() };
+    if (p.is === 'sayi') return { sayi: sayi_(oda_(p.site)) };
     if (p.is !== 'liste') return { ad: 'Plus Sohbet', surum: 1 }; const l = liste_(oda_(p.oda)); return p.iz === l.iz ? { ayni: true } : l;
   });
 }
@@ -84,6 +85,12 @@ function liste_(oda) {
   const l = { iz: ozet_(JSON.stringify(m)), mesajlar: m }; try { C.put(k, JSON.stringify([damga, l]), 25); } catch (x) { /* uzun sohbet önbelleğe sığmaz, tablo okunur */ }
   return l;
 }
+/* Yazı kartlarındaki yorum sayıları: bir sitenin yazıları tek istekte ({ '/2026/12/yazi.html': 3 }), en yeni 400'ü. İki dakika önbellekte durur, tablo her ziyarette okunmaz */
+function sayi_(site) {
+  const C = CacheService.getScriptCache(), k = 'n:' + ozet_(site), eski = C.get(k); if (eski) return JSON.parse(eski); const say = new Map(), on = site.replace(/\/+$/, '') + '/';
+  if (tabloNo_()) { const s = sayfa_(), n = s.getLastRow(); if (n) s.getRange(1, 1, n, 3).getValues().forEach((r) => { const o = duz_(r[1]); if (o.indexOf(on) !== 0 || gizli_(r[2])) return; const y = o.slice(on.length - 1), a = say.get(y) || 0; say.delete(y); say.set(y, a + 1); }); }
+  const l = Object.fromEntries([...say].slice(-400)); try { C.put(k, JSON.stringify(l), 120); } catch (x) { /* önbelleğe sığmadı: tablo yeniden okunur */ } return l;
+}
 const degisti_ = (C, oda) => C.put('y:' + ozet_(oda), Utilities.getUuid(), 21600);
 
 function yaz_(b) {
@@ -96,7 +103,7 @@ function yaz_(b) {
     if (!sahip) say_(C, 'k:' + iz, SINIR.kisiDakika, 'yavas'); say_(C, 'o:' + ozet_(oda), SINIR.odaDakika, 'yogun'); say_(C, 'h', SINIR.hepsiDakika, 'yogun');
     const s = sayfa_(), l = odadakiler_(s, oda), ayni = l.filter((v) => v.no === no && v.iz === iz)[0]; if (ayni) return disa_(ayni); /* "yeniden dene": aynı mesaj, sonradan gizlenmiş bile olsa, iki kez yazılmaz */
     const v = { id: Utilities.getUuid().replace(/-/g, ''), z: Date.now(), oda: oda, ad: ad, metin: metin, ust: '', no: no, iz: iz }; if (sahip) v.sahip = true;
-    if (b.ust && l.some((x) => x.id === b.ust)) v.ust = String(b.ust);
+    if (b.ust && (l.some((x) => x.id === b.ust) || /^b\d{1,24}$/.test(b.ust))) v.ust = String(b.ust); /* b…: Blogger'ın eski yorumuna yanıt; o yorum tabloda değil, blogda durur */
     s.appendRow([new Date(v.z), "'" + oda, '', JSON.stringify(v), "'" + ad, "'" + metin]); SpreadsheetApp.flush(); degisti_(C, oda); return disa_(v);
   } finally { L.releaseLock(); }
 }

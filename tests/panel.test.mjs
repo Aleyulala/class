@@ -33,6 +33,13 @@ test('Kod.gs: bozuk istekler kaydedilmez, sebebi kısa kodla döner, içerisi s�
 test('Kod.gs: yanıt aynı odadaki mesaja bağlanır', () => {
   const A = apps(), a = yaz(A).mesaj; assert.equal(yaz(A, { ust: a.id }).mesaj.ust, a.id); assert.equal(yaz(A, { ust: a.id, oda: 'başka' }).mesaj.ust, '');
 });
+test('Kod.gs: Blogger yorumuna yanıt saklanır; yazı kartlarındaki sayılar tek istekte, gizlenenler sayılmaz', () => {
+  const A = apps(), S = 'x.blogspot.com', a = yaz(A, { oda: S + '/2026/12/bir.html', ust: 'b501' }); assert.equal(a.mesaj.ust, 'b501'); for (const ust of ['b', 'b12x', 'b' + '1'.repeat(25), '<b>', 'uydurma']) assert.equal(yaz(A, { ust, kim: no() }).mesaj.ust, '');
+  yaz(A, { oda: S + '/2026/12/bir.html' }); const g = yaz(A, { oda: S + '/p/x.html' }); yaz(A, { oda: 'y.blogspot.com/2026/12/bir.html' }); yaz(A, { oda: S + '.kotu.com/a.html' }); sil(A, g.mesaj.id, { oda: S + '/p/x.html', kim: K1 });
+  assert.deepEqual(A.al({ is: 'sayi', site: S }).sayi, { '/2026/12/bir.html': 2 }); assert.deepEqual(A.al({ is: 'sayi', site: 'y.blogspot.com' }).sayi, { '/2026/12/bir.html': 1 }); assert.equal(A.al({ is: 'sayi' }).hata, 'oda');
+  /* iki dakika saklanır: her ziyarette tablo okunmaz */ const o = A.say.okuma; A.al({ is: 'sayi', site: S }); assert.equal(A.say.okuma, o); assert.deepEqual(apps().al({ is: 'sayi', site: S }).sayi, {}, 'tablo yokken boş, tablo oluşturmaz');
+  for (let i = 0; i < 450; i++) satirKoy(A, S + '/2025/01/' + i + '.html', i, 'x'); A.cache.clear(); const s = A.al({ is: 'sayi', site: S }).sayi; assert.equal(Object.keys(s).length, 400); assert.equal(s['/2025/01/449.html'], 1);
+});
 test('Kod.gs: mesajı yazan siler, başkası silemez; Gizle sütunu da gizler', () => {
   const A = apps(); A.saatKur(1e12); const a = yaz(A).mesaj, b = yaz(A, { metin: 'ikinci' }).mesaj;
   assert.equal(sil(A, a.id, { kim: K2 }).hata, 'izin'); assert.equal(sil(A, a.id).hata, 'izin'); assert.equal(sil(A, a.id, { kim: K2, sifre: '' }).hata, 'izin', 'şifre konmamışken boş şifre sahip sayılmaz'); sil(A, a.id, { kim: K1, oda: 'başka' }); assert.equal(liste(A).length, 2);
