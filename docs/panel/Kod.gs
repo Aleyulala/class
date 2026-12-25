@@ -17,12 +17,13 @@
 const SAHIP_ADI = 'Ali';   // aşağıya şifre yazarsan bu adı senden başkası kullanamaz
 const SAHIP_SIFRE = '';    // en az 10 harf, örnek: 'mavi-kedi-42' → panelde adını  Ali#mavi-kedi-42  diye yazınca adının yanında "Yazar" çıkar
 
-const SINIR = { metin: 2000, ad: 40, oda: 160, liste: 200, okuma: 8, kisiDakika: 8, odaDakika: 60, hepsiDakika: 120, sifreDakika: 20 };
+const SINIR = { metin: 2000, ad: 40, oda: 160, liste: 200, son: 100, ozet: 300, okuma: 8, kisiDakika: 8, odaDakika: 60, hepsiDakika: 120, sifreDakika: 20 };
 
 function doGet(e) {
   return cevap_(() => {
     const p = (e && e.parameter) || {}; if (p.is === 'dene') return { ad: 'Plus Sohbet', surum: 1, tablo: dene_() };
     if (p.is === 'sayi') return { sayi: sayi_(oda_(p.site)) };
+    if (p.is === 'son') return { son: son_(oda_(p.site)) };
     if (p.is !== 'liste') return { ad: 'Plus Sohbet', surum: 1 }; const l = liste_(oda_(p.oda)); return p.iz === l.iz ? { ayni: true } : l;
   });
 }
@@ -63,11 +64,14 @@ function odadakiler_(s, oda) {
   const t = s.getRange(1, 1, n, 3).getValues().map((r, i) => [Number(r[0]) || 0, duz_(r[1]), i + 1, gizli_(r[2])]).filter((x) => x[1] === o).sort((a, b) => a[0] - b[0]);
   /* gizlenenler görünenlerin yerini kaplamaz: yüzlerce mesaj gizlense de eski yorumlar panelde kalır. Son gizliler de okunur: "yeniden dene" onları tanır */
   const son = (l) => l.slice(-2 * SINIR.liste), yer = [...new Set(son(t).concat(son(t.filter((x) => !x[3]))).map((x) => x[2]))].sort((a, b) => a - b);
-  /* her okuma zaman alır: satırlar en çok 8 parçada okunur, yalnız büyük boşluklar atlanır */
+  return kayitlar_(s, yer).filter((v) => v.oda === oda);
+}
+/* Satır numaraları (küçükten büyüğe) verilen kayıtlar, eskiden yeniye. Her okuma zaman alır: satırlar en çok 8 parçada okunur, yalnız büyük boşluklar atlanır */
+function kayitlar_(s, yer) {
   const bol = yer.slice(1).map((y, i) => [y - yer[i], y]).filter((x) => x[0] > 500).sort((a, b) => b[0] - a[0]).slice(0, SINIR.okuma - 1).map((x) => x[1]), k = [];
   yer.forEach((y) => { if (k.length && bol.indexOf(y) < 0) k[k.length - 1][1] = y; else k.push([y, y]); });
   const l = []; k.forEach((x) => s.getRange(x[0], 3, x[1] - x[0] + 1, 2).getValues().forEach((r, i) => {
-    let v; try { v = JSON.parse(r[1]); } catch (h) { return; } if (!v || v.oda !== oda) return; v.satir = x[0] + i; v.gizli = gizli_(r[0]); l.push(v);
+    let v; try { v = JSON.parse(r[1]); } catch (h) { return; } if (!v || !v.oda) return; v.satir = x[0] + i; v.gizli = gizli_(r[0]); l.push(v);
   })); return l.sort((a, b) => a.z - b.z);
 }
 const gizli_ = (x) => x !== false && String(x).trim() !== ''; /* false: işaretsiz onay kutusu */
@@ -90,6 +94,15 @@ function sayi_(site) {
   const C = CacheService.getScriptCache(), k = 'n:' + ozet_(site), eski = C.get(k); if (eski) return JSON.parse(eski); const say = new Map(), on = site.replace(/\/+$/, '') + '/';
   if (tabloNo_()) { const s = sayfa_(), n = s.getLastRow(); if (n) s.getRange(1, 1, n, 3).getValues().forEach((r) => { const o = duz_(r[1]); if (o.indexOf(on) !== 0 || gizli_(r[2])) return; const y = o.slice(on.length - 1), a = say.get(y) || 0; say.delete(y); say.set(y, a + 1); }); }
   const l = Object.fromEntries([...say].slice(-400)); try { C.put(k, JSON.stringify(l), 120); } catch (x) { /* önbelleğe sığmadı: tablo yeniden okunur */ } return l;
+}
+/* "Son yorumlar": bir sitenin bütün yazılarındaki son 100 yorum, Genel dahil; uzun yazıların başı. Bir dakika önbellekte durur */
+function son_(site) {
+  const C = CacheService.getScriptCache(), k = 's:' + ozet_(site), eski = C.get(k); if (eski) return JSON.parse(eski); const on = site.replace(/\/+$/, '') + '/', bu = (o) => o === 'genel' || o.indexOf(on) === 0; let l = [];
+  if (tabloNo_()) { const s = sayfa_(), n = s.getLastRow(); if (n) {
+    const t = s.getRange(1, 1, n, 3).getValues().map((r, i) => [Number(r[0]) || 0, i + 1, bu(duz_(r[1])) && !gizli_(r[2])]).filter((x) => x[2]).sort((a, b) => a[0] - b[0]).slice(-SINIR.son);
+    l = kayitlar_(s, t.map((x) => x[1]).sort((a, b) => a - b)).filter((v) => !v.gizli && bu(v.oda)).slice(-SINIR.son).map((v) => Object.assign(disa_(v), { oda: v.oda, metin: temiz_(v.metin, SINIR.ozet) }));
+  } }
+  try { C.put(k, JSON.stringify(l), 60); } catch (x) { /* önbelleğe sığmadı: tablo yeniden okunur */ } return l;
 }
 const degisti_ = (C, oda) => C.put('y:' + ozet_(oda), Utilities.getUuid(), 21600);
 
