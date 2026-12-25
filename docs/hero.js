@@ -27,7 +27,6 @@ const FALLBACK = U('1526374965328-7f61d4dc18c5');
 const ZOOM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
 
 const OK = (yon) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${yon < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
-const RENK = [2, 5, 1, 0, 4, 6, 3, 7, 2, 5];
 
 function build() {
   const home = $('.homeIn'); if (!home || $('#sldW')) return;
@@ -35,7 +34,7 @@ function build() {
   const slides = SLIDES.map(([title, sub, img, href], i) => {
     const im = el('img', { className: 'okI', src: img, alt: '', draggable: false, decoding: 'async', loading: i ? 'lazy' : 'eager' });
     im.onerror = () => { if (im.dataset.fb !== '1') { im.dataset.fb = '1'; im.src = FALLBACK; } else im.style.visibility = 'hidden'; };
-    return el('div', { className: 'okS', role: 'group', 'aria-label': `${title}, ${i + 1} / ${SLIDES.length}`, 'data-pk': RENK[i] }, el('div', { className: 'okR' }, im),
+    return el('div', { className: 'okS', role: 'group', 'aria-label': `${title}, ${i + 1} / ${SLIDES.length}` }, el('div', { className: 'okR' }, im),
       el('a', { className: 'sldL okL', href, target: '_blank', rel: 'noopener noreferrer', title, draggable: false, 'aria-label': title + ' etiketini aç' }, el('b', { textContent: title }), el('span', { textContent: sub })));
   });
   const o = el('div', { className: 'okO' }, ...slides), say = el('span', { className: 'okN', 'aria-hidden': 'true' });

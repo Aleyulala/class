@@ -1,4 +1,4 @@
-/* Pano görünümü (pano.css): bloglarla aynı stil. Ana sayfa tek ızgara, komşu defterler ayrı renkte, kaydırıcı parmağı izler ve çizgi/nokta dizisi yoktur,
+/* Pano görünümü (pano.css): bloglarla aynı stil. Ana sayfa irili ufaklı karelerden oluşan tek ızgara, her şey tema renginin tonunda, kaydırıcı parmağı izler ve çizgi/nokta dizisi yoktur,
    pencerelerin başlığı üstte, menünün bölümleri hep açık; hiçbir şey yana taşmaz ve düğmeler parmakla basılacak boydadır. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,13 +13,23 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
   for (const ad of ['Biyoloji', 'Osmanlı Tarihi', 'Fizik: Dalgalar ve Ses', 'İngilizce kelimeler', 'Matematik — Türev', 'Linux notlarım', 'Yemek tarifleri']) await A.mk(ad);
   await page.evaluate(() => window.defterApp.goHome()); await page.waitForFunction(() => !window.defterApp.current() && document.querySelectorAll('#nbGrid > .pxCard').length >= 6); await page.waitForTimeout(500);
 
-  await t.test('ızgara: sayılar doğru, komşu defterler ayrı renkte, yana taşma yok, köşeler 4px', async () => {
+  await t.test('ızgara: sayılar doğru, üç kare boyu, tek renk (tema rengi değişince hepsi değişir), yana taşma yok, köşeler 4px', async () => {
     const r = await page.evaluate(() => {
       const k = [...document.querySelectorAll('.pxCard[data-pk]')].filter((e) => e.getBoundingClientRect().width), q = k.map((e) => ({ r: e.getBoundingClientRect(), c: getComputedStyle(e).backgroundColor, ko: getComputedStyle(e).borderRadius }));
-      const ayni = []; q.forEach((a, i) => q.slice(i + 1).forEach((b) => { const yan = Math.abs(a.r.top - b.r.top) < 4 && Math.min(Math.abs(a.r.right - b.r.left), Math.abs(b.r.right - a.r.left)) < 14; if (yan && a.c === b.c) ayni.push([a.c, a.r.top]); }));
-      return { say: document.querySelector('#evSay').innerText.replace(/\s+/g, ' ').trim(), defter: window.defterApp.notebooks().length, kart: q.length, ko: [...new Set(q.map((x) => x.ko))], renk: new Set(q.map((x) => x.c)).size, ayni };
+      return { say: document.querySelector('#evSay').innerText.replace(/\s+/g, ' ').trim(), defter: window.defterApp.notebooks().length, kart: q.length, ko: [...new Set(q.map((x) => x.ko))], boy: new Set([...q.map((x) => x.r), ...[...document.querySelectorAll('#homeTags .lbPill')].map((e) => e.getBoundingClientRect())].map((x) => Math.round(x.width / 20))).size, cizim: new Set(k.map((e) => getComputedStyle(e.querySelector('.pxCov'), '::before').maskImage)).size, kucuk: document.querySelectorAll('#homeTags .lbPill').length };
     });
-    assert.ok(r.say.includes(String(r.defter)), `${r.say} içinde ${r.defter}`); assert.ok(r.kart >= 7, 'kart sayısı ' + r.kart); assert.deepEqual(r.ko, ['4px']); assert.ok(r.renk >= 5, 'renk sayısı ' + r.renk); assert.deepEqual(r.ayni, []); assert.equal(await tasma(page), 0);
+    assert.ok(r.say.includes(String(r.defter)), `${r.say} içinde ${r.defter}`); assert.ok(r.kart >= 7, 'kart sayısı ' + r.kart); assert.deepEqual(r.ko, ['4px']); assert.ok(r.boy >= 3, 'kare boyu ' + r.boy); assert.ok(r.cizim >= 7, 'ayrı çizim ' + r.cizim); assert.equal(r.kucuk, 4); assert.equal(await tasma(page), 0);
+    /* tek renk: büyük, orta ve küçük bütün renkli yüzeyler seçilen rengin ta kendisi, %24 karışımı ya da kutu rengidir */
+    const ton = (hex) => page.evaluate((hex) => {
+      localStorage.setItem('class-theme-color', JSON.stringify(hex)); window.defterTheme.apply();
+      const o = document.createElement('i'); document.body.append(o); const oku = (v) => { o.style.setProperty('background', v, 'important'); return getComputedStyle(o).backgroundColor; };
+      const izin = { dolu: oku('var(--ac)'), hafif: oku('color-mix(in srgb,var(--ac) 24%,var(--pn-1))'), notr: oku('var(--pn-1)'), zit: oku('var(--pn-t)') }; o.remove();
+      const E = [...document.querySelectorAll('.pxCard,#newPill,#chipChat,#homeTags .lbPill,#evSay>div,.akK,.okS,#ftr .ftrAlt>*')].filter((e) => e.getClientRects().length), B = E.map((e) => getComputedStyle(e).backgroundColor);
+      return { izin, disari: E.filter((e, i) => !Object.values(izin).includes(B[i])).map((e) => e.className), dolu: B.filter((b) => b === izin.dolu).length, hafif: B.filter((b) => b === izin.hafif).length };
+    }, hex);
+    await page.evaluate(() => document.documentElement.classList.add('noMotion')); const once = [];
+    for (const hex of ['#ea4335', '#1e8e3e', '']) { const x = await ton(hex); assert.deepEqual(x.disari, [], hex); assert.ok(x.dolu >= 2 && x.hafif >= 3, JSON.stringify(x)); once.push(x.izin.dolu); }
+    assert.equal(new Set(once).size, 3); await page.evaluate(() => document.documentElement.classList.remove('noMotion'));
   });
 
   await t.test('kaydırıcı parmağı izler, sıradaki kenardan görünür; yalnız "1 / 10" yazar', async () => {
@@ -56,7 +66,7 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
   await t.test('menü: bölümler açık, bütün bağlantılar tek dokunuşta; altta sayfalar ve hesaplar', { skip: !phone && 'bilgisayarda kenar şeridi var' }, async () => {
     await page.evaluate(() => window.defterShell.menu()); await page.waitForTimeout(450);
     const r = await page.evaluate(() => { const g = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).filter((x) => x.width >= 40 && x.height >= 44).length; return { bag: g('.drawer .dwSub .dwItem'), alt: g('.drawer .drLk'), ad: document.querySelector('.drHead b').textContent }; });
-    assert.equal(r.bag, 10); assert.equal(r.alt, 9); assert.equal(r.ad, 'Menü'); await page.click('.drX'); await page.waitForTimeout(350); assert.equal(await page.locator('.drawer').count(), 0);
+    assert.equal(r.bag, 11); assert.equal(r.alt, 9); assert.equal(await page.locator('.drawer .dwItem', { hasText: 'Görevler' }).count(), 0, 'Görevler menüde yok, sohbetten açılır'); assert.equal(r.ad, 'Menü'); await page.click('.drX'); await page.waitForTimeout(350); assert.equal(await page.locator('.drawer').count(), 0);
   });
 
   await t.test('pencereler: başlık üstte ve bir kez, kapatma karesi sağda; menü açılır, taşma yok', async () => {
@@ -68,10 +78,12 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
     }
   });
 
-  await t.test('"Hızlı işler" Enter ile de açılır; alt bilgide RSS yok; İletişim’de arama kutusu yok', async () => {
+  await t.test('"Hızlı işler" Enter ile de açılır; en altta Feed ve "Görünümü düzenle" var; İletişim’de arama kutusu yok', async () => {
     const h = page.locator('.pnHiz'); await h.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(350); const kac = await page.evaluate(() => [...document.querySelectorAll('.qeL > button')].filter((b) => b.getBoundingClientRect().height >= 44 && getComputedStyle(b).visibility === 'visible').length); assert.ok(kac >= 8, 'iş sayısı ' + kac); assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.qeL'))), true, 'odak listeye geçer');
     await page.keyboard.press('Escape'); await page.waitForTimeout(250); assert.equal(await page.evaluate(() => document.querySelector('#offQEdit').checked), false); assert.equal(await page.evaluate(() => document.activeElement.classList.contains('pnHiz')), true, 'odak geri döner');
-    assert.equal(await page.locator('#ftr a[href*="feeds/posts"], .ftrFeed').count(), 0); assert.equal(await page.locator('#contactDlg input[type=search]').count(), 0);
+    assert.equal(await page.locator('#ftr a[href*="feeds/posts"]').count(), 0); const F = page.locator('#ftr .ftrAlt a'); assert.equal((await F.textContent()).trim(), 'Feed'); assert.match(await F.getAttribute('href'), /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?source=ali$/);
+    await page.click('#ftr .ftrGr'); await page.waitForTimeout(350); assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.aprPop .aprO span')].map((e) => e.textContent)), ['Aydınlık', 'Karanlık', 'Sistem', 'Tema']); await page.keyboard.press('Escape'); await page.waitForTimeout(250); assert.equal(await page.locator('.aprPop').count(), 0);
+    assert.equal(await page.locator('#contactDlg input[type=search]').count(), 0);
   });
   await t.test('+ menüsü ve ⋮: dışarı dokununca yalnız menü kapanır, alttaki defter açılmaz', { skip: !phone && 'karartma yalnız telefonda' }, async () => {
     await page.evaluate(() => window.defterApp.goHome()); await page.waitForTimeout(400);

@@ -26,8 +26,8 @@ test('ana sayfada sohbet kutusu yok; Genel sohbet tek dokunuşla açılır', opt
       return { kutu: ['#q', '#attBtn', '#micBtn', '#plusBtn', '#send', '#homeBox', '#hq', '#home textarea'].filter(vis), sonra: document.querySelector('#ntf').nextElementSibling.id, tasma: document.documentElement.scrollWidth - innerWidth };
     });
     assert.deepEqual(r, { kutu: [], sonra: 'sldW', tasma: 0 });
-    const c = await page.evaluate(() => { const b = document.querySelector('#chipChat'), r = b.getBoundingClientRect(), k = document.querySelector('#newPill').getBoundingClientRect(); return { yazi: b.textContent.trim(), boy: Math.round(r.height), komsu: Math.round(k.height), hiza: Math.abs(r.top - k.top) < 1, sag: r.right <= innerWidth }; });
-    assert.equal(c.yazi, 'Genel sohbet'); assert.ok(c.boy >= 40 && c.boy === c.komsu && c.hiza && c.sag, JSON.stringify(c));
+    const c = await page.evaluate(() => { const b = document.querySelector('#chipChat'), r = b.getBoundingClientRect(), k = document.querySelector('#newPill').getBoundingClientRect(); return { yazi: b.textContent.trim(), boy: Math.round(r.height), alt: r.top >= k.bottom || r.left >= k.right, hiza: Math.abs(r.left - k.left) < 1 || Math.abs(r.top - k.top) < 1, sag: r.right <= innerWidth }; });
+    assert.equal(c.yazi, 'Genel sohbet'); assert.ok(c.boy >= 44 && c.alt && c.hiza && c.sag, JSON.stringify(c));
   });
 
   await t.test('düğme sohbeti açar; soru sohbetin kutusuna yazılır, ikinci soru aynı sohbette sürer', async () => {

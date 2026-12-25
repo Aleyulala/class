@@ -209,7 +209,10 @@ function buildFooter() {
         el('div', { className: 'ftrT' }, el('h2', { className: 'ftrTl', textContent: FT.title }),
           el('p', { className: 'ftrD' }, el('a', { className: 'ftrFollow', href: FT.follow, target: '_blank', rel: 'nofollow noreferrer noopener', title: 'Blogger Takip Et', innerHTML: BLOGGER + `<span>${FT.caption}</span>` })))),
       el('ul', { className: 'ftrSL' }, ...FT.social.map(([t, h]) => el('li', {}, L(t, h))))),
-    ...FT.cols.map(([t, items]) => col(t, items)));
+    ...FT.cols.map(([t, items]) => col(t, items)),
+    /* en altta: kendi okuyucumuz (iki blogun yazıları ve seçtiğimiz kaynaklar) ile renk ve aydınlık/karanlık ayarı */
+    el('div', { className: 'ftrW ftrAlt' }, L('Feed', 'https://script.google.com/macros/s/AKfycbyaUSFxtkX8oUuB5OksKBqPIarPwpV_DRiCvpyElHYUG3m-l1Rv1vw_GTsIjYt4vJ5V/exec?source=ali', 'ftrFd'),
+      el('button', { type: 'button', className: 'ftrGr', 'aria-haspopup': 'menu', textContent: 'Görünümü düzenle', onclick: () => openAppearance() })));
   home.append(f);
 }
 
@@ -247,5 +250,6 @@ function buildToTop() {
   document.body.append(b); upd();
 }
 
+applyAccent(); /* kareler ilk çizimde seçili renkte olsun */
 function boot() { applyAccent(); buildThemeBtn(); buildChips(); moveFilter(); buildNtf(); buildFooter(); buildFab(); buildToTop(); }
 if (window.defterApp) boot(); else document.addEventListener('defter-ready', boot, { once: true });

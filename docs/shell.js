@@ -116,6 +116,8 @@ function navGroups(app) {
   const toggleMirror = () => { const r = document.documentElement; const on = r.dir !== 'rtl'; r.dir = on ? 'rtl' : 'ltr'; try { localStorage.setItem('class-dir', on ? 'rtl' : 'ltr'); } catch {} };
   return [
     { id: 'apps', icon: 'tree', title: 'Uygulamalar', badge: 'Yeni!', items: [
+      { icon: 'flash', label: 'NSONE', href: 'https://negronshow.blogspot.com/' },
+      { icon: 'pen', label: 'ALİ YILDIZ', href: 'https://aleyulala.blogspot.com/' },
       { icon: 'eye', label: 'NESCİONE', href: 'https://aleyulala.github.io/saved/' },
       { icon: 'pen', label: 'CLASS', run: () => app.goHome() },
       { icon: 'users', label: 'Formlar', href: 'https://docs.google.com/forms/u/0/' }] },
@@ -124,7 +126,6 @@ function navGroups(app) {
       { icon: 'users', label: 'Tartışmalar', href: 'https://github.com/Aleyulala/saved/discussions/?pli=1' },
       { icon: 'labs', label: 'Labs', href: 'https://labs.google.com/' }] },
     { id: 'tools', icon: 'foldercode', title: 'Araçlar', items: [
-      { icon: 'foldercode', label: 'Görevler', run: () => window.defterTasks?.open() },
       { icon: 'swap', label: 'Ayna', run: toggleMirror },
       { icon: 'search', label: 'SEO', href: 'https://search.google.com/test/rich-results' },
       { icon: 'speed', label: 'Hız', href: 'https://pagespeed.web.dev/analysis' }] },

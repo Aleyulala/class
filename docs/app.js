@@ -6095,19 +6095,19 @@ function nbMenu(anchor, n) {
     { icon: 'pin', label: n.pinned ? 'Sabitlemeyi kaldır' : 'En üste sabitle', run: async () => { n.pinned = !n.pinned; await DB.put('notebooks', n); renderHome(); } },
     '-', { icon: 'trash', label: 'Sil', danger: true, run: () => deleteNb(n) }]);
 }
-/* Defterin rengi: numarasından gelir, ad değişse de aynı kalır; ilk sekiz defterin hepsi ayrı renktir. Genel sohbet vurgu rengindedir. */
-function nbRenk(n) {
+/* Defterin çizimi: numarasından gelir, ad değişse de aynı kalır; ilk sekiz defterin hepsi ayrı çizimdir (kristal, kalkan, kupa… pano.css). Renk her yerde tema rengidir. */
+function nbCizim(n) {
   if (n.general) return 'g'; const say = Array(8).fill(0);
   for (const x of notebooks.filter((x) => !x.general).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))) {
     let h = 7; for (const c of x.id) h = (h * 31 + c.charCodeAt(0)) >>> 0; const az = Math.min(...say); let k = h % 8; while (say[k] > az) k = (k + 1) % 8;
     say[k]++; if (x === n) return k;
   } return 0;
 }
-/* üst çubuk açık defterin rengindedir; uzun ad daha küçük yazılır */
-function ustRenk() { const t = $('#top'), n = nb?.title.trim().length || 0; if (nb) { t.dataset.pk = nbRenk(nb); t.dataset.boy = n > 24 ? 3 : n > 17 ? 2 : 1; } else { delete t.dataset.pk; delete t.dataset.boy; } }
+/* üst çubuk tema rengindedir; uzun ad daha küçük yazılır */
+function ustRenk() { const t = $('#top'), n = nb?.title.trim().length || 0; if (nb) { t.dataset.pk = nbCizim(nb); t.dataset.boy = n > 24 ? 3 : n > 17 ? 2 : 1; } else { delete t.dataset.pk; delete t.dataset.boy; } }
 function pxCover(n) {
   const cov = el('div', { className: 'pxCov', 'aria-hidden': 'true' }, el('span', { className: 'pxEmo', textContent: n.icon || '📘' }));
-  const h = (/[\p{L}\p{N}]/u.exec(n.title)?.[0] || '•').toLocaleUpperCase('tr'); cov.dataset.harf = h; if (/[Iİ1J•]/.test(h)) cov.dataset.dar = ''; return cov;
+  return cov;
 }
 const PIN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l-1 6 4 4v2H6v-2l4-4z"/><path d="M12 15v6"/></svg>';
 const DOTS_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="12" cy="19" r="1.75"/></svg>';
@@ -6127,7 +6127,7 @@ function pxCard(n, info, { pinned = false } = {}) {
       el('p', { className: 'pxDesc', textContent: desc }),
       el('div', { className: 'pxMeta' }, ...meta.map((x) => el('span', { textContent: x })), el('time', { textContent: pxAgo(at), title: fmtDate(at) })),
       more));
-  card.dataset.pk = nbRenk(n); card.onclick = () => openNb(n.id);
+  card.dataset.pk = nbCizim(n); card.onclick = () => openNb(n.id);
   card.onkeydown = (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNb(n.id); } };
   card.oncontextmenu = (e) => { e.preventDefault(); nbMenu(more, n); };
   return card;
@@ -6183,7 +6183,7 @@ function renderHomeSide(num = new Map()) {
             el('div', { className: 'npBody' },
               el('b', { textContent: n.title || 'Adsız not defteri' }),
               ...(idx === 0 ? [el('p', { className: 'npEx', textContent: sc ? `${sc} kaynak yüklü · sohbet, özet ve notlar için aç` : 'Kaynak ekle, sohbet et, not ve çıktı üret' })] : []))));
-        li.dataset.pk = nbRenk(n); li.onclick = () => openNb(n.id);
+        li.dataset.pk = nbCizim(n); li.onclick = () => openNb(n.id);
         li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNb(n.id); } };
         return li;
       }));
@@ -6210,17 +6210,9 @@ function renderHomeSide(num = new Map()) {
   if (tagsBox) {
     const totalSrc = [...num.values()].reduce((a, x) => a + x.src, 0);
     const sy = $('#evSay'); if (sy) { const v = [ownNbs().length, totalSrc]; sy.dataset.uz = Math.max(2, Math.min(4, Math.max(...v.map((x) => String(x).length)))); [...sy.querySelectorAll('b')].forEach((b, i) => { b.textContent = v[i] > 9999 ? Math.floor(v[i] / 1000) + 'B' : v[i]; }); }
-    const pills = [
-      { label: 'defter', count: notebooks.length, run: () => { home.filter = 'all'; renderHome(); } },
-      { label: 'kaynak', count: totalSrc, run: () => (ownNbs()[0] ? openNb(ownNbs()[0].id) : createNb()) },
-      { label: 'modeller', run: () => $('#modelDlg').showModal() },
-      { label: 'görsel', run: () => window.defterHub?.open('image') },
-      { label: 'ses', run: () => window.defterHub?.open('tts') },
-      { label: 'dönüştür', run: () => window.defterHub?.open('convert') },
-    ];
-    tagsBox.replaceChildren(...pills.map((p) => el('button', { type: 'button', className: 'lbPill', onclick: p.run },
-      el('span', { textContent: p.label }),
-      ...(p.count != null ? [el('small', { textContent: `(${p.count})` })] : []))));
+    /* dört küçük kare; çizimleri data-is seçer (pano.css) */
+    const pills = [['image', 'Görsel'], ['tts', 'Ses'], ['convert', 'Dönüştür'], ['model', 'Modeller']];
+    if (tagsBox.childElementCount !== pills.length) tagsBox.replaceChildren(...pills.map(([is, ad]) => { const b = el('button', { type: 'button', className: 'lbPill', onclick: () => (is === 'model' ? $('#modelDlg').showModal() : window.defterHub?.open(is)) }, el('span', { textContent: ad })); b.dataset.is = is; return b; }));
   }
 }
 async function createNb(opt) {

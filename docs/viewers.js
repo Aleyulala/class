@@ -52,23 +52,24 @@ const tw = (s, size) => Math.min(240, Math.max(60, Math.round(s.length * size * 
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 export function mapSvg(d) {
   const H = 38, GAP = 12, BG = 26, X1 = 40, rw = tw(clip(d.title, 28), 17);
-  const colors = [ACC(), '#a78bfa', '#34d399', '#fbbf24', '#f87171', '#f472b6', '#38bdf8'];
+  /* tek renk: dallar tema renginde, ağırlığı saydamlık verir */
+  const col = ACC(), koyu = (() => { const n = parseInt(String(col).replace('#', '').slice(0, 6), 16); return Number.isFinite(n) && .2126 * (n >> 16) + .7152 * ((n >> 8) & 255) + .0722 * (n & 255) > 128 ? '#101113' : '#ffffff'; })();
   const blocks = d.branches.map((b) => ({ b, h: Math.max(H, b.children.length * (H + GAP) - GAP), w: tw(clip(b.title, 28), 15), cw: Math.max(0, ...b.children.map((c) => tw(clip(c, 34), 13))) }));
   const total = blocks.reduce((n, x) => n + x.h, 0) + BG * (blocks.length - 1);
   const bx = 20 + rw + 70; const maxBw = Math.max(...blocks.map((x) => x.w)); const cx = bx + maxBw + 56; const maxCw = Math.max(...blocks.map((x) => x.cw));
   const W = cx + maxCw + 24, Ht = total + 40;
   const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('xmlns', NS); svg.setAttribute('viewBox', `0 0 ${W} ${Ht}`); svg.setAttribute('width', W); svg.setAttribute('height', Ht); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `Zihin haritası: ${d.title}`);
   const add = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v)); if (text != null) n.textContent = text; svg.append(n); return n; };
-  add('rect', { width: W, height: Ht, fill: '#171a24', rx: 18 });
+  add('rect', { width: W, height: Ht, fill: '#0E0F11', rx: 4 });
   const ry = Ht / 2; let y = 20;
-  const node = (x, cy, w, h, label, fill, stroke, color, size, weight) => { add('rect', { x, y: cy - h / 2, width: w, height: h, rx: 12, fill, stroke, 'stroke-width': 1.5 }); const t = add('text', { x: x + w / 2, y: cy + size * 0.35, 'text-anchor': 'middle', fill: color, 'font-size': size, 'font-weight': weight, 'font-family': font }, clip(label, size > 14 ? 28 : 34)); const ti = document.createElementNS(NS, 'title'); ti.textContent = label; t.append(ti); };
-  blocks.forEach((blk, k) => {
-    const col = colors[k % colors.length]; const cy = y + blk.h / 2;
+  const node = (x, cy, w, h, label, fill, stroke, color, size, weight) => { add('rect', { x, y: cy - h / 2, width: w, height: h, rx: 4, fill, stroke, 'stroke-width': 1.5 }); const t = add('text', { x: x + w / 2, y: cy + size * 0.35, 'text-anchor': 'middle', fill: color, 'font-size': size, 'font-weight': weight, 'font-family': font }, clip(label, size > 14 ? 28 : 34)); const ti = document.createElementNS(NS, 'title'); ti.textContent = label; t.append(ti); };
+  blocks.forEach((blk) => {
+    const cy = y + blk.h / 2;
     add('path', { d: `M${20 + rw} ${ry} C ${20 + rw + 35} ${ry}, ${bx - 35} ${cy}, ${bx} ${cy}`, fill: 'none', stroke: col, 'stroke-width': 2.2, opacity: 0.85 });
-    blk.b.children.forEach((c, j) => { const ccy = y + j * (H + GAP) + H / 2; add('path', { d: `M${bx + blk.w} ${cy} C ${bx + blk.w + 28} ${cy}, ${cx - 28} ${ccy}, ${cx} ${ccy}`, fill: 'none', stroke: col, 'stroke-width': 1.6, opacity: 0.6 }); node(cx, ccy, tw(clip(c, 34), 13), H - 4, c, '#1f2330', col, '#e8eaed', 13, 400); });
-    node(bx, cy, blk.w, H, blk.b.title, '#232838', col, '#ffffff', 15, 600); y += blk.h + BG;
+    blk.b.children.forEach((c, j) => { const ccy = y + j * (H + GAP) + H / 2; add('path', { d: `M${bx + blk.w} ${cy} C ${bx + blk.w + 28} ${cy}, ${cx - 28} ${ccy}, ${cx} ${ccy}`, fill: 'none', stroke: col, 'stroke-width': 1.6, opacity: 0.6 }); node(cx, ccy, tw(clip(c, 34), 13), H - 4, c, '#1B1C20', 'none', '#e8eaed', 13, 400); });
+    node(bx, cy, blk.w, H, blk.b.title, '#2B2D33', 'none', '#ffffff', 15, 600); y += blk.h + BG;
   });
-  node(20, ry, rw, 46, d.title, '#22345a', ACC(), '#ffffff', 17, 700);
+  node(20, ry, rw, 46, d.title, col, 'none', koyu, 17, 700);
   return svg;
 }
 export function svgToPng(svg, scale = 2) {

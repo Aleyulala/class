@@ -32,7 +32,6 @@ const isLocal = (k) => LOCAL.some(([x]) => x === k);
 const engName = (k) => (SCOPES.find(([x]) => x === k) || [, 'Arama motoru'])[1];
 /* Kısayollar: "tr merhaba" → Google Çeviri (Saved ile aynı) */
 const SHORT = { g: ENGINES[0], tr: ENGINES[1], ceviri: ENGINES[1], deepl: ENGINES[2], dl: ENGINES[2], ytr: ENGINES[3], ytm: ENGINES[4], music: ENGINES[4], yt: ENGINES[5], youtube: ENGINES[5], gh: ENGINES[6], github: ENGINES[6], wiki: ENGINES[7], ddg: ENGINES[8] };
-const CHIPS = [['tr ', 'tr', 'Google Çeviri'], ['deepl ', 'deepl', 'DeepL Çeviri'], ['ytr ', 'ytr', 'Yandex Çeviri'], ['ytm ', 'ytm', 'YouTube Music'], ['yt ', 'yt', 'YouTube'], ['gh ', 'gh', 'GitHub'], ['wiki ', 'wiki', 'Wikipedia'], ['@', '@defter', 'Not defterlerinde ara'], ['>', '>komut', 'Komutlarda ara'], ['!hesap ', '!hesap', 'Hesap makinesi']];
 const TAG = { nb: 'defter', src: 'kaynak', note: 'not', cmd: 'komut', calc: 'hesap' };
 const EK = 'class-search-engine';
 let scope = (() => { try { const v = localStorage.getItem(EK); return SCOPES.some(([k]) => k === v) ? v : 'all'; } catch { return 'all'; } })();
@@ -97,7 +96,7 @@ function banner(raw) {
   if (isUrl(raw)) return set(`<span>🔗</span><span>Doğrudan siteye git: <b>${esc(raw)}</b></span>`, 'Git (Enter ↵)');
   if (!isLocal(scope)) return set(`<span class="spBn">${esc(engName(scope))}:</span><span>“<b>${esc(raw || '...')}</b>” ara</span>`, 'Ara (Enter ↵)');
   if (r && raw) return set(`<span>🚀</span><span>Aç: <b>${esc(r.t)}</b></span>`, 'Aç (Enter ↵)');
-  if (!raw) { chips.replaceChildren(...CHIPS.map(([p, l, t]) => el('button', { type: 'button', className: 'spChip', textContent: l, title: t, onclick: () => { inp.value = p; inp.focus(); sel = -1; render(); } }))); kbd.textContent = 'Enter ↵'; return; }
+  if (!raw) return set('<span>Defterlerde, kaynaklarda ve notlarda arar</span>', 'Enter ↵');
   if (results.length) return set(`<span>🔍</span><span>“<b>${esc(raw)}</b>” için sonuçlar aşağıda, ↑ ↓ ile seçin</span>`, 'Enter ↵');
   set(`<span>🔍</span><span>“<b>${esc(raw)}</b>” için sonuç yok, bir motor seçip webde arayın</span>`, 'Enter ↵');
 }

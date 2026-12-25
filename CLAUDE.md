@@ -23,6 +23,11 @@ Depo sahibi: "tüm kareler dikdörtgenler … her neye tasarım yapıyorsan bunu
 - Kaydırıcıların altında çizgi ya da nokta dizisi olmaz; gerekiyorsa yalnız "1 / 10" yazısı (kullanıcının kararı, 2026-12-25).
 - Bütün Plus UI siteleri (iki blog, Class, sonra Saved ve Google Script sayfaları) aynı stildedir: renk, yazı, köşe, çubuk, düğme, pencere, hareket. Ana sayfanın düzeni ve kartları siteden siteye farklıdır (kullanıcının kararı, 2026-12-25).
 - Blogda "RSS ile takip et" yok (kullanıcının kararı, 2026-12-25).
+- Renk tektir: seçilen tema rengi ve onun tonları (dolu, hafif, nötr). Kareler, çizimler ve kartlar rengarenk olmaz (kullanıcının kararı, 2026-12-25).
+- Kareler Lumia / Windows 8 başlangıç ekranı gibi irili ufaklıdır: küçük, orta, geniş, büyük; düğmeler düz ve pürüzsüzdür (kullanıcının kararı, 2026-12-25).
+- Oyun havası renkle değil çizimle verilir: kendi çizdiğimiz tek renk, köşeli SVG'ler (kristal, kalkan, kupa, kılıç, roket…). Başka markaların logosu kullanılmaz (kullanıcının kararı, 2026-12-25).
+- Aramada "Etiketler" bölümü yok (Class, Saved, bloglar) (kullanıcının kararı, 2026-12-25).
+- Class ve Saved ana sayfasında yazı kaydırıcısı, forum kaydırıcısı ve "Sitelerimiz" paneli; en altta "Feed" ve "Görünümü düzenle" bulunur. Class'ın sol menüsünde "Görevler" yoktur (kullanıcının kararı, 2026-12-25).
 
 ## PR'lar yalnızca bu depoya: Aleyulala/class
 
