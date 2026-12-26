@@ -69,15 +69,32 @@ function kart(x) {
   return a;
 }
 
+/* ekranda TEK etkin kart: görünen rafların ortaya en yakın olanında baştaki kart */
+const RAF = []; let secili = null;
+function etkin() {
+  const h = $('#home'); if (!h || h.hidden) return; const b = h.getBoundingClientRect(), m = b.top + b.height * .46; let en = null, u = 1e9;
+  for (const o of RAF) { const r = o.getBoundingClientRect(); if (!r.height || r.bottom < b.top + 120 || r.top > b.bottom - 140) continue; const d = Math.abs((r.top + r.bottom) / 2 - m); if (d < u) { u = d; en = o; } }
+  const k = en?.querySelector('[data-se]') || null; if (k === secili) return; secili?.removeAttribute('data-is'); k?.setAttribute('data-is', ''); secili = k;
+}
+const goz = typeof IntersectionObserver === 'function' ? new IntersectionObserver(etkin, { threshold: [0, .25, .5, .75, 1] }) : null;
+/* selamın arkasındaki ışık: en yeni kapağın 24 piksellik kopyası. Adres sızmasın diye başvuru bilgisi gönderilmeden okunur; gelmezse düz ton durur */
+let isik = '';
+async function bant(u) {
+  const k = kapak(u).replace('/w640-rw/', '/w24-rw/'); if (!k || k === isik) return; isik = k;
+  try { const r = await fetch(k, { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (r.ok && /^image\//.test(r.headers.get('content-type') || '')) document.documentElement.style.setProperty('--gx-kapak', `url("${URL.createObjectURL(await r.blob())}")`); } catch {}
+}
+
 /* yan yana kayan kareler; parmağı izler, sıradaki kenardan görünür */
 function serit(id, baslik, yap = kare) {
   const o = el('div', { className: 'akO' }), say = el('span', { className: 'okN akN', 'aria-hidden': 'true' });
   const git = (y) => { const w = o.firstElementChild, a = w ? w.offsetWidth : 200, sonda = Math.abs(o.scrollLeft) >= o.scrollWidth - o.clientWidth - 2; o.scrollTo({ left: y > 0 && sonda ? 0 : o.scrollLeft + y * Math.max(a, o.clientWidth * .7), behavior: matchMedia('(prefers-reduced-motion:reduce)').matches || document.documentElement.classList.contains('noMotion') ? 'instant' : 'smooth' }); };
   const d = (y, ad) => el('button', { type: 'button', className: 'car-btn akD', title: ad, 'aria-label': `${baslik}: ${ad.toLocaleLowerCase('tr')}`, innerHTML: OK(y), onclick: () => git(y) });
   const s = el('section', { className: 'akB', id, hidden: true, 'aria-label': baslik }, el('div', { className: 'hRow' }, el('h2', { textContent: baslik }), say, d(-1, 'Geri'), d(1, 'İleri')), o);
-  const no = () => { const k = [...o.children]; if (!k.length) return; const b = o.getBoundingClientRect(), sonda = o.scrollWidth > o.clientWidth + 2 && Math.abs(o.scrollLeft) >= o.scrollWidth - o.clientWidth - 2; let n = k.findIndex((x) => { const r = x.getBoundingClientRect(); return r.left >= b.left - 4 && r.right > b.left; }); if (sonda) n = k.length - 1; say.textContent = `${Math.max(0, n) + 1} / ${k.length}`; };
-  o.addEventListener('scroll', no, { passive: true }); new ResizeObserver(no).observe(o);
-  return { s, koy(L, cz) { const y = L.map((x) => x.href + x.ad + (x.r || '')).join('|'); if (o.dataset.y === y) return; o.dataset.y = y; o.replaceChildren(...L.map((x) => yap(x, cz))); s.hidden = !L.length; o.scrollLeft = 0; no(); } };
+  const no = () => { const k = [...o.children]; if (!k.length) return; const sonda = o.scrollWidth > o.clientWidth + 2 && Math.abs(o.scrollLeft) >= o.scrollWidth - o.clientWidth - 2; let n = k.findIndex((x) => { const y = x.offsetLeft - k[0].offsetLeft, e = o.scrollLeft; return e < 0 ? y <= e + 4 : y >= e - 4; }); if (sonda) n = k.length - 1; n = Math.max(0, n); say.textContent = `${n + 1} / ${k.length}`;
+    /* baştaki kart (yalnız değişince yazılır): görünümü pano.css "RAF" */
+    if (k[n].hasAttribute('data-se')) return; o.querySelector('[data-se]')?.removeAttribute('data-se'); k[n].setAttribute('data-se', ''); o.style.setProperty('--gx-s', n); etkin(); };
+  o.addEventListener('scroll', no, { passive: true }); new ResizeObserver(no).observe(o); RAF.push(o); goz?.observe(o);
+  return { s, koy(L, cz) { const y = L.map((x) => x.href + x.ad + (x.r || '')).join('|'); if (o.dataset.y === y) return; o.dataset.y = y; o.replaceChildren(...L.map((x, i) => { const e = yap(x, cz); e.style.setProperty('--gx-i', i); return e; })); s.hidden = !L.length; o.scrollLeft = 0; no(); } };
 }
 function siteler() {
   const s = el('section', { className: 'akB', id: 'akSite', 'aria-label': 'Sitelerimiz' }, el('div', { className: 'hRow' }, el('h2', { textContent: 'Sitelerimiz' })));
@@ -90,7 +107,7 @@ function siteler() {
 function build() {
   const home = $('.homeMain'); if (!home || $('#akSite')) return;
   const Y = serit('akYazi', 'Yazılar', kart), K = serit('akDisi', 'Konu dışı', kart), F = serit('akForum', 'Forum'), v = sakli();
-  const ciz = () => { Y.koy(v.y); K.koy(v.k); F.koy([...(v.f.length ? v.f : YEDEK_KONU), ...SABIT], 'forum'); };
+  const ciz = () => { Y.koy(v.y); K.koy(v.k); bant([...v.y].sort((a, b) => b.t - a.t).find((x) => x.r)?.r); F.koy([...(v.f.length ? v.f : YEDEK_KONU), ...SABIT], 'forum'); };
   home.append(Y.s, K.s, F.s, siteler()); ciz();
   let calisiyor = false;
   const tazele = async () => {

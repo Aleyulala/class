@@ -22,7 +22,7 @@ export function pullSheet(m, { grip, close, on = () => true, slide = false }) {
     const end = () => { rest(); m.style.transition = ''; done?.(); dispatchEvent(new Event('class-sheet')); }; /* nav.js: odak noktası öğeyle gelsin */
     if (still() || !m.animate || Math.abs(from - to) < 1) { end(); return; }
     m.style.transition = 'none';
-    anim = m.animate([{ transform: `translate3d(0,${from}px,0)` }, { transform: `translate3d(0,${to}px,0)` }], { duration: 240, easing: EASE, fill: 'forwards' });
+    anim = m.animate([{ transform: `translate3d(0,${from}px,0)` }, { transform: `translate3d(0,${to}px,0)` }], { duration: 180, easing: EASE, fill: 'forwards' });
     anim.onfinish = end;
   };
   /* boy hep yerleşimle değişir, hareketi yalnız kaydırma (transform) yapar: yavaş telefonda da takılmaz */

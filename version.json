@@ -1,9 +1,9 @@
 {
- "version": "2.1.42",
- "buildNumber": 252,
+ "version": "2.1.43",
+ "buildNumber": 253,
  "channel": "stable",
  "releasedAt": "2026-12-26",
  "repo": "Aleyulala/class",
  "branch": "main",
- "notes": "İki blogun görünümü baştan yenilendi: parlama yok, sakin buzlu cam, irili ufaklı kareler, iri kartlar. Resim ve ad yalnız açıklama kutusunda. Arama ve paylaş pencerelerindeki küçük kapaklar da kesilmiyor."
+ "notes": "Class artık iki blogla aynı görünümde: sakin buzlu cam çubuklar ve menü, irili ufaklı kareler, iri kartlar, parlama yok."
 }

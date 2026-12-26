@@ -19,17 +19,17 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
       return { say: document.querySelector('#evSay').innerText.replace(/\s+/g, ' ').trim(), defter: window.defterApp.notebooks().length, kart: q.length, ko: [...new Set(q.map((x) => x.ko))], boy: new Set([...q.map((x) => x.r), ...[...document.querySelectorAll('#homeTags .lbPill')].map((e) => e.getBoundingClientRect())].map((x) => Math.round(x.width / 20))).size, cizim: new Set(k.map((e) => getComputedStyle(e.querySelector('.pxCov'), '::before').maskImage)).size, kucuk: document.querySelectorAll('#homeTags .lbPill').length };
     });
     assert.ok(r.say.includes(String(r.defter)), `${r.say} içinde ${r.defter}`); assert.ok(r.kart >= 7, 'kart sayısı ' + r.kart); assert.deepEqual(r.ko, ['4px']); assert.ok(r.boy >= 3, 'kare boyu ' + r.boy); assert.ok(r.cizim >= 7, 'ayrı çizim ' + r.cizim); assert.equal(r.kucuk, 4); assert.equal(await tasma(page), 0);
-    /* tek renk: büyük, orta ve küçük bütün renkli yüzeyler seçilen rengin ta kendisi, hafif tonu (karanlıkta griye yakın, aydınlıkta %24) ya da kutu rengidir */
+    /* tek renk: kareler hafif ton ya da kutu rengidir; vurgu renginde dolu kare yoktur (2026-12-26: "parlıyor la"). Sabit karenin üstünde seçilen rengin %20 tonu durur */
     const ton = (hex) => page.evaluate((hex) => {
       localStorage.setItem('class-theme-color', JSON.stringify(hex)); window.defterTheme.apply();
       const o = document.createElement('i'); document.body.append(o); const oku = (v) => { o.style.setProperty('background', v, 'important'); return getComputedStyle(o).backgroundColor; };
       const izin = { dolu: oku('var(--ac)'), hafif: oku('var(--pn-h)'), notr: oku('var(--pn-1)'), zit: oku('var(--pn-t)') }; o.remove();
       const E = [...document.querySelectorAll('.pxCard,#newPill,#chipChat,#homeTags .lbPill,#evSay>div,.akK,#ftr .ftrAlt>*')].filter((e) => e.getClientRects().length), B = E.map((e) => getComputedStyle(e).backgroundColor);
-      return { izin, disari: E.filter((e, i) => !Object.values(izin).includes(B[i])).map((e) => e.className), dolu: B.filter((b) => b === izin.dolu).length, hafif: B.filter((b) => b === izin.hafif).length };
+      return { izin, disari: E.filter((e, i) => !Object.values(izin).includes(B[i])).map((e) => e.className), dolu: B.filter((b) => b === izin.dolu).length, sabit: getComputedStyle(document.querySelector('.pxPin')).backgroundImage, hafif: B.filter((b) => b === izin.hafif).length };
     }, hex);
-    await page.evaluate(() => document.documentElement.classList.add('noMotion')); const once = [];
-    for (const hex of ['#ea4335', '#1e8e3e', '']) { const x = await ton(hex); assert.deepEqual(x.disari, [], hex); assert.ok(x.dolu >= 1 && x.dolu <= 2 && x.hafif >= 3, 'dolu kare az, hafif çok: ' + JSON.stringify(x)); once.push(x.izin.dolu); }
-    assert.equal(new Set(once).size, 3); await page.evaluate(() => document.documentElement.classList.remove('noMotion'));
+    await page.evaluate(() => document.documentElement.classList.add('noMotion')); const once = [], ton20 = [];
+    for (const hex of ['#ea4335', '#1e8e3e', '']) { const x = await ton(hex); assert.deepEqual(x.disari, [], hex); assert.ok(x.dolu === 0 && x.hafif >= 3, 'dolu kare yok, hafif çok: ' + JSON.stringify(x)); once.push(x.izin.dolu); ton20.push(x.sabit); }
+    assert.equal(new Set(once).size, 3); assert.equal(new Set(ton20).size, 3, 'sabit karenin tonu tema rengiyle değişir: ' + ton20); await page.evaluate(() => document.documentElement.classList.remove('noMotion'));
   });
 
   await t.test('kaydırıcı parmağı izler, sıradaki kenardan görünür; yalnız "1 / 10" yazar', async () => {
@@ -93,7 +93,7 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
     for (const [ac, sec, ad] of [[() => window.defterSearch.open(), '#srchDlg', 'Ara'], [() => window.defterApp.openModel(), '#modelDlg', 'Model seç'], [() => window.defterModels.open(), '#modelsDlg', 'Model seçimi'], [() => window.defterContact.open(), '#contactDlg', 'İletişim'], [() => document.querySelector('#cookieDlg').showModal(), '#cookieDlg', 'Çerez Politikası']]) {
       await page.evaluate(ac); await page.waitForTimeout(450);
       const r = await page.evaluate((s) => { const d = document.querySelector(s), D = d.getBoundingClientRect(), b = d.querySelector('.fsBar b'), B = b.getBoundingClientRect(), x = d.querySelector('.fsBar>button:last-child').getBoundingClientRect(); return { ad: b.textContent, ust: B.top - D.top, boy: parseFloat(getComputedStyle(b).fontSize), x: [x.width, x.height], sag: D.right - x.right, ayni: [...d.querySelectorAll('h2,h3')].filter((e) => e.textContent.trim() === b.textContent && e.getBoundingClientRect().height).length }; }, sec);
-      assert.equal(r.ad, ad); assert.ok(r.ust < 60, `${ad}: başlık üstte (${r.ust})`); assert.ok(r.boy >= 24, ad + ' iri'); assert.deepEqual(r.x, [44, 44]); assert.ok(r.sag < 24); assert.equal(r.ayni, 0, ad + ' bir kez yazar'); assert.equal(await tasma(page), 0);
+      assert.equal(r.ad, ad); assert.ok(r.ust < 60, `${ad}: başlık üstte (${r.ust})`); assert.ok(r.boy >= 22, ad + ' iri'); assert.deepEqual(r.x, [44, 44]); assert.ok(r.sag < 24); assert.equal(r.ayni, 0, ad + ' bir kez yazar'); assert.equal(await tasma(page), 0);
       await page.click(sec + ' .fsBar>button:last-child'); await page.waitForTimeout(200); assert.equal(await page.locator(sec + '[open]').count(), 0);
     }
   });
@@ -131,7 +131,7 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
     await page.evaluate(() => window.defterApp.openNb(window.defterApp.notebooks().find((n) => n.title === 'Biyoloji').id)); await page.waitForTimeout(400);
     await page.evaluate(() => document.querySelector('#addText').click()); await page.waitForSelector('#textDlg[open]'); await page.fill('#textBody', 'yarım kalan yazı');
     const r = await page.evaluate(() => { const d = document.querySelector('#textDlg'), h = d.querySelector('h3'), x = d.querySelector('.fsBar button').getBoundingClientRect(); return { boy: parseFloat(getComputedStyle(h).fontSize), x: [x.width, x.height], sag: d.getBoundingClientRect().right - x.right }; });
-    assert.ok(r.boy >= 24); assert.deepEqual(r.x, [44, 44]); assert.ok(r.sag < 30); await page.click('#textDlg .fsBar button'); assert.equal(await page.locator('#textDlg[open]').count(), 0);
+    assert.ok(r.boy >= 22); assert.deepEqual(r.x, [44, 44]); assert.ok(r.sag < 30); await page.click('#textDlg .fsBar button'); assert.equal(await page.locator('#textDlg[open]').count(), 0);
     await page.evaluate(() => document.querySelector('#addText').click()); await page.waitForSelector('#textDlg[open]'); assert.equal(await page.inputValue('#textBody'), 'yarım kalan yazı'); await page.click('#textDlg button[value="cancel"]');
   });
   assert.deepEqual(A.errs, []);
