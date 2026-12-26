@@ -42,6 +42,9 @@ Depo sahibi: "tüm kareler dikdörtgenler … her neye tasarım yapıyorsan bunu
 - Buzlu cam tek ve sakin bir malzemedir: arkası bulanık ve koyultulmuş, ince iç kenar ışığı var, üstündeki yazı rahat okunur. Mobil menü (alt çubuk, yan çevrilince soldaki şerit, sol menü) kesinlikle camdır (kullanıcının kararı, 2026-12-26).
 - Mobil alt menüde bulunulan sayfa gri kutudadır: simgesi tema renginde ince çizgi, adı kalın; ötekiler beyaz çizgi. Dolu renkli kutu denendi, beğenilmedi (kullanıcının kararı, 2026-12-26).
 - Profil resmi ve ad sayfada bir kez, açıklama kutusunda durur (Steam profili düzeninde: büyük resim, ad, açıklama, takip, bağlantılar). Üst çubukta yalnız site adı yazar; sayfa tepesine ve sol menü başlığına resim ya da ad konmaz (kullanıcının kararı, 2026-12-26).
+- Bloglar televizyon ana ekranı gibi ciddi ve sadedir (Netflix, Android TV, YouTube TV, Odysee, Mixer havası; logoları yok): sabit yazı en üstte vitrindir (bütün kapak, iri ad, "Oku"), raf başlıkları yalnız yazıdır, seçilen kart öne çıkar (kullanıcının kararı, 2026-12-26).
+- Steam yıl özetindeki gibi eğik, tek renk kapaklar yalnız süs zeminidir: sayı kutusunun arkasında ve kapağı olmayan yazının boş karesinde. Gerçek kapakların üstüne efekt gelmez, onlar yine bütün görünür (kullanıcının kararı, 2026-12-26).
+- Videolar gerçek tam ekranda oynar: yazıdaki tam ekran düğmesi doğrudan tam ekran açar; küçük pencere yalnız büyük pencerenin düğmesindedir (kullanıcının kararı, 2026-12-26).
 
 ## PR'lar yalnızca bu depoya: Aleyulala/class
 

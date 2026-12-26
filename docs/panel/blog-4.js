@@ -43,7 +43,7 @@
   const kirik = (i) => { if (i.tagName === 'IMG' && (!i.closest('#postBody,.pS,dialog') || i.closest('.post-media-slider')) && !i.classList.contains('imgThm')) i.classList.toggle('pn-kirik', !i.naturalWidth); };
   D.addEventListener('error', (e) => kirik(e.target), true); D.addEventListener('load', (e) => { if (e.target.classList?.contains('pn-kirik')) kirik(e.target); }, true); D.querySelectorAll('img').forEach((i) => { if (i.complete && i.getAttribute('src')) kirik(i); });
   /* resim gelmediyse kart yazıyla, kendi çizimiyle durur */
-  const resim = (a) => { const i = $('.imgThm', a); if (!i) { const n = $(':scope>.nul:not([data-pn-bos])', a); if (n && !$('img', n)) n.setAttribute('data-pn-bos', ''); return; } if (i.pn) return; i.pn = 1; const yok = () => { a.classList.add('pn-yok'); }; i.addEventListener('error', yok); i.addEventListener('load', () => { if (i.naturalWidth > 1) { a.classList.remove('pn-yok'); a.classList.toggle('pn-dik', i.naturalWidth < i.naturalHeight); } }); if (i.complete && i.src && !/^data:/.test(i.src)) i.naturalWidth ? a.classList.toggle('pn-dik', i.naturalWidth < i.naturalHeight) : yok(); };
+  const resim = (a) => { const i = $('.imgThm', a); if (!i) { const n = $(':scope>.nul:not([data-pn-bos])', a); if (n && !$('img', n)) n.setAttribute('data-pn-bos', ''); return; } if (i.pn) return; i.pn = 1; const yok = () => { a.classList.add('pn-yok'); }; if (i.tagName !== 'IMG') return yok(); i.addEventListener('error', yok); i.addEventListener('load', () => { if (i.naturalWidth > 1) { a.classList.remove('pn-yok'); a.classList.toggle('pn-dik', i.naturalWidth < i.naturalHeight); } }); if (i.complete && i.src && !/^data:/.test(i.src)) i.naturalWidth ? (a.classList.remove('pn-yok'), a.classList.toggle('pn-dik', i.naturalWidth < i.naturalHeight)) : yok(); };
 
   /* etiketler başlangıç ekranı gibi: en çok yazısı olan büyük kare, sonraki geniş, adı kısa iki tanesi küçük kare, ötekiler geniş (ölçüler ev-nsone.css'te) */
   const karele = (S) => {
@@ -143,7 +143,7 @@
       let j; try { const r = await fetch(LISTE, { credentials: 'omit' }); if (!r.ok) return; j = await r.json(); } catch { return; /* çevrimdışı: eski kutular durur */ }
       { const n = +j?.feed?.openSearch$totalResults?.$t || 0; if (n) { sayi('pn-yz', n); if (oku4('pn4-yazi') !== String(n)) yaz4('pn4-yazi', String(n)); } }
       const M = new Map(); for (const e of j?.feed?.entry || []) { const href = buradan((e.link || []).find((l) => l.rel === 'alternate')?.href), ad = duz(e.title?.$t, 140), t = e.published?.$t; if (!href || !ad || !(Date.parse(t) > 0)) continue; for (const c of e.category || []) { const et = String(c.term || '').trim(); if (!et) continue; if (!M.has(et)) M.set(et, []); M.get(et).push({ href, ad, t, et, oz: duz(e.summary?.$t, 150, true), r: e.media$thumbnail?.url, no: /post-(\d+)$/.exec(e.id?.$t || '')?.[1] || '' }); } }
-      if (!M.size) return; const L = [...M].sort((a, b) => b[1].length - a[1].length);
+      if (!M.size) return; KM = M; const L = [...M].sort((a, b) => b[1].length - a[1].length);
       /* etiket kutuları: en yeni kapak kutuyu doldurur, adı ve sayısı altta */
       if (E && (ev || DAR.matches)) { let n = 0; for (const a of $$('.s', E)) { const et = etiket(a), r = kapak(M.get([...M.keys()].find((k) => kucuk(k) === kucuk(et)))?.find((y) => kapak(y.r, 480))?.r, 480); if (!r || $('.pn-kr', a)) continue; const i = el('img', { class: 'pn-kr', src: r, alt: '', loading: 'lazy', decoding: 'async' }); a.prepend(i); n++; } if (n) { E.classList.add('pn-kap'); raf(); } }
       /* en çok okunanlar: her sıranın kapağı bütün, küçük; kapağı olmayanda kendi çizimi */
@@ -231,7 +231,7 @@
 
   /* sayfanın başı: bulanık kapak zemini, selam (basınca ipuçları) ve üç gerçek sayı. Bant .mainB görülür görülmez kurulur: boyu hep aynıdır, sonradan gelen kapak rengi ve sayılar hiçbir şeyi itmez.
      Sayılar: etiketler sayfanın kendi kutusundan, yazı sayısı rafların zaten istediği listeden (ek istek yok). Son bilinenler saklanır; bilinmeyen sayının yeri hiç görünmez. */
-  const isikYolu = (u) => { const k = kapak(u, 24); return /^[\w\-./:%=~+!,@&]+$/.test(k) ? `url("${k}")` : ''; };
+  const isikYolu = (u, en = 24) => { const k = kapak(u, en); return /^[\w\-./:%=~+!,@&]+$/.test(k) ? `url("${k}")` : ''; };
   const sayi = (sinif, n, ad, yol) => { const e = $('.pn-bant .' + sinif); if (!e || !(n > 0)) return; const [b, t] = e.children; if (b.textContent !== String(n)) b.textContent = n; if (ad && t.textContent !== ad) t.textContent = ad; if (yol && e.getAttribute('href') !== yol) e.setAttribute('href', yol); if (e.hidden) { e.hidden = false; e.parentNode.removeAttribute('data-pn-bos'); } };
   const etSay = (n, en, ad) => { if (!(n > 0) || !ad) return; sayi('pn-es', n); sayi('pn-en', en, ad, etiketYolu(ad)); boya($('.pn-en') || el('i'), cizim(ad)); const s = `${n}|${en}|${ad}`; if (oku4('pn4-et') !== s) yaz4('pn4-et', s); };
   const SAHIP = K.dataset.plus4 === 'ali' ? 'ALİ YILDIZ' : 'NSONE';
@@ -242,7 +242,22 @@
     K.setAttribute('data-pn-bant', ''); setTimeout(() => $('.pn-sy')?.setAttribute('data-pn-dar', ''), 8000); const n = +oku4('pn4-yazi'), [e, d, ad] = (oku4('pn4-et') || '').split('|'); if (n) sayi('pn-yz', n); etSay(+e, +d, ad);
   }
   /* bandın ve sol çekmece başlığının zemini: en yeni yazının kapağının 24 piksellik kopyası (büyük resim bulanıklaştırılmaz) */
-  let isikli = 0; const zemin = () => { if (isikli) return; const r = $('.onIt .blogP') ? null : $('#Blog01>.blogP>.ntry .imgThm'), i = isikYolu(r ? r.dataset.src || r.src : $('.onIt .blogP') ? $('meta[property="og:image"]')?.content || '' : ''); if (i) { isikli = 1; D.body.style.setProperty('--pn-kk', i); } };
+  let isikli = 0; const zemin = () => { if (isikli) return; const r = $('.onIt .blogP') ? null : $('#Blog01>.blogP>.ntry .imgThm'), i = isikYolu(r ? r.dataset.src || r.src : $('.onIt .blogP') ? $('meta[property="og:image"]')?.content || '' : ''); if (i) { isikli = 1; D.body.style.setProperty('--pn-kk', i); if (!r) D.body.style.setProperty('--pn-vk', isikYolu($('meta[property="og:image"]')?.content || '', 640)); } };
+
+  /* TV gibi ana sayfa (görünüşü ev-tv.css'te; o dosya gelmediyse hiçbiri yapılmaz). Vitrin: Sayfa Düzeni'ndeki sabit yazı varsa sayfanın en üstüne çıkar, kapağı büyük boyda istenir; yoksa düzen eskisi gibidir. */
+  const TV = getComputedStyle(K).getPropertyValue('--pn-tv').trim() === '1';
+  function vitrin() {
+    if (!TV || K.hasAttribute('data-pn-vit') || !D.body.classList.contains('onHm')) return; const a = $('#FeaturedPost01 .itemFt>article'), var_ = !!a && !!$('.pTtl a[href]', a); if (!var_ && !$('#Blog01') && D.readyState === 'loading') return;
+    if (var_) { const i = $('.imgThm', a); for (const k of ['data-src', 'src']) { const u = kapak(i?.getAttribute(k), 1280); if (u) i.setAttribute(k, u); } } K.setAttribute('data-pn-vit', var_ ? '1' : '0');
+  }
+  /* eğik kapak zemini: blogun kendi kapaklarının küçük kopyaları (160 piksel), sayfada zaten duran kartlardan; ayrı istek ve <img> yok, ekran okuyucu görmez.
+     Sayı kutusunda ve kapağı olmayan yazıların boş karesinde durur (önce aynı etiketin kapakları, yetmezse sayfadakiler). Dörtten az kapak varsa kurulmaz: eski çizim kalır */
+  let KM = null; const essiz = (L) => [...new Set(L.filter(Boolean))].slice(0, 12), kucukler = () => essiz($$('#Blog01>.blogP>.ntry:not(.pn-yok) .imgThm,.itemFt>article:not(.pn-yok) .imgThm,.aCat .blogP>article:not(.pn-yok) .imgThm,.itemRp>article:not(.pn-yok) .imgThm').map((i) => isikYolu(i.dataset.src || i.getAttribute('src'), 160)));
+  const kolaj = (L, n) => { const g = el('span'), at = (L.length >> 1) + 1; for (let r = 0; r < n; r++) for (let c = 0; c < 6; c++) { const i = el('i'); i.style.setProperty('--r', L[(c + r * at) % L.length]); g.append(i); } return el('span', { class: 'pn-ko', 'aria-hidden': 'true' }, g); };
+  function zeminler() {
+    if (!TV || D.readyState === 'loading') return; let L; const s = $('.pn-sy:not([data-pn-kt])'); if (s && (L = kucukler()).length > 3) { s.setAttribute('data-pn-kt', ''); s.prepend(kolaj(L, 4)); }
+    for (const a of $$('article.pn-yok .thmb,article>.nul[data-pn-bos]')) { if ($('.pn-ko', a) || a.closest('.itemPp')) continue; const k = a.closest('article'), et = kucuk(etiket($('.pLbls a,.pn-et', k)) || $('.pLbls [data-text]', k)?.getAttribute('data-text')), Y = KM && et ? essiz((KM.get([...KM.keys()].find((x) => kucuk(x) === et)) || []).map((y) => isikYolu(y.r, 160))) : [], T = Y.length > 3 ? Y : (L ||= kucukler()); if (T.length > 3) a.append(kolaj(T, 5)); }
+  }
 
   const selam = () => { const h = new Date().getHours(); return h < 4 ? 'İyi uykular' : h < 12 ? 'Günaydın' : h < 17 ? 'İyi günler' : h < 22 ? 'İyi akşamlar' : 'İyi geceler'; };
   /* temanın kumanda betiği aynı tuşta kutuya kendisi de basabiliyor: basmadıysa biz basarız (iki kez basılırsa pencere açılıp kapanıyordu) */
@@ -256,6 +271,31 @@
     const f = $('.mainF .fotN'); if (f && !$('.pn-gor')) f.append(tus(el('label', { class: 'pn pn-gor', for: 'forAppearance' }, el('i'), el('b', {}, 'Görünüm'))));
     if (f && !$('.pn-duz') && $('.qeF')) f.append(tus(el('label', { class: 'pn pn-duz', for: 'offQEdit' }, el('i'), el('b', {}, 'Düzenle'))));
   }
+
+  /* resim ve video penceresi: "Tam ekran" gerçekten bütün ekranı kaplar. Videoda yalnız oynatıcı büyür ve telefon yan döner; resimde pencerenin kendisi büyür.
+     Tam ekranı bilmeyen tarayıcıda (iPhone) video kendi tam ekranına geçer, o da yoksa pencere sayfayı bütünüyle kaplar. Yazıdaki "Medya" bölümünün video düğmesi de küçük pencere yerine doğrudan tam ekran açar; küçük pencere, büyük pencerenin düğmesinde durur. */
+  const SES = '.is-audio-card,.is-audio-embed,.is-notebooklm-card', DIK = '.is-shorts,.is-tiktok-embed,.is-ig-embed', /* küçük pencere açıkken başka yazıya geçilince tema o yazıyı çerçevede açar: pencere üst belgede kalır */ ust = () => { try { return window.top.__bttShellActive ? window.top.document : D; } catch { return D; } },
+    tamda = () => { const d = ust(); return d.fullscreenElement || d.webkitFullscreenElement || null; }, cik = () => { const d = ust(); (d.exitFullscreen || d.webkitExitFullscreen)?.call(d)?.catch?.(() => {}); };
+  const svg = (...d) => { const N = 'http://www.w3.org/2000/svg', s = D.createElementNS(N, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'line'); for (const x of d) { const p = D.createElementNS(N, 'path'); p.setAttribute('d', x); s.append(p); } return s; }, BUYU = ['M9 3H4v5', 'M15 3h5v5', 'M9 21H4v-5', 'M15 21h5v-5'];
+  const pencere = () => { const m = ust().getElementById('fsMediaModal'); return m && !m.classList.contains('is-floating') ? m : null; };
+  async function tamEkran(m) {
+    if (tamda()) return cik(); if (m.hasAttribute('data-pn-dolu')) return m.removeAttribute('data-pn-dolu'); const v = $(`.fsVideoWrapper:not(${SES})`, m), h = v || m, f = h.requestFullscreen || h.webkitRequestFullscreen, vd = v && $('video', v);
+    try { if (!f) throw 0; await f.call(h, { navigationUI: 'hide' }); } catch { if (vd?.webkitEnterFullscreen) try { return vd.webkitEnterFullscreen(); } catch { /* video daha yüklenmedi */ } if (m.isConnected) m.setAttribute('data-pn-dolu', ''); return; }
+    if (v && !v.matches(DIK) && !$('iframe[src*="instagram.com"]', v)) try { await screen.orientation.lock('landscape'); } catch { /* bilgisayar ya da izin vermeyen tarayıcı: ekran olduğu gibi kalır */ }
+  }
+  const tamYaz = () => { const b = $('#fsMediaModal .pn-tam'); if (!b) return; const a = !!tamda() || !!b.closest('[data-pn-dolu]'), y = a ? 'Küçült' : 'Tam ekran'; if (b.lastChild.textContent !== y) b.lastChild.textContent = y; };
+  for (const t of ['fullscreenchange', 'webkitfullscreenchange']) D.addEventListener(t, tamYaz);
+  const KISA = { fsZoomOutBtn: 'Uzaklaştır', fsZoomInBtn: 'Yakınlaştır', fsRotateBtn: 'Döndür', fsDownloadBtn: 'İndir', fsCopyLinkBtn: 'Kopyala', fsOpenTabBtn: 'Yeni sekme', fsWideBtn: 'Küçük pencere' };
+  function izle() {
+    if (!TV) return; for (const b of $$('.pms-fs-btn:not([data-pn-tam])')) { const v = /^Kayan/.test(b.getAttribute('aria-label') || '') && !$('.pms-poster.is-a', b.parentNode) /* ses küçük pencerede çalar */; b.setAttribute('data-pn-tam', v ? 'v' : ''); if (v) { b.setAttribute('aria-label', 'Tam ekranda izle'); b.title = 'Tam ekranda izle'; b.replaceChildren(svg(...BUYU)); } }
+    const m = D.getElementById('fsMediaModal'), k = m && $('.fsBottomBar .fsClose', m); if (!k) return; if (tamda()?.matches('#fsMediaModal.is-floating,.is-floating .fsVideoWrapper')) cik();
+    if (!$('.pn-tam', m)) { k.before(el('button', { type: 'button', class: 'pn-tam', onclick: (e) => { e.stopPropagation(); tamEkran(m).then(tamYaz); } }, svg(...BUYU), el('span', {}, 'Tam ekran'))); k.addEventListener('click', () => { if (tamda()) cik(); }, true); for (const [s, ad] of Object.entries(KISA)) $('.' + s, m)?.setAttribute('data-ad', ad); }
+    const v = $('.fsVideoWrapper', m), tur = !v ? 'r' : v.matches(SES) ? 's' : 'v'; if (m.dataset.pnTur !== tur) m.dataset.pnTur = tur; const c = $('.fsCounter', m), bv = c && [...c.children].find((x) => x.textContent === 'Blogger Video'); if (bv) bv.textContent = 'Video'; const no = c?.firstElementChild?.textContent.replace(/[\s•]+$/, ''); if (no && c.dataset.pnNo !== no) c.dataset.pnNo = no; const tek = /^\s*1 \/ 1\b/.test(c?.textContent || ''); if (c && c.hasAttribute('data-pn-tek') !== tek) c.toggleAttribute('data-pn-tek', tek);
+  }
+  /* temanın düğmesi videoyu küçük pencerede açıyor: aynı basışta büyük pencere istenir, oynatıcı kurulunca tam ekrana geçilir (tarayıcı bunu yalnız basışın hemen ardından kabul eder) */
+  D.addEventListener('click', (e) => { if (!e.target.closest?.('.pms-fs-btn[data-pn-tam=v]') || typeof window.openMediaModal !== 'function') return; const as = window.openMediaModal, geri = () => { if (window.openMediaModal === yeni) window.openMediaModal = as; }, yeni = function (a, b, c, o) { geri(); $('#fsMediaModal.is-floating .fsWideBtn', ust())?.click(); const s = as.call(this, a, b, c, { ...o, isFloating: false }); const m = pencere(); if (m) { izle(); tamEkran(m).then(tamYaz); } return s; }; window.openMediaModal = yeni; setTimeout(geri); }, true);
+  /* tam ekrandaki videoda sağ/sol ok sayfaya geçmez: tema onu "öbür medya" sayıp oynatıcıyı baştan kuruyordu */
+  addEventListener('keydown', (e) => { if (/^Arrow(Left|Right)$/.test(e.key) && tamda()?.matches('.fsVideoWrapper')) return e.stopImmediatePropagation(); const m = pencere(); if (!m || !$('.pn-tam', m) || e.ctrlKey || e.metaKey || e.altKey || !/^f$/i.test(e.key) || /^(INPUT|TEXTAREA)$/.test(e.target.tagName) || m.dataset.pnTur === 's') return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) tamEkran(m).then(tamYaz); }, true);
 
   /* Yorumlar panelde açılır; temanın eski penceresi hiç gösterilmez (ev-pencere.css). Panel yolda ise "açılıyor" denir, gelince kendisi açar; hiç gelmezse kutunun işareti kalkar (yoksa sayfa kaydırılamıyordu). */
   let yrmSaat = 0; const yrmNot = (m) => { let n = $('.pn-not'); if (!m) { n?.remove(); return; } if (!n) D.body.append(n = el('div', { class: 'pn-not', role: 'status' })); n.textContent = m; };
@@ -272,7 +312,7 @@
   /* bağlantı sayfanın ortasında koparsa gelen kutular gizli kalmasın: 4 sn hiçbir şey gelmezse hepsi gösterilir */
   let son = 0; const sayac = () => { clearTimeout(son); if (!K.hasAttribute('data-pn-tam')) son = setTimeout(() => K.setAttribute('data-pn-tam', ''), 4000); };
 
-  let bekle = 0; const hemen = () => { if (D.body) try { ekler(); zemin(); isle(); akis(); reklam(); adlar(); if (D.readyState !== 'loading') onar(); } finally { tam(); sayac(); } }; /* bir parça beklenmedik çıksa da sayfa gizli kalmaz */
+  let bekle = 0; const hemen = () => { if (D.body) try { vitrin(); ekler(); zemin(); isle(); zeminler(); izle(); akis(); reklam(); adlar(); if (D.readyState !== 'loading') onar(); } finally { tam(); sayac(); } }; /* bir parça beklenmedik çıksa da sayfa gizli kalmaz */
   new MutationObserver(() => { if (D.readyState === 'loading') return hemen(); if (!bekle) bekle = requestAnimationFrame(() => { bekle = 0; hemen(); }); }).observe(K, { childList: true, subtree: true });
   D.addEventListener('DOMContentLoaded', hemen); addEventListener('load', hemen);
   if (D.body) hemen(); /* dosya geç geldiyse sayfa zaten okunmuş olabilir */
