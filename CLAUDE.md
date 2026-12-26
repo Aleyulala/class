@@ -37,7 +37,11 @@ Depo sahibi: "tüm kareler dikdörtgenler … her neye tasarım yapıyorsan bunu
 - Alttan açılan her pencere yukarı çekince tam ekran olur, aşağı çekince önce eski boyuna döner, sonra kapanır (kullanıcının kararı, 2026-12-25).
 - Blogun eski yorum penceresi hiçbir zaman görünmez; onu açan düğme de eklenmez (kullanıcının kararı, 2026-12-25).
 - Class'ın sohbet kutusunda yalnız "+" ve Gönder / Durdur bulunur; dosya ekleme ve mikrofon "+" menüsündedir (kullanıcının kararı, 2026-12-25).
-- "Guilded gibi kaliteli" ve "aşırı gaming" (kullanıcının kararı, 2026-12-25; sakin yüzey denemesi yetersiz bulundu): fark bir bakışta belli olur. Üst çubuk, alt menü, açılan pencerelerin arkası ve resim üstündeki küçük kutular buzlu camdır (bulanık; "düz dolgu" kuralının tek istisnası, desteklenmeyen yerde düz dolgu). Güçlü oyuncu havası: seçilen tema renginde ışıma, büyük kapak bandı, köşeli kendi çizimlerimiz, canlı basma ve kaydırma hareketi. Tek vurgu rengi, 4px köşe, marka logosu yok; yazı her yerde rahat okunur, hareketi azaltta durur.
+- "Guilded gibi kaliteli" ve "aşırı gaming" (kullanıcının kararı, 2026-12-25; sakin yüzey denemesi yetersiz bulundu): fark bir bakışta belli olur. Üst çubuk, alt menü, açılan pencerelerin arkası ve resim üstündeki küçük kutular buzlu camdır (bulanık; "düz dolgu" kuralının tek istisnası, desteklenmeyen yerde düz dolgu). Güçlü oyuncu havası: köşeli kendi çizimlerimiz, irili ufaklı kareler, iri yazı, canlı basma ve kaydırma hareketi. Tek vurgu rengi, 4px köşe, marka logosu yok; yazı her yerde rahat okunur, hareketi azaltta durur.
+- Parlama yok: ışıma, neon gölge ve süs geçişi hiçbir sitede kullanılmaz; yüzeyler mattır, vurgu rengi az yerde ve düz durur (kullanıcının kararı, 2026-12-26; "parlıyor la", no-slop-ui).
+- Buzlu cam tek ve sakin bir malzemedir: arkası bulanık ve koyultulmuş, ince iç kenar ışığı var, üstündeki yazı rahat okunur. Mobil menü (alt çubuk, yan çevrilince soldaki şerit, sol menü) kesinlikle camdır (kullanıcının kararı, 2026-12-26).
+- Mobil alt menüde bulunulan sayfa gri kutudadır: simgesi tema renginde ince çizgi, adı kalın; ötekiler beyaz çizgi. Dolu renkli kutu denendi, beğenilmedi (kullanıcının kararı, 2026-12-26).
+- Profil resmi ve ad sayfada bir kez, açıklama kutusunda durur (Steam profili düzeninde: büyük resim, ad, açıklama, takip, bağlantılar). Üst çubukta yalnız site adı yazar; sayfa tepesine ve sol menü başlığına resim ya da ad konmaz (kullanıcının kararı, 2026-12-26).
 
 ## PR'lar yalnızca bu depoya: Aleyulala/class
 

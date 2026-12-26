@@ -31,7 +31,7 @@
 
     /* yazılar: başlık, etiketler, tarih, özet ve küçük resim; bir kez istenir, sekme boyunca saklanır */
     const SAK = 'plus-tema:yazilar'; let yazilar = null, yolda = null, hata = false; try { const x = JSON.parse(sessionStorage.getItem(SAK) || 'null'); if (x && Date.now() - x.z < 6e5) yazilar = x.l; } catch { /* saklama kapalı */ }
-    const kucukResim = (u) => (/\/s72(-[a-z-]+)?\//.test(u) ? u.replace(/\/s72(-[a-z-]+)?\//, '/w144-h104-p-k-no-nu/') : /=s72(-[a-z-]+)?$/.test(u) ? u.replace(/=s72(-[a-z-]+)?$/, '=w144-h104-p-k-no-nu') : u);
+    /* Blogger küçük resmi kareye keser (s72-…-c): kesilmemişi istenir */ const kucukResim = (u) => u.replace(/\/s72(?:-[a-z\d-]+)?\/([^/]*)$/, '/w240-rw/$1').replace(/=s72(?:-[a-z\d-]+)?$/, '=w240-rw');
     const duz = (t) => new DOMParser().parseFromString(String(t || ''), 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
     const al = () => (yazilar ? Promise.resolve() : (yolda ||= fetch('/feeds/posts/summary?alt=json&max-results=150', { credentials: 'omit' }).then((r) => { if (!r.ok) throw 0; return r.json(); }).then((j) => {
       yazilar = (j.feed?.entry || []).map((e) => { const u = e.link?.find((x) => x.rel === 'alternate')?.href || ''; return { b: duz(e.title?.$t), u, e: (e.category || []).map((c) => c.term).filter(Boolean), z: Date.parse(e.published?.$t) || 0, o: duz(e.summary?.$t).slice(0, 400), r: e.media$thumbnail?.url || '' }; }).filter((x) => x.b && /^https?:/.test(x.u)); hata = false;
