@@ -1,9 +1,9 @@
 {
- "version": "2.1.43",
- "buildNumber": 253,
+ "version": "2.1.44",
+ "buildNumber": 254,
  "channel": "stable",
  "releasedAt": "2026-12-26",
  "repo": "Aleyulala/class",
  "branch": "main",
- "notes": "Class artık iki blogla aynı görünümde: sakin buzlu cam çubuklar ve menü, irili ufaklı kareler, iri kartlar, parlama yok."
+ "notes": "Telefon yan çevrilince soldaki menünün arkası artık parlamıyor."
 }
