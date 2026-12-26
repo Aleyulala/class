@@ -60,7 +60,7 @@
     /* sıra: dolu, hafif, kutu rengi — yan yana iki kart aynı tonda olmaz. Hepsi aynı kategorideyse kutu renginde durur */
     for (const l of $$('#Blog01>.blogP,.aCat .blogP,.itemRp')) { const A = $$(':scope>article[data-pk]', l); if (A.length === l.pnN) continue; l.pnN = A.length; const tek = A.length > 1 && (D.body.matches('.onMt') && /^\/search\/label\//.test(location.pathname) || A.length > 3) && new Set(A.map((a) => a.dataset.pk)).size === 1; l.classList.toggle('pn-tek', tek); A.forEach((a, n) => { a.classList.toggle('pn-sade', tek || n % 3 === 2); a.classList.toggle('pn-hf', !tek && n % 3 === 1); }); }
     $$('.sldA:not([data-pk])').forEach((s) => { const l = $('.sldL', s); if (l) boya(s, cizim(etiket(l) || s.getAttribute('data-raw-title'))); });
-    { const L = $$('.wL.Label .lbL>.s'); if (L.length && L.length !== isle.n) { isle.n = L.length; const S = L.map((a) => [a, +a.getAttribute('data-count') || 1]).sort((x, y) => y[1] - x[1]), en = S[0][1]; etSay(L.length, en, etiket(S[0][0])); S.forEach(([a, n], i) => { boya(a, cizim(etiket(a))); if (!$('.pn-cz', a)) a.prepend(el('i', { class: 'pn-cz', 'aria-hidden': 'true' })); a.dataset.tn = i < 2 ? 0 : 1 + i % 2; a.style.setProperty('--n', n); a.style.setProperty('--y', (n / en).toFixed(3)); a.style.order = i; }); karele(S.map((x) => x[0])); } }
+    { const L = $$('.wL.Label .lbL>.s'); if (L.length && L.length !== isle.n) { isle.n = L.length; const S = L.map((a) => [a, +a.getAttribute('data-count') || 1]).sort((x, y) => y[1] - x[1]), en = S[0][1]; etSay(L.length, en, etiket(S[0][0])); S.forEach(([a, n], i) => { boya(a, cizim(etiket(a))); if (!$('.pn-cz', a)) a.prepend(el('i', { class: 'pn-cz', 'aria-hidden': 'true' })); a.dataset.tn = i < 2 ? 0 : 1 + i % 2; a.style.setProperty('--n', n); a.style.setProperty('--y', (n / en).toFixed(3)); a.style.order = i; }); karele(S.map((x) => x[0])); if (VT) { kanalYaz(S.map(([a]) => [etiket(a)])); dose(S.map((x) => x[0])); } } }
     $$('#tags .hL>a.s:not([data-pk])').forEach((a) => boya(a, cizim(etiket(a))));
     const bp = $('.onIt .blogP'); if (bp && !bp.hasAttribute('data-pk')) { const l = $('.brdCmb .lb a', bp); if (l) boya(bp, cizim(etiket(l))); else if (D.readyState !== 'loading') boya(bp, cizim($('h1.pTtl', bp)?.textContent)); }
     const bt = $('.onMt .blogT.hm'), h2 = bt && $('.title', bt); if (h2 && h2.textContent.trim() && !bt.hasAttribute('data-ust')) { const et = /^\/search\/label\/([^/?#]+)/.exec(location.pathname); let ad = h2.textContent.trim(); try { if (et) ad = decodeURIComponent(et[1]); } catch { /* bozuk adres: başlık kullanılır */ } boya(bt, cizim(ad)); bt.setAttribute('data-ust', et ? 'Etiket' : /[?&]q=/.test(location.search) ? 'Arama' : ''); }
@@ -105,7 +105,7 @@
   const seciliYap = (r, a) => { if (r.pnS === a) return; r.pnS?.removeAttribute('data-pn-se'); r.pnS = a; a.setAttribute('data-pn-se', ''); r.style.setProperty('--s', a.pnI | 0); if (r === ak) isi(); };
   const sirala = (r) => { const L = [...r.children].map((a, n) => [a, +getComputedStyle(a).order || 0, n]).sort((x, y) => x[1] - y[1] || x[2] - y[2]); L.forEach(([a], i) => { if (a.pnI !== i) { a.pnI = i; a.style.setProperty('--i', i); } }); return L[0]?.[0]; };
   function sec() {
-    if (D.readyState === 'loading' || !DAR.matches) return;
+    if (VT || D.readyState === 'loading' || !DAR.matches) return;
     akG ||= new IntersectionObserver((E) => { for (const e of E) if (e.isIntersecting && e.target !== ak) { ak = e.target; isi(); } }, { rootMargin: '-56% 0px -36% 0px' });
     for (const b of $$('.onHm #Blog01>.blogP,.itemFt,.aCat .blogP,#Label01>.lbL.pn-kap,[data-plus4=nsone] .onHm .itemPp,#related .itemRp,.onMt #Blog01>.blogP>.ntry:is(:nth-child(6n+1),:nth-child(6n+4))')) if (!b.pnAk) { b.pnAk = 1; akG.observe(b); }
     for (const r of $$('.onHm #Blog01>.blogP,.aCat .blogP,#Label01>.lbL.pn-kap,[data-plus4=nsone] .onHm .itemPp,#related .itemRp')) {
@@ -133,24 +133,32 @@
   const buradan = (u) => { try { const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) && x.host === location.host ? x.href : ''; } catch { return ''; } };
   const etiketYolu = (e) => '/search/label/' + encodeURIComponent(e) + (/[?&]m=1\b/.test(location.search) ? '?m=1' : '');
   const yaziKarti = (y, et) => { const m = /[?&]m=1\b/.test(location.search) ? y.href + '?m=1' : y.href, r = kapak(y.r, 640), im = r && el('img', { class: 'imgThm', src: r, alt: '', width: '640', height: '360', loading: 'lazy', decoding: 'async' });
-    return el('article', { class: 'ntry pn-r' + (r ? '' : ' pn-yok'), 'data-id': y.no, 'data-pk': String(cizim(et)) }, el('div', { class: 'pThmb' }, el('a', { class: 'thmb', href: m, tabindex: '-1', 'aria-hidden': 'true' }, ...(im ? [im] : []))), el('div', { class: 'pCntn' }, el('h3', { class: 'pTtl' }, el('a', { href: m }, y.ad)), el('div', { class: 'pSnpt' }, y.oz), el('div', { class: 'pn-alt' }, el('a', { class: 'pn-et', href: etiketYolu(et) }, el('span', {}, et)), el('time', { datetime: y.t }, new Date(y.t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/^(\d+) (\S+) /, '$2 $1, '))))); };
-  const rafKur = (ad, L, et) => { const no = 'pn-raf-' + ad.replace(/[^\p{L}\p{N}]+/gu, '-'), a = el('section', { class: 'aCat pn-raf', 'aria-labelledby': no }, el('div', { class: 'blogT', 'data-pk': String(cizim(et || ad)) }, el('h2', { class: 'title', id: no }, ad), el('span', { class: 'pn-n' }, `${L.length} yazı`), ...(et ? [el('a', { href: etiketYolu(et), 'aria-label': `${ad}: tümünü göster` })] : [])), el('div', { class: 'blogP' }, ...L.slice(0, 12).map((y) => yaziKarti(y, y.et)))); return a; };
+    return el('article', { class: 'ntry pn-r' + (r ? '' : ' pn-yok'), 'data-id': y.no, 'data-pk': String(cizim(et)) }, el('div', { class: 'pThmb' }, el('a', { class: 'thmb', href: m, tabindex: '-1', 'aria-hidden': 'true' }, ...(im ? [im] : []))), el('div', { class: 'pCntn' }, el('h3', { class: 'pTtl' }, el('a', { href: m }, y.ad)), el('div', { class: 'pSnpt' }, y.oz), el('div', { class: 'pn-alt' }, el('a', { class: 'pn-et', href: etiketYolu(et) }, el('span', {}, VT ? ilk(et) : et)), el('time', { datetime: y.t }, VT ? kisaGun(y.t) : new Date(y.t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/^(\d+) (\S+) /, '$2 $1, '))))); };
+  const rafKur = (ad, L, et) => { const no = 'pn-raf-' + ad.replace(/[^\p{L}\p{N}]+/gu, '-'), a = el('section', { class: 'aCat pn-raf', 'aria-labelledby': no }, el('div', { class: 'blogT', 'data-pk': String(cizim(et || ad)) }, el('h2', { class: 'title', id: no }, ad), el('span', { class: 'pn-n' }, `${L.length} yazı`), ...(et ? [el('a', { href: etiketYolu(et), 'aria-label': `${ad}: tümünü göster` })] : [])), el('div', { class: 'blogP' }, ...L.slice(0, 12).map((y) => yaziKarti(y, y.et)))); a.toggleAttribute('data-vt-az', L.length < 8); return a; };
+  /* listenin özeti saklanır: ikinci gelişte raflar beklemeden kurulur, yeni liste gelince yalnız değiştiyse yenilenir */
+  const OZET = 'pn4-liste', ozetle = (j) => { const Y = []; for (const e of j?.feed?.entry || []) { const href = buradan((e.link || []).find((l) => l.rel === 'alternate')?.href), ad = duz(e.title?.$t, 140), t = e.published?.$t; if (!href || !ad || !(Date.parse(t) > 0)) continue; Y.push({ href, ad, t, ets: (e.category || []).map((c) => String(c.term || '').trim()).filter(Boolean), oz: duz(e.summary?.$t, 150, true), r: e.media$thumbnail?.url || '', no: /post-(\d+)$/.exec(e.id?.$t || '')?.[1] || '' }); } return Y; };
+  const harita = (Y) => { const M = new Map(); for (const { ets, ...y } of Y) for (const et of ets) { if (!M.has(et)) M.set(et, []); M.get(et).push({ ...y, et }); } return M; };
+  const sakli = () => { try { const Y = JSON.parse(oku4(OZET) || '[]'); return Array.isArray(Y) ? Y.filter((y) => y && buradan(y.href) && typeof y.ad === 'string' && Array.isArray(y.ets) && y.ets.every((x) => typeof x === 'string') && Date.parse(y.t) > 0) : []; } catch { return []; } };
   let rafta = 0;
   function etiketler() {
-    const ev = D.body.classList.contains('onHm'), Y = ev && $('#LinkList07'), E = $('#Label01>.lbL'), P = $('.itemPp'); if (rafta || D.readyState === 'loading' || !D.body.matches('.onHm,.onIt') || (!Y && !E && !P)) return; rafta = 1;
-    const g = new IntersectionObserver((k) => { if (k.some((x) => x.isIntersecting)) { g.disconnect(); getir(); } }, { rootMargin: ev ? '1400px 0px' : '700px 0px' }); for (const x of [Y, E, P, $('.pn-bant')]) if (x) g.observe(x);
+    const ev = D.body.classList.contains('onHm'), Y = ev && $('#LinkList07'), E = $('#Label01>.lbL'), P = $('.itemPp'), Q = VT && $('.vt-si'); const adsiz = VT && D.body.matches('.onMt') && !$('.vt-kn a'); if (rafta || D.readyState === 'loading' || !(D.body.matches('.onHm,.onIt') || adsiz) || (!Y && !E && !P && !Q && !adsiz)) return; rafta = 1;
     const getir = async () => {
-      let j; try { const r = await fetch(LISTE, { credentials: 'omit' }); if (!r.ok) return; j = await r.json(); } catch { return; /* çevrimdışı: eski kutular durur */ }
+      let j; try { const r = await fetch(LISTE, { credentials: 'omit' }); if (!r.ok) return; j = await r.json(); } catch { return; /* çevrimdışı: eski kutular ya da saklanan raflar durur */ }
       { const n = +j?.feed?.openSearch$totalResults?.$t || 0; if (n) { sayi('pn-yz', n); if (oku4('pn4-yazi') !== String(n)) yaz4('pn4-yazi', String(n)); } }
-      const M = new Map(); for (const e of j?.feed?.entry || []) { const href = buradan((e.link || []).find((l) => l.rel === 'alternate')?.href), ad = duz(e.title?.$t, 140), t = e.published?.$t; if (!href || !ad || !(Date.parse(t) > 0)) continue; for (const c of e.category || []) { const et = String(c.term || '').trim(); if (!et) continue; if (!M.has(et)) M.set(et, []); M.get(et).push({ href, ad, t, et, oz: duz(e.summary?.$t, 150, true), r: e.media$thumbnail?.url, no: /post-(\d+)$/.exec(e.id?.$t || '')?.[1] || '' }); } }
-      if (!M.size) return; KM = M; const L = [...M].sort((a, b) => b[1].length - a[1].length);
-      /* etiket kutuları: en yeni kapak kutuyu doldurur, adı ve sayısı altta */
-      if (E && (ev || DAR.matches)) { let n = 0; for (const a of $$('.s', E)) { const et = etiket(a), r = kapak(M.get([...M.keys()].find((k) => kucuk(k) === kucuk(et)))?.find((y) => kapak(y.r, 480))?.r, 480); if (!r || $('.pn-kr', a)) continue; const i = el('img', { class: 'pn-kr', src: r, alt: '', loading: 'lazy', decoding: 'async' }); a.prepend(i); n++; } if (n) { E.classList.add('pn-kap'); raf(); } }
-      /* en çok okunanlar: her sıranın kapağı bütün, küçük; kapağı olmayanda kendi çizimi */
-      { const NO = new Map([...M.values()].flat().map((y) => [y.no, y])); for (const a of $$('.itemPp>article')) { if ($('.pn-pk', a)) continue; const r = kapak(NO.get(a.getAttribute('data-id'))?.r, 320), bos = () => el('i', { class: 'pn-pk bos', 'aria-hidden': 'true' }); a.append(r ? el('img', { class: 'pn-pk', src: r, alt: '', width: '320', height: '180', loading: 'lazy', decoding: 'async', onerror: (e) => e.target.replaceWith(bos()) }) : bos()); } }
-      if (!Y) return; { const b = $('.aCat>.blogT', Y), n = M.get([...M.keys()].find((k) => kucuk(k) === DISI))?.length; if (b && n && !$('.pn-n', b)) { boya(b, cizim(DISI)); $('.title', b)?.after(el('span', { class: 'pn-n' }, `${n} yazı`)); } } const buyuk = L.filter(([e, l]) => kucuk(e) !== DISI && l.length > 2), az = L.filter(([e, l]) => kucuk(e) !== DISI && l.length < 3).flatMap(([, l]) => l), ilk = (s) => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1);
-      Y.append(...buyuk.map(([e, l]) => rafKur(ilk(e), l, e)), ...(az.length ? [rafKur('Öteki etiketler', az)] : [])); isle();
+      const T = ozetle(j); if (!T.length) return; const im = JSON.stringify(T); if (im !== oku4(OZET)) yaz4(OZET, im); if (im !== doldur.im) { doldur.im = im; doldur(harita(T), 1); }
     };
+    const doldur = (M, agdan) => {
+      if (!M.size) return; KM = M; const L = [...M].sort((a, b) => b[1].length - a[1].length); if (VT) kanalYaz(L.map(([e]) => [e])); if (VT && ev && BAS) { BAS = karma(L); $('.vt-sn')?.removeAttribute('data-bek'); if (!KN && !(SN?.i > 0)) sahne(BAS); }
+      /* etiket kutuları: en yeni kapak kutuyu doldurur, adı ve sayısı altta */
+      if (E && (ev || DAR.matches || VT)) { let n = 0; for (const a of $$('.s', E)) { const et = etiket(a), r = kapak(M.get([...M.keys()].find((k) => kucuk(k) === kucuk(et)))?.find((y) => kapak(y.r, 480))?.r, 480); if (!r || $('.pn-kr', a)) continue; const i = el('img', { class: 'pn-kr', src: r, alt: '', loading: 'lazy', decoding: 'async' }); a.prepend(i); n++; } if (n) { E.classList.add('pn-kap'); raf(); } }
+      /* en çok okunanlar: her sıranın kapağı bütün, küçük; kapağı olmayanda kendi çizimi */
+      { const NO = new Map([...M.values()].flat().map((y) => [y.no, y])); for (const a of $$('.itemPp>article')) { if ($('.pn-pk', a)) continue; const r = kapak(NO.get(a.getAttribute('data-id'))?.r, VT ? 480 : 320), bos = () => el('i', { class: 'pn-pk bos', 'aria-hidden': 'true' }); a.append(r ? el('img', { class: 'pn-pk', src: r, alt: '', width: '320', height: '180', loading: 'lazy', decoding: 'async', onerror: (e) => e.target.replaceWith(bos()) }) : bos()); } }
+      if (VT) { siradaki(); const k = history.state?.vtK; if (ev && k && !KN && M.get(bulEt(k))) kanal(bulEt(k), 1); }
+      if (!Y) return; const buyukMu = (l) => l.length > 2, ayri = VT ? '' : DISI; if (!VT) { const b = $('.aCat>.blogT', Y), n = M.get([...M.keys()].find((k) => kucuk(k) === DISI))?.length; if (b && n && !$('.pn-n', b)) { boya(b, cizim(DISI)); $('.title', b)?.after(el('span', { class: 'pn-n' }, `${n} yazı`)); } } const buyuk = L.filter(([e, l]) => kucuk(e) !== ayri && buyukMu(l)), az = L.filter(([e, l]) => kucuk(e) !== ayri && !buyukMu(l)).flatMap(([, l]) => l), bas = (s) => (VT ? ilk(s) : s.charAt(0).toLocaleUpperCase('tr') + s.slice(1));
+      const R = [...buyuk.map(([e, l]) => rafKur(bas(e), l, e)), ...(az.length > (VT ? 2 : 0) ? [rafKur('Öteki etiketler', VT ? tekil(az) : az)] : [])]; if (VT) { const gec = agdan && ev && scrollY > 300 && !$(':scope>.pn-raf', Y); for (const a of $$(':scope>.pn-raf', Y)) a.remove(); /* liste geç geldiyse ve okur aşağıdaysa raflar baktığı yerin üstüne değil, altına gelir */ if (gec) for (const a of R) a.style.setProperty('order', '13', 'important'); R.forEach((a, i) => a.setAttribute('data-vt-r', i)); Y.setAttribute('data-vt-d', ''); } Y.append(...R); isle(); if (VT && !agdan) yerineDon();
+    };
+    if (VT) { const T = sakli(); if (T.length) { doldur.im = JSON.stringify(T); doldur(harita(T)); } if (ev || adsiz || !DAR.matches) return void getir(); }
+    const g = new IntersectionObserver((k) => { if (k.some((x) => x.isIntersecting)) { g.disconnect(); getir(); } }, { rootMargin: ev || VT ? '1400px 0px' : '700px 0px' }); for (const x of [Y, E, P, $('.pn-bant'), Q && $('#tags')]) if (x) g.observe(x);
   }
 
   /* Yorumlar düğmesi panelin gölge ağacında: kutu biçimi oraya eklenir */
@@ -237,7 +245,7 @@
   const SAHIP = K.dataset.plus4 === 'ali' ? 'ALİ YILDIZ' : 'NSONE';
   function bant(m) {
     const goz = (sinif, ad, href) => el('a', { class: 'pn-gz ' + sinif, href, hidden: '' }, el('b'), el('span', {}, ad));
-    m.before(el('section', { class: 'pn-bant', 'aria-label': 'Özet' }, el('i', { class: 'pn-bz', 'aria-hidden': 'true' }),
+    m[VT ? 'append' : 'before'](el('section', { class: 'pn-bant', 'aria-label': 'Özet' }, el('i', { class: 'pn-bz', 'aria-hidden': 'true' }),
       el('div', { class: 'pn-sy', 'data-pn-bos': '' }, goz('pn-yz', 'yazı', '/search' + (/[?&]m=1\b/.test(location.search) ? '?m=1' : '')), goz('pn-es', 'etiket', '#Label01'), goz('pn-en', '', '#Label01'))));
     K.setAttribute('data-pn-bant', ''); setTimeout(() => $('.pn-sy')?.setAttribute('data-pn-dar', ''), 8000); const n = +oku4('pn4-yazi'), [e, d, ad] = (oku4('pn4-et') || '').split('|'); if (n) sayi('pn-yz', n); etSay(+e, +d, ad);
   }
@@ -247,7 +255,7 @@
   /* TV gibi ana sayfa (görünüşü ev-tv.css'te; o dosya gelmediyse hiçbiri yapılmaz). Vitrin: Sayfa Düzeni'ndeki sabit yazı varsa sayfanın en üstüne çıkar, kapağı büyük boyda istenir; yoksa düzen eskisi gibidir. */
   const TV = getComputedStyle(K).getPropertyValue('--pn-tv').trim() === '1';
   function vitrin() {
-    if (!TV || K.hasAttribute('data-pn-vit') || !D.body.classList.contains('onHm')) return; const a = $('#FeaturedPost01 .itemFt>article'), var_ = !!a && !!$('.pTtl a[href]', a); if (!var_ && !$('#Blog01') && D.readyState === 'loading') return;
+    if (!TV || VT || K.hasAttribute('data-pn-vit') || !D.body.classList.contains('onHm')) return; const a = $('#FeaturedPost01 .itemFt>article'), var_ = !!a && !!$('.pTtl a[href]', a); if (!var_ && !$('#Blog01') && D.readyState === 'loading') return;
     if (var_) { const i = $('.imgThm', a); for (const k of ['data-src', 'src']) { const u = kapak(i?.getAttribute(k), 1280); if (u) i.setAttribute(k, u); } } K.setAttribute('data-pn-vit', var_ ? '1' : '0');
   }
   /* eğik kapak zemini: blogun kendi kapaklarının küçük kopyaları (160 piksel), sayfada zaten duran kartlardan; ayrı istek ve <img> yok, ekran okuyucu görmez.
@@ -257,6 +265,123 @@
   function zeminler() {
     if (!TV || D.readyState === 'loading') return; let L; const s = $('.pn-sy:not([data-pn-kt])'); if (s && (L = kucukler()).length > 3) { s.setAttribute('data-pn-kt', ''); s.prepend(kolaj(L, 4)); }
     for (const a of $$('article.pn-yok .thmb,article>.nul[data-pn-bos]')) { if ($('.pn-ko', a) || a.closest('.itemPp')) continue; const k = a.closest('article'), et = kucuk(etiket($('.pLbls a,.pn-et', k)) || $('.pLbls [data-text]', k)?.getAttribute('data-text')), Y = KM && et ? essiz((KM.get([...KM.keys()].find((x) => kucuk(x) === et)) || []).map((y) => isikYolu(y.r, 160))) : [], T = Y.length > 3 ? Y : (L ||= kucukler()); if (T.length > 3) a.append(kolaj(T, 5)); }
+  }
+
+  /* ================= TELEVİZYON ARAYÜZÜ (görünüşü ev-vt.css'te; o dosya gelmediyse hiçbiri kurulmaz, önceki düzen kalır) =================
+     Üstte kanallar (etiketler), altında sahne (büyük kapak + küçük kapak şeridi), sonra raflar. Kanal seçilince sayfa yenilenmeden sahne ve liste o etiketin yazılarına döner.
+     Her şey sayfadaki kartlardan ve rafların zaten istediği tek listeden kurulur; ek istek yok. Sahne kendiliğinden ilerlemez. */
+  const VT = TV && getComputedStyle(K).getPropertyValue('--pn-vt').trim() === '1', MB = /[?&]m=1\b/.test(location.search); if (VT) K.setAttribute('data-vt', '');
+  const yol = (h) => (MB ? h + '?m=1' : h), yal = (h) => buradan(h).split(/[?#]/)[0], ilk = (s) => (kucuk(s) === DISI ? 'Konu dışı' : s.charAt(0).toLocaleUpperCase('tr') + s.slice(1)), gun = (t) => (Date.parse(t) > 0 ? new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+  const kayit = (a) => { const l = $('.pTtl a[href],.iTtl a[href]', a), href = l ? yal(l.href) : '', i = $('.imgThm', a), r = i?.getAttribute('data-src') || i?.getAttribute('src') || ''; return href ? { href, ad: duz(l.textContent, 140), t: a.getAttribute('data-published') || $('time[datetime]', a)?.getAttribute('datetime') || '', et: etiket($('.pLbls a', a)) || $('.pLbls [data-text]', a)?.getAttribute('data-text') || '', oz: duz($('.pSnpt', a)?.textContent, 170), r: /^data:/.test(r) ? '' : r, no: a.getAttribute('data-id') || '' } : null; };
+  const kisaGun = (t) => (Date.parse(t) > 0 ? new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }) : ''), tarihle = () => { for (const a of $$('#Blog01>.blogP>.ntry[data-published]:not(.ps)')) if (!a.pnT) { a.pnT = 1; a.append(el('time', { class: 'vt-t', datetime: a.dataset.published }, kisaGun(a.dataset.published))); } };
+  const tekil = (L) => { const G = new Set(); return L.filter((y) => y && !G.has(y.href) && G.add(y.href)); };
+  const ETK = () => { try { return /^\/search\/label\/([^/?#]+)/.test(location.pathname) ? decodeURIComponent(RegExp.$1) : ''; } catch { return ''; } }, evde = () => D.body.classList.contains('onHm');
+
+  /* ---- sahne ---- */
+  let SN = null, KN = '', BAS = null, SAY = null;
+  /* ana sayfanın sahnesi: sabit yazı, sonra her kanalın en yeni yazısı. Hemen altındaki "En Son Yayınlar" ilk kartları sahnede yinelenmez. Liste gelene kadar yalnız ilk yazı durur (en çok 2,5 sn), sonra sayfadaki yazılar */
+  const karma = (L) => { SAY ||= BAS; const A = SAY.filter((y) => !y.sabit), on = new Set(A.slice(0, 4).map((y) => y.href)), S = SAY.filter((y) => y.sabit); if (!S.length) S.push(...A.splice(0, 1)); for (const [, l] of L) { const y = S.length < 6 && l.find((x) => kapak(x.r, 320) && !on.has(x.href) && !S.some((z) => z.href === x.href)); if (y) S.push(y); } return S.length > 3 ? S : SAY; };
+  const beklet = () => { const k = $('.vt-sn[data-bek]'); if (!k) return; k.removeAttribute('data-bek'); if (!KN) sahne(BAS); };
+  function sahne(L) {
+    const kok = $('.vt-sn'); L = tekil(L).slice(0, 6); if (!kok || !L.length) return; const im = L.map((y) => y.href).join(' '); if (SN?.im === im) return; const S = SN = { im, i: -1, kil: 0 }, n = L.length, no = el('span', { class: 'vt-no', 'aria-hidden': 'true' });
+    const bos = (e) => e.target.parentNode?.classList.add('vt-yok'), buyuk = (y) => kapak(y.r, DAR.matches ? 960 : 1280) || (/^https:/.test(y.r) ? y.r : '');
+    const eski = $('.vt-k', kok); S.k = L.map((y, i) => { if (!i && eski?.pnH === y.href) { eski.setAttribute('aria-label', `1 / ${n}`); eski.removeAttribute('data-a'); return eski; } const r = buyuk(y), h = yol(y.href); return el('div', { class: 'vt-k', role: 'group', 'aria-label': `${i + 1} / ${n}`, 'data-pk': String(cizim(y.et || y.ad)) },
+      el('a', { class: 'vt-r' + (r ? '' : ' vt-yok'), href: h, tabindex: '-1', 'aria-hidden': 'true' }, ...(r ? [el('img', { alt: '', width: '1280', height: '720', decoding: 'async', onerror: bos, ...(i ? { 'data-r': r } : { src: r, fetchpriority: 'high' }) })] : [])),
+      el('div', { class: 'vt-y' }, el('p', { class: 'vt-u' }, y.sabit ? 'Öne çıkan' : y.et ? ilk(y.et) : 'Yeni'), el('h2', {}, el('a', { href: h, tabindex: '-1' }, y.ad)), el('p', { class: 'vt-o' }, y.oz || ''), el('div', { class: 'vt-b' }, el('a', { class: 'vt-ok', href: h, 'aria-label': `Oku: ${y.ad}` }, 'Oku'), el('time', { datetime: y.t || '' }, gun(y.t))))); });
+    /* büyük kapak gelene kadar şeritteki küçük kopyası durur */ S.k.forEach((k, i) => { const u = isikYolu(L[i].r, 320); if (u) k.firstChild.style.setProperty('--n', u); });
+    S.m = L.map((y, i) => { const r = kapak(y.r, 320) || (/^https:/.test(y.r) ? y.r : ''); return el('a', { class: 'vt-m' + (r ? '' : ' vt-yok'), href: yol(y.href), 'aria-label': y.ad, 'data-pk': String(cizim(y.et || y.ad)), onpointerenter: (e) => { if (e.pointerType === 'mouse') { clearTimeout(S.z); S.z = setTimeout(sec, 110, i); } }, onpointerleave: () => clearTimeout(S.z), onpointerdown: (e) => { S.p = e.pointerType; }, onfocus: (e) => { if (e.target.matches(':focus-visible')) sec(i, true); },
+      /* dokunmada ilk basış yazıyı sahneye getirir, sahnedekine basınca yazı açılır; farede ve kumandada seçim zaten üzerine gelince olur */
+      onclick: (e) => { if (S.p && S.p !== 'mouse' && i !== S.i) { e.preventDefault(); sec(i, true); } S.p = ''; } }, ...(r ? [el('img', { src: r, alt: '', width: '320', height: '180', decoding: 'async', onerror: bos })] : []), el('b', { 'aria-hidden': 'true' }, y.ad)); });
+    const ak = el('div', { class: 'vt-ak' }, ...S.k), sr = el('div', { class: 'vt-sr' }, ...S.m), yukle = (i) => { const x = S.k[i] && $('img[data-r]', S.k[i]); if (x) { x.src = x.getAttribute('data-r'); x.removeAttribute('data-r'); } };
+    const sec = (i, kay) => { if (!S.k[i] || SN !== S) return; if (kay && DAR.matches) { S.kil = Date.now() + 700; ak.scrollTo({ left: i * ak.clientWidth, behavior: yum() }); } if (i === S.i) return; S.k[S.i]?.removeAttribute('data-a'); S.m[S.i]?.removeAttribute('aria-current'); S.i = i; S.k[i].setAttribute('data-a', ''); S.m[i].setAttribute('aria-current', 'true'); no.textContent = `${i + 1} / ${n}`; for (const x of [i, i + 1, i - 1]) yukle(x); isik(L[i].r); const a = S.m[i]; sr.scrollTo({ left: a.offsetLeft - (sr.clientWidth - a.offsetWidth) / 2, behavior: yum() }); };
+    ak.addEventListener('scroll', () => { if (Date.now() > S.kil && DAR.matches) sec(Math.round(ak.scrollLeft / (ak.clientWidth || 1))); }, { passive: true }); ak.addEventListener('scrollend', () => { S.kil = 0; });
+    const z = $('.vt-bz', kok); S.k[0].pnH = L[0].href; kok.replaceChildren(z, ak, no, sr); kok.removeAttribute('data-bos'); sec(0);
+  }
+  /* tablet dik çevrilince sıra seçili yazıda durur */
+  DAR.addEventListener('change', () => { const a = DAR.matches && SN?.i > 0 && $('.vt-ak'); if (a) a.scrollTo({ left: SN.i * a.clientWidth, behavior: 'instant' }); });
+  /* sahnenin arkası: seçili kapağın 24 piksellik kopyası, vurgu tonunda; iki yüzey sırayla görünür, geçiş yumuşaktır */
+  const isik = (r) => { const u = isikYolu(r), I = $$('.vt-bz>i'); if (!u || I.length < 2) return; const y = I.find((i) => !i.hasAttribute('data-a')) || I[1]; y.style.setProperty('--r', u); I.forEach((i) => i.toggleAttribute('data-a', i === y)); };
+
+  /* ---- kanallar: etiketler gerçek bağlantıdır; ana sayfada liste elimizdeyse sayfa yenilenmeden seçilir ---- */
+  function kanalYaz(L) {
+    const n = $('.vt-kn>div'); if (!n || !L.length) return; const im = L.map((x) => x[0]).join('|'); if (n.pnI === im) return; n.pnI = im; const bu = kucuk(evde() ? KN : ETK());
+    n.replaceChildren(...[['', 0], ...L].map(([et]) => el('a', { href: et ? etiketYolu(et) : MB ? '/?m=1' : '/', 'data-et': et, ...(kucuk(et) === bu && (et || evde()) ? { 'aria-current': 'page' } : {}) }, et ? ilk(et) : evde() || !bu ? 'Tümü' : 'Ana sayfa'))); ortala();
+    if (oku4('pn4-kn') !== im) yaz4('pn4-kn', im);
+  }
+  const ortala = () => { const n = $('.vt-kn>div'), a = n && $('[aria-current]', n); if (a) n.scrollTo({ left: a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2, behavior: 'instant' }); };
+  const bulEt = (et) => (KM && [...KM.keys()].find((k) => kucuk(k) === kucuk(et))) || '';
+  /* geri: tarayıcının Geri / İleri tuşundan ya da sayfa yeniden açılınca gelindi, okurun yeri korunur */
+  const kanalOdak = () => $('.vt-kn [aria-current]')?.focus({ preventScroll: true });
+  function kanal(et, geri) {
+    const od = D.activeElement?.closest?.('.vt-sn,.mainB'); KN = et; const iz = $('.vt-iz'), L = et ? KM.get(bulEt(et)) || [] : []; K.toggleAttribute('data-vt-k', !!et); for (const a of $$('.vt-kn a')) kucuk(a.dataset.et) === kucuk(et) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); ortala();
+    iz?.replaceChildren(...(et ? [el('div', { class: 'vt-ib' }, el('h2', { tabindex: '-1' }, ilk(et)), el('span', {}, `${L.length} yazı`)), el('div', { class: 'vt-ig' }, ...L.map((y) => yaziKarti(y, y.et)))] : [])); sahne(et ? L : BAS || []); if (!geri) scrollTo({ top: 0, behavior: 'instant' }); if (et) isle(); if (od) kanalOdak(); const s = $('.vt-ses'); if (s) s.textContent = et ? `${ilk(et)}, ${L.length} yazı` : '';
+  }
+  /* kanaldayken Ana sayfa düğmesi ve site adı da ana sayfaya döndürür */
+  D.addEventListener('click', (e) => { const a = e.target.closest?.('.vt-kn a') || (KN && e.target.closest?.('.mobM li.mH,.vt-rl a,.headT') && $('.vt-kn a')); if (!a || !evde() || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; const et = a.dataset.et; if (et && !KM?.get(bulEt(et))?.length) return; e.preventDefault(); if (kucuk(et) === kucuk(KN)) return scrollTo({ top: 0, behavior: yum() }); history.pushState({ vtK: et }, ''); kanal(et); });
+  addEventListener('popstate', (e) => { const et = e.state?.vtK || ''; if (VT && KM && D.body.classList.contains('onHm') && kucuk(et) !== kucuk(KN)) kanal(et, 1); });
+
+  /* ---- kaldığın yerden: yazının ne kadarı okunduğu yalnız bu cihazda durur; bitince ya da çarpıya basınca listeden çıkar ---- */
+  const OK_ = 'pn4-okuma', okunan = () => { try { const j = JSON.parse(oku4(OK_) || '[]'); return Array.isArray(j) ? j.filter((y) => y && buradan(y.href) && typeof y.ad === 'string' && y.y > 0 && y.y < 1).slice(0, 10) : []; } catch { return []; } };
+  function okuma() {
+    if (!VT || okuma.k || D.readyState === 'loading' || !D.body.matches('.onIt:not(.onPg)')) return; const g = $('#postBody'), h = $('h1.pTtl'); if (!g || !h) return; okuma.k = 1;
+    const href = yal(location.href), olc = () => { const t = $('.tabC-2', g), a = t || g.firstElementChild, b = t || g.lastElementChild; if (!a) return null; const u = a.getBoundingClientRect().top, d = b.getBoundingClientRect().bottom - u; return { u, d, y: d > innerHeight * 1.4 ? (innerHeight * .75 - u) / d : 0 }; };
+    const kisi = okunan().find((y) => y.href === href); let el_ = false, z = 0, son = 0;
+    const yaz = () => { z = 0; const o = olc(); if (!o || !el_) return; const y = Math.min(1, Math.max(0, o.y)); if (Math.abs(y - son) < .01) return; son = y; const L = okunan().filter((x) => x.href !== href); if (y > .06 && y < .96) L.unshift({ href, ad: duz(h.textContent, 140), r: $('meta[property="og:image"]')?.content || '', et: etiket($('.brdCmb .lb a')), y: +y.toFixed(3) }); yaz4(OK_, JSON.stringify(L.slice(0, 10))); };
+    for (const t of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(t, () => { el_ = true; }, { passive: true, capture: true }); addEventListener('scroll', () => { z ||= setTimeout(yaz, 500); }, { passive: true }); addEventListener('pagehide', yaz);
+    /* listeden gelindiyse kalınan yere inilir; okur bir şeye dokunduysa karışılmaz */
+    let d = ''; try { d = sessionStorage.getItem('pn4-devam') || ''; sessionStorage.removeItem('pn4-devam'); } catch { /* depolama kapalı */ } if (d !== href || !kisi) return; const in_ = () => { const o = !el_ && olc(); if (o) scrollTo({ top: scrollY + o.u + o.d * kisi.y - innerHeight * .75, behavior: 'instant' }); }; in_(); for (const n of [300, 900, 1800]) setTimeout(in_, n);
+  }
+  const devam = () => { const L = okunan(); return el('section', { class: 'vt-dv', 'aria-labelledby': 'vt-dv', ...(L.length ? {} : { hidden: '' }) }, el('div', { class: 'vt-rb' }, el('h2', { id: 'vt-dv' }, 'Kaldığın yerden')), el('div', { class: 'vt-rf' }, ...L.map((y) => { const r = kapak(y.r, 480), k = el('div', { class: 'vt-d' }, el('a', { href: yol(y.href), onclick: () => { try { sessionStorage.setItem('pn4-devam', y.href); } catch { /* yazı baştan açılır */ } } }, el('span', { class: 'vt-dk' + (r ? '' : ' vt-yok'), 'data-pk': String(cizim(y.et || y.ad)) }, ...(r ? [el('img', { src: r, alt: '', width: '480', height: '270', loading: 'lazy', decoding: 'async', onerror: (e) => e.target.parentNode?.classList.add('vt-yok') })] : [])), el('i', { class: 'vt-dc', style: `--y:${y.y}` }), el('b', {}, y.ad), el('small', {}, `Yüzde ${Math.round(y.y * 100)} okundu`)),
+    el('button', { type: 'button', class: 'vt-dx', 'aria-label': `Listeden çıkar: ${y.ad}`, onclick: () => { yaz4(OK_, JSON.stringify(okunan().filter((x) => x.href !== y.href))); const s = k.closest('section'); k.remove(); if (!$('.vt-d', s)) { s.hidden = true; kanalOdak(); } } }, svg('M6 6l12 12', 'M18 6L6 18'))); return k; }))); };
+
+  /* tarayıcı ana sayfayı hafızadan geri getirince raf tazelenir */
+  addEventListener('pageshow', (e) => { if (e.persisted && VT && evde()) $('.vt-dv')?.replaceWith(devam()); });
+
+  /* ---- sıradaki: aynı etiketin öteki yazıları (önce daha eskiler), yetmezse en yeniler ---- */
+  function siradaki() {
+    const s = $('.vt-si'); if (!s || !KM || s.pn) return; s.pn = 1; const bu = yal(location.href), H = [...KM.values()].flat().sort((a, b) => (a.t < b.t ? 1 : -1)), ben = H.find((y) => y.href === bu), A = KM.get(bulEt(etiket($('.brdCmb .lb a')) || ben?.et)) || [], L = tekil([...A.filter((y) => ben && y.t < ben.t), ...A, ...H]).filter((y) => y.href !== bu).slice(0, 9); if (!L.length) return;
+    s.append(el('h2', { id: 'vt-si' }, 'Sıradaki'), el('div', {}, ...L.map((y, i) => { const r = kapak(y.r, i ? 320 : 960); return el('a', { class: 'vt-s', href: yol(y.href) }, el('span', { class: 'vt-dk' + (r ? '' : ' vt-yok'), 'data-pk': String(cizim(y.et)) }, ...(r ? [el('img', { src: r, alt: '', width: '320', height: '180', loading: 'lazy', decoding: 'async', onerror: (e) => e.target.parentNode?.classList.add('vt-yok') })] : [])), el('b', {}, y.ad), el('small', {}, `${ilk(y.et)} · ${gun(y.t)}`)); }))); s.hidden = false; K.setAttribute('data-vt-s', '');
+  }
+
+  /* etiket döşemesi: telefonda ilki boydan boya, ötekiler ikişer; bilgisayarda büyük kare ile yanında dört küçük, kalanlar satırı tam doldurur */
+  const dose = (S) => { const n = S.length, k = Math.max(0, n - 5), son = k % 4 || 4; S.forEach((a, i) => { const t = !i || (i === n - 1 && i % 2) ? 4 : 2, p = n < 6 ? [[12], [6, 6], [4, 4, 4], [3, 3, 3, 3], [6, 6, 4, 4, 4]][n - 1][i] : !i ? 6 : i < 5 ? 3 : i >= n - son ? 12 / son : 3; a.style.setProperty('--st', t); a.style.setProperty('--sp', p); a.style.setProperty('--o', i); a.setAttribute('data-vt-ad', ilk(a.getAttribute('data-label') || etiket(a))); a.setAttribute('data-vs', !i && n > 5 ? 'b' : p > 5 ? 'g' : p > 3 ? 'y' : 'k'); }); };
+
+  /* ---- bilgisayar ve televizyondaki kapalı menü: telefon yan çevrilince solda duran beş ikon ve altta harf, aynı sırayla. Blogger telefonun menüsünü geniş ekrana göndermediği için burada kurulur ---- */
+  const cizgi = (...P) => { const N = 'http://www.w3.org/2000/svg', s = D.createElementNS(N, 'svg'), g = D.createElementNS(N, 'g'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'line'); s.setAttribute('aria-hidden', 'true'); for (const [d, c, t] of P) { const p = D.createElementNS(N, 'path'); p.setAttribute('d', d); if (c) p.setAttribute('class', 'c'); if (t) p.setAttribute('transform', t); g.append(p); } s.append(g); return s; };
+  function kisaMenu() {
+    const H = $('.mainH'), of = $('#offNav'); if ($('.mobM')) { $('.vt-rl')?.remove(); K.removeAttribute('data-vt-rl'); return; } if (!H || !of || $('.vt-rl') || !D.body.matches('.onHm,.onMt,.onIt,.onPg,.onEr')) return; const kr = (x) => `M${x[0] - 3.674} ${x[1]}a3.674 3.674 0 1 0 7.348 0a3.674 3.674 0 1 0-7.348 0Z`, bas = (...s) => () => s.map((x) => $(x)).find(Boolean)?.click(), ad = (a, onclick, ...i) => el('button', { type: 'button', 'aria-label': a, title: a, onclick }, ...i), it = D.body.matches('.onIt:not(.onPg)');
+    const mn = ad('Menü', () => of.click(), cizgi([kr([17.326, 6.674])], [kr([6.674, 6.674]), 1], [kr([17.326, 17.262]), 1], [kr([6.674, 17.262])]));
+    H.append(el('nav', { class: 'vt-rl', 'aria-label': 'Kısa menü' }, el('a', { href: '/', 'aria-label': 'Ana sayfa', title: 'Ana sayfa', ...(evde() ? { 'aria-current': 'page' } : {}) }, cizgi(['M9.02 2.84004L3.63 7.04004C2.73 7.74004 2 9.23004 2 10.36V17.77C2 20.09 3.89 21.99 6.21 21.99H17.79C20.11 21.99 22 20.09 22 17.78V10.5C22 9.29004 21.19 7.74004 20.2 7.05004L14.02 2.72004C12.62 1.74004 10.37 1.79004 9.02 2.84004Z'], ['M12 17.99V14.99', 1])),
+      ad('Ara', bas('#pillSearchTrigger', '.tSrch'), cizgi(['M2 11.362a9.362 9.362 0 1 0 18.724 0a9.362 9.362 0 1 0-18.724 0Z'], ['M22 22L19.933 19.933', 1])), mn,
+      ad('Gece modu', bas('#forAppearance'), cizgi(['M183.72453,170.371a10.4306,10.4306,0,0,1-.8987,3.793,11.19849,11.19849,0,0,1-5.73738,5.72881,10.43255,10.43255,0,0,1-3.77582.89138,1.99388,1.99388,0,0,0-1.52447,3.18176,10.82936,10.82936,0,1,0,15.118-15.11819A1.99364,1.99364,0,0,0,183.72453,170.371Z', 0, 'translate(-169.3959 -166.45548)'])),
+      it ? ad('Yorumlar', () => (window.plusPanel?.ac ? window.plusPanel.ac() : $('.pIc a.cmnt')?.click()), cizgi(['M22 10V13C22 17 20 19 16 19H15.5C15.19 19 14.89 19.15 14.7 19.4L13.2 21.4C12.54 22.28 11.46 22.28 10.8 21.4L9.3 19.4C9.14 19.18 8.77 19 8.5 19H8C4 19 2 18 2 13V8C2 4 4 2 8 2H14'], ['M19.5 7C20.8807 7 22 5.88071 22 4.5C22 3.11929 20.8807 2 19.5 2C18.1193 2 17 3.11929 17 4.5C17 5.88071 18.1193 7 19.5 7Z', 1])) : ad('Yukarı', () => scrollTo({ top: 0, behavior: yum() }), cizgi(['M12 21C5.506 21 2.957 20.539 2.544 18.203C2.13 15.868 4.774 11.477 5.588 10.028C8.313 5.184 10.164 3 12 3S15.687 5.184 18.412 10.028C19.226 11.477 21.87 15.868 21.456 18.203C21.044 20.539 18.494 21 12 21Z'])),
+      el('button', { type: 'button', class: 'vt-rp', 'aria-label': 'Yazarlar', title: 'Yazarlar', onclick: () => { const k = $('#forProfile'); k ? k.click() : (location.href = '/#profil'); } }, SAHIP.split(' ').map((x) => x[0]).join(''))));
+    K.setAttribute('data-vt-rl', ''); /* menü açılınca şerit yerini menüye bırakır; klavyeyle gelindiyse odak da geçer */ of.addEventListener('change', () => { const o = D.activeElement; if (o === D.body || H.contains(o)) (of.checked ? $('.headL .tNav', H) : mn)?.focus({ preventScroll: true }); });
+  }
+
+  /* yazıdan ana sayfaya Geri: tarayıcı yeri raflar kurulmadan önce buluyor, raflar gelince sayfa aşağı kayıyordu. Yer her geçmiş kaydı için ayrı saklanır; okur bu arada kendisi kaydırdıysa dokunulmaz */
+  let dokundu = 0; const kayitNo = () => window.navigation?.currentEntry?.key || '', yerler = () => { try { return JSON.parse(sessionStorage.getItem('pn4-yer') || '{}') || {}; } catch { return {}; } };
+  for (const t of ['touchstart', 'wheel', 'keydown', 'pointerdown']) addEventListener(t, () => { dokundu = 1; }, { passive: true, capture: true });
+  addEventListener('pagehide', () => { const a = kayitNo(); if (!VT || !a || !evde()) return; try { sessionStorage.setItem('pn4-yer', JSON.stringify(Object.fromEntries([...Object.entries(yerler()).filter(([k]) => k !== a).slice(-7), [a, Math.round(scrollY)]]))); } catch { /* depolama kapalı */ } });
+  const yerineDon = () => { const y = +yerler()[kayitNo()]; if (!dokundu && y > 0 && Math.abs(scrollY - y) > 8) scrollTo({ top: y, behavior: 'instant' }); };
+
+  /* iskelet .mainB görülür görülmez kurulur (boyu baştan bellidir), içi kartlar okununca dolar */
+  /* yazının medya kutusunu temanın betiği sonradan kurar: gelene kadar yeri boş tutulur, medyası olmayan yazıda ayrılmaz ya da bırakılır */
+  let yer = 0; const yerBirak = () => { yer = 2; K.removeAttribute('data-vt-md'); };
+  function yerAyir() {
+    if (yer > 1) return; if ($('.post-auto-tabs')) return yerBirak(); if (D.readyState !== 'loading' && !$('#postBody :is(img,iframe,video)')) return yerBirak(); if (yer || !$('meta[property="og:image"][content]')) return;
+    yer = 1; K.setAttribute('data-vt-md', ''); const son = () => setTimeout(yerBirak, 1500); D.readyState === 'complete' ? son() : addEventListener('load', son, { once: true }); setTimeout(yerBirak, 8000);
+  }
+  function tvKur() {
+    if (!VT) return; kisaMenu(); const m = $('.mainB'); if (!m) return; const ev = evde(), et = ETK(), liste = D.body.classList.contains('onMt');
+    if ((ev || liste) && !$('.vt-kn')) {
+      m.before(el('nav', { class: 'vt-kn', 'aria-label': 'Kanallar' }, el('div', {}))); m.before(el('span', { class: 'vt-ses', role: 'status' })); K.setAttribute('data-vt-kn', ''); const l = (oku4('pn4-kn') || '').split('|').filter(Boolean); if (l.length) kanalYaz(l.map((x) => [x]));
+      if (ev || et) m.before(el('section', { class: 'vt-sn', 'aria-label': 'Öne çıkan yazılar' }, el('div', { class: 'vt-bz', 'aria-hidden': 'true' }, el('i'), el('i')))); if (ev) m.append(devam(), el('section', { class: 'vt-iz' }));
+    }
+    if (D.body.matches('.onIt:not(.onPg)')) yerAyir();
+    if (D.body.matches('.onIt:not(.onPg)') && !$('.vt-si')) { const s = el('section', { class: 'vt-si', 'aria-labelledby': 'vt-si', hidden: '' }), y = $('#Blog01', m); y ? y.after(s) : m.append(s); }
+    if (!BAS && (ev || et) && (D.readyState !== 'loading' || $('#Blog01>.blogP')?.nextElementSibling || $('#LinkList07'))) { const F = ev && $('#FeaturedPost01 .itemFt>article'), f = F && kayit(F), A = $$('#Blog01>.blogP>.ntry:not(.ps)').map(kayit); if (f) f.sabit = 1; const L = tekil([f, ...A]); if (L.length) { BAS = L; if (ev && L.length > 1 && !KM) { $('.vt-sn').setAttribute('data-bek', ''); setTimeout(beklet, 2500); } if (!KN) sahne(ev && !KM ? L.slice(0, 1) : L); } else if (D.readyState !== 'loading') $('.vt-sn')?.remove(); }
+    tarihle(); okuma(); siradaki();
   }
 
   const selam = () => { const h = new Date().getHours(); return h < 4 ? 'İyi uykular' : h < 12 ? 'Günaydın' : h < 17 ? 'İyi günler' : h < 22 ? 'İyi akşamlar' : 'İyi geceler'; };
@@ -312,7 +437,7 @@
   /* bağlantı sayfanın ortasında koparsa gelen kutular gizli kalmasın: 4 sn hiçbir şey gelmezse hepsi gösterilir */
   let son = 0; const sayac = () => { clearTimeout(son); if (!K.hasAttribute('data-pn-tam')) son = setTimeout(() => K.setAttribute('data-pn-tam', ''), 4000); };
 
-  let bekle = 0; const hemen = () => { if (D.body) try { vitrin(); ekler(); zemin(); isle(); zeminler(); izle(); akis(); reklam(); adlar(); if (D.readyState !== 'loading') onar(); } finally { tam(); sayac(); } }; /* bir parça beklenmedik çıksa da sayfa gizli kalmaz */
+  let bekle = 0; const hemen = () => { if (D.body) try { vitrin(); tvKur(); ekler(); zemin(); isle(); zeminler(); izle(); akis(); reklam(); adlar(); if (D.readyState !== 'loading') onar(); } finally { tam(); sayac(); } }; /* bir parça beklenmedik çıksa da sayfa gizli kalmaz */
   new MutationObserver(() => { if (D.readyState === 'loading') return hemen(); if (!bekle) bekle = requestAnimationFrame(() => { bekle = 0; hemen(); }); }).observe(K, { childList: true, subtree: true });
   D.addEventListener('DOMContentLoaded', hemen); addEventListener('load', hemen);
   if (D.body) hemen(); /* dosya geç geldiyse sayfa zaten okunmuş olabilir */
