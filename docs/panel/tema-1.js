@@ -90,15 +90,14 @@
     for (const e of $$('.shBri .cf-bh-title,#ContactForm2 .cf-bh-title,.ckBar>span')) e.textContent = e.textContent.trim().replace(/^#\s*/, '');
     $('.bkmH')?.setAttribute('data-text', 'Yer imleri'); $('#ContactForm2 .cf-bh-close')?.classList.add('cf-close-btn'); /* kumandanın geri tuşu iletişimi bu adla arıyor */
     for (const a of $$('.qeL>a')) a.dataset.ad = a.title.replace(/\s*\(.*$/, '');
-    /* temanın sürüklemesi dışında kalan iki pencere */
-    for (const k of [$('.qeL'), $('.ckW')]) {
-      const b = k && $('.pt-b', k); b?.addEventListener('pointerdown', (e) => {
-        if (e.button > 0 || e.target.closest('.pt-k')) return; const y = e.clientY; let d = 0; try { b.setPointerCapture(e.pointerId); } catch { /* işaretçi gitti */ }
-        const git = (v) => { d = Math.max(0, v.clientY - y); k.style.setProperty('transform', `translateY(${d}px)`, 'important'); };
-        const bit = (v) => { b.removeEventListener('pointermove', git); b.removeEventListener('pointerup', bit); b.removeEventListener('pointercancel', bit); k.style.removeProperty('transform'); if (v.type === 'pointerup' && d > 70) $('.pt-k', b).click(); };
-        b.addEventListener('pointermove', git, { passive: true }); b.addEventListener('pointerup', bit); b.addEventListener('pointercancel', bit);
-      });
-    }
+    /* yukarı çekince tam ekran, aşağı çekince önce eski boyuna (panel-1.js: plusCek). Temanın kendi sürüklemesi olmayan iki pencere bununla aşağı çekilip kapanır da */
+    const PEN = '.ctxSh,.shBri,.ckW,.qeL,#ContactForm2,#advSearchModal .adv-card,.tv-nav-hud .in', bagla = (e) => {
+      if (e.plusCek || !W.plusCek) return; const b = $('.pt-b', e), kendi = e.matches('.qeL,.ckW'); if (kendi && !b) return; const t = $('.ctxGrip', e);
+      W.plusCek(e, { tut: t, bas: '.ctxGrip,.pt-b,.fixH,.hud-head,.prfH,.bkmH,.sh-title-top,.cf-bot-header,.pt-ust', kapat: kendi ? () => $('.pt-k', b).click() : null, uygun: () => e.id !== 'ContactForm2' || e.classList.contains('cf-spotlight'), buyur: () => !e.matches('.ckW') });
+    }, hepsiBagla = () => { for (const e of $$(PEN)) bagla(e); };
+    hepsiBagla(); W.addEventListener('load', hepsiBagla); D.addEventListener('change', () => setTimeout(hepsiBagla), true); for (const t of ['pointerdown', 'touchstart']) W.addEventListener(t, (o) => { const e = o.target.closest?.(PEN); if (e) bagla(e); }, { capture: true, passive: true });
+    const cf = $('#ContactForm2'); if (cf) new MutationObserver(() => { if (!cf.classList.contains('cf-spotlight')) cf.plusCek?.birak(); }).observe(cf, { attributes: true, attributeFilter: ['class'] }); /* kapanınca sayfadaki yerine döner, ekrandan çıkmaz */
+    const am = $('#advSearchModal'); if (am) new MutationObserver(() => { if (!am.classList.contains('is-open')) $('.adv-card', am)?.plusCek?.birak(); }).observe(am, { attributes: true, attributeFilter: ['class'] }); /* kapalı arama ekrandan çıkmaz, yalnız görünmez olur */
     /* yatayda sol menü pencerenin yanında açık kalır: başka bir düğmesine basınca açık olan kapanır */
     const hepsi = W.plusTema.kapat = (f) => { /* f: açık kalacak olan; panel de Yorumlar'a basılınca çağırır */
       for (const i of ['forAppearance', 'forTheme', 'forProfile', 'forTranslate', 'forBookmark', 'forShare', 'offNav', 'offQEdit']) if (i !== f) kapa(giris(i));
@@ -274,6 +273,7 @@
      Geri tuşu için geçmişe bir kayıt eklenir; kapanınca o geri alınır, "sonra" ancak ondan sonra çalışır (yoksa yeni açılanı kapatır) ---------- */
   bolum('ortak pencere', () => {
     if (!W.HTMLDialogElement?.prototype.showModal) return;
+    const ORTA = W.matchMedia('(min-width:721px) and (min-height:501px)'); /* geniş ekranda pencere ortada durur: çekilmez */
     let d, ust, ic, x, eski = null, acik = false, itildi = false, bekle = null, saat = 0, gizli = [], bosa = false;
     const kabukta = () => { try { return !!(W.__bttShellActive || W.top.__bttShellActive); } catch { return false; } };
     const dondu = () => { clearTimeout(saat); itildi = false; const f = bekle; bekle = null; if (f) setTimeout(f, 0); };
@@ -296,7 +296,7 @@
     };
     const pencere = (baslik, icerik, { sinif = '' } = {}) => {
       if (itildi && !acik) { bekle = () => pencere(baslik, icerik, { sinif }); return; }
-      if (!d) { x = h('button', { type: 'button', className: 'pt-x', 'aria-label': 'Kapat', click: () => kapat() }, ikon('x')); ust = h('b', { id: 'pt-pb' }); ic = h('div', { className: 'pt-ipic' }); d = h('dialog', { 'aria-labelledby': 'pt-pb', cancel: (e) => { e.preventDefault(); kapat(); }, close: () => kapat(), pointerdown: (e) => { bosa = e.target === d; }, click: tik }, h('header', { className: 'pt-ust' }, ust, x), ic); D.body.append(d); }
+      if (!d) { const tut = h('button', { type: 'button', className: 'ctxGrip pt-tut' }, h('i')); x = h('button', { type: 'button', className: 'pt-x', 'aria-label': 'Kapat', click: () => kapat() }, ikon('x')); ust = h('b', { id: 'pt-pb' }); ic = h('div', { className: 'pt-ipic' }); d = h('dialog', { 'aria-labelledby': 'pt-pb', cancel: (e) => { e.preventDefault(); kapat(); }, close: () => kapat(), pointerdown: (e) => { bosa = e.target === d; }, click: tik }, tut, h('header', { className: 'pt-ust' }, ust, x), ic); D.body.append(d); W.plusCek?.(d, { tut, bas: '.pt-ust', kapat: () => kapat(), uygun: () => !ORTA.matches }); }
       const tusla = !!D.activeElement?.matches(':focus-visible'); d.className = 'pt-pencere ' + sinif; ust.textContent = baslik; ic.replaceChildren(...[icerik].flat().filter(Boolean)); ic.scrollTop = 0;
       if (!acik) {
         eski = D.activeElement === D.body ? null : D.activeElement; d.showModal(); acik = true; K.classList.add('pt-ipkilit'); W.addEventListener('keydown', tus, true);

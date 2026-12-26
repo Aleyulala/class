@@ -2,8 +2,7 @@
    - 😊 Tepki ekle düğmesi alt sayfa / menü değil, düğmenin hemen yanında küçük bir emoji balonu açar (Discord gibi)
    - Model seçimi tam ekran pencere değil, sohbette bir kart; “modelleri aç” komutu ve modelsiz gönderim de kartı açar
    - Bilim düğmesi kip seçimini sohbette kart olarak gösterir; seçim sohbete not olarak düşer
-   - (v2.1.6) Alt çubukta yalnız +, mikrofon ve Gönder; Dosya / Kamera / Ekran / Model / Bilim + balonunda (Discord gibi)
-   - (v2.1.30) Kutuya ataş (dosya ekle) düğmesi eklendi; (v2.1.33) telefonda kutu boşken mikrofon, yazınca onun yerinde Gönder durur
+   - (v2.1.6) Dosya / Sesli sohbet / Kamera / Ekran / Model / Bilim + balonunda; kutuda yalnız + ve Gönder durur, ataş ve mikrofon ayrıca görünmez
    Çalıştırma:  node --test tests/e2e/chatcards.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/chatcards.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,10 +27,11 @@ test('Sohbet içi kartlar ve tepki balonu', { skip: !pw && 'playwright yok', tim
   /* + balonundan bir seçenek seç */
   const plus = async (id) => { await page.click('#plusBtn'); await page.waitForSelector('#plusPop:not([hidden])'); await page.click(id); };
 
-  await t.test('kutuda yalnız +, ataş (dosya ekle), mikrofon, Gönder; gerisi + balonunda', async () => {
+  await t.test('kutuda yalnız + ve Gönder; gerisi + balonunda', async () => {
     const vis = () => page.evaluate(() => [...document.querySelectorAll('#composer .cmpFoot > *')].filter((n) => n.getBoundingClientRect().width > 0).map((n) => n.id || n.className));
-    assert.deepEqual(await vis(), ['plusWrap pu-add', 'clipBtn', 'micBtn', ...(phone ? [] : ['send'])], 'kutu boşken');
-    await page.fill('#q', 'merhaba'); assert.deepEqual(await vis(), ['plusWrap pu-add', 'clipBtn', ...(phone ? [] : ['micBtn']), 'send'], 'yazı varken'); await page.fill('#q', '');
+    assert.deepEqual(await vis(), ['plusWrap pu-add', 'send'], 'kutu boşken');
+    await page.fill('#q', 'merhaba'); assert.deepEqual(await vis(), ['plusWrap pu-add', 'send'], 'yazı varken');
+    await page.click('#plusBtn'); assert.ok(await page.locator('#micBtn').isVisible(), 'yazı varken de Sesli sohbet satırı durur'); await page.keyboard.press('Escape'); await page.fill('#q', '');
     assert.equal(await page.getAttribute('#plusBtn', 'aria-expanded'), 'false');
     await page.click('#plusBtn'); await page.waitForSelector('#plusPop:not([hidden])');
     const r = await page.evaluate(() => {
@@ -39,7 +39,7 @@ test('Sohbet içi kartlar ve tepki balonu', { skip: !pw && 'playwright yok', tim
       return { items: [...document.querySelectorAll('#plusPop .plusItem')].map((x) => x.querySelector('b').textContent), p: { l: p.left, r: p.right, t: p.top, btm: p.bottom, w: p.width }, b: { l: b.left, r: b.right, t: b.top },
         vw: innerWidth, vh: innerHeight, sx: document.documentElement.scrollWidth, exp: document.getElementById('plusBtn').getAttribute('aria-expanded'), menu: document.querySelectorAll('.menu,.menuScrim').length, dlg: document.querySelectorAll('dialog[open]').length };
     });
-    assert.deepEqual(r.items, ['Dosya ekle', 'Kamera', 'Ekranı paylaş', 'Model seç', 'Bilimsel araştırma', 'Neler yapabilirim?']);
+    assert.deepEqual(r.items, ['Dosya ekle', 'Sesli sohbet', 'Kamera', 'Ekranı paylaş', 'Model seç', 'Bilimsel araştırma', 'Neler yapabilirim?']);
     assert.equal(r.exp, 'true'); assert.equal(r.menu, 0, 'ayrı menü / alt sayfa yok'); assert.equal(r.dlg, 0);
     assert.ok(r.p.l >= 0 && r.p.r <= r.vw && r.p.t >= 0, `balon ekranda (${JSON.stringify(r.p)})`);
     assert.ok(r.p.btm <= r.b.t && r.b.t - r.p.btm <= 16, 'balon + düğmesinin hemen üstünde');
@@ -49,7 +49,7 @@ test('Sohbet içi kartlar ve tepki balonu', { skip: !pw && 'playwright yok', tim
     if (!phone) { /* klavye: ↓ ↑ seçenekler arasında gezer */
       assert.equal(await page.evaluate(() => document.activeElement?.id), 'attBtn', 'odak ilk seçenekte');
       await page.keyboard.press('ArrowDown');
-      assert.equal(await page.evaluate(() => document.activeElement?.id), 'camBtn', '↓ sonraki seçenek');
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'micBtn', '↓ sonraki seçenek');
       await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
       assert.equal(await page.evaluate(() => document.activeElement?.id), 'helpBtn', '↑ başa dönünce sona gider');
     }

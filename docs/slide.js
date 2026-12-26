@@ -3,11 +3,11 @@
    - Stüdyo paneli ve alt menüdeki Stüdyo düğmesi kaldırıldı: stüdyolar sohbete yazarak çalışır. "ses stüdyosunu aç" gibi
      yazınca o stüdyonun ayar paneli alttan açılan sayfada açılır.
    - Kaynaklar ve (altındaki) Notlar alttan açılan sayfada (başlığı üstte).
-   - Sayfa aşağı kaydırınca kapanır: tutamaçtan ya da içerik en üstteyken içerikten aşağı çek.
-     Tutamaçla boyu da ayarlanır (yukarı büyür); arka plana dokununca ya da Esc ile de kapanır.
+   - Sayfa yukarı çekince tam ekran olur, aşağı çekince kapanır (sheet.js); arka plana dokununca ya da Esc ile de kapanır.
    - Üretim çubuğu (… hazırlanıyor · Durdur) her ekranda sohbetin Tümü / Konular / Tepkiler satırının altında (index.html).
    Geniş ekranda dock.js (pencere düzeni) devreye girer; bu dosya yalnızca telefon düzeninde çalışır (ekran.js). */
 import { phone } from './ekran.js';
+import { pullSheet } from './sheet.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null || v === false) continue; if (n.includes('-')) e.setAttribute(n, v === true ? '' : v); else e[n] = v; } e.append(...k.filter((x) => x != null && x !== false)); return e; };
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
@@ -62,12 +62,11 @@ function showSheet(t) { if (t === 'tools' && !(window.defterHub?.PANELS || []).l
 
 /* ---------- stüdyo docker sayfası (alttan) ---------- */
 let H = null;
-const SNAP = [0.55, 0.92];
 function hubSheet() {
   if (H) return H;
   const tabs = el('div', { className: 'hsTabs', role: 'tablist', 'aria-label': 'Stüdyolar' });
   const body = el('div', { className: 'hsBody' });
-  const grip = el('button', { type: 'button', className: 'hsGrip', title: 'Sürükleyerek boyutlandır', 'aria-label': 'Paneli büyüt / küçült' }, el('span'));
+  const grip = el('button', { type: 'button', className: 'hsGrip' }, el('span'));
   const homeB = el('button', { type: 'button', className: 'hsHome', title: 'Stüdyo', 'aria-label': 'Stüdyo listesine dön', hidden: true, innerHTML: sv('<path d="M15 18l-6-6 6-6"/>'), onclick: () => show('tools') });
   const barT = el('b', { textContent: 'Stüdyolar' });
   const bar = el('div', { className: 'fsBar hsBar' }, homeB, barT,
@@ -81,44 +80,7 @@ function hubSheet() {
   const marks = {};
   const lend = (id) => { const st = document.getElementById(id); if (!st) return null; if (!marks[id]) { marks[id] = document.createComment(id); st.before(marks[id]); } st.classList.add('inSheet'); return st; };
   const giveBack = () => { for (const id of Object.keys(marks)) { const st = document.getElementById(id); if (st && st.classList.contains('inSheet')) { marks[id].after(st); st.classList.remove('inSheet'); } } };
-  let snap = lsGet('class-hs-snap', 1);
-  const setH = (f) => sheet.style.setProperty('--hsH', Math.round(f * 100) + 'dvh');
-  setH(SNAP[snap] || SNAP[1]);
-  grip.onclick = () => { snap = snap ? 0 : 1; lsSet('class-hs-snap', snap); setH(SNAP[snap]); };
-  /* tutamaçtan sürükle: yukarı büyür, aşağı küçülür, çok aşağı kapanır */
-  grip.addEventListener('pointerdown', (e) => {
-    const sy = e.clientY, h0 = sheet.getBoundingClientRect().height; grip.setPointerCapture(e.pointerId); sheet.classList.add('slDrag'); let moved = false;
-    const mv = (ev) => { const d = ev.clientY - sy; if (Math.abs(d) > 4) moved = true; sheet.style.setProperty('--hsH', Math.max(120, Math.min(innerHeight * 0.96, h0 - d)) + 'px'); };
-    const up = (ev) => {
-      grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); sheet.classList.remove('slDrag');
-      if (!moved) return; const f = (h0 - (ev.clientY - sy)) / innerHeight;
-      if (f < 0.3) { setH(SNAP[snap]); hide(); return; }
-      snap = Math.abs(f - SNAP[0]) < Math.abs(f - SNAP[1]) ? 0 : 1; lsSet('class-hs-snap', snap); setH(SNAP[snap]);
-      grip.addEventListener('click', (c) => c.stopImmediatePropagation(), { once: true, capture: true });
-    };
-    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
-  });
-  /* içerik en üstteyken aşağı kaydır: sayfa parmağı izler, yeterince çekilince kapanır, az çekilince yerine döner */
-  const scrolled = (n) => { for (; n && n !== body; n = n.parentElement) if (n.scrollTop > 0 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return true; return false; };
-  let pd = null;
-  body.addEventListener('touchstart', (e) => {
-    pd = null;
-    if (e.touches.length > 1 || body.scrollTop > 0 || scrolled(e.target) || e.target.closest?.('input,textarea,select,[contenteditable="true"],canvas')) return;
-    const t = e.touches[0]; pd = { x: t.clientX, y: t.clientY, t: performance.now(), dy: 0, go: false, h: sheet.getBoundingClientRect().height };
-  }, { passive: true });
-  body.addEventListener('touchmove', (e) => {
-    if (!pd) return; const t = e.touches[0], dx = t.clientX - pd.x, dy = t.clientY - pd.y;
-    if (!pd.go) { if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return; if (dy <= 0 || Math.abs(dx) > Math.abs(dy) || body.scrollTop > 0) { pd = null; return; } pd.go = true; sheet.classList.add('slDrag'); }
-    if (e.cancelable) e.preventDefault();
-    pd.dy = Math.max(0, dy); sheet.style.transform = `translateY(${pd.dy}px)`;
-  }, { passive: false });
-  const pend = (e) => {
-    const k = pd; pd = null; if (!k?.go) return;
-    sheet.classList.remove('slDrag'); sheet.style.transform = '';
-    const v = k.dy / Math.max(1, performance.now() - k.t);
-    if (e.type === 'touchend' && (k.dy > Math.min(160, k.h * 0.25) || (v > 0.5 && k.dy > 40))) hide();
-  };
-  body.addEventListener('touchend', pend); body.addEventListener('touchcancel', pend);
+  const pull = pullSheet(sheet, { grip, close: () => hide(), slide: true });
   function show(id) {
     if (!tabs.childElementCount && id !== 'sources') P().forEach((p) => { const b = el('button', { type: 'button', className: 'hbTab', role: 'tab', 'data-id': p.id, innerHTML: p.icon }, el('span', { textContent: p.title })); b.onclick = () => show(H.cur === p.id && H.home ? 'tools' : p.id); tabs.append(b); });
     if (id !== 'sources' && id !== 'tools') try { localStorage.setItem('class-hub-tab', id); } catch {}
@@ -135,7 +97,7 @@ function hubSheet() {
     else if (src) pe = el('div', { className: 'hsSrcNotes' }, lend('panelSources')); /* Notlar #panelSources'ın içinde */
     else { pe = window.defterHub.panelEl(id); const d = document.getElementById('hubDlg'); if (d?.open && d.contains(pe)) d.close(); }
     body.replaceChildren(el('div', { className: 'dlg hsIn' + (list ? ' hsTools' : src ? ' hsSources' : '') }, pe)); body.scrollTop = 0;
-    if (!sheet.classList.contains('on')) { sheet.classList.add('on'); back.classList.add('on'); document.addEventListener('keydown', key, true); setTimeout(() => (src || list ? pe.querySelector('button:not([disabled])') : tabs.querySelector('.on'))?.focus({ preventScroll: true }), 60); }
+    if (!sheet.classList.contains('on')) { pull.reset(); sheet.classList.add('on'); back.classList.add('on'); document.addEventListener('keydown', key, true); setTimeout(() => (src || list ? pe.querySelector('button:not([disabled])') : tabs.querySelector('.on'))?.focus({ preventScroll: true }), 60); }
   }
   function hide() { const was = H.cur, inside = sheet.contains(document.activeElement); sheet.classList.remove('on'); back.classList.remove('on'); document.removeEventListener('keydown', key, true); giveBack(); H.cur = ''; delete document.body.dataset.hs; if (inside) focusMob(was); }
   /* Esc: önce dolu bir arama/yazı alanı kendini temizlesin (ör. kaynak arama); boşsa ya da alan dışındaysa sayfa geri gider */

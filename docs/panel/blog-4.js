@@ -1,5 +1,5 @@
 /* Plus UI 4 — blog. Temanın <head> bölümünden, ilk boyamadan önce çalışır: kartlar sayfa okunurken renklenir, sonradan hiçbir şey zıplamaz.
-   Temanın parçalarını silmez ve taşımaz; yalnız işaret ekler, birkaç yardımcı düğme koyar. Yalnız textContent; dışarıya istek atılmaz. */
+   Temanın parçalarını silmez ve taşımaz; yalnız işaret ekler, birkaç yardımcı düğme koyar. Yalnız textContent; dışarıya istek atılmaz (tek istek blogun kendi yazı listesine: etiket rafları). */
 (() => {
   'use strict';
   const D = document, K = D.documentElement, stil = D.querySelector('link[rel="stylesheet"][href*="blog-4.css"]');
@@ -62,7 +62,7 @@
     const bp = $('.onIt .blogP'); if (bp && !bp.hasAttribute('data-pk')) { const l = $('.brdCmb .lb a', bp); if (l) boya(bp, cizim(etiket(l))); else if (D.readyState !== 'loading') boya(bp, cizim($('h1.pTtl', bp)?.textContent)); }
     const bt = $('.onMt .blogT.hm'), h2 = bt && $('.title', bt); if (h2 && h2.textContent.trim() && !bt.hasAttribute('data-ust')) { const et = /^\/search\/label\/([^/?#]+)/.exec(location.pathname); let ad = h2.textContent.trim(); try { if (et) ad = decodeURIComponent(et[1]); } catch { /* bozuk adres: başlık kullanılır */ } boya(bt, cizim(ad)); bt.setAttribute('data-ust', et ? 'Etiket' : /[?&]q=/.test(location.search) ? 'Arama' : ''); }
     $$('.post-auto-tabs:not([data-pt])').forEach((s) => { s.dataset.pt = '4'; }); /* medya ve yazı alt alta: sekme hareketleri kurulmaz */
-    kaydir(); raf(); yorum();
+    kaydir(); raf(); etiketler(); yorum();
   }
 
   /* öne çıkanlar: slaytlar yan yana, parmağı birebir izler, sıradaki kenardan görünür. Temanın kendi seçimi (tam ekran düğmesi onu kullanır) kayma bitince eşitlenir. */
@@ -70,9 +70,10 @@
   function kaydir() {
     const w = $('.sldW'), o = w && $('.sldO', w); if (!o || w.pn || D.readyState === 'loading') return; const l = $$('.sldA', o), r = $$(':scope>input[type=radio]', w).slice(0, l.length); if (l.length < 2) return;
     w.pn = 1; w.classList.add('pt-var'); w.dataset.videoPlaying = '1'; /* temanın iki zamanlayıcısı durur, dönmeyi aşağıdaki tek zamanlayıcı yapar */
-    let i = 0, z = 0, son = 0, dur = az.matches; const s = el('span', { class: 'pn-say', 'aria-hidden': 'true', onclick: (e) => e.stopPropagation() }), adim = () => l[1].offsetLeft - l[0].offsetLeft || 1, yer = () => Math.min(l.length - 1, Math.max(0, Math.round(o.scrollLeft / adim())));
+    let i = 0, z = 0, son = 0, dur = az.matches; const s = el('span', { class: 'pn-say', 'aria-hidden': 'true', onclick: (e) => e.stopPropagation() }), adim = () => l[1].offsetLeft - l[0].offsetLeft || 1, sonda = () => o.scrollWidth > o.clientWidth + 2 && o.scrollLeft + o.clientWidth >= o.scrollWidth - 2, /* yatayda iki slayt yan yana: şerit son slayt başa gelmeden biter */
+      yer = () => (sonda() ? l.length - 1 : Math.min(l.length - 1, Math.max(0, Math.round(o.scrollLeft / adim())))), geri = () => (sonda() ? Math.ceil(o.scrollLeft / adim() - .1) : i) - 1;
     const yaz = () => { s.textContent = `${i + 1} / ${l.length}`; }, git = (n, b = yum()) => o.scrollTo({ left: n * adim(), behavior: b }), kul = (n) => { dur = true; git((n + l.length) % l.length); };
-    w.append(el('div', { class: 'pn-kz', role: 'group', 'aria-label': 'Öne çıkanlar' }, kutu('Önceki', 'pn-ok geri', () => kul(i - 1)), s, kutu('Sonraki', 'pn-ok', () => kul(i + 1)))); yaz();
+    w.append(el('div', { class: 'pn-kz', role: 'group', 'aria-label': 'Öne çıkanlar' }, kutu('Önceki', 'pn-ok geri', () => kul(geri())), s, kutu('Sonraki', 'pn-ok', () => kul(i + 1)))); yaz();
     const otur = () => { clearTimeout(z); if (r[i] && !r[i].checked) { r[i].checked = true; r[i].dispatchEvent(new Event('change', { bubbles: true })); w.dataset.videoPlaying = '1'; } };
     o.addEventListener('scroll', () => { const n = yer(); if (n !== i) { i = n; yaz(); } clearTimeout(z); z = setTimeout(otur, 160); }, { passive: true }); o.addEventListener('scrollend', otur);
     w.addEventListener('change', () => { const n = r.findIndex((x) => x.checked); if (n >= 0 && n !== i) git(n); });
@@ -82,13 +83,39 @@
     let gor = false; new IntersectionObserver((e) => { gor = e[0].isIntersecting; }, { threshold: .6 }).observe(w); const say = setInterval(() => { if (dur || az.matches) return clearInterval(say); if (gor && !D.hidden && !D.querySelector('dialog[open]') && !w.matches(':hover') && Date.now() - son > 6000) git((i + 1) % l.length, i + 1 < l.length ? yum() : 'instant'); }, 6000);
   }
 
-  /* raflar: parmakla kayar; fareli ekranda başlığın yanında iki ok */
+  /* raflar: parmakla kayar; fareli ekranda başlığın yanında iki ok. Kenarda solar: sağda daha varsa sağı, başa dönülebiliyorsa solu */
+  const OKLU = matchMedia('(hover:hover) and (pointer:fine)');
   function raf() {
-    if (D.readyState === 'loading' || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
-    for (const [r, t] of [[$('.aCat .blogP'), $('.aCat .blogT')], [$('.itemPp'), $('#PopularPosts01>.title')]]) {
-      if (!r || !t || r.pnOk) continue; r.pnOk = 1; const g = kutu('Geri kaydır', 'pn-ok geri', () => it(-1)), i = kutu('İleri kaydır', 'pn-ok', () => it(1)), k = el('span', { class: 'pn-oklar' }, g, i), it = (y) => r.scrollBy({ left: y * r.clientWidth * .85, behavior: yum() }); t.append(k);
-      const bak = () => { k.hidden = r.scrollWidth <= r.clientWidth + 4; g.disabled = r.scrollLeft < 8; i.disabled = r.scrollLeft + r.clientWidth > r.scrollWidth - 8; }; bak(); r.addEventListener('scroll', bak, { passive: true }); new ResizeObserver(bak).observe(r);
+    if (D.readyState === 'loading') return;
+    for (const [r, t] of [...$$('.aCat').map((a) => [$('.blogP', a), $('.blogT', a)]), [$('.itemPp'), $('#PopularPosts01>.title')], [$('#Label01>.lbL.pn-kap'), $('#Label01>.title')]]) {
+      if (!r || !t || r.pnOk) continue; r.pnOk = 1; const g = kutu('Geri kaydır', 'pn-ok geri', () => it(-1)), i = kutu('İleri kaydır', 'pn-ok', () => it(1)), k = el('span', { class: 'pn-oklar' }, g, i), it = (y) => r.scrollBy({ left: y * r.clientWidth * .85, behavior: yum() }); if (OKLU.matches) t.append(k);
+      const bak = () => { const s = r.scrollLeft, son = r.scrollWidth - r.clientWidth; k.hidden = son <= 4; g.disabled = s < 8; i.disabled = s > son - 8; r.classList.toggle('pn-sag', s < son - 8); r.classList.toggle('pn-sol', s > 8); }; bak(); r.addEventListener('scroll', bak, { passive: true }); new ResizeObserver(bak).observe(r);
     }
+  }
+
+  /* etiketler "Konu dışı" gibi: her etiketin yazıları kendi rafında, yana kayar; etiket kutularının arkasında da o etiketin en yeni kapağı durur.
+     Blogun kendi yazı listesi bir kez istenir (tema da aynı adresi istiyor, tarayıcı çoğu zaman saklanan yanıtı verir); bölüm ekrana yaklaşınca. Liste gelmezse rakamlı kutular olduğu gibi kalır. */
+  const LISTE = '/feeds/posts/summary?alt=json&max-results=150', KAPAK = 'https://blogger.googleusercontent.com/img/', DISI = 'öneri', kucuk = (s) => String(s || '').trim().toLocaleLowerCase('tr');
+  const kapak = (u, en) => (typeof u === 'string' && u.startsWith(KAPAK) ? u.replace(/\/(?:w|h|s)\d+[\w-]*\/([^/]*)$/, `/w${en}-rw/$1`).replace(/=(?:w|h|s)\d+[\w-]*$/, `=w${en}-rw`) : '');
+  const duz = (s, n, html) => { const y = (!html ? String(s ?? '') : new DOMParser().parseFromString(String(s ?? '').replace(/></g, '> <'), 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim(); /* başlık düz yazıdır, özet HTML parçasıdır */ return y.length > n ? y.slice(0, n).replace(/\s\S*$/, '') + '…' : y; };
+  const buradan = (u) => { try { const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) && x.host === location.host ? x.href : ''; } catch { return ''; } };
+  const etiketYolu = (e) => '/search/label/' + encodeURIComponent(e) + (/[?&]m=1\b/.test(location.search) ? '?m=1' : '');
+  const yaziKarti = (y, et) => { const m = /[?&]m=1\b/.test(location.search) ? y.href + '?m=1' : y.href, r = kapak(y.r, 640), im = r && el('img', { class: 'imgThm', src: r, alt: '', width: '640', height: '360', loading: 'lazy', decoding: 'async' });
+    return el('article', { class: 'ntry pn-r' + (r ? '' : ' pn-yok'), 'data-id': y.no, 'data-pk': String(cizim(et)) }, el('div', { class: 'pThmb' }, el('a', { class: 'thmb', href: m, tabindex: '-1', 'aria-hidden': 'true' }, ...(im ? [im] : []))), el('div', { class: 'pCntn' }, el('h3', { class: 'pTtl' }, el('a', { href: m }, y.ad)), el('div', { class: 'pSnpt' }, y.oz), el('div', { class: 'pn-alt' }, el('a', { class: 'pn-et', href: etiketYolu(et) }, et), el('time', { datetime: y.t }, new Date(y.t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/^(\d+) (\S+) /, '$2 $1, '))))); };
+  const rafKur = (ad, L, et) => { const no = 'pn-raf-' + ad.replace(/[^\p{L}\p{N}]+/gu, '-'), a = el('section', { class: 'aCat pn-raf', 'aria-labelledby': no }, el('div', { class: 'blogT' }, el('h2', { class: 'title', id: no }, ad), el('span', { class: 'pn-n' }, `${L.length} yazı`), ...(et ? [el('a', { href: etiketYolu(et), 'aria-label': `${ad}: tümünü göster` })] : [])), el('div', { class: 'blogP' }, ...L.slice(0, 12).map((y) => yaziKarti(y, y.et)))); return a; };
+  let rafta = 0;
+  function etiketler() {
+    const Y = $('#LinkList07'), E = $('#Label01>.lbL'); if (rafta || D.readyState === 'loading' || !D.body.classList.contains('onHm') || (!Y && !E)) return; rafta = 1;
+    const g = new IntersectionObserver((k) => { if (k.some((x) => x.isIntersecting)) { g.disconnect(); getir(); } }, { rootMargin: '1400px 0px' }); for (const x of [Y, E]) if (x) g.observe(x);
+    const getir = async () => {
+      let j; try { const r = await fetch(LISTE, { credentials: 'omit' }); if (!r.ok) return; j = await r.json(); } catch { return; /* çevrimdışı: eski kutular durur */ }
+      const M = new Map(); for (const e of j?.feed?.entry || []) { const href = buradan((e.link || []).find((l) => l.rel === 'alternate')?.href), ad = duz(e.title?.$t, 140), t = e.published?.$t; if (!href || !ad || !(Date.parse(t) > 0)) continue; for (const c of e.category || []) { const et = String(c.term || '').trim(); if (!et) continue; if (!M.has(et)) M.set(et, []); M.get(et).push({ href, ad, t, et, oz: duz(e.summary?.$t, 150, true), r: e.media$thumbnail?.url, no: /post-(\d+)$/.exec(e.id?.$t || '')?.[1] || '' }); } }
+      if (!M.size) return; const L = [...M].sort((a, b) => b[1].length - a[1].length);
+      /* etiket kutuları: en yeni kapak kutuyu doldurur, adı ve sayısı altta */
+      if (E) { let n = 0; for (const a of $$('.s', E)) { const et = etiket(a), r = kapak(M.get([...M.keys()].find((k) => kucuk(k) === kucuk(et)))?.find((y) => kapak(y.r, 480))?.r, 480); if (!r || $('.pn-kr', a)) continue; const i = el('img', { class: 'pn-kr', src: r, alt: '', loading: 'lazy', decoding: 'async' }); a.prepend(i); n++; } if (n) { E.classList.add('pn-kap'); raf(); } }
+      if (!Y) return; const buyuk = L.filter(([e, l]) => kucuk(e) !== DISI && l.length > 2), az = L.filter(([e, l]) => kucuk(e) !== DISI && l.length < 3).flatMap(([, l]) => l), ilk = (s) => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1);
+      Y.append(...buyuk.map(([e, l]) => rafKur(ilk(e), l, e)), ...(az.length ? [rafKur('Öteki etiketler', az)] : [])); isle();
+    };
   }
 
   /* Yorumlar düğmesi panelin gölge ağacında: kutu biçimi oraya eklenir */
@@ -153,6 +180,12 @@
     const f = $('.mainF .fotN'); if (f && !$('.pn-gor')) f.append(tus(el('label', { class: 'pn pn-gor', for: 'forAppearance' }, el('i'), el('b', {}, 'Görünüm'))));
     if (f && !$('.pn-duz') && $('.qeF')) f.append(tus(el('label', { class: 'pn pn-duz', for: 'offQEdit' }, el('i'), el('b', {}, 'Düzenle'))));
   }
+
+  /* Yorumlar panelde açılır; temanın eski penceresi hiç gösterilmez (ev-pencere.css). Panel yolda ise "açılıyor" denir, gelince kendisi açar; hiç gelmezse kutunun işareti kalkar (yoksa sayfa kaydırılamıyordu). */
+  let yrmSaat = 0; const yrmNot = (m) => { let n = $('.pn-not'); if (!m) { n?.remove(); return; } if (!n) D.body.append(n = el('div', { class: 'pn-not', role: 'status' })); n.textContent = m; };
+  const yrmBak = () => { const k = D.getElementById('forComments'), bizde = () => Object.hasOwn(k, 'checked'); if (!k || yrmSaat || bizde() || !k.checked) return; const t0 = Date.now(); yrmNot('Yorumlar açılıyor…');
+    yrmSaat = setInterval(() => { if (bizde() || !k.checked) yrmNot(''); else if (Date.now() - t0 < 12000) return; else { k.checked = false; k.dispatchEvent(new Event('change', { bubbles: true })); yrmNot('Yorumlar açılamadı. Bağlantını denetleyip sayfayı yenile.'); setTimeout(yrmNot, 6000, ''); } clearInterval(yrmSaat); yrmSaat = 0; }, 200); };
+  for (const x of ['change', 'click']) D.addEventListener(x, () => setTimeout(yrmBak, 60), true); addEventListener('load', () => setTimeout(yrmBak, 1500));
 
   /* alt menünün adları tema çevirisi gelene kadar İngilizce görünüyordu: okunurken Türkçeye çevrilir */
   const AD = { Home: 'Ana sayfa', Search: 'Ara', Menu: 'Menü', Mode: 'Gece modu', Top: 'Yukarı', Comments: 'Yorumlar' };

@@ -160,7 +160,7 @@ test('sessizlik: uydurma/boş dökümde cevap üretilmez; üst üste sessizlikte
   const v = createVoiceSession({ listen: async () => { listens++; return listens % 2 ? '' : 'Altyazı M.K.'; }, reply: async () => { replies++; return 'x'; }, speak: async () => {}, maxEmpty: 4 });
   v.start(); await tick(20);
   assert.equal(replies, 0); assert.equal(listens, 4);
-  assert.equal(v.state, VSTATE.paused); assert.match(v.message, /dokun/);
+  assert.equal(v.state, VSTATE.paused); assert.match(v.message, /“Devam et”e bas/);
   v.start(); await tick(5); assert.equal(listens > 4, true, 'yeniden başlatılabilir'); v.stop();
 });
 

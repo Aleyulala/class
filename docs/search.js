@@ -149,7 +149,7 @@ inp.addEventListener('keydown', (e) => {
 $('#spClr').onclick = () => { inp.value = ''; sel = -1; render(); inp.focus(); };
 $('#spGo').onclick = run;
 $('#spClose').onclick = () => dlg.close();
-dlg.addEventListener('click', (e) => { if (e.target.isConnected && !e.target.closest('.spBar, .spPills, .spBanner, .spItem, .spHead, .fsBar')) dlg.close(); });
+dlg.addEventListener('click', (e) => { if (e.target.isConnected && !dlg.classList.contains('tam') && !e.target.closest('.spBar, .spPills, .spBanner, .spItem, .spHead, .fsBar, .fsGrip')) dlg.close(); }); /* tam ekranda pencerenin dışı yok */
 dlg.addEventListener('close', () => { document.body.style.overflow = ''; });
 async function open(q) {
   if (!A()) return; A().closeMenu?.();

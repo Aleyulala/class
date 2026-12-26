@@ -73,11 +73,20 @@ html body #advSearchModal.pt-ara .adv-banner-chip[data-prefix="@"]{display:none!
 @media (prefers-reduced-motion:reduce){.pt-isk{animation:none}}
 
 /* ---------- pencereler: hepsi aynı çizgide. Arama (#advSearchModal) burada seçilmez; açılma ve sürükleme transform'ları temanın. ---------- */
+/* eski yorum penceresi hiçbir zaman görünmez (yorumlar panelde; panel, yorumları bu gizli bölümden okur) */
+html body #comment-blogger#comment-blogger#comment-blogger,html body #forComments#forComments#forComments:checked~.fixL{display:none!important}
 html body{--pt-alt:env(safe-area-inset-bottom,0px);--pt-bg:var(--contentB);--pt-s:color-mix(in srgb,var(--bodyC) 9%,var(--contentB));--pt-s2:color-mix(in srgb,var(--bodyC) 17%,var(--contentB));--pt-ac:color-mix(in srgb,var(--linkC) 82%,var(--bodyC))}
 :is(*,#p#p) :is(.ctxSh,.shBri,.cf-spotlight,.tv-nav-hud .in,.ckW,.qeI:checked~.qeL){border:0!important;border-radius:4px 4px 0 0!important;background:var(--pt-bg)!important;color:var(--bodyC)!important;box-shadow:0 -10px 34px rgb(0 0 0/.3)!important}
 :is(*,#p#p) :is(.ctxSh~.fCls,.shBr .fCls,.mainL .fCls,.qeI:checked~.fCls,#cfBackdrop,.tv-nav-hud){background:rgb(0 0 0/.5)!important;backdrop-filter:none!important}
 :is(*,#p#p) .ctxGrip:not(.cmBrs *,#advSearchModal *){order:-3;height:12px;padding:6px 0 0;align-items:flex-start!important;border-radius:0!important;background:none!important}
 :is(*,#p#p) .ctxGrip:not(.cmBrs *,#advSearchModal *) i{width:36px;height:4px;background:var(--pt-s2)!important;opacity:1!important}
+:is(*,#p#p) .ctxGrip:not(.cmBrs *,#advSearchModal *){position:relative;cursor:grab}
+:is(*,#p#p) .ctxGrip:not(.cmBrs *)::after{content:"";position:absolute;inset:0 calc(50% - 60px) -10px;z-index:6} /* tutamaç ince, dokunulan yeri geniş */
+:is(*,#p#p):is(*,#p#p) .ctxGrip:focus-visible i{background:var(--pt-ac)!important}
+/* yukarı çekilen pencere ekranı doldurur; yan çevrili telefonda soldaki şerit yerinde kalır */
+:is(*,#p#p#p#p) .tam:is(.ctxSh,.shBri,.cf-spotlight,.adv-card,.qeL,.pt-pencere,.tv-nav-hud .in){height:var(--pt-vv,100dvh)!important;max-height:100dvh!important;border-radius:0!important}
+:is(*,#p#p#p#p) .tam.ctxSh:is(.aprW,.thmW),:is(*,#p#p#p#p) .tam.qeL{align-content:start}
+:is(*,#p#p#p#p) .tam>:is(.ctxGrip,.shBrs>.ctxGrip){padding-top:max(6px,env(safe-area-inset-top,0px))!important;height:auto!important}
 :is(*,#p#p) :is(.pt-k,.pt-kk,.fsClose,.hud-close,.fsToolBtn,.fsFloatBtn,.fsCounter,.prfAuthorBlock,.shP,.cpLb,.cf-bh-badge,.bkmC .n>a,.aprW>:is(button,label),.qeI:checked~.qeL>a){border:1px solid transparent!important;border-radius:4px!important;background:var(--pt-s)!important;color:var(--bodyC)!important;box-shadow:none!important;backdrop-filter:none!important}
 :is(*,#p#p) :is(:is(.shP,.bkmC) :is(.pThmb,.thmb),.shL a,.mnBrs :is(.mnMn label,.mnMn a,.pl2-slider-wrap)){border-color:transparent!important;border-radius:4px!important}
 @media (hover:hover){:is(*,#p#p):is(*,#p#p) :is(.pt-k,.pt-kk,.fsClose,.hud-close,.fsToolBtn,.fsFloatBtn,.aprW>:is(button,label),.qeL>a,.shL a):hover{border-color:var(--pt-ac)!important}}
@@ -264,6 +273,8 @@ html.pt-ipkilit{overflow:hidden!important;scrollbar-gutter:stable}
 .pt-pencere{position:fixed;inset:auto 0 0;box-sizing:border-box;width:100%;max-width:520px;height:auto;max-height:86vh;max-height:86dvh;margin:0 auto;padding:0 0 env(safe-area-inset-bottom,0);border:0;border-radius:4px 4px 0 0;background:var(--pt-bg);color:var(--bodyC);box-shadow:0 -14px 50px rgb(0 0 0/.35);overflow:hidden}
 .pt-pencere[open]{display:flex;flex-direction:column;animation:pt-ipgel .2s cubic-bezier(.2,.8,.2,1)}@keyframes pt-ipgel{from{transform:translateY(28px);opacity:0}}
 .pt-pencere::backdrop{background:rgb(0 0 0/.5)}
+.pt-pencere>.pt-tut{flex:none;box-sizing:border-box;width:100%;margin:0;border:0;touch-action:none}.pt-pencere>.pt-ust{touch-action:none}html body #advSearchModal.pt-ara .pt-ust{touch-action:none}.pt-pencere.tam>.pt-ipic{flex:1;max-height:none}
+@media (min-width:721px) and (min-height:501px){.pt-pencere>.pt-tut{display:none!important}}
 .pt-pencere .pt-ust{position:static;padding:10px 10px 8px 18px}.pt-pencere .pt-ust b{display:block}.pt-pencere .pt-x{width:44px;height:44px}
 .pt-ipic{flex:1 1 auto;min-height:0;padding:0 10px 14px;overflow:hidden auto;overscroll-behavior:contain}
 .pt-ipl{display:grid;gap:2px}

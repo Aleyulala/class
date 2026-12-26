@@ -158,7 +158,7 @@ document.addEventListener('focusin', (e) => { if (!S.pointer && e.target !== doc
 addEventListener('resize', () => updateDot(S.cur)); document.addEventListener('scroll', () => updateDot(S.cur), true);
 /* kayan panel / alttan sayfa açılırken öğe hareket eder: hareket bitince nokta öğenin yeni yerine gelsin (eskiden eski yerde kalıyordu) */
 const follow = () => { if (dot?.classList.contains('on')) updateDot(S.cur); };
-document.addEventListener('transitionend', follow, true); document.addEventListener('animationend', follow, true);
+document.addEventListener('transitionend', follow, true); document.addEventListener('animationend', follow, true); addEventListener('class-sheet', follow);
 
 /* ---- oyun kolu ---- */
 function fire(id, fn) { const now = Date.now(); const h = S.held[id]; if (!h) { S.held[id] = { t0: now, last: now }; fn(); return; } if (now - h.t0 >= CFG.padDelay && now - h.last >= CFG.padRepeat) { h.last = now; fn(); } }

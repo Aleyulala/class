@@ -28,10 +28,16 @@ Depo sahibi: "tüm kareler dikdörtgenler … her neye tasarım yapıyorsan bunu
 - Oyun havası renkle değil çizimle verilir: kendi çizdiğimiz tek renk, köşeli SVG'ler (kristal, kalkan, kupa, kılıç, roket…). Başka markaların logosu kullanılmaz (kullanıcının kararı, 2026-12-25).
 - Aramada "Etiketler" bölümü yok (Class, Saved, bloglar) (kullanıcının kararı, 2026-12-25).
 - Class ve Saved ana sayfasında yazı kaydırıcısı, forum kaydırıcısı ve "Sitelerimiz" paneli; en altta "Feed" ve "Görünümü düzenle" bulunur. Class'ın sol menüsünde "Görevler" yoktur (kullanıcının kararı, 2026-12-25).
-- Yazı kartları ve "Konu dışı" rafı bütün sitelerde ALİ YILDIZ blogundaki gibidir. Dikdörtgen kapak resmi her yerde (yazı kartları, sabit yazı, raf, benzer yazılar, kaydırıcı) kenarına kadar bütün görünür: kesilmez, üstüne yazı ya da düğme gelmez. "Konu dışı" = etiketi `öneri` olan yazılar (kullanıcının kararı, 2026-12-25).
+- Yazı kartları ve "Konu dışı" rafı bütün sitelerde ALİ YILDIZ blogundaki gibidir. Dikdörtgen kapak resmi her yerde (yazı kartları, sabit yazı, raf, benzer yazılar) kenarına kadar bütün görünür: kesilmez, üstüne yazı ya da düğme gelmez. "Konu dışı" = etiketi `öneri` olan yazılar (kullanıcının kararı, 2026-12-25).
 - Varsayılan renk sitenin profil resminden gelir: ALİ avatarı olanlar (ALİ blogu, Class, Feed) altın sarısı `#ecb22e` / açık temada `#dda21f` (üstünde koyu yazı); NSONE avatarı olanlar (NSONE blogu, Saved) petrol yeşili `#4fa9ad` / açık temada `#2f7478`. Okurun bilerek seçtiği renk korunur (kullanıcının kararı, 2026-12-25).
 - Reklam panelleri yana kayan karelerdir, yalnız "1 / 5" yazar. Gerçek reklam kendiliğinden kaymaz, üstüne hiçbir şey gelmez; boş panelde yalnız ana sayfada kendi sitelerimiz tanıtılır (kullanıcının kararı, 2026-12-25).
-- "Guilded kadar modern" isteğinin karşılığı sakin yüzeydir (kullanıcının isteği, 2026-12-25): her bölümde en çok BİR dolu renkli kare olur, ötekiler iki koyu tondadır; rengi çizimler, rakamlar ve etiket kutuları taşır. Karanlıkta hafif ton griye yakındır (kahverengiye dönmez). Bölümler arası geniş, bölüm içi dar aralık. Kaydırıcıda sayaç ve düğmeler resmin altındadır.
+- Kaydırıcı slaytı eski Plus UI gibidir: resim kutuyu doldurur, adı ve alt yazısı altta resmin üstünde durur, her yeri bağlantıdır; sayaç, oklar ve büyütme resmin altındadır. Etiket kutuları ve Saved'in koleksiyon kareleri de resimlidir. Yazı kartlarının kapağı yine bütün görünür, üstüne hiçbir şey gelmez (kullanıcının kararı, 2026-12-25).
+- Bloglarda her etiketin yazıları "Konu dışı" gibi kendi kayan rafındadır (kullanıcının kararı, 2026-12-25).
+- Sol menünün altında kendi kendine dönen iki satır durur (sayfalar, hesaplar): bloglar, Class ve Saved (kullanıcının kararı, 2026-12-25).
+- Alttan açılan her pencere yukarı çekince tam ekran olur, aşağı çekince önce eski boyuna döner, sonra kapanır (kullanıcının kararı, 2026-12-25).
+- Blogun eski yorum penceresi hiçbir zaman görünmez; onu açan düğme de eklenmez (kullanıcının kararı, 2026-12-25).
+- Class'ın sohbet kutusunda yalnız "+" ve Gönder / Durdur bulunur; dosya ekleme ve mikrofon "+" menüsündedir (kullanıcının kararı, 2026-12-25).
+- "Guilded gibi kaliteli" ve "aşırı gaming" (kullanıcının kararı, 2026-12-25; sakin yüzey denemesi yetersiz bulundu): fark bir bakışta belli olur. Üst çubuk, alt menü, açılan pencerelerin arkası ve resim üstündeki küçük kutular buzlu camdır (bulanık; "düz dolgu" kuralının tek istisnası, desteklenmeyen yerde düz dolgu). Güçlü oyuncu havası: seçilen tema renginde ışıma, büyük kapak bandı, köşeli kendi çizimlerimiz, canlı basma ve kaydırma hareketi. Tek vurgu rengi, 4px köşe, marka logosu yok; yazı her yerde rahat okunur, hareketi azaltta durur.
 
 ## PR'lar yalnızca bu depoya: Aleyulala/class
 

@@ -67,7 +67,7 @@ test('Küçük dokunuşlar: seçim yazısı, Enter, yazı seçme, bildirim', opt
   });
 
   await t.test('yazı seçerken fareyi dışarıda bırakmak pencereyi kapatmaz, dışarı tıklamak kapatır', { skip: phone && 'fare yok' }, async () => {
-    await page.evaluate(() => window.defterTasks.open()); const d = page.locator('dialog[open]').last(); await d.waitFor(); await wait(page, 400); const ic = await d.locator('.fsBar b, h2, h3, b').first().boundingBox(), dis = await d.evaluate((x) => { for (let y = 4; y < innerHeight; y += 12) for (let k = 4; k < innerWidth; k += 24) if (document.elementFromPoint(k, y) === x) return [k, y]; return null; }); assert.ok(dis, 'pencerenin dışı');
+    await page.evaluate(() => window.defterTasks.open()); const d = page.locator('dialog[open]').last(); await d.waitFor(); await wait(page, 400); const ic = await d.locator('.dlg :is(h2, h3, h4, b, p, label, small):visible').first().boundingBox(), dis = await d.evaluate((x) => { for (let y = 4; y < innerHeight; y += 12) for (let k = 4; k < innerWidth; k += 24) if (document.elementFromPoint(k, y) === x) return [k, y]; return null; }); assert.ok(dis, 'pencerenin dışı');
     await page.mouse.move(ic.x + 6, ic.y + ic.height / 2); await page.mouse.down(); await page.mouse.move(...dis, { steps: 5 }); await page.mouse.up(); await wait(page, 250); assert.equal(await page.locator('dialog[open]').count(), 1, 'açık kaldı'); await page.mouse.click(...dis); await wait(page, 350); assert.equal(await page.locator('dialog[open]').count(), 0, 'dışarı tıklayınca kapandı');
   });
 

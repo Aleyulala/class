@@ -63,13 +63,15 @@ async function listenWhisper({ signal }) {
   catch (e) { if (signal.aborted) throw abortErr(); throw transient(`Yazıya dökülemedi: ${e?.message || e}`); }
 }
 
-/* Tarayıcının konuşma tanıması çoğu telefonda internette çalışır: ses ilk kez gitmeden önce söylenir, ikinci basış onaydır. Cihazda çalışabiliyorsa (yeni Chrome) orada çalışır, sorulmaz. */
-const SPEECH_OK = 'class-speech-ok'; let onDevice = false;
-async function speechAsk() {
+/* Tarayıcının konuşma tanıması çoğu telefonda internette çalışır: ses ilk kez gitmeden önce söylenir; onay yalnız çubuktaki “Kabul et ve konuş” düğmesidir. Cihazda çalışabiliyorsa (yeni Chrome) orada çalışır, sorulmaz. */
+const SPEECH_OK = 'class-ses-onay'; let onDevice = false; /* eski 'class-speech-ok' soruyu yalnız göstermekle yazılırdı: onay sayılmaz */
+async function speechAsk(onay) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   try { onDevice = (await SR.available?.({ langs: ['tr-TR'], processLocally: true })) === 'available'; } catch { onDevice = false; }
-  try { if (onDevice || localStorage.getItem(SPEECH_OK) === '1') return ''; localStorage.setItem(SPEECH_OK, '1'); } catch { return ''; }
-  return 'Sesin yazıya dökülmek için tarayıcının internetteki konuşma hizmetine gider; cevabı yine cihazındaki model yazar. Kabul ediyorsan mikrofona bir daha bas.';
+  if (onDevice) return '';
+  try { if (onay) localStorage.setItem(SPEECH_OK, '1'); if (localStorage.getItem(SPEECH_OK) === '1') return ''; } catch { /* depolama kapalı: her seferinde sorulur */ }
+  if (onay) return '';
+  return 'Sesin yazıya dökülmek için tarayıcının internetteki konuşma hizmetine gider; cevabı yine cihazındaki model yazar.';
 }
 async function listenBrowser({ signal, onPartial }) {
   await whenVisible(signal);
@@ -208,13 +210,15 @@ const level = (l) => { const m = bar?.querySelector('.vcLvl i'); if (m) m.style.
 function ensureBar() {
   if (bar) return bar;
   bar = document.createElement('div'); bar.className = 'vcBar'; bar.hidden = true; bar.setAttribute('role', 'status'); bar.setAttribute('aria-live', 'polite');
-  bar.innerHTML = '<span class="vcDot" aria-hidden="true"></span><b class="vcS"></b><span class="vcLvl" aria-hidden="true" hidden><i></i></span><span class="vcT"></span><button type="button" class="vcInfo">Modüler mod · tam çift yönlü değil</button><button type="button" class="vcCut" hidden>Kes</button><button type="button" class="vcOff">Kapat</button>';
+  bar.innerHTML = '<span class="vcDot" aria-hidden="true"></span><b class="vcS"></b><span class="vcLvl" aria-hidden="true" hidden><i></i></span><span class="vcT"></span><button type="button" class="vcInfo">Modüler mod · tam çift yönlü değil</button><button type="button" class="vcGo" hidden>Devam et</button><button type="button" class="vcCut" hidden>Kes</button><button type="button" class="vcOff">Kapat</button>';
   bar.querySelector('.vcInfo').onclick = () => window.defterModels?.open('live');
+  bar.querySelector('.vcGo').onclick = () => start(bar.dataset.ask === '1');
   bar.querySelector('.vcCut').onclick = () => session?.bargeIn();
   bar.querySelector('.vcOff').onclick = () => stop();
   $('#composer')?.before(bar);
   return bar;
 }
+const MIC_SUB = 'Konuş, sesli cevap al';
 const IDLE_STATES = [VSTATE.idle, VSTATE.error, VSTATE.denied, VSTATE.paused];
 function paint(s) {
   const b = ensureBar(); const btn = $('#micBtn');
@@ -227,10 +231,17 @@ function paint(s) {
     : [VSTATE.error, VSTATE.denied, VSTATE.paused].includes(s.state) ? s.message
     : s.state === VSTATE.thinking ? `“${s.heard}”`
     : s.state === VSTATE.listening ? (s.message || 'Konuş; susunca gönderilir.')
-    : s.state === VSTATE.speaking ? 'Söz kesmek için mikrofona ya da “Kes”e bas.' : '';
+    : s.state === VSTATE.speaking ? 'Söz kesmek için “Kes”e bas.' : '';
   b.querySelector('.vcLvl').hidden = !(s.state === VSTATE.listening && b.dataset.mode === 'whisper');
   b.querySelector('.vcCut').hidden = !(s.state === VSTATE.speaking || s.state === VSTATE.thinking);
-  if (btn) { btn.classList.toggle('on', !IDLE_STATES.includes(s.state)); btn.setAttribute('aria-pressed', String(btn.classList.contains('on'))); }
+  /* beklemede, izin yokken ve hatada tek dokunuşla sürer; ilk kez internete ses gidecekse aynı düğme onaydır */
+  const go = b.querySelector('.vcGo'), wasGo = go === document.activeElement; b.dataset.ask = s.ask ? '1' : '';
+  go.textContent = s.ask ? 'Kabul et ve konuş' : s.state === VSTATE.paused ? 'Devam et' : 'Yeniden dene';
+  go.hidden = !(s.state === VSTATE.paused || s.state === VSTATE.denied || (s.state === VSTATE.error && !!session));
+  b.querySelector('.vcInfo').hidden = IDLE_STATES.includes(s.state);
+  if (wasGo && go.hidden && !b.hidden) b.querySelector('.vcOff').focus({ preventScroll: true });
+  if (btn) { const on = !IDLE_STATES.includes(s.state); btn.classList.toggle('on', on); btn.querySelector('small').textContent = on ? 'Açık · kapatmak için dokun' : MIC_SUB; }
+  window.defterJarvis?.place?.(); /* kamera kutusu çubuğun üstünde dursun */
 }
 function releaseMic() { stream?.getTracks().forEach((t) => t.stop()); stream = null; }
 function stop() {
@@ -238,14 +249,14 @@ function stop() {
   try { if (hasSynth()) speechSynthesis.cancel(); } catch {}
   A()?.abortTasks?.('Sesli sohbet kapatıldı'); paint({ state: VSTATE.idle });
 }
-async function start() {
+async function start(onay = false) {
   if (['none', 'demo'].includes(A().engine.kind)) { toast('Sesli sohbet gerçek bir model ister: Model’den seç.'); if (!A().current()) await A().room?.(); window.defterModels?.open('chat'); return; }
   unlockAudio(); /* dokunuş anında, beklemeden önce */
   if (!A().current() && !(await A().room?.())) return; /* ana sayfadan başlatıldıysa konuşma Genel sohbet'te sürer */
   const mode = await sttMode();
   if (!mode) { paint({ state: VSTATE.error, message: 'Yazıya dökme yok: Class sunucusu (Whisper), bağlı sunucuda bir yazıya dökme modeli ya da tarayıcının konuşma tanıması gerekir. Yazıyla sohbet çalışıyor.' }); return; }
   if (mode === 'whisper' && !navigator.mediaDevices?.getUserMedia) { paint({ state: VSTATE.error, message: 'Bu tarayıcı mikrofona erişemiyor.' }); return; }
-  const sor = mode === 'browser' ? await speechAsk() : ''; if (sor) { paint({ state: VSTATE.paused, message: sor }); return; }
+  const sor = mode === 'browser' ? await speechAsk(onay === true) : ''; if (sor) { paint({ state: VSTATE.paused, message: sor, ask: true }); return; }
   tts = await ttsRoute();
   ensureBar().dataset.mode = mode;
   session = createVoiceSession({
@@ -293,18 +304,15 @@ async function screenToggle() {
 }
 function wire() {
   const att = $('#attBtn'); if (!att || $('#micBtn')) return;
-  const mk = (id, ic, label, run) => { const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'pu-ib' + (id === 'micBtn' ? ' pu-mic' : ''); b.innerHTML = ic; b.title = label; b.setAttribute('aria-label', label); b.onclick = run; return b; };
-  /* + balonunda satır: simge + ad + kısa açıklama (Kamera, Ekranı paylaş) */
+  /* + balonunda satır: simge + ad + kısa açıklama (Sesli sohbet, Kamera, Ekranı paylaş) */
   const row = (id, ic, name, sub, run) => {
     const b = document.createElement('button'); b.type = 'button'; b.id = id; b.className = 'plusItem'; b.setAttribute('role', 'menuitem'); b.title = `${name} (${sub})`; b.onclick = run;
     const t = document.createElement('span'); t.className = 'plusTx'; const n = document.createElement('b'); n.textContent = name; const s = document.createElement('small'); s.textContent = sub; t.append(n, s);
     const i = document.createElement('i'); i.innerHTML = ic; b.append(i, t); return b;
   };
-  const wrap = att.closest('.plusWrap');
-  if (wrap) { /* alt çubukta yalnız mikrofon; kamera ve ekran + balonunda */
-    ($('#clipBtn') || wrap).after(mk('micBtn', IC.mic, 'Sesli sohbet (mikrofon)', toggleMic)); /* sıra: + · ataş · mikrofon */
-    att.after(row('camBtn', IC.cam, 'Kamera', 'Tek kare çekip ekler', () => grab('cam')), row('screenBtn', IC.screen, 'Ekranı paylaş', 'Jarvis canlı izler, sorunca bakar', screenToggle));
-  } else att.after(mk('micBtn', IC.mic, 'Sesli sohbet (mikrofon)', toggleMic), mk('screenBtn', IC.screen, 'Ekranı paylaş (Jarvis: canlı izler, sorunca o anki ekrana bakar)', screenToggle), mk('camBtn', IC.cam, 'Kamera (tek kare ekler)', () => grab('cam')));
+  /* Sesli sohbet satırı açar ya da kapatır; söz kesmek, sürdürmek ve onay konuşma çubuğundadır */
+  att.after(row('micBtn', IC.mic, 'Sesli sohbet', MIC_SUB, () => (!session || IDLE_STATES.includes(session.state) ? start() : stop())),
+    row('camBtn', IC.cam, 'Kamera', 'Tek kare çekip ekler', () => grab('cam')), row('screenBtn', IC.screen, 'Ekranı paylaş', 'Jarvis canlı izler, sorunca bakar', screenToggle));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && session && session.state !== VSTATE.idle) stop(); });
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();

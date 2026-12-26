@@ -7,7 +7,7 @@ export const HELP = [
   { id: 'defter', name: 'Defter', ex: ['Biyoloji defterini aç', 'Tarih adında defter oluştur', 'defterlerimi göster', 'defterin adını Fizik yap', 'defteri sabitle', 'defteri sil'],
     note: 'Bir deftere bağlı olmayan soruların yeri “Genel sohbet”: ana sayfadaki düğmesiyle açılır. Defter silmeden önce hep sorarım.' },
   { id: 'kaynak', name: 'Kaynak', ex: ['kaynak ekle', 'kaynaklarım', 'yalnız Hücre kaynağını kullan', 'tüm kaynakları seç', 'kaynaklarda mitokondri ara', '2. kaynağı kaldır'],
-    note: 'Dosyayı ataş düğmesiyle de ekleyebilirsin (PDF, Word, metin, görsel, ses). “Dosya” da diyebilirsin: “dosyalarımı göster”, “son dosyayı sil”.' },
+    note: 'Dosyayı + → Dosya ekle ile de ekleyebilirsin (PDF, Word, metin, görsel, ses). “Dosya” da diyebilirsin: “dosyalarımı göster”, “son dosyayı sil”.' },
   { id: 'uret', name: 'Hazırla', ex: ['quiz hazırla', 'bilgi kartları yap', 'kaynaklardan özet çıkar', 'zihin haritası çıkar', 'sesli özet hazırla', 'çalışma rehberi hazırla', 'bir kedi resmi çiz', 'son cevabı seslendir'],
     note: 'Bu işleri ajanlar yapar; başlamadan önce sana sorarlar.' },
   { id: 'not', name: 'Not ve liste', ex: ['not al: sınav cuma günü', 'son cevabı notlara kaydet', 'notlarımı göster', 'ödevi yapılacaklara ekle', 'yapılacaklar', '2. madde bitti', 'sınav için plan yap'],

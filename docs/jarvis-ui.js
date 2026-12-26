@@ -38,7 +38,8 @@ function place() {
   if (!box) return;
   const comp = document.getElementById('composer'); const r = comp?.getBoundingClientRect(); /* ana sayfada yazı kutusu yoktur: kutu altta durur */
   const vh = window.visualViewport?.height || innerHeight;
-  const top = r && r.height && r.top > 0 && r.top < vh ? r.top : vh - 12;
+  const vc = comp?.previousElementSibling, h = vc?.classList.contains('vcBar') && !vc.hidden ? vc.offsetHeight + 8 : 0; /* konuşma çubuğunun düğmeleri (onay dahil) kutunun altında kalmaz */
+  const top = r && r.height && r.top > 0 && r.top < vh ? r.top - h : vh - 12;
   box.style.bottom = `${Math.max(12, Math.round(vh - top + 8))}px`;
 }
 addEventListener('resize', place); window.visualViewport?.addEventListener('resize', place);

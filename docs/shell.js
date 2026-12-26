@@ -104,11 +104,19 @@ function section(id, title, badge, items) {
 function item(icon, label, run, extra = {}) {
   return el('button', { type: 'button', className: 'dwItem' + (extra.on ? ' on' : ''), disabled: !!extra.disabled, onclick: () => { closeDrawer(); run(); } }, el('span', { className: 'mi', innerHTML: ico(icon) }), el('span', { className: 'ml', textContent: label }), extra.on ? el('span', { className: 'mc', textContent: '✓' }) : '');
 }
-/* menünün altı: sayfalar yazılı, hesaplar simgeli kutular; hepsi bir arada durur (kendi kendine dönen yazı yok) */
-function footRow(cls, list) {
-  return el('div', { className: 'drRow ' + cls }, ...list.map((s) => s.href
-    ? el('a', { className: 'drLk', href: s.href, target: '_blank', rel: 'noopener noreferrer nofollow', title: s.label, 'aria-label': s.label }, el('span', { className: 'mi', innerHTML: ico(s.icon) }), el('span', { className: 'ml', textContent: s.label }))
-    : el('button', { type: 'button', className: 'drLk', title: s.label, 'aria-label': s.label, onclick: s.run }, el('span', { className: 'mi', innerHTML: ico(s.icon) }), el('span', { className: 'ml', textContent: s.label }))));
+/* menünün altı: kendi kendine dönen iki satır (bloglardaki gibi): simge, ad, sağda "sonraki". Yana çekince de döner; üzerine gelince,
+   odaktayken ve hareketi azaltta durur. Görünmeyen ögeler odak almaz */
+function donen(ad, list, sure) {
+  let cur = 0, x0 = null, cekildi = false, son = Date.now();
+  const E = list.map((s) => { const k = [el('span', { className: 'mi', innerHTML: ico(s.icon) }), el('span', { className: 'ml', textContent: s.label })];
+    return s.href ? el('a', { className: 'drLk', href: s.href, target: '_blank', rel: 'noopener noreferrer nofollow', title: s.label, draggable: false }, ...k) : el('button', { type: 'button', className: 'drLk', title: s.label, onclick: s.run }, ...k); });
+  const yaz = () => E.forEach((e, i) => { const on = i === cur; e.classList.toggle('on', on); e.tabIndex = on ? 0 : -1; e.setAttribute('aria-hidden', String(!on)); }), git = (d) => { son = Date.now(); cur = (cur + d + E.length) % E.length; yaz(); };
+  const w = el('div', { className: 'drDn', role: 'group', 'aria-label': ad }, ...E, el('button', { type: 'button', className: 'drSn', title: 'Sonraki', 'aria-label': ad + ': sonraki', innerHTML: SVG('<path d="m9 5 7 7-7 7"/>'), onclick: () => git(1) }));
+  w.addEventListener('pointerdown', (e) => { x0 = e.clientX; cekildi = false; }); for (const n of ['pointercancel', 'pointerleave']) w.addEventListener(n, () => { x0 = null; son = Date.now(); });
+  w.addEventListener('pointerup', (e) => { const d = x0 == null ? 0 : e.clientX - x0; x0 = null; son = Date.now(); if (Math.abs(d) > 40) { cekildi = true; git(d < 0 ? 1 : -1); } });
+  w.addEventListener('click', (e) => { if (cekildi) { cekildi = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  const t = setInterval(() => { if (!w.isConnected) return clearInterval(t); if (x0 != null || w.matches(':hover,:focus-within') || document.hidden || Date.now() - son < sure - 100 || matchMedia('(prefers-reduced-motion:reduce)').matches || document.documentElement.classList.contains('noMotion')) return; git(1); }, sure);
+  yaz(); return w;
 }
 const link = (icon, label, href) => el('a', { className: 'dwItem', href, target: '_blank', rel: 'noopener noreferrer nofollow', onclick: () => closeDrawer() }, el('span', { className: 'mi', innerHTML: ico(icon) }), el('span', { className: 'ml', textContent: label }));
 /* Ortak sol menü grupları: Blogger XML (.mnMn) ve Saved ile aynı bağlantılar */
@@ -133,18 +141,18 @@ function navGroups(app) {
 }
 function navFoot(onClose) {
   return el('div', { className: 'drFoot' },
-    footRow('yazili', [
+    donen('Sayfalar', [
       { icon: 'mailf', label: 'E-posta', run: () => { onClose?.(); window.defterContact?.open(); } },
       { icon: 'verifyf', label: 'Gizlilik', href: 'https://aleyulala.github.io/saved/?view=privacy' },
       /* Saved ile aynı: her yorum düğmesi İletişim penceresini açar */
-      { icon: 'sms', label: 'Yorumlar', run: () => { onClose?.(); window.defterContact?.open(); } }]),
-    footRow('simgeli', [
+      { icon: 'sms', label: 'Yorumlar', run: () => { onClose?.(); window.defterContact?.open(); } }], 5000),
+    donen('Sosyal hesaplar', [
       { icon: 'insta', label: 'Instagram', href: 'https://www.instagram.com/aleyul.ala/' },
       { icon: 'tg', label: 'Telegram', href: 'https://t.me/aleyyulala' },
       { icon: 'tt', label: 'TikTok', href: 'https://www.tiktok.com/@Aleyyu.Ala' },
       { icon: 'mx', label: 'Matrix', href: 'https://matrix.to/#/#negronn-show:matrix.org' },
       { icon: 'vk', label: 'VKontakte', href: 'https://vk.com/negronn' },
-      { icon: 'github', label: 'GitHub', href: 'https://github.com/Aleyulala/Class' }]));
+      { icon: 'github', label: 'GitHub', href: 'https://github.com/Aleyulala/Class' }], 4000));
 }
 /* Sol çekmece (mobil): Saved BloggerDrawer ve PC kenar rayıyla 1:1 aynı */
 function openDrawer() {

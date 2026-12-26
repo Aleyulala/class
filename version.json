@@ -1,9 +1,9 @@
 {
- "version": "2.1.40",
- "buildNumber": 250,
+ "version": "2.1.41",
+ "buildNumber": 251,
  "channel": "stable",
- "releasedAt": "2026-12-25",
+ "releasedAt": "2026-12-26",
  "repo": "Aleyulala/class",
  "branch": "main",
- "notes": "Daha sakin ve modern bir görünüm: her bölümde en çok bir dolu renkli kare var, ötekiler iki koyu tonda; rengi çizimler, rakamlar ve etiket kutuları taşır. Bölümlerin arası açıldı. Kayan resimler bütün görünür; adı, sayacı ve düğmeleri resmin altındadır, dar pencerede de kesilmez. Yazılar, Konu dışı, Forum ve Sitelerimiz ana sayfanın altındadır. Varsayılan renk ALİ avatarının altın sarısıdır; seçtiğin renk korunur. Açık temada soluk kalan simgeler koyulaştı. Defterlerin, kaynakların ve sohbetlerin yerinde kalır. Doğrulanmadı: gerçek telefon, Safari / Firefox, televizyon, oyun kolu, gerçek küçük modeller, gerçek Ollama ve LM Studio (testler Chromium ve sahte sunucularla)."
+ "notes": "Sohbet kutusunda artık yalnız + ve Gönder var: dosya ekleme ve sesli sohbet + menüsünde. Alttan açılan pencereler yukarı çekince tam ekran olur, aşağı çekince önce küçülür sonra kapanır. Ana sayfadaki kayan resimler kutuyu doldurur, adı altta üstündedir ve her yeri bağlantıdır. Sol menünün altındaki sayfalar ve hesaplar yeniden kendi kendine döner. Defterlerin, kaynakların ve sohbetlerin yerinde kalır. Doğrulanmadı: gerçek telefon, Safari / Firefox, televizyon, oyun kolu, gerçek küçük modeller, gerçek Ollama ve LM Studio (testler Chromium ve sahte sunucularla)."
 }

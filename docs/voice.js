@@ -1,5 +1,5 @@
 /* Sesli sohbet denetleyicisi (modüler: dinle → yazıya dök → cevap → konuş).
-   Gerçek zamanlı tam çift yönlü değil: konuşurken dinlemez; kullanıcı söz kesmek için mikrofona dokunur (bargeIn).
+   Gerçek zamanlı tam çift yönlü değil: konuşurken dinlemez; kullanıcı söz kesmek için çubuktaki “Kes”e basar (bargeIn).
    Bağdaştırıcılar ayrı: listen (mikrofon + STT), reply (sohbet modeli/ajanlar), prepare/play ya da speak (TTS).
    Kararlılık kuralları:
    - Model cevabı yazarken biten her cümle hemen seslendirilir (bütün cevabı beklemez); sıradaki cümlenin sesi önceden hazırlanır.
@@ -147,7 +147,7 @@ export function createVoiceSession({
     if (!alive || signal.aborted) return;
     fails = 0;
     if (isSttHallucination(raw)) {
-      if (++empty >= maxEmpty) { alive = false; set(VSTATE.paused, { partial: '', message: 'Bir süredir ses duyulmadı; devam etmek için mikrofona dokun.' }); return; }
+      if (++empty >= maxEmpty) { alive = false; set(VSTATE.paused, { partial: '', message: 'Bir süredir ses duyulmadı. Sürdürmek için “Devam et”e bas.' }); return; }
       if (Date.now() - t0 < minListenMs) await sleep(minListenMs); /* hemen biten dinleme döngüyü kızdırmasın */
       return;
     }

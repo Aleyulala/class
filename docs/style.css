@@ -870,9 +870,8 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
  .slScrim.on{opacity:1;pointer-events:auto}.slScrim.slDrag{transition:none}
 }
 /* Stüdyolar docker sayfası (alttan) */
-.hubSheet{position:fixed;left:0;right:0;bottom:0;z-index:70;height:var(--hsH,92dvh);max-height:calc(var(--vvh,100dvh) - 12px);display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--line);border-radius:4px 4px 0 0;box-shadow:0 -18px 40px rgba(0,0,0,.4);transform:translateY(105%);visibility:hidden;transition:transform .32s cubic-bezier(.2,.8,.2,1),height .25s ease,visibility 0s linear .32s}
-.hubSheet.on{transform:none;visibility:visible;transition:transform .32s cubic-bezier(.2,.8,.2,1),height .25s ease,visibility 0s}
-.hubSheet.slDrag{transition:none}
+.hubSheet{position:fixed;left:0;right:0;bottom:0;z-index:70;height:92dvh;max-height:calc(var(--vvh,100dvh) - 12px);display:flex;flex-direction:column;background:var(--bg);border-top:1px solid var(--line);border-radius:4px 4px 0 0;box-shadow:0 -18px 40px rgba(0,0,0,.4);transform:translateY(105%);visibility:hidden;transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s linear .32s}
+.hubSheet.on{transform:none;visibility:visible;transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility 0s}
 .hsScrim{z-index:69}
 .hsGrip{flex:none;height:22px;border:0;background:transparent;display:grid;place-items:center;cursor:ns-resize;touch-action:none;padding:0}
 .hsGrip span{width:44px;height:5px;border-radius:4px;background:var(--mu);opacity:.5}.hsGrip:hover span,.hsGrip:focus-visible span{opacity:.9;background:var(--ac)}
@@ -1011,7 +1010,6 @@ html.cpOpen{overflow:hidden}
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
  dialog.fs{top:auto;bottom:0;margin:0;height:calc(var(--vvh,100dvh) - 64px);max-height:calc(var(--vvh,100dvh) - 12px);border-radius:4px 4px 0 0;border-top:1px solid var(--line);box-shadow:0 -12px 40px rgba(0,0,0,.45);transition:transform .2s ease}
  dialog.fs[open]{animation:fsUp .28s cubic-bezier(.2,.8,.2,1)}
- dialog.fs.fsDrag{transition:none}
  dialog.fs::backdrop{background:rgba(0,0,0,.42);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
  dialog.fs .fsGrip{display:grid}
  dialog.fs>.dlg,dialog.fs>form.dlg{padding-top:10px}
@@ -1067,7 +1065,7 @@ dialog.fs>.dlg:focus,dialog.fs>.dlg:focus-visible,dialog.fs>form.dlg:focus{outli
 .cGrip span{width:44px;height:5px;border-radius:4px;background:var(--mu);opacity:.48;transition:opacity .15s}
 .cGrip:hover span{opacity:.85}
 .cHead{display:block;flex:none;padding:0 14px 8px;font-size:13px;font-weight:600;color:var(--mu);cursor:grab;touch-action:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-[data-drag]{touch-action:none;cursor:grab}
+[data-drag],.popH,:is(dialog,.hubSheet)>.fsBar{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
 /* perde bulanıklaştırmaz, yalnız koyulaştırır: hangi mesajın menüsü olduğu arkada okunur kalır (yavaş telefonda takılmayı da azaltır) */
 .menuScrim{z-index:95;background:rgb(0 0 0/.5)}
 :root[data-theme="light"] .menuScrim{background:rgb(15 23 42/.34)}
@@ -1433,7 +1431,6 @@ body.in-nb .qeF,body.in-nb .tTb{display:none!important}
 
 /* Yeni nesil alt pencere: Arama (dialog.spot) & İletişim / Ayarlar / Çerez (dialog.fs) hem PC hem mobilde */
 dialog.fs,dialog.spot{position:fixed!important;inset:auto 0 0 0!important;top:auto!important;bottom:0!important;left:0!important;right:0!important;margin:0 auto!important;width:100%!important;max-width:680px!important;height:min(86dvh,780px)!important;max-height:min(88dvh,calc(var(--vvh,100dvh) - 44px))!important;border-radius:4px 4px 0 0!important;border:0!important;box-shadow:0 -12px 44px rgba(0,0,0,.48)!important;animation:cSheetUp .26s cubic-bezier(.2,.8,.2,1)!important;transform-origin:50% 100%;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
-dialog.fs.fsDrag,dialog.spot.fsDrag{transition:none!important;animation:none!important}
 dialog.fs::backdrop,dialog.spot::backdrop{background:rgba(0,0,0,.42)!important;-webkit-backdrop-filter:blur(6px)!important;backdrop-filter:blur(6px)!important}
 :root[data-theme="light"] dialog.fs,:root[data-theme="light"] dialog.spot{box-shadow:0 -10px 36px rgba(0,0,0,.16)!important}
 :root[data-theme="light"] dialog.fs::backdrop,:root[data-theme="light"] dialog.spot::backdrop{background:rgba(15,23,42,.22)!important}
@@ -1675,6 +1672,7 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .vcBar[data-s=paused] .vcDot{background:var(--mu);opacity:.6}
 .vcLvl{width:44px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}.vcLvl[hidden]{display:none}
 .vcLvl i{display:block;height:100%;background:#d93025;transform-origin:left;transform:scaleX(0);transition:transform .1s linear}
+.vcBar button[hidden]{display:none}
 .vcBar button{border:1px solid var(--bl);background:var(--btn);color:var(--tx);border-radius:4px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
 .vcBar .vcInfo{border:0;color:var(--mu);text-decoration:underline dotted;padding:4px 2px}
 @keyframes vcPulse{50%{opacity:.35}}
@@ -2634,7 +2632,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .ccPick .msName code{word-break:normal;overflow-wrap:anywhere}
 
 /* v138 — sohbet kutusu: + balonu (Discord'daki gibi). Dosya ekle / Kamera / Ekran / Model / Bilim tek düğmede;
-   alt çubukta +, ataş (v2.1.30: dosya ekle tek dokunuş), mikrofon, (açıksa) Bilim durum çipi ve Gönder kalır. */
+   alt çubukta yalnız +, (açıksa) Bilim durum çipi ve Gönder / Durdur kalır; balondaki hiçbir iş kutuda tekrar etmez. */
 
 /* Yazı kutusu: görünümü plusui.css .pu-box. Satırlar yalnız sarmalayıcıdır (display:contents), düğmeler doğrudan kutunun ızgarasına oturur. */
 #composer{position:relative;flex:none;margin-block:8px 0}
@@ -2649,17 +2647,11 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .agThink{color:var(--mu);animation:agWait 1.1s ease-in-out infinite alternate}@keyframes agWait{from{opacity:.7}}
 @media (prefers-reduced-motion:reduce){.agThink,#composer>#endBtn{animation:none}}
 #composer .plusBtn svg{transition:transform .16s}#composer .plusBtn.on{color:var(--acT)}#composer .plusBtn.on svg{transform:rotate(45deg)}
-#composer #micBtn.on{background:#d93025;color:#fff}
 #composer #stop.wait{opacity:.55}
 #attList[hidden]~#composer:has(#q:placeholder-shown) #send{background:var(--pu-s2);color:var(--pu-mu)}
 #composer #q::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #composer .sciChip{justify-self:start;min-height:30px;margin:2px 0 2px 4px;padding:0 12px;border:1px solid color-mix(in srgb,var(--ok) 55%,transparent);background:color-mix(in srgb,var(--ok) 12%,transparent);font-size:13px}
 #composer .sciChip svg{width:16px;height:16px}
-/* telefonda (dik) yer dar: kutu boşken mikrofon, yazı ya da dosya varken Gönder durur */
-@media (max-width:559px){
- #attList[hidden]~#composer:has(#micBtn):has(#q:placeholder-shown) #send{display:none}
- #attList:not([hidden])~#composer #micBtn:not(.on),#composer:has(#q:not(:placeholder-shown)) #micBtn:not(.on),#composer:has(#stop:not([hidden])) #micBtn:not(.on){display:none}
-}
 @media (prefers-reduced-motion:reduce){#composer .plusBtn svg{transition:none}}
 .plusPop{position:absolute;left:var(--px,0px);bottom:calc(100% + 10px);z-index:40;display:flex;flex-direction:column;gap:2px;width:max-content;min-width:248px;max-width:min(320px,calc(100vw - 32px));padding:6px;border-radius:4px;background:var(--p);border:1px solid var(--bl);box-shadow:0 10px 30px rgba(0,0,0,.28),0 1px 3px rgba(0,0,0,.18);transform-origin:18px 100%;animation:rxIn .14s ease-out}
 .plusPop[hidden]{display:none}

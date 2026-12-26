@@ -1,6 +1,6 @@
-/* Sohbete dosya ekleme: görünür ataş düğmesi, "dosya ekle" komutu ve eklenen dosyanın metninin modele gitmesi.
+/* Sohbete dosya ekleme: + → Dosya ekle, "dosya ekle" komutu ve eklenen dosyanın metninin modele gitmesi.
    Kullanıcı bildirimi (v2.1.29): "chate add files eklenmiyor". Özellik vardı ama "+" balonunun içinde saklıydı, boş sohbet yazısı da
-   kullanıcıyı Kaynaklar'a yolluyordu. Beklenen: sohbet kutusunda tek dokunuşluk ataş; "dosya ekle" yazınca dosya seçme penceresi;
+   kullanıcıyı Kaynaklar'a yolluyordu. Beklenen: + menüsünün ilk satırı Dosya ekle (kutuda ayrıca ataş durmaz); "dosya ekle" yazınca dosya seçme penceresi;
    PDF, Word ve metin dosyasının içeriği modele giden istekte; görsel ve okunamayan dosyada açık bilgi.
    Ağa çıkılmaz: model bellekte üretilen küçücük test modelidir (tinygguf.mjs), cevabı anlamsızdır.
    Çalıştırma:  node --test tests/e2e/attach.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/attach.e2e.mjs */
@@ -62,35 +62,34 @@ async function open(t) {
   return { page, errs, base, toChat, box, pick, atts, msgs, txt };
 }
 
-test('Sohbet kutusunda görünür ataş düğmesi ve "dosya ekle" komutu', { skip: !pw && 'playwright yok', timeout: 180000 }, async (t) => {
+test('+ → Dosya ekle ve "dosya ekle" komutu', { skip: !pw && 'playwright yok', timeout: 180000 }, async (t) => {
   const A = await open(t); const { page, box, pick, atts, msgs, txt } = A;
 
-  await t.test('ataş görünür, dokunulabilir, + ile Gönder arasında; kutu tek satır ve taşmıyor', async () => {
-    const p = await box('#plusBtn'), c = await box('#clipBtn'), m = await box('#micBtn'), k = await box('#composer');
-    for (const [ad, r] of [['+', p], ['ataş', c], ['mikrofon', m]]) {
-      assert.ok(r?.hit, `${ad} görünür, üstü örtülü değil`); assert.ok(r.w >= 40 && r.h >= 40, `${ad} dokunulacak kadar büyük (${r.w}×${r.h})`);
-      assert.ok(r.x >= 0 && r.right <= r.vw && r.y >= 0 && r.y + r.h <= r.vh, `${ad} ekranın içinde`); assert.ok(Math.abs(r.y - p.y) < 2, `${ad} aynı satırda`);
-    }
-    assert.ok(p.right <= c.x + 1 && c.right <= m.x + 1, 'sıra: + · ataş · … · mikrofon'); assert.ok(k.h <= 62, `boş kutu tek satır (${k.h} px)`);
-    await page.fill('#q', 'merhaba'); const s = await box('#send'); await page.fill('#q', '');
-    assert.ok(s.hit && s.w >= 40 && s.right <= s.vw && c.right <= s.x + 1 && Math.abs(s.y - p.y) < 2, 'yazınca Gönder ataşın sağında, aynı satırda');
-    assert.equal(await page.evaluate(() => { const f = document.querySelector('#composer'), q = document.querySelector('#q'); return f.scrollWidth <= f.clientWidth + 1 && q.clientWidth > 110; }), true, 'kutu yana taşmıyor, yazıya yer kalıyor');
-    assert.equal(await page.getAttribute('#clipBtn', 'aria-label'), 'Dosya ekle');
-    assert.ok(await page.locator('#clipBtn svg').count(), 'simgesi çizildi');
+  const plusAtt = async () => { await page.click('#plusBtn'); await page.click('#attBtn'); };
+
+  await t.test('kutuda yalnız + ve Gönder: boşken de yazınca da; ataş ve mikrofon + menüsünde; kutu tek satır ve taşmıyor', async () => {
+    const gorunen = () => page.evaluate(() => [...document.querySelectorAll('#composer button')].filter((b) => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden').map((b) => b.id));
+    const p = await box('#plusBtn'), s = await box('#send'), k = await box('#composer'); assert.deepEqual(await gorunen(), ['plusBtn', 'send'], 'boşken');
+    for (const [ad, r] of [['+', p], ['Gönder', s]]) { assert.ok(r?.hit, `${ad} görünür, üstü örtülü değil`); assert.ok(r.w >= 40 && r.h >= 40, `${ad} dokunulacak kadar büyük (${r.w}×${r.h})`); assert.ok(r.x >= 0 && r.right <= r.vw && r.y >= 0 && r.y + r.h <= r.vh, `${ad} ekranın içinde`); }
+    assert.ok(p.right <= s.x + 1 && Math.abs(s.y - p.y) < 2, '+ solda, Gönder sağda, aynı satırda'); assert.ok(k.h <= 62, `boş kutu tek satır (${k.h} px)`);
+    const renk = () => page.evaluate(() => getComputedStyle(document.querySelector('#send')).backgroundColor), soluk = await renk();
+    await page.fill('#q', 'merhaba'); await page.waitForTimeout(250); assert.deepEqual(await gorunen(), ['plusBtn', 'send'], 'yazı varken'); assert.notEqual(await renk(), soluk, 'yazınca Gönder dolar'); const s2 = await box('#send'); assert.ok(Math.abs(s2.x - s.x) < 1 && Math.abs(s2.w - s.w) < 1, 'yazınca düğmeler yerinden oynamaz'); await page.fill('#q', '');
+    assert.equal(await page.evaluate(() => { const f = document.querySelector('#composer'), q = document.querySelector('#q'); return f.scrollWidth <= f.clientWidth + 1 && q.clientWidth > 150; }), true, 'kutu yana taşmıyor, yazıya yer kalıyor');
+    assert.equal(await page.locator('#clipBtn').count(), 0); assert.equal(await page.locator('#plusPop > #micBtn').count(), 1);
   });
 
   await t.test('boş sohbet yazısı dosyanın sohbetten eklendiğini söyler', async () => {
     const w = await page.textContent('#msgs .welcome');
-    assert.match(w, /ataş düğmesiyle dosya ekle/); assert.doesNotMatch(w, /Kaynaklar’dan PDF|Soldan PDF/);
+    assert.match(w, /\+ → Dosya ekle/); assert.doesNotMatch(w, /Kaynaklar’dan PDF|Soldan PDF/);
   });
 
-  await t.test('ataşa tek dokunuş dosya seçme penceresini açar; seçilen dosya kart olarak görünür', async () => {
-    const fc = await pick(() => page.locator('#clipBtn').click(), [txt('toplanti-notu.txt', 'Gizli sözcük KAPLUMBAĞA-42.\nToplantı perşembe 14:30.\n')]);
+  await t.test('+ → Dosya ekle dosya seçme penceresini açar; seçilen dosya kart olarak görünür', async () => {
+    const fc = await pick(plusAtt, [txt('toplanti-notu.txt', 'Gizli sözcük KAPLUMBAĞA-42.\nToplantı perşembe 14:30.\n')]);
     assert.equal(fc.isMultiple(), true, 'birden çok dosya seçilebilir');
     await page.waitForFunction(() => !document.querySelector('#attList').hidden);
     const a = await atts(); assert.equal(a.length, 1);
     assert.match(a[0], /toplanti-notu\.txt/); assert.match(a[0], /kaynak olarak eklenecek · model okur/);
-    assert.equal(await page.evaluate(() => document.querySelector('#plusPop').hidden), true, '+ balonu açılmadı');
+    assert.equal(await page.evaluate(() => document.querySelector('#plusPop').hidden), true, '+ balonu seçince kapandı');
     const s = await box('#send'); assert.ok(s.hit && s.w >= 40, 'yalnız dosya varken de Gönder görünür');
   });
 
@@ -100,7 +99,7 @@ test('Sohbet kutusunda görünür ataş düğmesi ve "dosya ekle" komutu', { ski
     await pick(() => page.press('#q', 'Enter'), [txt('ikinci.txt', 'İkinci dosya.')]);
     await page.waitForFunction((k) => document.querySelectorAll('#msgs > .msg').length >= k + 2, n);
     const m = await msgs();
-    assert.match(m.at(-2), /dosya ekle/); assert.match(m.at(-1), /Dosya seçme penceresini açtım/); assert.match(m.at(-1), /ataş düğmesi/);
+    assert.match(m.at(-2), /dosya ekle/); assert.match(m.at(-1), /Dosya seçme penceresini açtım/); assert.match(m.at(-1), /\+ → Dosya ekle/);
     assert.doesNotMatch(m.join('\n'), /Model seçimi|Model yüklenmedi|Düşünüyor/, 'komut modele soru diye gitmedi');
     assert.equal(await page.inputValue('#q'), '', 'kutu temizlendi');
     await page.waitForFunction(() => document.querySelectorAll('#attList > *').length === 2);
@@ -193,7 +192,7 @@ test('Eklenen dosyanın metni modele gider: metin, PDF, Word; görsel ve okunama
     return page.evaluate(() => window.__cap.splice(0));
   };
   const sources = () => page.evaluate(async () => (await window.defterApp.db.all('sources')).filter((s) => s.nbId === window.defterApp.current().id).map((s) => s.title || s.name || ''));
-  const attach = (files) => pick(() => page.locator('#clipBtn').click(), files);
+  const attach = (files) => pick(async () => { await page.click('#plusBtn'); await page.click('#attBtn'); }, files);
 
   await t.test('metin dosyası: içerik istekte, dosya kaynaklara da eklenir, kutudaki kart gider', async () => {
     await attach([txt('toplanti-notu.txt', 'Gizli sözcük KAPLUMBAĞA-42 bu dosyada yazıyor.\nToplantı perşembe günü saat 14:30’da, üçüncü katta.\n')]);

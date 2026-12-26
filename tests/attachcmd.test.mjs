@@ -43,6 +43,6 @@ test('yakın söyleyişler: "resmi ekle", "nasıl dosya eklerim", "pdf dosyası 
 
 test('yardım metni: düğmeyi ve öbür yolları söyler', () => {
   const a = attachHelp(), b = attachHelp({ picker: false });
-  assert.match(a, /Dosya seçme penceresini açtım/); assert.match(a, /\*\*Dosya seç\*\*/); assert.match(a, /ataş düğmesi/); assert.match(a, /sürükleyip bırakmak/); assert.match(a, /kaynaklarına da kaydedilir/);
+  assert.match(a, /Dosya seçme penceresini açtım/); assert.match(a, /\*\*Dosya seç\*\*/); assert.match(a, /\+ → Dosya ekle/); assert.doesNotMatch(a, /ataş/); assert.match(a, /sürükleyip bırakmak/); assert.match(a, /kaynaklarına da kaydedilir/);
   assert.doesNotMatch(b, /penceresini açtım/); assert.match(b, /\*\*Dosya seç\*\*/);
 });

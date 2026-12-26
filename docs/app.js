@@ -7,7 +7,7 @@ import { TYPES, parseJson, normalize, demo } from './rich.js';
 import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
 import { open as openVitrin, close as closeVitrin, mark as markVitrin } from './vitrin.js';
-import { sheetize } from './sheet.js';
+import { sheetize, pullSheet } from './sheet.js';
 import { outsideClose } from './pencere.js';
 import { createAgent, settle, streamFault, streamEnd, dropped, outLimit, onServer, isContinue, resumeParts, resumeNote } from './agent.js';
 import { alternateRoles } from './roles.js';
@@ -103,7 +103,7 @@ const $ = (s, r = document) => r.querySelector(s);
   set();
   if (vv) { vv.addEventListener('resize', () => { set(); settle(); }); vv.addEventListener('scroll', set); }
   else window.addEventListener('resize', set);
-  /* Klavye açıkken bir düğmeye dokununca odak düğmeye geçer; düzen o anda değişirse düğme parmağın altından kayar ve dokunuş boşa giderdi (Gönder, +, ataş): önce dokunuş biter */
+  /* Klavye açıkken bir düğmeye dokununca odak düğmeye geçer; düzen o anda değişirse düğme parmağın altından kayar ve dokunuş boşa giderdi (Gönder, +): önce dokunuş biter */
   document.addEventListener('focusin', (ev) => { if (editable(ev.target)) { set(); settle(ev.target); } else setTimeout(set, 60); });
   document.addEventListener('focusout', () => setTimeout(set, 60));
 })();
@@ -931,7 +931,7 @@ function renderChat() {
   if (thr) { box.replaceChildren(); renderThread(box); markVitrin(); toLast(box); updateChatRail(); return; }
   if (!chat.length) {
     /* boş sohbet: kısa karşılama + tek sıra komut (dokununca sohbete gider). Bütün örnekler yardım kartında (help.js). Genel sohbetin boş ekranı genchat.js'te */
-    const w = nb?.general ? genEmpty() : el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>Sorunu yaz ya da ataş düğmesiyle dosya ekle (PDF, Word, metin, görsel).</p><p class="small">Yapabildiklerimi görmek için <span class="nw">“yardım” yaz.</span></p>' });
+    const w = nb?.general ? genEmpty() : el('div', { className: 'welcome', innerHTML: '<h3>Kaynaklarınla sohbet et</h3><p>Sorunu yaz ya da <span class="nw">+ → Dosya ekle</span> ile belge ekle (PDF, Word, metin, görsel).</p><p class="small">Yapabildiklerimi görmek için <span class="nw">“yardım” yaz.</span></p>' });
     if (!nb?.general) w.append(cmdSlide()); want.push(w);
   }
   /* sıkıştırılmış sohbet: özetlenen eski mesajlar tek satıra katlanır (silinmez; arama sırasında hepsi görünür).
@@ -4178,7 +4178,7 @@ const srcPick = (s) => ({ label: qt(s.title, 34), src: s.id, title: s.title, hin
 const SRC_SAY = { n: 'kaynak', s: 'kaynaklar', S: 'Kaynaklar', acc: 'kaynağı', of: 'kaynağını', nom: 'kaynağı', gen: 'kaynağının', Gen: 'Kaynağın', pl: 'kaynakları', loc: 'kaynakta', to: 'kaynağa', dat: 'kaynaklara', mine: 'kaynaklarım', drop: 'kaldır', dropped: 'kaldırıldı' };
 const FILE_SAY = { n: 'dosya', s: 'dosyalar', S: 'Dosyalar', acc: 'dosyayı', of: 'dosyasını', nom: 'dosyası', gen: 'dosyasının', Gen: 'Dosyanın', pl: 'dosyaları', loc: 'dosyada', to: 'dosyaya', dat: 'dosyalara', mine: 'dosyalarım', drop: 'sil', dropped: 'silindi' };
 const srcSay = (c) => ({ ...(nb?.general || c?.file ? FILE_SAY : SRC_SAY), here: nb?.general ? 'Burada' : 'Bu defterde' });
-const srcNone = (W) => `${W.here} henüz ${W.n} yok. Eklemek için “${W.n} ekle” yaz ya da ataş düğmesine dokun.`;
+const srcNone = (W) => `${W.here} henüz ${W.n} yok. Eklemek için “${W.n} ekle” yaz ya da + → Dosya ekle’ye dokun.`;
 const srcNamed = (go, W = srcSay()) => ({ one: W.n, have: `${nb?.general ? 'Dosyaların' : `Bu defterdeki ${W.s}`}; ${go ? 'hangisi olduğuna dokun:' : 'dokununca açılır:'}`, empty: srcNone(W), recent: (a, b) => b.addedAt - a.addedAt, pick: go || srcPick, first: !go });
 /** Numarası söylenen kayıt: { hit, seen, gone }. Az önce sohbette numaralı liste gösterildiyse kullanıcı ona bakıyordur: araya silme girip sıra kaysa da
     görünen numara geçerlidir ("1. notu sil", ardından "2. notu sil"). Liste gösterilmediyse şimdiki sıra. */
@@ -4845,7 +4845,6 @@ async function sendPlain(t, own = null) {
   afterAnswer({ stopped: stoppedAt >= t0 });
 }
 $('#attBtn').onclick = () => $('#chatFile').click();
-$('#clipBtn').onclick = () => $('#chatFile').click(); /* sohbet kutusundaki görünür ataş */
 
 /* ---------------- Bilimsel araştırma kipi (OpenAlex + Europe PMC) ----------------
    + balonundaki Bilimsel araştırma (açıkken alt çubuktaki durum çipi): Kapalı / Hızlı (2 arama) / Derin + (3 sorgu × 2 veri tabanı + açık erişim tam metin).
@@ -5850,7 +5849,7 @@ const userSaid = (t) => { chat.push({ id: uid(), at: Date.now(), role: 'user', c
 function onbShow(m) { requestAnimationFrame(() => { const n = m && $(`#msgs .msg[data-mid="${m.id}"]`); if (n) n.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); }
 const ONB_HELLO = '**Merhaba, ben Class.** Kaynaklarını (PDF, Word, ses, web sayfası…) ekle, onlarla sohbet et; özet, quiz, bilgi kartı ve zihin haritası çıkar.\n\n' +
   '**Gizlilik:** Defterlerin, kaynakların ve indirdiğin modeller yalnız bu cihazda saklanır (tarayıcının yerel depolaması ve çerezler); hiçbir sunucuya gönderilmez. Ayrıntı için “çerez politikası” yaz.';
-const ONB_DONE = '**Hazırsın.** Dosya eklemek için sohbet kutusundaki **ataş** düğmesine dokun (ya da “dosya ekle” yaz); istersen doğrudan bir soru yaz. Ayarları da yazarak değiştirebilirsin: “koyu temaya geç”, “model seç”, “ayarlarımı göster”, “neler yapabilirsin”.';
+const ONB_DONE = '**Hazırsın.** Dosya eklemek için sohbet kutusunda **+ → Dosya ekle**’ye dokun (ya da “dosya ekle” yaz); istersen doğrudan bir soru yaz. Ayarları da yazarak değiştirebilirsin: “koyu temaya geç”, “model seç”, “ayarlarımı göster”, “neler yapabilirsin”.';
 async function startOnboarding({ again = false } = {}) {
   lsPut(CK, '1');
   if (onbAlive()) { onbShow(setupCard.m); return; }
@@ -6552,25 +6551,11 @@ function fsInit(d) {
   outsideClose(d, () => d.close(), (t) => t === d || t.classList.contains('dlg'));
 }
 document.querySelectorAll('dialog.fs').forEach(fsInit);
-/* Hem PC hem mobilde alt pencereler (Arama, İletişim, Ayarlar, Çerez…): üstte sürüklemeli tutamaç + altta kapat çubuğu */
+/* Hem PC hem mobilde alt pencereler (Arama, İletişim, Ayarlar, Çerez…): üstte tutamaç; çekme davranışı sheet.js'te ortak */
 function fsGrip(d) {
   if (d.querySelector(':scope > .fsGrip')) return;
-  const g = el('button', { type: 'button', className: 'fsGrip', title: 'Aşağı çekerek kapat', ariaLabel: 'Aşağı çekerek kapat' }, el('span'));
-  g.addEventListener('pointerdown', (e) => {
-    if (e.button > 0) return;
-    const y0 = e.clientY, t0 = performance.now(); let dy = 0;
-    try { g.setPointerCapture(e.pointerId); } catch {}
-    d.classList.add('fsDrag');
-    const mv = (v) => { dy = Math.max(0, v.clientY - y0); d.style.transform = `translate3d(0,${dy}px,0)`; };
-    const up = (v) => {
-      g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
-      d.classList.remove('fsDrag'); d.style.transform = '';
-      const fast = dy / Math.max(1, performance.now() - t0) > 0.5 && dy > 30;
-      if (v.type === 'pointerup' && (dy > Math.min(160, d.offsetHeight * 0.25) || fast)) d.close();
-    };
-    g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
-  });
-  d.prepend(g);
+  const g = el('button', { type: 'button', className: 'fsGrip' }, el('span'));
+  d.prepend(g); pullSheet(d, { grip: g, close: () => d.close() });
 }
 document.querySelectorAll('dialog.fs, dialog.spot').forEach(fsGrip);
 new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.matches?.('dialog.fs, dialog.spot')) { fsGrip(n); if (n.matches('dialog.fs')) n.querySelector(':scope > .fsBar') || fsInit(n); } }).observe(document.body, { childList: true });

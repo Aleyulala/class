@@ -1,8 +1,8 @@
 /* Ana sayfa slaytı: Saved'deki on resim. Slaytlar yan yanadır, parmağı birebir izler; sıradaki kenardan görünür.
    6 saniyede bir kendiliğinden geçer; dokununca, odaklanınca ya da üzerine gelince durur. Çizgi/nokta dizisi yoktur, yalnız "1 / 10" yazar.
-   ← → tuşları ve bilgisayarda ok düğmeleriyle gezilir; resme dokununca, F ya da sağ üstteki düğmeyle tam ekran açılır.
+   ← → tuşları ve bilgisayarda ok düğmeleriyle gezilir; resmin altındaki düğmeyle ya da F ile tam ekran açılır.
    Tam ekran on resmin hepsini gezen medya vitrinidir (vitrin.js: yakınlaştır, döndür, indir, kopyala, kayan pencere…).
-   Alttaki renkli başlık slaytın Blogger etiket sayfasını açar. */
+   Eski Plus UI slaydı gibi: resim kutuyu doldurur; adı ve alt yazısı altta resmin üstünde, solunda bağlantı simgesi. Slaydın her yeri Blogger etiket sayfasını açar. */
 import { open as openVitrin } from './vitrin.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -24,7 +24,7 @@ const SLIDES = [
   ['Finans', 'Ekonomi', U('1642543492481-44e81e3914a7'), B('ticaret')],
 ];
 const FALLBACK = U('1526374965328-7f61d4dc18c5');
-const ZOOM = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
+const ZOOM = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
 
 const OK = (yon) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${yon < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
 
@@ -40,7 +40,7 @@ function build() {
   const o = el('div', { className: 'okO' }, ...slides), say = el('span', { className: 'okN', 'aria-hidden': 'true' });
   const prev = el('button', { type: 'button', className: 'car-btn', 'aria-label': 'Önceki slayt', title: 'Önceki', innerHTML: OK(-1) }), next = el('button', { type: 'button', className: 'car-btn', 'aria-label': 'Sonraki slayt', title: 'Sonraki', innerHTML: OK(1) });
   const zoom = el('button', { type: 'button', className: 'sldZoom', title: 'Tam ekran', 'aria-label': 'Tam ekran', innerHTML: ZOOM });
-  const w = el('div', { className: 'okW', id: 'sldW', tabIndex: 0, role: 'region', 'aria-roledescription': 'carousel', 'aria-label': 'Öne çıkanlar' }, o, el('div', { className: 'car-nav' }, prev, say, next, zoom));
+  const w = el('div', { className: 'okW', id: 'sldW', tabIndex: 0, role: 'region', 'aria-roledescription': 'carousel', 'aria-label': 'Öne çıkanlar' }, o, el('div', { className: 'car-nav' }, say, prev, next, zoom));
 
   const adim = () => slides[1].offsetLeft - slides[0].offsetLeft || 1, yer = () => Math.min(slides.length - 1, Math.max(0, Math.round(o.scrollLeft / adim())));
   /* bilgisayarda üç resim yan yana durur: şerit 8. resimde biter. Sona gelince "10 / 10" yazar, ileri gidince başa döner */
@@ -52,7 +52,6 @@ function build() {
   new ResizeObserver(() => { clearTimeout(oturma); if (o.clientWidth && Math.abs(o.scrollLeft - cur * adim()) > 2) { const c = cur; oturma = setTimeout(() => git(c, 'instant')); } }).observe(o);
   const viewer = (n = cur) => openVitrin(SLIDES.map(([title, , img], i) => ({ title, label: 'Fotoğraf', url: slides[i].querySelector('img').dataset.fb === '1' ? FALLBACK : img })), n);
   prev.onclick = () => kul(cur - 1); next.onclick = () => kul(ileri()); zoom.onclick = () => viewer(no());
-  o.addEventListener('click', (e) => { const s = e.target.closest('.okS'); if (s && !e.target.closest('a')) viewer(slides.indexOf(s)); }); /* dokunulan resim açılır */
   for (const t of ['touchstart', 'pointerdown', 'wheel']) w.addEventListener(t, () => { dur = true; }, { passive: true });
   w.addEventListener('focusin', () => { son = Date.now(); });
   w.dataset.yan = ''; /* nav.js: ← → sayfayı çevirir */
