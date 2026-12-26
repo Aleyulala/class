@@ -333,6 +333,7 @@ html[data-vt] .onIt .post-media-slider>.pms-track.pms-track{grid-area:1/1/2/-1!i
 html[data-vt] .onIt .pms-track>.pms-slide,html[data-vt] .onIt .pms-track .pms-media-wrap{border-radius:0!important}
 html[data-vt] .onIt .brdCmb{order:2!important;grid-area:auto/1/auto/-1!important;margin:0!important;padding:12px 0 0!important;font-size:14px!important}
 html[data-vt] .onIt .brdCmb .hm,html[data-vt] .onPg .brdCmb{display:none!important}
+html[data-vt] .onPg.onIt h1.pTtl{padding-top:16px!important}
 html[data-vt] .onIt .brdCmb .lb a{padding:12px 0!important;margin:-12px 0!important;text-transform:capitalize!important}
 html[data-vt] .onIt .pVws{display:none!important}
 html[data-vt] .onIt h1.pTtl{order:3!important;grid-area:auto/1/auto/-1!important;margin:0!important;padding:2px 0 0!important;font-size:28px!important;line-height:1.22!important;letter-spacing:-.04em!important}
@@ -395,6 +396,7 @@ html[data-vt] .onIt .mainB::before{content:""!important;grid-area:1/6/10/7!impor
 html[data-vt] .onIt .post-auto-tabs>.tabC-1.tabC-1{grid-area:1/1/2/6!important;margin:0!important}
 html[data-vt] .onIt .brdCmb{grid-area:2/1/3/6!important;padding:18px 0 0!important}
 html[data-vt] .onIt h1.pTtl{grid-area:3/1/4/6!important;padding:2px 0 0!important;font-size:clamp(32px,3vw,48px)!important;line-height:1.2!important}
+html[data-vt] .onPg.onIt h1.pTtl{padding-top:16px!important}
 html[data-vt] .onIt .pAt{grid-area:4/1/5/6!important;padding:14px 0 0!important;justify-self:start!important}
 html[data-vt] .onIt .pDr{grid-area:5/1/6/6!important}
 html[data-vt] .onIt .mainB :is(#bttPostRx,.pIc>.tIc,.plusYrm){grid-row:6!important;grid-column:auto/span 1!important;margin-top:18px!important}

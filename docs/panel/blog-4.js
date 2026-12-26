@@ -357,6 +357,9 @@
       it ? ad('Yorumlar', () => (window.plusPanel?.ac ? window.plusPanel.ac() : $('.pIc a.cmnt')?.click()), cizgi(['M22 10V13C22 17 20 19 16 19H15.5C15.19 19 14.89 19.15 14.7 19.4L13.2 21.4C12.54 22.28 11.46 22.28 10.8 21.4L9.3 19.4C9.14 19.18 8.77 19 8.5 19H8C4 19 2 18 2 13V8C2 4 4 2 8 2H14'], ['M19.5 7C20.8807 7 22 5.88071 22 4.5C22 3.11929 20.8807 2 19.5 2C18.1193 2 17 3.11929 17 4.5C17 5.88071 18.1193 7 19.5 7Z', 1])) : ad('Yukarı', () => scrollTo({ top: 0, behavior: yum() }), cizgi(['M12 21C5.506 21 2.957 20.539 2.544 18.203C2.13 15.868 4.774 11.477 5.588 10.028C8.313 5.184 10.164 3 12 3S15.687 5.184 18.412 10.028C19.226 11.477 21.87 15.868 21.456 18.203C21.044 20.539 18.494 21 12 21Z'])),
       el('button', { type: 'button', class: 'vt-rp', 'aria-label': 'Yazarlar', title: 'Yazarlar', onclick: () => { const k = $('#forProfile'); k ? k.click() : (location.href = '/#profil'); } }, SAHIP.split(' ').map((x) => x[0]).join(''))));
     K.setAttribute('data-vt-rl', ''); /* menü açılınca şerit yerini menüye bırakır; klavyeyle gelindiyse odak da geçer */ of.addEventListener('change', () => { const o = D.activeElement; if (o === D.body || H.contains(o)) (of.checked ? $('.headL .tNav', H) : mn)?.focus({ preventScroll: true }); });
+    /* öteki sayfalardan harfe basılınca ana sayfaya #profil ile gelinir: telefonda pencereyi tema-1.js açar, burada kısa menü */
+    const prof = () => setTimeout(() => { const k = $('#forProfile'); if (!k || location.hash !== '#profil') return; history.replaceState(history.state, '', location.pathname + location.search); if (!k.checked) k.click(); }, 60);
+    if (evde() && location.hash === '#profil') D.readyState === 'loading' ? D.addEventListener('DOMContentLoaded', prof, { once: true }) : prof();
   }
 
   /* yazıdan ana sayfaya Geri: tarayıcı yeri raflar kurulmadan önce buluyor, raflar gelince sayfa aşağı kayıyordu. Yer her geçmiş kaydı için ayrı saklanır; okur bu arada kendisi kaydırdıysa dokunulmaz */
