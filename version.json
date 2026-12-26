@@ -1,9 +1,9 @@
 {
- "version": "2.1.44",
- "buildNumber": 254,
+ "version": "2.1.45",
+ "buildNumber": 255,
  "channel": "stable",
  "releasedAt": "2026-12-26",
  "repo": "Aleyulala/class",
  "branch": "main",
- "notes": "Telefon yan çevrilince soldaki menünün arkası artık parlamıyor."
+ "notes": "Yan çevrilince Yukarı düğmesi geri geldi, kısa ekranda defterin alt menüsü yerinde. Yazı kartları, tanıtım kutusu, Hızlı işler, Çeviri ve bilgisayardaki menü bloglardaki gibi."
 }

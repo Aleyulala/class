@@ -577,7 +577,7 @@ export function openHub(id) {
   if (window.defterDock?.openHub(t)) { try { localStorage.setItem('class-hub-tab', t); } catch {} return; } /* pencere düzeni açıksa sekme olarak açılır */
   if (phone() && window.defterSlide?.openHub(t)) return; /* telefonda alttan docker sayfası */
   /* PC: Stüdyo sütunu kaldırıldı; "ses stüdyosunu aç" gibi yazınca stüdyonun ayar paneli pencerede açılır */
-  const h = hubDialog(); h.show(t); if (!h.d.open) h.d.showModal();
+  const h = hubDialog(); h.show(t); if (!h.d.open) h.d.showModal(); h.d.querySelector('.hbTab.on')?.focus({ preventScroll: true }); /* odak kayan satıra değil, seçili sekmeye */
 }
 window.defterHub = { open: openHub, panelEl, PANELS, speak, server, refreshServer: () => server(true), ttsVoices, gen: { need, apiCaps, route, browserImage: browserImageOk, transcribe: apiTranscribe, page: fetchPage, image: genImage, imagePrompt, speech: genSpeech, music: genMusic, video: genVideo, web: webSearch, webMsg, reachLine, reachThird, podcast: podcastAudio, podVoices } };
 

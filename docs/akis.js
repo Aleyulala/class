@@ -60,10 +60,10 @@ const dis = (p) => ({ target: '_blank', rel: 'noopener noreferrer', ...p });
 const kare = (x, cz) => el('a', dis({ className: 'akK' + (x.dolu ? ' dolu' : ''), href: x.href, 'data-cz': x.cz || cz, draggable: false }),
   el('span', { className: 'akA' }, el('span', { textContent: x.alt || '' }), x.t ? el('time', { textContent: gun(x.t) }) : null), el('b', { textContent: x.ad }), x.ozet ? el('p', { textContent: x.ozet }) : null);
 
-/* yazı kartı: üstte bütün kapak, altında etiket, başlık, özet, blog adı ve tarih. Kapağın üstüne hiçbir şey konmaz */
+/* yazı kartı (blogdakinin aynısı): üstte bütün kapak, altında başlık, iki satır özet, en altta etiket kutusu, blog adı ve tarih. Kapağın üstüne hiçbir şey konmaz */
 function kart(x) {
   const r = el('span', { className: 'akR' }), a = el('a', dis({ className: 'akK akP', href: x.href, 'data-cz': KONU_CZ[kucuk(x.et || '')] || 'gazete', draggable: false }), r,
-    x.et ? el('span', { className: 'akE', textContent: x.et }) : null, el('b', { textContent: x.ad }), x.ozet ? el('p', { textContent: x.ozet }) : null, el('span', { className: 'akA' }, el('span', { textContent: x.alt || '' }), x.t ? el('time', { textContent: gun(x.t) }) : null));
+    el('b', { textContent: x.ad }), x.ozet ? el('p', { textContent: x.ozet }) : null, el('span', { className: 'akA' }, x.et ? el('span', { className: 'akE', textContent: x.et }) : null, el('span', { className: 'akY' }, el('span', { textContent: x.alt || '' })), x.t ? el('time', { textContent: gun(x.t) }) : null));
   const src = kapak(x.r); if (!src) a.classList.add('yok');
   else { const i = el('img', { alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', draggable: false, width: 640, height: 360 }); i.onerror = () => { i.remove(); a.classList.add('yok'); }; i.src = src; r.append(i); }
   return a;

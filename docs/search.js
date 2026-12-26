@@ -8,7 +8,6 @@ const svg = (p) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" 
 const I = {
   search: svg('<circle cx="11" cy="11" r="8"/><path d="m22 22-2-2"/>'),
   x: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
-  nb: svg('<path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h5"/>'),
   src: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
   note: svg('<path d="M4 20h4l10-10-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),
   cmd: svg('<path d="m4 17 6-6-6-6M12 19h8"/>'),
@@ -81,7 +80,7 @@ function compute() {
   const out = []; const c = calc(raw); const cur = A().current();
   if (c !== null) out.push({ k: 'calc', t: `${raw.replace(/^!hesap\s*/i, '')} = ${c}`, s: 'Hesap sonucu (kopyalamak için Enter)', ico: I.calc, run: () => navigator.clipboard?.writeText(String(c)) });
   const m = (s) => !q || norm(s).includes(norm(q));
-  if (sc === 'all' || sc === 'nb') [...data.notebooks].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).filter((n) => m(n.title)).slice(0, sc === 'nb' ? 40 : 6).forEach((n) => out.push({ k: 'nb', t: (n.icon || '📘') + ' ' + n.title, s: 'Not defteri' + (cur && cur.id === n.id ? ' · açık' : ''), ico: I.nb, run: () => A().openNb(n.id) }));
+  if (sc === 'all' || sc === 'nb') [...data.notebooks].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).filter((n) => m(n.title)).slice(0, sc === 'nb' ? 40 : 6).forEach((n) => out.push({ k: 'nb', t: n.title, pk: A().nbCizim(n.id), s: 'Not defteri' + (cur && cur.id === n.id ? ' · açık' : ''), ico: '', run: () => A().openNb(n.id) }));
   if (q && (sc === 'all' || sc === 'src')) data.sources.filter((s) => m(s.title) || m(s.text)).slice(0, sc === 'src' ? 40 : 6).forEach((s) => out.push({ k: 'src', t: s.title, s: nbTitle(s.nbId) + ' · ' + snippet(norm(s.title).includes(norm(q)) ? '' : s.text, q), ico: I.src, run: async () => { await A().openNb(s.nbId); A().setTab('sources'); } }));
   if (q && (sc === 'all' || sc === 'note')) data.notes.filter((n) => m(n.title) || m(n.text)).slice(0, sc === 'note' ? 40 : 6).forEach((n) => out.push({ k: 'note', t: n.title, s: nbTitle(n.nbId) + ' · ' + snippet(n.text, q), ico: I.note, run: async () => { await A().openNb(n.nbId); A().setTab('studio'); A().openNote?.(n.id); } }));
   if (sc === 'all' || sc === 'cmd') commands().filter((x) => m(x.t) || m(x.s)).slice(0, sc === 'cmd' ? 20 : (q ? 4 : 3)).forEach((x) => out.push(x));
@@ -91,24 +90,24 @@ function compute() {
 function banner(raw) {
   const c = calc(raw), sh = shortcut(raw), r = results[sel];
   const set = (html, k) => { chips.innerHTML = html; kbd.textContent = k; };
-  if (c !== null) return set(`<span>🧮</span><span>Hesap sonucu: <b>${esc(raw.replace(/^!hesap\s*/i, ''))} = ${c}</b></span>`, 'Kopyala (Enter ↵)');
+  if (c !== null) return set(`<span>Hesap sonucu: <b>${esc(raw.replace(/^!hesap\s*/i, ''))} = ${c}</b></span>`, 'Kopyala (Enter ↵)');
   if (sh) return set(`<span class="spBn">${esc(sh.name)}:</span><span>“<b>${esc(sh.q)}</b>” üzerinde ara</span>`, 'Enter ↵');
-  if (isUrl(raw)) return set(`<span>🔗</span><span>Doğrudan siteye git: <b>${esc(raw)}</b></span>`, 'Git (Enter ↵)');
+  if (isUrl(raw)) return set(`<span>Doğrudan siteye git: <b>${esc(raw)}</b></span>`, 'Git (Enter ↵)');
   if (!isLocal(scope)) return set(`<span class="spBn">${esc(engName(scope))}:</span><span>“<b>${esc(raw || '...')}</b>” ara</span>`, 'Ara (Enter ↵)');
-  if (r && raw) return set(`<span>🚀</span><span>Aç: <b>${esc(r.t)}</b></span>`, 'Aç (Enter ↵)');
+  if (r && raw) return set(`<span>Aç: <b>${esc(r.t)}</b></span>`, 'Aç (Enter ↵)');
   if (!raw) return set('<span>Defterlerde, kaynaklarda ve notlarda arar</span>', 'Enter ↵');
-  if (results.length) return set(`<span>🔍</span><span>“<b>${esc(raw)}</b>” için sonuçlar aşağıda, ↑ ↓ ile seçin</span>`, 'Enter ↵');
-  set(`<span>🔍</span><span>“<b>${esc(raw)}</b>” için sonuç yok, bir motor seçip webde arayın</span>`, 'Enter ↵');
+  if (results.length) return set(`<span>“<b>${esc(raw)}</b>” için sonuçlar aşağıda, ↑ ↓ ile seçin</span>`, 'Enter ↵');
+  set(`<span>“<b>${esc(raw)}</b>” için sonuç yok, bir motor seçip webde arayın</span>`, 'Enter ↵');
 }
 function render() {
   results = compute(); if (sel >= results.length) sel = results.length - 1;
   const raw = inp.value.trim();
   const local = isLocal(scope) && !shortcut(raw) && !isUrl(raw);
   res.hidden = !local;
-  cnt.textContent = !raw ? `📖 ${({ nb: 'Not defterleri', src: 'Kaynaklar', note: 'Notlar', cmd: 'Komutlar' })[scope] || 'Son kullanılanlar'} (${results.length})` : `🔍 Eşleşen sonuçlar (${results.length})`;
+  cnt.textContent = !raw ? `${({ nb: 'Not defterleri', src: 'Kaynaklar', note: 'Notlar', cmd: 'Komutlar' })[scope] || 'Son kullanılanlar'} (${results.length})` : `Eşleşen sonuçlar (${results.length})`;
   items.replaceChildren(...(results.length ? results.map((r, i) => {
     const b = el('button', { type: 'button', id: 'spO' + i, className: 'spItem' + (i === sel ? ' sel' : ''), role: 'option', 'aria-selected': i === sel ? 'true' : 'false' },
-      el('span', { className: 'spItMain' }, el('span', { className: 'spItIco', innerHTML: r.ico }), el('span', { className: 'spItTx' }, el('b', { textContent: r.t }), el('small', { textContent: r.s }))),
+      el('span', { className: 'spItMain' }, el('span', { className: 'spItIco', innerHTML: r.ico, 'data-pk': r.pk }), el('span', { className: 'spItTx' }, el('b', { textContent: r.t }), el('small', { textContent: r.s }))),
       el('span', { className: 'spTag', textContent: TAG[r.k] || 'sonuç' }));
     b.onclick = () => pick(i); b.onmouseenter = () => { sel = i; mark(); }; return b;
   }) : [el('div', { className: 'spEmpty', textContent: raw ? 'Sayfada eşleşen bir şey bulunamadı. Bir motor seçip Enter ile webde arayabilirsiniz.' : 'Henüz not defteri yok. “Yeni not defteri” komutunu deneyin.' })]));

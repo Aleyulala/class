@@ -807,7 +807,7 @@ function openSource(s) {
   body.classList.toggle('prose', !s.lang);
   if (s.lang) body.innerHTML = codeHtml(s.text, s.lang, s.title); else body.textContent = s.text;
   if (!d.open) d.showModal();
-  body.scrollTop = 0;
+  body.scrollTop = body.parentElement.scrollTop = 0;
 }
 async function onlySource(s) {
   const prev = sources.map((x) => [x, x.enabled !== false]);
@@ -6790,7 +6790,7 @@ async function addSourceExt(title, text, kind, lang, extra) { if (!nb) throw new
 async function addOutputExt(o) { if (!nb) throw new Error('Önce bir not defteri açın.'); outputs.push(o); await DB.put('outputs', o); return o; }
 async function addChatMedia(m) { if (!nb) throw new Error('Önce bir not defteri açın.'); chat.push({ id: uid(), role: 'assistant', at: Date.now(), ...m }); renderChat(); await persistChat(); }
 function setEngine(kind, label, nctx) { engine.kind = kind; engine.label = label; engine.hardStopped = false; if (nctx) engine.nctx = nctx; setModelUi(kind === 'none' ? '' : 'ok', label || 'Model yüklenmedi'); }
-window.defterApp = { chatBox: () => chatScr(), pickProvider: () => { if (!nb) return false; serverCard(); return true; }, modelPickCard, onboard: { start: (o) => startOnboarding(o), alive: () => onbAlive() }, askInstall, onModelLoad: (f) => { dlSubs.add(f); return () => dlSubs.delete(f); }, downloads: { add: (id, o) => downloadPreset(id, o), use: (id) => usePreset(id), cancel: (jid) => DLQ.cancel(jid), get: (jid) => DLQ.get(jid), list: () => DLQ.list(), on: (f) => DLQ.on(f), whenDone: (jid) => DLQ.whenDone(jid), cached: (force) => cachedModelMap(force), presetCached: (id) => presetCached(PRESETS.find((x) => x.id === id)), job: presetJob, webImage: { add: (o) => downloadWebImage(o), use: () => useWebImage(), cached: () => webImgCached(), job: WEBIMG_JOB } }, noteText,
+window.defterApp = { nbCizim: (id) => nbCizim(notebooks.find((n) => n.id === id) || {}), chatBox: () => chatScr(), pickProvider: () => { if (!nb) return false; serverCard(); return true; }, modelPickCard, onboard: { start: (o) => startOnboarding(o), alive: () => onbAlive() }, askInstall, onModelLoad: (f) => { dlSubs.add(f); return () => dlSubs.delete(f); }, downloads: { add: (id, o) => downloadPreset(id, o), use: (id) => usePreset(id), cancel: (jid) => DLQ.cancel(jid), get: (jid) => DLQ.get(jid), list: () => DLQ.list(), on: (f) => DLQ.on(f), whenDone: (jid) => DLQ.whenDone(jid), cached: (force) => cachedModelMap(force), presetCached: (id) => presetCached(PRESETS.find((x) => x.id === id)), job: presetJob, webImage: { add: (o) => downloadWebImage(o), use: () => useWebImage(), cached: () => webImgCached(), job: WEBIMG_JOB } }, noteText,
   linked: { ask: () => askServer(CFG.api, 8000), why: (r) => srvWhy(CFG.api, r), use: (id) => useServer({ ...CFG.api, model: id }) }, /* model listesi: bağlı sunucunun modelleri */
   /* room: kart ya da cevap sohbette görünecek (defter açık değilse Genel sohbet açılır). general: ana sayfadaki "Genel sohbet" düğmesi */
   /* gen: Genel sohbetin ekranı (genchat.js) — sohbet listesi, adı, araması, silmesi */

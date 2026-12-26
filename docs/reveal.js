@@ -2,7 +2,7 @@
    Ekranın ilk görünen kısmı hemen açılır (kademeli); altı kaydırınca gelir. Hareket azaltma tercihi varsa hepsi hemen görünür. */
 const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches || document.documentElement.classList.contains('noMotion');
 const SEL = ['#home .ftrBrand', '#home .ftrLinks', '#home .ftrSec', '#home .ntfBar',
-  '#msgs .msg.c', '#msgs .welcome', '#ctMsgs .ctM', '#ctForm', '#outList li', '#noteList li', '#srcList li'];
+  '#msgs .msg.c', '#msgs .welcome']; /* pencere içindekiler (kaynak, çıktı, not satırları, İletişim) hemen görünür: alçak ekranda sınırın altında kalıp boş görünüyorlardı */
 let io = null; const seen = new Set();
 function pick(root) { return root.matches ? SEL.some((s) => root.matches(s)) : false; }
 function arm(n, i) {

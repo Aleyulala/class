@@ -136,3 +136,13 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
   });
   assert.deepEqual(A.errs, []);
 });
+
+/* Son satırda tek kalan defter satırı kaplar ama boyu öteki kareler kadar kalır (eskiden kare biçimini koruyup ekrandan büyük oluyordu) */
+test('Defter kareleri: 1–6 defterde, her ekran boyunda hiçbir kare ekrandan uzun değil ve taşmaz', { skip: !pw && 'playwright yok', timeout: 90000 }, async (t) => {
+  const A = await open(t), { page } = A, eski = page.viewportSize();
+  for (let n = 1; n <= 6; n++) { await A.mk('Defter ' + n); await page.evaluate(() => window.defterApp.goHome());
+    for (const [width, height] of phone ? [[360, 780], [320, 568], [568, 320], [796, 360], [915, 412], [768, 1024]] : [[1024, 768], [1366, 768], [1920, 1080]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(120);
+      const r = await page.evaluate(() => { const K = [...document.querySelectorAll('#nbGrid>.pxCard')].map((e) => e.getBoundingClientRect()); return { say: K.length, boy: Math.round(Math.max(0, ...K.map((k) => k.height))), sag: Math.round(Math.max(0, ...K.map((k) => k.right))), en: innerWidth }; });
+      assert.ok(r.say >= n - 1 && r.boy <= Math.max(200, Math.min(280, height * .75)) && r.sag <= r.en, `${n} defter ${width}x${height}: ${JSON.stringify(r)}`); } }
+  await page.setViewportSize(eski);
+});

@@ -1,5 +1,7 @@
 /* Class: Blogger/Plus UI bileşenleri — hızlı menü (qeF), bildirim şeridi (ntf), karşılama çipleri, tema düğmesi */
 import { greet } from './chatlist.js';
+import { pullSheet } from './sheet.js';
+import { phone, land } from './ekran.js';
 const $ = (s, r = document) => r.querySelector(s);
 const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null) continue; if (n.includes('-')) e.setAttribute(n, v); else e[n] = v; } e.append(...k); return e; };
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -9,28 +11,13 @@ const svg = (p) => `<svg class="line" width="18" height="18" viewBox="0 0 24 24"
 const P = {
   gear: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  search: '<circle cx="11" cy="11" r="8"/><path d="m22 22-2-2"/>',
-  upload: '<path d="M12 16V4M7 9l5-5 5 5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/>',
-  edit: '<path d="M4 20h4l10-10-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
-  doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
-  home: '<path d="M9 2.8 3.6 7C2.7 7.7 2 9.2 2 10.4v7.4C2 20.1 3.9 22 6.2 22h11.6c2.3 0 4.2-1.9 4.2-4.2v-7.3c0-1.2-.8-2.8-1.8-3.5l-6.2-4.3c-1.4-1-3.7-1-5 .1z"/><path d="M12 17.5v-3"/>',
-  cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon: '<path d="M21 13a8 8 0 1 1-10-10 7 7 0 0 0 10 10z"/>',
-  layout: '<rect x="3" y="3" width="8" height="18" rx="2"/><rect x="14" y="3" width="7" height="8" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
-  pad: '<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10v5M4.5 12.5h5M16 11.5h.01M18.5 14h.01"/>',
-  install: '<path d="M12 3v12M7 10l5 5 5-5M5 19h14"/>',
-  verify: '<path d="M12 3 4 6v6c0 4.5 3.2 7.8 8 9 4.8-1.2 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
-  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
-  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.6-1.9-.2-1 .5-2.1 1.6-2.1H17a4 4 0 0 0 4-4c0-5-4-10-9-10z"/><path d="M7.5 11h.01M10 7.5h.01M14.5 7.5h.01M17 11h.01"/>',
   /* Saved ChatBloggerIcon (Blogger XML) — şeritteki ve alt menüdeki #Sohbet */
   bchat: '<g transform="translate(2 2)"><path d="M17.07 17.07C14.02 20.13 9.49 20.79 5.79 19.07 5.24 18.85 1.7 19.83.93 19.07.17 18.3 1.15 14.76.93 14.21-.79 10.51-.13 5.98 2.93 2.93 6.83-.98 13.17-.98 17.07 2.93 20.98 6.84 20.97 13.17 17.07 17.07z"/></g>',
   /* Saved SmsEditIcon — şeritteki #İletişim */
   smsEdit: '<path d="M12 20.5H7C4 20.5 2 19 2 15.5V8.5C2 5 4 3.5 7 3.5H17C20 3.5 22 5 22 8.5V11.5"/><path d="M17 9L13.87 11.5C12.84 12.32 11.15 12.32 10.12 11.5L7 9"/><path d="M19.21 14.77L15.67 18.31C15.53 18.45 15.4 18.71 15.37 18.9L15.18 20.25C15.11 20.74 15.45 21.08 15.94 21.01L17.29 20.82C17.48 20.79 17.75 20.66 17.88 20.52L21.42 16.98C22.03 16.37 22.32 15.66 21.42 14.76 20.53 13.87 19.82 14.16 19.21 14.77Z"/><path d="M18.7 15.28C19 16.36 19.84 17.2 20.92 17.5"/>',
-  ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
-  smile: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8M9 9.5h.01M15 9.5h.01"/>',
 };
 /* ---------- Tema rengi (Saved'deki THEME_COLORS ile aynı renk adları) ---------- */
 /* Renk seçilmemişse '' durur ve Class'ın kendi rengi kullanılır: ALİ avatarının altın sarısı (style.css --ac: açıkta #dda21f, koyuda #ecb22e).
@@ -85,27 +72,27 @@ window.defterTheme = { open: openThemeColors, appearance: openAppearance, apply:
 const isDark = () => { const t = A().getTheme(); return t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme:dark)').matches); };
 const nbView = () => $('#cols') && !$('#cols').hidden;
 
-/* ---------- Hızlı menü (Blogger .qeF: dişli + köşegen karo ızgarası) ---------- */
+/* ---------- Hızlı işler (dişli, ana sayfadaki kare): alttan açılan kareler. cz: pano.css'teki çizimin adı ---------- */
 function items() {
   const a = A(), s = S() || {}, L = [];
-  L.push({ t: 'Yeni not defteri', i: 'plus', run: () => a.createNb() });
-  L.push({ t: 'Ara  (Ctrl+K)', i: 'search', run: () => window.defterSearch?.open() });
+  L.push({ t: 'Yeni not defteri', cz: 'arti', run: () => a.createNb() });
+  L.push({ t: 'Ara  (Ctrl+K)', cz: 'hedef', run: () => window.defterSearch?.open() });
   if (nbView()) {
-    L.push({ t: 'Kaynak ekle', i: 'upload', run: () => $('#addFile')?.click() });
-    L.push({ t: 'Not oluştur', i: 'edit', run: () => $('#addNote')?.click() });
-    L.push({ t: 'Sohbeti indir (.md)', i: 'doc', run: () => $('#expChat')?.click() });
-    L.push({ t: 'Tüm not defterleri', i: 'home', run: () => a.goHome() });
+    L.push({ t: 'Kaynak ekle', cz: 'kitap', run: () => $('#addFile')?.click() });
+    L.push({ t: 'Not oluştur', cz: 'gazete', run: () => $('#addNote')?.click() });
+    L.push({ t: 'Sohbeti indir (.md)', cz: 'forum', run: () => $('#expChat')?.click() });
+    L.push({ t: 'Tüm not defterleri', cz: 'bayrak', run: () => a.goHome() });
   }
-  L.push({ t: 'Stüdyolar', i: 'palette', run: () => window.defterHub?.open() });
-  L.push({ t: 'Ayarlar', i: 'gear', run: () => window.defterSettings?.open() });
-  L.push({ t: 'Model seç', i: 'cpu', run: () => a.openModel() });
-  L.push({ t: isDark() ? 'Açık mod' : 'Koyu mod', i: isDark() ? 'sun' : 'moon', run: () => a.setTheme(isDark() ? 'light' : 'dark') });
-  if (s.wide?.()) L.push({ t: 'Pencere düzeni', i: 'layout', run: () => s.toggleWm?.() });
-  L.push({ t: 'Tema rengi', i: 'palette', run: () => openThemeColors($('.qeT')) });
-  L.push({ t: 'Klavye ve oyun kolu', i: 'pad', run: () => window.defterHelp?.() });
-  if (!s.standalone?.()) L.push({ t: 'Uygulama olarak kur', i: 'install', run: () => s.install?.() });
-  L.push({ t: 'İletişim', i: 'smile', run: () => window.defterContact?.open() });
-  L.push({ t: 'Çerez politikası', i: 'verify', run: () => document.getElementById('cookieDlg')?.showModal() });
+  L.push({ t: 'Stüdyolar', cz: 'resim', run: () => window.defterHub?.open() });
+  L.push({ t: 'Ayarlar', cz: 'ayar', run: () => window.defterSettings?.open() });
+  L.push({ t: 'Model seç', cz: 'cip', run: () => a.openModel() });
+  L.push({ t: isDark() ? 'Açık mod' : 'Koyu mod', cz: isDark() ? 'gunes' : 'ay', run: () => a.setTheme(isDark() ? 'light' : 'dark') });
+  if (s.wide?.()) L.push({ t: 'Pencere düzeni', cz: 'kup', run: () => s.toggleWm?.() });
+  L.push({ t: 'Tema rengi', cz: 'kristal', run: () => openThemeColors($('.qeT')) });
+  L.push({ t: 'Klavye ve oyun kolu', cz: 'kol', run: () => window.defterHelp?.() });
+  if (!s.standalone?.()) L.push({ t: 'Uygulama olarak kur', cz: 'roket', run: () => s.install?.() });
+  L.push({ t: 'İletişim', cz: 'sohbet', run: () => window.defterContact?.open() });
+  L.push({ t: 'Çerez politikası', cz: 'kalkan', run: () => document.getElementById('cookieDlg')?.showModal() });
   return L.slice(0, 15);
 }
 function buildFab() {
@@ -114,18 +101,21 @@ function buildFab() {
   const toggle = el('label', { className: 'qeT', htmlFor: 'offQEdit', role: 'button', tabIndex: 0, 'aria-label': 'Hızlı menü', title: 'Hızlı menü' });
   toggle.innerHTML = `<span class="g1">${svg(P.gear)}</span><span class="g2">${svg(P.x)}</span>`;
   /* dişli ve ana sayfadaki "Hızlı işler" karesi: Enter ya da Boşluk da açar */
-  for (const l of [toggle, ...document.querySelectorAll('label[for="offQEdit"][role="button"]')]) l.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.checked = !input.checked; input.dispatchEvent(new Event('change')); } });
-  const list = el('div', { className: 'qeL' });
+  for (const l of [toggle, ...document.querySelectorAll('label[for="offQEdit"][role="button"]')]) l.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.checked = !input.checked; input.dispatchEvent(new Event('change', { bubbles: true })); } });
+  /* dik telefonda öteki pencereler gibi: yukarı çekince tam ekran, aşağı çekince küçülür, sonra kapanır */
+  const grip = el('div', { className: 'cGrip' }, el('span')), list = el('div', { className: 'qeL' }, grip);
+  const pull = pullSheet(list, { grip, slide: true, on: () => phone() && !land(), close: () => { input.checked = false; input.dispatchEvent(new Event('change', { bubbles: true })); } });
+  addEventListener('resize', () => { if (list.classList.contains('tam') && (!phone() || land())) pull.reset(); }); /* tam ekranken telefon çevrilirse yan düzene döner */
   const fab = el('div', { className: 'qeF' }, input, el('label', { className: 'fCls', htmlFor: 'offQEdit' }), toggle, list);
   function fill() {
-    list.replaceChildren(...items().map((it) => {
-      const b = el('button', { type: 'button', title: it.t, 'aria-label': it.t, innerHTML: svg(P[it.i]) });
+    list.replaceChildren(grip, ...items().map((it) => {
+      const b = el('button', { type: 'button', title: it.t, 'aria-label': it.t, 'data-cz': it.cz });
       b.onclick = () => { input.checked = false; it.run(); }; return b;
     }));
   }
   let acan = null; /* klavye ya da kumandayla açılınca odak listeye geçer, kapanınca açan düğmeye döner */
   input.addEventListener('change', () => {
-    if (input.checked) { fill(); const f = document.activeElement; acan = f?.matches?.('label[for="offQEdit"]:focus-visible') ? f : null; if (acan) setTimeout(() => { if (input.checked) list.querySelector('button')?.focus({ preventScroll: true }); }, 60); }
+    if (input.checked) { pull.reset(); list.scrollTop = 0; fill(); const f = document.activeElement; acan = f?.matches?.('label[for="offQEdit"]:focus-visible') ? f : null; if (acan) setTimeout(() => { if (input.checked) list.querySelector('button')?.focus({ preventScroll: true }); }, 60); }
     else if (acan && list.contains(document.activeElement)) { acan.focus({ preventScroll: true }); acan = null; }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && input.checked) { input.checked = false; e.stopPropagation(); (acan || toggle).focus(); acan = null; } }, true);
@@ -173,7 +163,7 @@ function buildChips() {
 function buildThemeBtn() {
   const g = $('#modelLabel'); if (!g || $('#themeBtn')) return; /* dişli (Ayarlar) düğmesi kalktı; tema düğmesi üst çubuğun sonunda */
   const b = el('button', { className: 'ib', id: 'themeBtn', type: 'button', 'aria-label': 'Görünüm ve Tema Modu', title: 'Görünüm ve Tema Ayarları', 'aria-haspopup': 'menu' });
-  const upd = () => { b.innerHTML = svg(isDark() ? P.moon : P.sun); };
+  const upd = () => { b.innerHTML = svg(isDark() ? P.moon : P.sun); const g = getComputedStyle(document.documentElement).getPropertyValue('--gx-g').trim(), m = $('meta[name=theme-color]'); if (m && g) m.content = g; }; /* tarayıcının kendi çubuğu da sayfanın renginde */
   b.onclick = () => openAppearance();
   g.before(b); upd(); new MutationObserver(upd).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change', upd);
@@ -186,19 +176,17 @@ function moveFilter() {
 }
 
 /* ---------- Alt bilgi (Blogger footer: profil bloğu, bağlantı satırı, başlıklı sütunlar, Feed) ---------- */
-/* Alt bilgi: aleyulala.blogspot.com'daki Blogger alt bilgisinin birebir aynısı
-   (Image21 "Şehir / Neon" + Sosyal Medyalar + Forum / Servis / Ödeme + Feed) */
+/* Alt bilgi: aleyulala.blogspot.com'daki tanıtım kutusunun aynısı (ad, Şehir / Neon, Takip et, üç bağlantı) + Forum / Servis / Ödeme + Feed */
 const FT = {
   avatar: 'https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEiXqu4z46j-GcJ3cxAfPwMWNH9vSQu7t-NC9fVPaK7hoQjpdDGh40-nLgilNiKF0Aa_gEgTgsy0jq4QMrHuC8A4V-OLHLPCYZ6Pn_bqrS3dUpM9oA1HDv4PV07IV5X2M7ONrPafanwFL4gWUOjgJZpx94_OupDQZ7BkqC3NyvalZ8Lazfj0TxH8q4oib8M/s150/228599685.jpg',
-  title: 'Şehir', caption: 'Neon', follow: 'https://www.blogger.com/followers/follow/560859626649677709?hl=tr',
-  social: [['Youtube', 'https://www.youtube.com/@aliyildiz6726/post'], ['Whatsapp', 'https://www.wa.me/+905446412904'], ['Haritalar', 'https://asgardia.space/en/social/users/1166609']],
+  title: 'ALİ YILDIZ', caption: ['Şehir', 'Neon'], follow: 'https://www.blogger.com/followers/follow/560859626649677709?hl=tr',
+  social: [['Youtube', 'https://www.youtube.com/@aliyildiz6726/post', 'oynat'], ['Whatsapp', 'https://www.wa.me/+905446412904', 'sohbet'], ['Haritalar', 'https://asgardia.space/en/social/users/1166609', 'harita']],
   cols: [
     ['Forum', [['Hakkında', 'https://aleyulala.blogspot.com/p/hakknda.html'], ['İstekler', 'https://github.com/Aleyulala/saved/discussions/?pli=1'], ['Topluluk', 'https://matrix.to/#/#negronn-show:matrix.org']]],
     ['Servis', [['Öneriler', 'https://aleyulala.blogspot.com/p/muhabbet.html'], ['İçerikler', 'https://aleyulala.blogspot.com/search'], ['Döküman', 'https://classroom.google.com/c/ODk5NDg5NzgzOTg4?cjc=vsdgkwhu']]],
     ['Ödeme', [['Bağışlar', 'https://aleyulala.blogspot.com/p/odeme.html'], ['LinkedIn', 'https://www.linkedin.com/in/ali-yildiz-5531a5285/'], ['Cüzdan', 'https://minepi.com/?u=Aleyyulala']]],
   ],
 };
-const BLOGGER = '<svg class="ftrB" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.976 24H2.026C.9 24 0 23.1 0 21.976V2.026C0 .9.9 0 2.025 0H22.05C23.1 0 24 .9 24 2.025v19.95C24 23.1 23.1 24 21.976 24zM12 3.975H9c-2.775 0-5.025 2.25-5.025 5.025v6c0 2.774 2.25 5.024 5.025 5.024h6c2.774 0 5.024-2.25 5.024-5.024v-3.975c0-.6-.45-1.05-1.05-1.05H18c-.524 0-.976-.45-.976-.976 0-2.776-2.25-5.026-5.024-5.026zm3.074 12H9c-.525 0-.975-.45-.975-.975s.45-.976.975-.976h6.074c.526 0 .977.45.977.976s-.45.976-.975.976zm-2.55-7.95c.527 0 .976.45.976.975s-.45.975-.975.975h-3.6c-.525 0-.976-.45-.976-.975s.45-.975.975-.975h3.6z"/></svg>';
 function buildFooter() {
   const home = $('.homeShell') || $('.homeIn'); if (!home || $('#ftr')) return;
   const L = (t, h, c) => el('a', { href: h, target: '_blank', rel: 'noopener noreferrer', textContent: t, ...(c ? { className: c } : {}) });
@@ -208,8 +196,8 @@ function buildFooter() {
       el('div', { className: 'ftrBrand' },
         (() => { const i = el('img', { className: 'ftrAv', src: FT.avatar, alt: FT.title, width: 70, height: 70, loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer' }); i.onerror = () => i.replaceWith(el('span', { className: 'ftrAv ftrAvTxt', 'aria-hidden': 'true', textContent: 'AY' })); return i; })(),
         el('div', { className: 'ftrT' }, el('h2', { className: 'ftrTl', textContent: FT.title }),
-          el('p', { className: 'ftrD' }, el('a', { className: 'ftrFollow', href: FT.follow, target: '_blank', rel: 'nofollow noreferrer noopener', title: 'Blogger Takip Et', innerHTML: BLOGGER + `<span>${FT.caption}</span>` })))),
-      el('ul', { className: 'ftrSL' }, ...FT.social.map(([t, h]) => el('li', {}, L(t, h))))),
+          el('p', { className: 'ftrD' }, ...FT.caption.map((t) => el('span', { textContent: t })), el('a', { className: 'ftrFollow', href: FT.follow, target: '_blank', rel: 'nofollow noreferrer noopener', title: 'Blogger’da takip et', textContent: 'Takip et' })))),
+      el('ul', { className: 'ftrSL' }, ...FT.social.map(([t, h, cz]) => { const a = L(t, h); a.dataset.cz = cz; return el('li', {}, a); }))),
     ...FT.cols.map(([t, items]) => col(t, items)),
     /* en altta: kendi okuyucumuz (iki blogun yazıları ve seçtiğimiz kaynaklar) ile renk ve aydınlık/karanlık ayarı */
     el('div', { className: 'ftrW ftrAlt' }, L('Feed', 'https://script.google.com/macros/s/AKfycbyaUSFxtkX8oUuB5OksKBqPIarPwpV_DRiCvpyElHYUG3m-l1Rv1vw_GTsIjYt4vJ5V/exec?source=ali', 'ftrFd'),
@@ -221,7 +209,7 @@ function buildFooter() {
 /* ---------- Yukarı / aşağı düğmesi (Blogger .tTb ile birebir: ilerleme halkası, en üstte aşağı iner) ----------
    Sayfanın ortasında dişli menü gizlenir, bu düğme ise kaydırma boyunca görünür kalır. */
 const TTB = "<svg viewBox='0 0 34 34' aria-hidden='true'><g transform='translate(0, 34) rotate(-90)' stroke-width='2.2' stroke='currentColor' stroke-linecap='round'><circle cx='17' cy='17' r='15.92'></circle><circle cx='17' cy='17' r='15.92' fill='none' stroke-dasharray='100, 100'></circle><path transform='translate(34, 34) rotate(180)' d='M15.07,21.06,19.16,17l-4.09-4.06' fill='none' stroke-width='1.25'></path></g></svg>";
-const FL_SKIP = 'dialog,.drawer,.sldTrack,.cmdTrack,.spPills,.hsTabs,.qeF,#panelChat,.dkPane .msgs';
+const FL_SKIP = 'dialog,.drawer,.rail,.sldTrack,.cmdTrack,.spPills,.hsTabs,.qeF,#panelChat,.dkPane .msgs';
 function buildToTop() {
   if ($('.tTb')) return;
   const b = el('button', { type: 'button', className: 'tTb', innerHTML: TTB });

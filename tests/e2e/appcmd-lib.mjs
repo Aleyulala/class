@@ -21,7 +21,9 @@ export async function open(t, { model = null, key = '' } = {}) {
     localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: k, model: 'gemma3:1b', provider: 'ollama' } }));
     /* bildirimler (sohbet kutusundaki satır ya da açılır bildirim) sırayla kaydedilir */
     window.__notes = [];
-    const grab = () => { for (const e of document.querySelectorAll('.cmpNote:not([hidden]), .snack .snackT')) { const x = (e.title || e.textContent || '').trim(); if (x && window.__notes[window.__notes.length - 1] !== x) window.__notes.push(x); } };
+    /* aynı bildirim ikinci kez gösterilirse o da yazılır: kutudaki yazı önce boşaltılır, açılır bildirim yeni bir öğedir */
+    const fresh = (rs) => (rs || []).some((r) => r.type === 'childList' && ((r.target.className === 'cnT' && r.removedNodes.length && !r.addedNodes.length) || [...r.addedNodes].some((n) => n.matches?.('.snack'))));
+    const grab = (rs) => { let yeni = fresh(rs); for (const e of document.querySelectorAll('.cmpNote:not([hidden]), .snack .snackT')) { const x = (e.title || e.textContent || '').trim(); if (x && (yeni || window.__notes[window.__notes.length - 1] !== x)) { window.__notes.push(x); yeni = false; } } };
     new MutationObserver(grab).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['title', 'hidden'] });
   }, key);
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));

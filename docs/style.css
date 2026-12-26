@@ -96,7 +96,7 @@ body.in-nb .logoLink{display:none}
 .menu{position:fixed;z-index:60;min-width:240px;max-width:min(92vw,340px);background:var(--p);border:1px solid var(--bl);border-radius:4px;padding:8px;box-shadow:var(--sh);display:flex;flex-direction:column}
 .menu button{display:flex;align-items:center;gap:14px;background:none;border:0;border-radius:4px;padding:11px 12px;color:var(--tx);font-size:15px;text-align:left;cursor:pointer}
 .menu button:hover,.menu button:focus-visible{background:var(--p3)}.menu .danger{color:var(--er)}
-.menu .mi{display:inline-flex;width:22px;justify-content:center;color:var(--mu)}.menu .ml{flex:1;min-width:0;display:flex;flex-direction:column}.menu .ml small{color:var(--mu);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu .mi{display:inline-flex;width:22px;justify-content:center;color:var(--mu)}.menu .ml{flex:1;min-width:0;display:flex;flex-direction:column}.menu .ml small{color:var(--mu);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .menu .mc{color:var(--acT);display:inline-flex}.menu hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
 /* kaynaklar paneli */
 .row.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -397,38 +397,25 @@ dialog.fs::backdrop{background:var(--bg)}
 
 @media (prefers-reduced-motion:reduce){.rxBtn,.rxOpt,.msg{transition:none}}
 
-/* ---- Masaüstü ray: Saved BloggerSidebar 1:1 (kapalı 75px yalnız ikon + hover flyout, açık 230px) ---- */
+/* ---- Masaüstü ray: kapalıyken 75px yalnız simge, üzerine gelince yanında açılan kutu; açıkken çekmecedeki kareler (pano.css) ---- */
 .rail{display:none}
 @media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
- body.hasRail>.home,body.hasRail>.cols{margin-inline-start:var(--railW,75px);transition:margin .25s ease}
+ body.hasRail>.home,body.hasRail>.cols{margin-left:var(--railW,75px);transition:margin .25s ease}
  .rail{position:fixed;z-index:40;left:0;top:var(--railTop,60px);bottom:0;width:var(--railW,75px);display:flex;flex-direction:column;justify-content:space-between;gap:8px;padding:0;background:#1e1e1e;color:#d4d4d4;border-right:0!important;transition:width .25s ease}
  :root[data-theme="light"] .rail{background:#ffffff;color:#1f1f1f;border-right:0!important}
  @media (prefers-color-scheme:light){:root:not([data-theme]) .rail{background:#ffffff;color:#1f1f1f;border-right:0!important}}
  .rlList{display:flex;flex-direction:column;gap:0;min-height:0;padding:20px 0}
- .rail.open .rlList{padding:12px 12px 4px;gap:2px}
- .rlBr{border-bottom:1px solid rgba(127,127,127,.18);margin:6px 4px}
- .rail:not(.open) .rlBr{display:none}
  .rlGroup{position:relative}
  .rail:not(.open) .rlGroup{display:flex;justify-content:center;width:100%;height:40px}
  .rlItem{display:flex;align-items:center;gap:10px;width:100%;height:38px;padding:0 12px;border:0;border-radius:4px;background:none;color:inherit;font:600 12px/1 inherit;text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;transition:background .15s,color .15s}
  .rail:not(.open) .rlItem{width:40px;height:40px;padding:0;justify-content:center;margin:0 auto}
  .rlItem .mi{flex:none;display:inline-flex;width:18px;justify-content:center;color:var(--mu);opacity:.8}.rlItem .mi svg{width:18px;height:18px;display:block}
- .rlItem .ml{min-width:0;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .15s}
- .rail.open .rlItem .ml{opacity:1}
  .rlItem:hover,.rlItem:focus-visible,.rlItem.on,.rlGroup:hover>.rlFolder,.rlGroup.fly>.rlFolder{background:rgba(127,127,127,.08);color:var(--acT)}
  .rlItem:hover .mi,.rlItem.on .mi,.rlGroup:hover>.rlFolder .mi{opacity:1;color:var(--acT)}
  .rlItem:focus-visible,.rlSubItem:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
- .rlBadge{font-size:11px;font-weight:500;color:var(--acT);margin-inline-start:2px}
- .rlChev{margin-inline:auto 4px;display:inline-flex;color:var(--mu);transition:transform .2s}.rlChev svg{width:14px;height:14px}
- .rlFolder[aria-expanded=true] .rlChev{transform:rotate(90deg)}
- .rail:not(.open) .rlBadge,.rail:not(.open) .rlChev,.rail:not(.open) .rlItem .ml{display:none}
  .rlTog{flex:none}
  .rail:not(.open) .rlTog{width:36px;height:36px;padding:0;justify-content:center;margin:12px auto}
- .rail.open .rlTog{margin:0 12px 12px}
  .rlSub{display:none;flex-direction:column;gap:2px}
- .rlFlyHead{display:none}
- .rail.open .rlGroup.x .rlSub{display:flex;padding:2px 0 6px 26px;position:relative}
- .rail.open .rlGroup.x .rlSub::before{content:"";position:absolute;left:21px;top:0;bottom:18px;border-left:1px solid rgba(127,127,127,.25)}
  .rail:not(.open) .rlGroup:hover>.rlSub,.rail:not(.open) .rlGroup:focus-within>.rlSub,.rail:not(.open) .rlGroup.fly>.rlSub{display:flex;position:absolute;left:calc(100% - 8px);top:0;width:164px;padding:6px;background:#252526;color:#d4d4d4;border:0;border-radius:4px;border-top-left-radius:4px;box-shadow:0 12px 32px rgba(0,0,0,.45);animation:rlIn .15s ease both;z-index:60}
  .rail:not(.open) .rlSub::before{content:"";position:absolute;left:-14px;top:0;bottom:0;width:16px}
  :root[data-theme="light"] .rail:not(.open) .rlGroup:hover>.rlSub,:root[data-theme="light"] .rail:not(.open) .rlGroup:focus-within>.rlSub,:root[data-theme="light"] .rail:not(.open) .rlGroup.fly>.rlSub{background:#ffffff;color:#1f1f1f;box-shadow:0 6px 24px rgba(0,0,0,.08)}
@@ -439,7 +426,7 @@ dialog.fs::backdrop{background:var(--bg)}
  .rlSubItem:hover:not([disabled]){background:rgba(127,127,127,.08);color:var(--acT)}.rlSubItem:hover:not([disabled]) .mi{color:var(--acT);opacity:1}.rlSubItem.on{font-weight:700}.rlSubItem[disabled]{opacity:.5;cursor:default}
  @keyframes rlIn{from{opacity:0;transform:translateX(-6px)}}
 }
-@media (prefers-reduced-motion:reduce){.rail,.rlItem .ml,.rlChev,body.hasRail>.home,body.hasRail>.cols{transition:none}.rlSub{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.rail,body.hasRail>.home,body.hasRail>.cols{transition:none}.rlSub{animation:none!important}}
 
 /* ---- Arama paneli: Blogger #advSearchModal tasarımı (adv-card / input-bar / pills / banner / results) ---- */
 /* Arama (#Arama) — Saved'deki ve Blogger'daki advSearchModal ile aynı: düz tam ekran, çerçeveli kutu, çizgili haplar */
@@ -491,25 +478,16 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 /* ---- Plus UI: hızlı menü (.qeF), bildirim şeridi (.ntf), çipler, mobil menüde yalnız simge ---- */
 .qeF{position:fixed;bottom:24px;inset-inline-end:24px;z-index:34;animation:fsIn .3s both}
 .qeF svg{width:18px;height:18px;display:block;stroke-width:1.75;transition:transform .2s ease}
-.qeT,.qeL>*{display:flex;align-items:center;justify-content:center;width:36px;height:36px;background:var(--p);color:var(--tx);border:1px solid var(--bl);border-radius:4px;box-shadow:0 4px 12px rgba(0,0,0,.25);cursor:pointer;padding:0}
-:root[data-theme="dark"] .qeT,:root[data-theme="dark"] .qeL>*{background:#252526;border-color:transparent}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .qeT,:root:not([data-theme="light"]) .qeL>*{background:#252526;border-color:transparent}}
-:root[data-theme="light"] .qeT,:root[data-theme="light"] .qeL>*{background:#ffffff;color:#1f1f1f;border-color:transparent;box-shadow:0 2px 8px rgba(0,0,0,.08)}
-@media (prefers-color-scheme:light){:root:not([data-theme]) .qeT,:root:not([data-theme]) .qeL>*{background:#ffffff;color:#1f1f1f;border-color:transparent;box-shadow:0 2px 8px rgba(0,0,0,.08)}}
-.qeT span{display:grid;place-items:center}.qeT:hover,.qeL>*:hover,.qeT:focus-visible,.qeL>*:focus-visible{border-color:var(--ac);color:var(--acT);outline:0}
-.qeL>*{position:absolute;bottom:2px;inset-inline-end:2px;width:32px;height:32px;visibility:hidden;opacity:0;transition:inset .25s,bottom .25s,visibility .25s,opacity .25s;z-index:-1}
-.qeL>*::before{content:attr(title);position:absolute;inset-inline-end:38px;padding:3px 8px;background:var(--p);color:var(--tx);font-size:12.5px;border-radius:4px;border:1px solid var(--bl);white-space:nowrap;visibility:hidden;opacity:0;transition:opacity .15s;pointer-events:none}
-.qeL>*:hover::before,.qeL>*:focus-visible::before{visibility:visible;opacity:1}
-.qeI:checked~.qeL>*{visibility:visible;opacity:1}
+.qeT{display:flex;align-items:center;justify-content:center;width:36px;height:36px;background:var(--p);color:var(--tx);border:1px solid var(--bl);border-radius:4px;cursor:pointer;padding:0}
+.qeT span{display:grid;place-items:center}.qeT:hover,.qeT:focus-visible{border-color:var(--ac);color:var(--acT);outline:0}
+/* kapalıyken ekranın altında bekler; çekerken sheet.js satır içi transform yazar, o yüzden hareket pano.css'te değil burada */
+.qeL{visibility:hidden;transform:translateY(100%);transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s,visibility 0s linear .2s}
+.qeI:checked~.qeL{visibility:visible;transform:none;opacity:1;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s,visibility 0s}
+@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.qeI:not(:checked)~.qeL{transform:translateY(24px);opacity:0}}
 .qeI:checked~.qeT .g1,.qeI:not(:checked)~.qeT .g2{display:none}.qeI:checked~.qeT svg{transform:rotate(360deg)}
 .fCls{position:fixed;inset:-50%;z-index:-5;background:rgba(0,0,0,.38);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);visibility:hidden;opacity:0;pointer-events:none;transition:opacity .2s,visibility .2s}
 .qeI:checked~.fCls{visibility:visible;opacity:1;pointer-events:auto}
 .qeF:has(.qeI:checked){z-index:60}
-.qeI:checked~.qeL>:nth-child(1){bottom:42px}.qeI:checked~.qeL>:nth-child(2){inset-inline-end:42px}.qeI:checked~.qeL>:nth-child(3){bottom:42px;inset-inline-end:42px}
-.qeI:checked~.qeL>:nth-child(4){bottom:80px}.qeI:checked~.qeL>:nth-child(5){inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(6){bottom:80px;inset-inline-end:42px}
-.qeI:checked~.qeL>:nth-child(7){bottom:42px;inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(8){bottom:80px;inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(9){bottom:118px}
-.qeI:checked~.qeL>:nth-child(10){inset-inline-end:118px}.qeI:checked~.qeL>:nth-child(11){bottom:118px;inset-inline-end:42px}.qeI:checked~.qeL>:nth-child(12){bottom:42px;inset-inline-end:118px}
-.qeI:checked~.qeL>:nth-child(13){bottom:118px;inset-inline-end:80px}.qeI:checked~.qeL>:nth-child(14){bottom:80px;inset-inline-end:118px}.qeI:checked~.qeL>:nth-child(15){bottom:118px;inset-inline-end:118px}
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.qeF{bottom:calc(86px + env(safe-area-inset-bottom,0px));inset-inline-end:70px}body.inNb.inChat:not(#_) .qeF{bottom:calc(176px + env(safe-area-inset-bottom,0px))}}
 .ntfBar{position:relative;display:flex;align-items:center;gap:8px;padding:4px 6px;margin:0 0 12px;border-radius:4px;background:var(--soft)}
 .ntfX{position:relative;flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--tx);cursor:pointer;padding:0}.ntfX:hover{color:var(--acT)}.ntfX svg{width:17px;height:17px}
@@ -519,7 +497,7 @@ dialog.spot .fsBar{background:var(--spBg);color:var(--spTx);border-top:1px solid
 .ntfSl a{color:var(--tx);text-decoration:none;font-weight:600;font-size:14px;letter-spacing:.28em;text-transform:uppercase;white-space:nowrap}.ntfSl a:hover,.ntfSl a:focus-visible{color:var(--acT)}.ntfAmp{opacity:.6;letter-spacing:0}
 /* telefonda alt menüdeki Koyu/Açık yerine #Sohbet geldi (Saved gibi): tema düğmesi ana sayfanın üst çubuğunda kalır */
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){body.inNb:not(#_) #themeBtn{display:none}}
-@media (prefers-reduced-motion:reduce){.qeL>*,.ntfSl,.fCls{transition:none}}
+@media (prefers-reduced-motion:reduce){.qeL,.qeI:checked~.qeL,.ntfSl,.fCls{transition:none}}
 
 /* ---- Çekmece: Blogger ile aynı görünüm (rozetler soluk, kayan şeritler çerçevesiz) ---- */
 .dwBadge{color:var(--mu)!important;font-weight:400}
@@ -614,7 +592,7 @@ dialog.ct .ctBody{display:flex;flex-direction:column;gap:14px}
 .ctSteps{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:12px}
 .ctStep{padding:10px 14px;border-radius:var(--rb);border:1px solid var(--bl);background:var(--btn);color:var(--mu);font:inherit;font-size:14px;cursor:pointer}.ctStep.on{color:var(--tx);border-color:var(--tx)}
 .ctSend{margin-inline-start:auto;display:inline-flex;align-items:center;gap:10px;padding:10px 18px;border-radius:var(--rb);border:1px solid var(--bl);background:var(--p);color:var(--tx);font:inherit;font-size:15px;cursor:pointer}.ctSend:hover{border-color:var(--ac);color:var(--acT)}
-.ctChip{display:inline-flex;align-items:center;gap:8px;margin-inline-start:10px;padding:5px 12px;border-radius:4px;background:rgba(127,127,127,.18);font-size:14px;font-weight:500}.ctChip i{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.ctChip{display:inline-flex;align-items:center;gap:8px;margin-inline-start:10px;padding:5px 12px;border-radius:4px;background:rgba(127,127,127,.18);font-size:14px;font-weight:500}.ctChip i{width:9px;height:9px;border-radius:50%;background:var(--gx-v)}
 dialog.fs .fsBar b{display:inline-flex;align-items:center}dialog.fs .fsBar b+.ctChip{margin-inline-end:auto}
 dialog.ct .chSearch{flex-direction:row;align-items:center}
 /* ---- Tek tip düğmeler: "Tümü" düğmesiyle aynı boy (42px), köşe (10px), yazı ve üzerine gelme ---- */
@@ -721,7 +699,7 @@ dialog.ct .ctSend svg{width:14px;height:14px}
    ===================================================================== */
 /* --- arayüz boyutu ve hareket tercihleri --- */
 .uiZoom :is(.top,#home,#cols,.tabs,.mobM,#genSide.over){zoom:var(--uiZoom,1)}
-:root.uiZoom .menu button{font-size:calc(15px * var(--uiZoom,1))}:root.uiZoom .menu .ml small{font-size:calc(12px * var(--uiZoom,1))} /* menüde kutuya zoom verilmez: yeri ekrana göre hesaplanır */
+:root.uiZoom .menu button{font-size:calc(15px * var(--uiZoom,1))}:root.uiZoom .menu .ml small{font-size:calc(13px * var(--uiZoom,1))} /* menüde kutuya zoom verilmez: yeri ekrana göre hesaplanır */
 .noMotion *,.noMotion *::before,.noMotion *::after{animation:none!important;transition:none!important}
 .noMotion .rv{opacity:1!important;transform:none!important}
 /* --- güvenli alanlar (iPhone çentik, kurulu uygulama) ve dinamik yükseklik --- */
@@ -759,7 +737,7 @@ html,body{height:100%}@supports (height:100dvh){body{height:var(--vvh,100dvh)}}
 .qeF{inset-inline-end:68px}
 .qeF,.tTb{transition:opacity .25s ease,transform .25s ease,visibility .25s}
 /* sayfanın ortasında yalnızca dişli gizlenir; yukarı/aşağı düğmesi görünür kalır (Blogger'daki gibi) */
-.tTb.off,body.flMid .qeF{animation:none;opacity:0;visibility:hidden;transform:translateY(12px);pointer-events:none}
+.tTb.off,body.flMid:not(.hasRail) .qeF{animation:none;opacity:0;visibility:hidden;transform:translateY(12px);pointer-events:none}
 @media (prefers-reduced-motion:reduce){.qeF,.tTb{transition:none}}
 @media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.tTb{bottom:calc(86px + env(safe-area-inset-bottom,0px))}body.inNb.inChat:not(#_) .tTb{display:none}}
 @media (max-width:900px) and (max-height:560px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.tTb{bottom:calc(56px + env(safe-area-inset-bottom,0px))}}
@@ -814,8 +792,6 @@ dialog.set>.stBody{max-width:720px;padding:22px 16px 28px;gap:16px}
 /* panel düğmeleri dar sütunda taşmasın */
 .panel .row.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 :root .panel .pillAct{min-width:0;padding:0 10px;overflow:hidden;text-overflow:ellipsis}
-/* masaüstünde defter açıkken hızlı menü sol raya taşınır (Stüdyo yazılarının üstüne binmesin) */
-@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){body.inNb:not(#_) .qeF{inset-inline-end:auto;inset-inline-start:19px;bottom:72px;direction:rtl}body.inNb:not(#_) .qeF .qeL>*::before{direction:ltr}}
 dialog.set>.stBody>*,.stCard>*,.stOpt>*{flex-shrink:0}
 .stRow.stCol .stL{flex:none}
 .dlg label.stRow{flex-direction:row;align-items:center;gap:12px;font-size:inherit;color:inherit}
@@ -846,7 +822,7 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 .hbDl{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
 .hbNeed{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:4px;background:var(--btn);border:1px dashed color-mix(in srgb,var(--ac) 45%,transparent)}.hbNeed b{font-size:15px}.hbNeed p{margin:0;color:var(--mu);font-size:13.5px;line-height:1.6}.hbNeed .btn{align-self:flex-start}
 .hbTip{margin:0;font-size:12.5px;color:var(--mu)}
-.ctChip.off i{background:var(--er)}
+.ctChip.off i{background:var(--gx-m)}
 .hbChip{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 11px;border-radius:4px;border:1px solid var(--bl);background:var(--btn);color:var(--tx);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}.hbChip svg{width:16px;height:16px;color:var(--acT)}.hbChip:hover{border-color:var(--ac)}
 /* sohbette görsel / ses / video */
 .mImg{margin:4px 0 0;display:flex;flex-direction:column;gap:6px}.mImg img,.mImg video{max-width:100%;border-radius:4px;display:block}.mImg audio{width:100%}.mImg figcaption{font-size:12.5px;color:var(--mu)}
@@ -932,7 +908,7 @@ dialog.hub>.hbWrap{max-width:860px;padding:14px 14px 28px;gap:12px}
 .sldHd{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:10px;row-gap:0}.sldHd .tIc{grid-row:1/3}.sldHd b{grid-area:1/2}.sldHd small{grid-area:2/2;margin:0}.sldHd .sldGo{grid-area:1/3/3/4;min-height:36px;padding:0 16px}
 /* --- Stüdyo panelleri: sunucu yokken ince durum şeridi, menüler görünür --- */
 .hbOff{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:12px;border-radius:4px;border:1px solid var(--bl);background:var(--btn)}
-.hbOff>i{flex:none;width:8px;height:8px;border-radius:50%;background:#e8a33d;box-shadow:0 0 0 3px color-mix(in srgb,#e8a33d 25%,transparent)}
+.hbOff>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--gx-m)}
 .hbOff>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.hbOff b{font-size:13px}.hbOff small{color:var(--mu);font-size:12px;line-height:1.35}
 .hbOff a{flex:none;font-size:12.5px;font-weight:600;color:var(--acT);text-decoration:none;padding:6px 10px;border-radius:4px;border:1px solid var(--bl);background:var(--btn)}
 .hbP.isOff .btn.primary:disabled{opacity:.45;cursor:not-allowed}
@@ -1060,7 +1036,7 @@ dialog.fs>.dlg:focus,dialog.fs>.dlg:focus-visible,dialog.fs>form.dlg:focus{outli
 .cSheet{position:fixed!important;left:0!important;right:0!important;top:auto!important;bottom:0!important;margin:0 auto!important;width:100%!important;min-width:0!important;max-width:520px!important;max-height:min(80dvh,calc(var(--vvh,100dvh) - 56px))!important;overflow-y:auto;overscroll-behavior:contain;border-radius:4px 4px 0 0!important;border:0!important;background:var(--p)!important;color:var(--tx)!important;box-shadow:0 -12px 40px rgba(0,0,0,.48)!important;animation:cSheetUp .26s cubic-bezier(.2,.8,.2,1)!important;transform-origin:50% 100%}
 :root[data-theme="light"] .cSheet{background:#ffffff!important;color:#1f1f1f!important;box-shadow:0 -10px 36px rgba(0,0,0,.16)!important}
 @media (prefers-color-scheme:light){:root:not([data-theme]) .cSheet{background:#ffffff!important;color:#1f1f1f!important;box-shadow:0 -10px 36px rgba(0,0,0,.16)!important}}
-.cGrip{display:flex;flex:none;align-items:center;justify-content:center;height:26px;cursor:grab;touch-action:none;position:sticky;top:0;z-index:2;background:inherit;margin:0 -8px}
+.cGrip{display:flex;flex:none;align-items:center;justify-content:center;height:26px;cursor:grab;touch-action:none;position:sticky;top:0;z-index:2;margin:0 -8px}
 .cGrip:active{cursor:grabbing}
 .cGrip span{width:44px;height:5px;border-radius:4px;background:var(--mu);opacity:.48;transition:opacity .15s}
 .cGrip:hover span{opacity:.85}
@@ -1082,9 +1058,6 @@ dialog.fs>.dlg:focus,dialog.fs>.dlg:focus-visible,dialog.fs>form.dlg:focus{outli
 .popAuthors.cSheet,.popTrans.cSheet{z-index:96!important;display:flex!important;flex-direction:column!important}
 .popAuthors.cSheet .popH{height:auto;padding:4px 14px 14px 18px}
 .popAuthors.cSheet .popBody{padding:0 14px calc(16px + env(safe-area-inset-bottom,0px))}
-.popTrans.cSheet .popH{padding:2px 21px 6px}
-.popTrans.cSheet .popItem{height:44px;font-size:14.5px}
-.popTrans.cSheet .popList{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
 @media (max-width:640px){.cSheet{max-width:none!important;border-radius:4px 4px 0 0!important}.menu.cSheet button{padding:14px 12px;font-size:16px}}
 @media (prefers-reduced-motion:reduce){.cSheet{animation:none!important}}
 
@@ -1104,8 +1077,8 @@ dialog.fs>.dlg:focus,dialog.fs>.dlg:focus-visible,dialog.fs>form.dlg:focus{outli
 .prfHeadMeta{display:flex;flex-direction:column;min-width:0}
 .prfName{display:flex;align-items:center;gap:4px;font-size:15px;font-weight:700;line-height:22.5px;color:#fff}
 .prfVer{display:inline-flex;flex:none;color:var(--acT)}.prfVer svg{width:14px;height:14px;fill:currentColor}
-.prfRole{font-size:12px;font-weight:700;line-height:18px;color:#989b9f}
-.prfBio{margin:5px 0 0;font-size:12.5px;line-height:1.3;color:#989b9f}
+.prfRole{font-size:13px;font-weight:700;line-height:18px;color:#989b9f}
+.prfBio{margin:5px 0 0;font-size:13px;line-height:1.3;color:#989b9f}
 :root[data-theme="light"] .popAuthors{background:#fff;color:#1f1f1f;box-shadow:0 10px 30px rgba(0,0,0,.12)}
 :root[data-theme="light"] .popAuthors .popClose{border-color:rgba(0,0,0,.1)}
 :root[data-theme="light"] .prfAuthorBlock{border-color:rgba(0,0,0,.08);background:transparent}
@@ -1136,7 +1109,6 @@ dialog.fs>.dlg:focus,dialog.fs>.dlg:focus-visible,dialog.fs>form.dlg:focus{outli
 .ftrD{margin:6px 0 0;line-height:1.4}
 .ftrFollow{display:inline-flex;align-items:center;gap:6px;color:inherit;font-weight:700;text-decoration:none;transition:color .2s}
 .ftrFollow:hover{color:var(--acT)}
-.ftrB{width:15px;height:15px;flex:none;fill:currentColor;transition:transform .2s}.ftrFollow:hover .ftrB{transform:scale(1.15)}
 .ftrSL{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:baseline;font-size:13px;opacity:.8}
 .ftrSL li{display:inline-flex;align-items:baseline}
 .ftrSL li:not(:first-child)::before{content:"/";margin:0 5px}
@@ -1162,23 +1134,13 @@ dialog.fs>.dlg:focus,dialog.fs>.dlg:focus-visible,dialog.fs>form.dlg:focus{outli
 .prfTopRow .imTxt{display:grid;place-items:center;font-size:14px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--ac),color-mix(in srgb,var(--ac) 45%,#000))}
 .ftrAvTxt{display:grid;place-items:center;font-size:24px;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--ac),color-mix(in srgb,var(--ac) 45%,#000))}
 
-/* ---------- Çeviri (translate.js) — Saved'in sağ üstündeki Çeviri menüsü, birebir ---------- */
+/* ---------- Çeviri (translate.js) — diller kutu kutu; görünümü pano.css (pencere.src.css) ---------- */
 .trBtn .trAc{stroke:var(--acT)}
-.popTrans{position:fixed;top:58px;right:21px;z-index:70;width:min(209px,calc(100vw - 24px));max-height:min(520px,calc(var(--vvh,100vh) - 130px));display:flex;flex-direction:column;background:#111;color:#fffdfc;border-radius:4px;box-shadow:0 14px 40px rgba(0,0,0,.55);overflow:hidden;font-size:16px;line-height:1.5;animation:menuIn .2s cubic-bezier(.16,1,.3,1) both;transform-origin:top right}
-.popTrans .popH{flex:none;display:flex;align-items:center;padding:14px 21px 6px;font-size:14px;font-weight:400;line-height:21px;opacity:.72}
-.popTrans .popList{display:flex;flex-direction:column;padding:4px 0 8px;overflow-y:auto;overscroll-behavior:contain}
-.popTrans .popItem{display:flex;flex:none;align-items:center;width:100%;height:40px;padding:0 16px 0 0;border:0;border-radius:0;background:transparent;color:inherit;font:inherit;font-size:14px;text-align:start;cursor:pointer}
-.popTrans .popItem:hover,.popTrans .popItem:focus-visible{background:rgba(255,255,255,.06);outline:none}
-.popTrans .popTick{width:38px;flex:none;display:inline-flex;justify-content:center;opacity:.85}
-:root[data-theme="light"] .popTrans{background:#fff;color:#1f1f1f;box-shadow:0 10px 30px rgba(0,0,0,.12)}
-:root[data-theme="light"] .popTrans .popItem:hover{background:rgba(0,0,0,.05)}
-@media (prefers-color-scheme:light){:root:not([data-theme]) .popTrans{background:#fff;color:#1f1f1f;box-shadow:0 10px 30px rgba(0,0,0,.12)}:root:not([data-theme]) .popTrans .popItem:hover{background:rgba(0,0,0,.05)}}
-@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){
- .popTrans.cSheet{max-height:min(80dvh,calc(var(--vvh,100dvh) - 56px))!important}
- .popTrans.cSheet .popH{padding:2px 21px 6px}
- .popTrans.cSheet .popItem{height:46px;font-size:15px}
- .popTrans.cSheet .popList{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
-}
+.popTrans{position:fixed;z-index:70;display:flex;flex-direction:column;border-radius:4px;overflow:hidden;font-size:16px;line-height:1.5}
+.popTrans .popH{flex:none;display:flex;align-items:center}
+.popTrans .popList{overflow-y:auto;overscroll-behavior:contain}
+.popTrans .popItem{display:flex;flex:none;align-items:center;font:inherit;text-align:start;cursor:pointer}.popTrans .popItem:focus-visible{outline:none}
+@media (max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px){.popTrans.cSheet{max-height:min(80dvh,calc(var(--vvh,100dvh) - 56px))!important}}
 /* Google Çeviri'nin üst şeridi gizlenir; çeviri sırasında sağ altta Blogger/neg.xml ile birebir dönen 文A göstergesi görünür */
 .skiptranslate,#goog-gt-tt,.goog-te-banner-frame,.goog-tooltip,.goog-tooltip:hover{display:none!important}
 body{top:0!important}
@@ -1206,7 +1168,7 @@ body .VIpgJd-ZVi9od-aZ2wEe>*,body .VIpgJd-ZVi9od-aZ2wEe .VIpgJd-ZVi9od-aZ2wEe-Jt
 .sldW:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
 .sldA{position:absolute;inset:0;width:100%;height:100%;opacity:0;visibility:hidden;z-index:0;pointer-events:none;transition:opacity .45s cubic-bezier(.16,1,.3,1),visibility .45s cubic-bezier(.16,1,.3,1)}
 .sldA.is-active{opacity:1;visibility:visible;z-index:10;pointer-events:auto}
-.sldZoom{position:absolute;top:16px;right:16px;z-index:20;width:36px;height:36px;display:flex;align-items:center;justify-content:center;padding:0;border-radius:4px;background:rgba(28,30,38,.78);border:1px solid var(--bl);color:#fff;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 4px 6px -1px rgba(0,0,0,.1),0 2px 4px -2px rgba(0,0,0,.1);cursor:pointer;opacity:0;transition:opacity .2s,background-color .2s}
+.sldZoom{position:absolute;top:16px;right:16px;z-index:20;width:36px;height:36px;display:flex;align-items:center;justify-content:center;padding:0;border-radius:4px;background:rgba(28,30,38,.78);border:1px solid var(--bl);color:#fff;cursor:pointer;opacity:0;transition:opacity .2s,background-color .2s}
 .sldW:hover .sldZoom,.sldZoom:focus-visible{opacity:1}
 .sldZoom:hover{background:#333}.sldZoom:active{transform:scale(.95)}
 .sldL{pointer-events:auto;flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;padding:0;border-radius:4px;background:#fff;border:1px solid transparent;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:opacity .2s ease}
@@ -1357,7 +1319,7 @@ dialog.dlgFallback{position:fixed;inset:0;margin:auto;z-index:300;box-shadow:0 0
 .ramBanner>*{position:relative;z-index:1}
 .ramBanner .ramTop{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .ramBanner .ramLive{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700;letter-spacing:.05em;color:var(--mu);border:0!important;background:transparent!important;padding:0!important}
-.ramBanner .ramLive i{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.ramBanner .ramLive i{width:6px;height:6px;border-radius:50%;background:var(--ok)}
 .ramBanner #ramModel,.homeSide .usageActs button{border:0!important;background:rgba(127,127,127,.14)!important;color:var(--tx)!important;border-radius:4px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer}
 .ramBanner #ramModel:hover,.homeSide .usageActs button:hover{background:var(--ac)!important;color:var(--acfg)!important}
 .ramNow{display:flex;flex-direction:column;min-width:0;font-size:12.5px;color:var(--mu);line-height:1.35}.ramNow b{color:var(--tx);font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1558,16 +1520,12 @@ dialog.fs>.dlg,dialog.fs>form.dlg,.spCard{padding-top:12px!important}
 .drawer .dwSub .dwItem .ml{order:1;flex:0 1 auto!important}.drawer .dwSub .dwItem .mi{order:2;width:auto!important}
 .drawer .dwSub .dwItem:hover{color:var(--acT)}
 /* Topluluk ile Araçlar arasında çizgi yok */
-.dwBr,.rlBr{display:none!important}
+.dwBr{display:none!important}
 /* alt kısım: üstünde tam genişlik ince çizgi, kalın beyaz yazı, simgede küçük nokta */
 .drFoot,.rail .drFoot{border-top:1px solid var(--drLine)!important;padding:12px!important;gap:6px!important}
-/* PC kenar çubuğu: sayfayla aynı zemin, kenarlık yok; klasör yazısı kalın, rozet yanında, ok sağda aşağı */
+/* PC kenar çubuğu: sayfayla aynı zemin, kenarlık yok */
 @media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
  .rail{background:var(--navBg)!important;border:0!important}
- .rail .rlFolder .ml{flex:0 1 auto!important;font-size:12px;font-weight:600;color:var(--drTx)}
- .rail .rlBadge{color:#989b9f!important;margin-inline-start:0!important}
- .rail .rlChev{margin-inline:auto 2px!important}
- .rail .rlFolder[aria-expanded=true] .rlChev{transform:rotate(180deg)!important}
 }
 
 /* Sohbet karşılaması: Araçlar düğmeleri yerine dokunulabilir örnek cümleler (OpenChamber hızlı başlangıç gibi) */
@@ -2318,10 +2276,6 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 
 /* 2. WCAG AA contrast fixes (>= 4.5:1) for light/dark metadata and folder badges */
 .pxFt,.pxUpd time{color:var(--mu)}
-:root[data-theme="light"] .rail .rlBadge{color:#5f6368!important}
-@media (prefers-color-scheme:light){
-  :root:not([data-theme]) .rail .rlBadge{color:#5f6368!important}
-}
 
 /* 3. Keyboard :focus-visible ring and tactile :active press feedback */
 :is(.headSearchPill,.npItem,.lbPill,.stItem,.aprO,.pcCard):focus-visible{outline:none;box-shadow:0 0 0 2px var(--ac)}
@@ -2673,7 +2627,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 @media (pointer:coarse) and (max-height:500px) and (min-width:560px){
  .plusPop{display:grid;grid-template-columns:1fr 1fr;width:min(540px,100vw - 120px);max-width:none;max-height:calc((var(--vvh,100dvh) - 76px) / var(--uiZoom,1));overflow-y:auto;overscroll-behavior:contain}
  .plusPop::after,.plusSep,.menu.cSheet>hr{display:none}
- .menu.cSheet{display:grid;grid-template-columns:1fr 1fr;align-content:start;column-gap:6px;max-width:min(700px,100vw - 40px)!important;max-height:calc(var(--vvh,100dvh) - 20px)!important}
+ .menu.cSheet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;column-gap:6px;max-width:min(700px,100vw - 40px)!important;max-height:calc(var(--vvh,100dvh) - 20px)!important}
  .menu.cSheet>:is(:not(button),.danger){grid-column:1/-1}.menu.cSheet>button{min-height:44px;padding:5px 12px}
 }
 /* Bilim açıkken alt çubukta durum çipi: "⚗ Hızlı" / "⚗ Derin +" — dokununca kip kartı sohbette açılır */
@@ -3230,8 +3184,8 @@ body.gen #genTop{display:flex}
 .gsF{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:8px 2px;border:0;border-radius:4px;background:none;color:var(--pu-mu);font:inherit;font-size:11.5px;cursor:pointer}
 .gsF span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (hover:hover){.gsF:hover{background:var(--pu-s1);color:var(--pu-tx)}}
-#genSide.over{position:fixed;inset:0 auto calc(var(--vvBottom,0px) / var(--uiZoom,1)) 0;z-index:80;display:flex;width:min(340px,88vw / var(--uiZoom,1));height:auto;visibility:hidden;transform:translateX(-102%);transition:transform .24s cubic-bezier(.16,1,.3,1),visibility 0s .24s;box-shadow:0 0 40px rgb(0 0 0/.35)}
-body.gen.genOpen #genSide.over{visibility:visible;transform:none;transition:transform .24s cubic-bezier(.16,1,.3,1)}
+#genSide.over{position:fixed;inset:0 auto calc(var(--vvBottom,0px) / var(--uiZoom,1)) 0;z-index:80;display:flex;width:min(340px,88vw / var(--uiZoom,1));height:auto;visibility:hidden;transform:translateX(-102%);transition:transform .2s cubic-bezier(.16,1,.3,1),visibility 0s .2s;box-shadow:0 0 40px rgb(0 0 0/.35)}
+body.gen.genOpen #genSide.over{visibility:visible;transform:none;transition:transform .2s cubic-bezier(.16,1,.3,1)}
 :root[dir=rtl] #genSide.over{inset:0 0 calc(var(--vvBottom,0px) / var(--uiZoom,1)) auto}:root[dir=rtl] body:not(.genOpen) #genSide.over{transform:translateX(102%)}
 #genSide.over~.gsScrim,.gsScrim:has(~#genSide.over){position:fixed;inset:0;z-index:79;display:block;background:rgb(0 0 0/.46);opacity:0;pointer-events:none;transition:opacity .2s}
 body.gen.genOpen .gsScrim{opacity:1!important;pointer-events:auto!important}

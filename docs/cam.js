@@ -19,4 +19,11 @@ const kur = () => {
   new MutationObserver(pay).observe(p, { childList: true, attributes: true, attributeFilter: ['class', 'data-pane'] });
   addEventListener('resize', pay); document.addEventListener('class-gen', () => requestAnimationFrame(pay)); pay();
 };
+/* Ana sayfa en üstteyken üst çubuk saydamdır (bandın ışığı görünür); 40 piksel kayınca camı belirir. İşaret yalnız eşik geçilince yazılır */
+const ust = () => {
+  const h = $('#home'), t = $('#top'); if (!h || !t) return;
+  const bak = () => { const u = h.scrollTop <= 40; if (u !== t.hasAttribute('data-ust')) t.toggleAttribute('data-ust', u); };
+  h.addEventListener('scroll', bak, { passive: true }); new MutationObserver(bak).observe(h, { attributes: true, attributeFilter: ['hidden'] }); bak();
+};
+ust();
 if (window.defterApp) kur(); else document.addEventListener('defter-ready', kur, { once: true });

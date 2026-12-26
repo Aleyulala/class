@@ -27,15 +27,17 @@ function bubble(who, text, me) {
       el('div', { className: 'ctAct' }, sm, el('span', { className: 'ctSp' }), lk, rp)));
 }
 function renderLog() { const box = $('#ctMsgs'); box.replaceChildren(bubble('Class Bot', 'Merhaba! Bir sorunuz, öneriniz veya iletmek istediğiniz bir konu varsa aşağıdan adınızı yazarak başlayabilirsiniz.', false), ...log.map(([w, t, me]) => bubble(w, t, me))); box.scrollTop = box.scrollHeight; }
-function setStep(s) {
+function setStep(s, odak = true) {
   const inp = $('#ctInput'), area = $('#ctArea'); if (step === 2) vals[2] = area.value; else vals[step] = inp.value;
   step = s; const last = s === 2;
   inp.hidden = last; area.hidden = !last; inp.placeholder = HOLD[s]; area.placeholder = HOLD[s]; inp.setAttribute('aria-label', NAME[s]);
   inp.value = vals[s] || ''; area.value = vals[2] || ''; $('#ctIc').innerHTML = ic(P[s]);
   [...document.querySelectorAll('.ctStep')].forEach((b, i) => b.classList.toggle('on', i === s));
-  $('#ctProg').style.width = (33 + 33 * s) + '%'; (last ? area : inp).focus();
+  $('#ctProg').style.width = (33 + 33 * s) + '%'; if (odak) (last ? area : inp).focus({ preventScroll: true });
 }
-function reset() { step = 0; vals = ['', '', '']; log = []; renderLog(); setStep(0); }
+/* kutular da boşalır: setStep kutuda kalanı o adımın yanıtı sayar, e-posta Adınız alanına geçerdi */
+function bosalt() { $('#ctInput').value = $('#ctArea').value = ''; step = 0; vals = ['', '', '']; setStep(0); }
+function reset() { log = []; renderLog(); bosalt(); }
 function send() {
   vals[step === 2 ? 2 : step] = step === 2 ? $('#ctArea').value : $('#ctInput').value;
   if (!vals[0].trim()) { setStep(0); $('#ctInput').focus(); return; }
@@ -44,7 +46,7 @@ function send() {
   const url = `${ISSUE}?title=${encodeURIComponent('İletişim: ' + vals[0])}&body=${encodeURIComponent(`${vals[2]}\n\n— ${vals[0]} (Class iletişim formu)`)}`;
   log.push(['Class Bot', 'Teşekkürler! Mesajınız hazır: açılan GitHub sayfasında “Submit new issue” düğmesine basarak gönderimi tamamlayın. E-posta adresiniz herkese açık konuya eklenmedi.', false]);
   renderLog(); window.open(url, '_blank', 'noopener');
-  vals = ['', '', '']; setStep(0);
+  bosalt();
 }
 $('#ctInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); vals[step] = $('#ctInput').value; if (step < 1) setStep(step + 1); else setStep(2); } });
 $('#ctArea').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } });
@@ -52,5 +54,6 @@ document.querySelectorAll('.ctStep').forEach((b) => (b.onclick = () => setStep(+
 $('#ctSend').onclick = send; $('#ctReset').onclick = reset;
 /* başlık: İletişim ● Class Bot */
 const fb = dlg.querySelector('.fsBar b'); if (fb) fb.after(el('span', { className: 'ctChip' }, el('i'), 'Class Bot'));
-function open() { if (!dlg.open) dlg.showModal(); renderLog(); setStep(step); }
+/* pencere baştan açılır: dokunmatikte klavye kendiliğinden çıkmaz, bilgisayarda odak sayfayı kaydırmaz */
+function open() { if (!dlg.open) dlg.showModal(); renderLog(); setStep(step, !matchMedia('(pointer:coarse)').matches); $('.ctBody', dlg).scrollTop = 0; }
 window.defterContact = { open };

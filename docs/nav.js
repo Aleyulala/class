@@ -91,7 +91,7 @@ function watchBack() {
 if (window.CloseWatcher && matchMedia('(pointer:coarse)').matches) {
   const at = { attributes: true, attributeFilter: ['class', 'data-hs'] }, mo = new MutationObserver(watchBack);
   mo.observe(document.body, { childList: true, ...at }); mo.observe(document.documentElement, at);
-  for (const t of ['click', 'keyup']) document.addEventListener(t, () => setTimeout(watchBack), true); /* + balonu ve hızlı menü sınıf değiştirmeden açılır */
+  for (const t of ['click', 'keyup', 'change']) document.addEventListener(t, () => setTimeout(watchBack), true); /* + balonu ve hızlı menü sınıf değiştirmeden açılır */
 }
 function goBack() {
   if (closeLayer()) return true;

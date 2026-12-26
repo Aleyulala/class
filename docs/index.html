@@ -5,20 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CLASS</title>
 <meta name="description" content="Kaynaklarını yükle, onlarla sohbet et, özet ve çalışma rehberi çıkar. Her şey tarayıcında çalışır, hiçbir veri dışarı gitmez.">
-<link rel="stylesheet" href="style.css?v=254">
+<link rel="stylesheet" href="style.css?v=255">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1e1e1e">
+<meta name="theme-color" content="#08090c">
 <!-- Sekme simgesi: Saved ile birebir aynı (katman logosu, açık/koyu temaya uyar) -->
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cstyle%3Epath%7Bstroke%3A%231e1e1e%3Bstroke-width%3A2.2%7D%40media%28prefers-color-scheme%3Adark%29%7Bpath%7Bstroke%3A%23ffffff%3Bstroke-width%3A2.2%7D%7D%3C/style%3E%3Cpath%20d%3D%27M12%202L2%207l10%205%2010-5-10-5zM2%2017l10%205%2010-5M2%2012l10%205%2010-5%27/%3E%3C/svg%3E">
 <link rel="shortcut icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cstyle%3Epath%7Bstroke%3A%231e1e1e%3Bstroke-width%3A2.2%7D%40media%28prefers-color-scheme%3Adark%29%7Bpath%7Bstroke%3A%23ffffff%3Bstroke-width%3A2.2%7D%7D%3C/style%3E%3Cpath%20d%3D%27M12%202L2%207l10%205%2010-5-10-5zM2%2017l10%205%2010-5M2%2012l10%205%2010-5%27/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script src="coi-sw.js?v=90"></script>
 <!-- Modül listesi: her dosya sürüm numarasıyla çağrılır, tarayıcı eski dosyayla yenisini karıştırmaz. Elle yazılmaz: node scripts/build/surum.mjs -->
-<script type="importmap">{"imports":{"./agent.js":"./agent.js?v=254","./agents/audit.js":"./agents/audit.js?v=254","./agents/core.js":"./agents/core.js?v=254","./agents/filekind.js":"./agents/filekind.js?v=254","./agents/filemake.js":"./agents/filemake.js?v=254","./agents/harness.js":"./agents/harness.js?v=254","./agents/inpaint.js":"./agents/inpaint.js?v=254","./agents/intent.js":"./agents/intent.js?v=254","./agents/ksys.js":"./agents/ksys.js?v=254","./agents/model3d.js":"./agents/model3d.js?v=254","./agents/photoedit.js":"./agents/photoedit.js?v=254","./agents/plugins.js":"./agents/plugins.js?v=254","./agents/route.js":"./agents/route.js?v=254","./agents/store.js":"./agents/store.js?v=254","./agents/tools.js":"./agents/tools.js?v=254","./agents/trfix.js":"./agents/trfix.js?v=254","./agents/util.js":"./agents/util.js?v=254","./agents/webanswer.js":"./agents/webanswer.js?v=254","./appcmd.js":"./appcmd.js?v=254","./attachcmd.js":"./attachcmd.js?v=254","./browser-ui.js":"./browser-ui.js?v=254","./browser.js":"./browser.js?v=254","./bubble.js":"./bubble.js?v=254","./chatcmd.js":"./chatcmd.js?v=254","./chatlist.js":"./chatlist.js?v=254","./chatsafe.js":"./chatsafe.js?v=254","./citation.js":"./citation.js?v=254","./code.js":"./code.js?v=254","./compact.js":"./compact.js?v=254","./convert.js":"./convert.js?v=254","./devmgr-ui.js":"./devmgr-ui.js?v=254","./devmgr.js":"./devmgr.js?v=254","./devtask.js":"./devtask.js?v=254","./discover.js":"./discover.js?v=254","./dlqueue.js":"./dlqueue.js?v=254","./ekran.js":"./ekran.js?v=254","./errtext.js":"./errtext.js?v=254","./exif.js":"./exif.js?v=254","./extract.js":"./extract.js?v=254","./fitreq.js":"./fitreq.js?v=254","./flash-ui.js":"./flash-ui.js?v=254","./flash.js":"./flash.js?v=254","./genchat.js":"./genchat.js?v=254","./help.js":"./help.js?v=254","./homecmd.js":"./homecmd.js?v=254","./icons.js":"./icons.js?v=254","./jarvis.js":"./jarvis.js?v=254","./links.js":"./links.js?v=254","./localonly.js":"./localonly.js?v=254","./mdlist.js":"./mdlist.js?v=254","./miniagents-ui.js":"./miniagents-ui.js?v=254","./miniagents.js":"./miniagents.js?v=254","./notify.js":"./notify.js?v=254","./onboard.js":"./onboard.js?v=254","./pdfview.js":"./pdfview.js?v=254","./pencere.js":"./pencere.js?v=254","./perf.js":"./perf.js?v=254","./personal-ui.js":"./personal-ui.js?v=254","./personal.js":"./personal.js?v=254","./player.js":"./player.js?v=254","./preview.js":"./preview.js?v=254","./probe.js":"./probe.js?v=254","./providers.js":"./providers.js?v=254","./research-ui.js":"./research-ui.js?v=254","./retouch-ui.js":"./retouch-ui.js?v=254","./rich.js":"./rich.js?v=254","./roles.js":"./roles.js?v=254","./scholar.js":"./scholar.js?v=254","./setchat-ui.js":"./setchat-ui.js?v=254","./setchat.js":"./setchat.js?v=254","./sheet.js":"./sheet.js?v=254","./srcadd-ui.js":"./srcadd-ui.js?v=254","./srcadd.js":"./srcadd.js?v=254","./srcedit.js":"./srcedit.js?v=254","./srcmeta.js":"./srcmeta.js?v=254","./srcsearch.js":"./srcsearch.js?v=254","./steps.js":"./steps.js?v=254","./stop.js":"./stop.js?v=254","./storage.js":"./storage.js?v=254","./sysfile.js":"./sysfile.js?v=254","./sysrules.js":"./sysrules.js?v=254","./thinkstream.js":"./thinkstream.js?v=254","./torrent-ui.js":"./torrent-ui.js?v=254","./torrent.js":"./torrent.js?v=254","./translate-chat.js":"./translate-chat.js?v=254","./usage.js":"./usage.js?v=254","./viewer3d.js":"./viewer3d.js?v=254","./viewers.js":"./viewers.js?v=254","./vitrin.js":"./vitrin.js?v=254","./voice.js":"./voice.js?v=254","./wayback-ui.js":"./wayback-ui.js?v=254","./wayback.js":"./wayback.js?v=254","./webimage.js":"./webimage.js?v=254"}}</script>
-<link rel="stylesheet" href="hizala.css?v=254">
-<link rel="stylesheet" href="godmode.css?v=254">
-<link rel="stylesheet" href="plusui.css?v=254">
-<link rel="stylesheet" href="pano.css?v=254">
+<script type="importmap">{"imports":{"./agent.js":"./agent.js?v=255","./agents/audit.js":"./agents/audit.js?v=255","./agents/core.js":"./agents/core.js?v=255","./agents/filekind.js":"./agents/filekind.js?v=255","./agents/filemake.js":"./agents/filemake.js?v=255","./agents/harness.js":"./agents/harness.js?v=255","./agents/inpaint.js":"./agents/inpaint.js?v=255","./agents/intent.js":"./agents/intent.js?v=255","./agents/ksys.js":"./agents/ksys.js?v=255","./agents/model3d.js":"./agents/model3d.js?v=255","./agents/photoedit.js":"./agents/photoedit.js?v=255","./agents/plugins.js":"./agents/plugins.js?v=255","./agents/route.js":"./agents/route.js?v=255","./agents/store.js":"./agents/store.js?v=255","./agents/tools.js":"./agents/tools.js?v=255","./agents/trfix.js":"./agents/trfix.js?v=255","./agents/util.js":"./agents/util.js?v=255","./agents/webanswer.js":"./agents/webanswer.js?v=255","./appcmd.js":"./appcmd.js?v=255","./attachcmd.js":"./attachcmd.js?v=255","./browser-ui.js":"./browser-ui.js?v=255","./browser.js":"./browser.js?v=255","./bubble.js":"./bubble.js?v=255","./chatcmd.js":"./chatcmd.js?v=255","./chatlist.js":"./chatlist.js?v=255","./chatsafe.js":"./chatsafe.js?v=255","./citation.js":"./citation.js?v=255","./code.js":"./code.js?v=255","./compact.js":"./compact.js?v=255","./convert.js":"./convert.js?v=255","./devmgr-ui.js":"./devmgr-ui.js?v=255","./devmgr.js":"./devmgr.js?v=255","./devtask.js":"./devtask.js?v=255","./discover.js":"./discover.js?v=255","./dlqueue.js":"./dlqueue.js?v=255","./ekran.js":"./ekran.js?v=255","./errtext.js":"./errtext.js?v=255","./exif.js":"./exif.js?v=255","./extract.js":"./extract.js?v=255","./fitreq.js":"./fitreq.js?v=255","./flash-ui.js":"./flash-ui.js?v=255","./flash.js":"./flash.js?v=255","./genchat.js":"./genchat.js?v=255","./help.js":"./help.js?v=255","./homecmd.js":"./homecmd.js?v=255","./icons.js":"./icons.js?v=255","./jarvis.js":"./jarvis.js?v=255","./links.js":"./links.js?v=255","./localonly.js":"./localonly.js?v=255","./mdlist.js":"./mdlist.js?v=255","./miniagents-ui.js":"./miniagents-ui.js?v=255","./miniagents.js":"./miniagents.js?v=255","./notify.js":"./notify.js?v=255","./onboard.js":"./onboard.js?v=255","./pdfview.js":"./pdfview.js?v=255","./pencere.js":"./pencere.js?v=255","./perf.js":"./perf.js?v=255","./personal-ui.js":"./personal-ui.js?v=255","./personal.js":"./personal.js?v=255","./player.js":"./player.js?v=255","./preview.js":"./preview.js?v=255","./probe.js":"./probe.js?v=255","./providers.js":"./providers.js?v=255","./research-ui.js":"./research-ui.js?v=255","./retouch-ui.js":"./retouch-ui.js?v=255","./rich.js":"./rich.js?v=255","./roles.js":"./roles.js?v=255","./scholar.js":"./scholar.js?v=255","./setchat-ui.js":"./setchat-ui.js?v=255","./setchat.js":"./setchat.js?v=255","./sheet.js":"./sheet.js?v=255","./srcadd-ui.js":"./srcadd-ui.js?v=255","./srcadd.js":"./srcadd.js?v=255","./srcedit.js":"./srcedit.js?v=255","./srcmeta.js":"./srcmeta.js?v=255","./srcsearch.js":"./srcsearch.js?v=255","./steps.js":"./steps.js?v=255","./stop.js":"./stop.js?v=255","./storage.js":"./storage.js?v=255","./sysfile.js":"./sysfile.js?v=255","./sysrules.js":"./sysrules.js?v=255","./thinkstream.js":"./thinkstream.js?v=255","./torrent-ui.js":"./torrent-ui.js?v=255","./torrent.js":"./torrent.js?v=255","./translate-chat.js":"./translate-chat.js?v=255","./usage.js":"./usage.js?v=255","./viewer3d.js":"./viewer3d.js?v=255","./viewers.js":"./viewers.js?v=255","./vitrin.js":"./vitrin.js?v=255","./voice.js":"./voice.js?v=255","./wayback-ui.js":"./wayback-ui.js?v=255","./wayback.js":"./wayback.js?v=255","./webimage.js":"./webimage.js?v=255"}}</script>
+<link rel="stylesheet" href="hizala.css?v=255">
+<link rel="stylesheet" href="godmode.css?v=255">
+<link rel="stylesheet" href="plusui.css?v=255">
+<link rel="stylesheet" href="pano.css?v=255">
 </head>
 <body>
 <header class="top" id="top">
@@ -177,7 +177,7 @@
 <!-- Arama paneli (Blogger'daki Ctrl+K paneli gibi) -->
 <dialog id="srchDlg" class="spot" aria-label="Ara">
   <div class="spCard">
-    <div class="spBar"><div class="spInW"><input id="spInput" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="spItems" autocomplete="off" spellcheck="false" placeholder="Arayın, @defter, >komut veya adres…" aria-label="Ara"><button type="button" class="spClr" id="spClr" title="Temizle" aria-label="Temizle"></button></div><button type="button" class="spGo" id="spGo" aria-label="Ara" title="Ara"></button></div>
+    <div class="spBar"><div class="spInW"><input id="spInput" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="spItems" autocomplete="off" spellcheck="false" placeholder="@defter, >komut ya da adres" aria-label="Ara"><button type="button" class="spClr" id="spClr" title="Temizle" aria-label="Temizle"></button></div><button type="button" class="spGo" id="spGo" aria-label="Ara" title="Ara"></button></div>
     <div class="spPills" id="spPills" role="tablist"></div>
     <div class="spBanner"><div class="spChips" id="spChips"></div><kbd id="spKbd">Enter ↵</kbd></div>
     <div class="spRes" id="spRes"><div class="spHead"><span id="spCount"></span><span class="spHint">Gezinmek için ↑ ↓</span></div><div id="spItems" role="listbox" aria-label="Sonuçlar"></div></div>
@@ -259,7 +259,7 @@
 <dialog id="textDlg">
   <form method="dialog" class="dlg">
     <div class="fsBar"><h3 id="textHead">Metin yapıştır</h3><button type="button" title="Kapat (Esc)" aria-label="Kapat"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
-    <label>Başlık <input id="textTitle" autofocus placeholder="Başlık (boş bırakılırsa “Yapıştırılan metin”)" maxlength="500" autocomplete="off"></label>
+    <label>Başlık <input id="textTitle" autofocus placeholder="İsteğe bağlı" maxlength="500" autocomplete="off"></label>
     <label>Metin <textarea id="textBody" rows="10" required aria-required="true" aria-describedby="textErr"></textarea></label>
     <p class="seFormErr" id="textErr" role="alert" hidden></p>
     <div class="row end"><button class="btn" value="cancel">Vazgeç</button><button class="btn primary" type="button" id="textSave">Ekle</button></div>
@@ -278,36 +278,36 @@
     <h3 id="citeTitle"></h3>
     <p class="citeMeta" id="citeMeta" hidden></p>
     <p class="citeRef" id="citeRef" hidden></p>
-    <pre class="cite" id="citeBody"></pre>
+    <pre class="cite" id="citeBody" tabindex="0" autofocus></pre>
     <div class="row end"><button class="btn" type="button" id="citeEdit" hidden>Bilgileri düzenle</button><button class="btn primary" value="close">Kapat</button></div>
   </form>
 </dialog>
 
-<script type="module" src="app.js?v=254"></script>
-<script type="module" src="agents/index.js?v=254"></script>
-<script type="module" src="devtask-ui.js?v=254"></script>
-<script type="module" src="models-ui.js?v=254"></script>
-<script type="module" src="voice-ui.js?v=254"></script>
-<script type="module" src="jarvis-ui.js?v=254"></script>
-<script type="module" src="nav.js?v=254"></script>
-<script type="module" src="shell.js?v=254"></script>
-<script type="module" src="search.js?v=254"></script>
-<script type="module" src="plus.js?v=254"></script>
-<script type="module" src="authors.js?v=254"></script>
-<script type="module" src="translate.js?v=254"></script>
-<script type="module" src="hero.js?v=254"></script>
-<script type="module" src="akis.js?v=254"></script>
-<script type="module" src="cam.js?v=254"></script>
-<script type="module" src="contact.js?v=254"></script>
-<script type="module" src="hub.js?v=254"></script>
-<script type="module" src="dock.js?v=254"></script>
-<script type="module" src="slide.js?v=254"></script>
-<script type="module" src="storage.js?v=254"></script>
-<script type="module" src="settings.js?v=254"></script>
-<script type="module" src="reveal.js?v=254"></script>
-<script type="module" src="discover-ui.js?v=254"></script>
-<script type="module" src="srcadd-ui.js?v=254"></script>
-<script type="module" src="godmode.js?v=254"></script>
-<script type="module" src="m3u-ui.js?v=254"></script>
+<script type="module" src="app.js?v=255"></script>
+<script type="module" src="agents/index.js?v=255"></script>
+<script type="module" src="devtask-ui.js?v=255"></script>
+<script type="module" src="models-ui.js?v=255"></script>
+<script type="module" src="voice-ui.js?v=255"></script>
+<script type="module" src="jarvis-ui.js?v=255"></script>
+<script type="module" src="nav.js?v=255"></script>
+<script type="module" src="shell.js?v=255"></script>
+<script type="module" src="search.js?v=255"></script>
+<script type="module" src="plus.js?v=255"></script>
+<script type="module" src="authors.js?v=255"></script>
+<script type="module" src="translate.js?v=255"></script>
+<script type="module" src="hero.js?v=255"></script>
+<script type="module" src="akis.js?v=255"></script>
+<script type="module" src="cam.js?v=255"></script>
+<script type="module" src="contact.js?v=255"></script>
+<script type="module" src="hub.js?v=255"></script>
+<script type="module" src="dock.js?v=255"></script>
+<script type="module" src="slide.js?v=255"></script>
+<script type="module" src="storage.js?v=255"></script>
+<script type="module" src="settings.js?v=255"></script>
+<script type="module" src="reveal.js?v=255"></script>
+<script type="module" src="discover-ui.js?v=255"></script>
+<script type="module" src="srcadd-ui.js?v=255"></script>
+<script type="module" src="godmode.js?v=255"></script>
+<script type="module" src="m3u-ui.js?v=255"></script>
 </body>
 </html>

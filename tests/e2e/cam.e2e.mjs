@@ -29,7 +29,29 @@ test('Cam: çubukların arkasından sayfa geçer, sonuncu satır görünür', { 
   await t.test('pencere açıkken en çok üç cam; saydamlığı azaltta hiç yok', async () => {
     await page.evaluate(() => window.defterSearch.open()); await page.waitForTimeout(400); const n = await cam(); assert.ok(n >= 2 && n <= 3, 'cam yüzey ' + n);
     const c = await page.context().newCDPSession(page); await c.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] }); await page.waitForTimeout(200); assert.equal(await cam(), 0);
-    const zemin = await page.evaluate(() => getComputedStyle(document.querySelector('.top'), '::before').backgroundColor); assert.match(zemin, /^rgb\(/, 'düz dolgu: ' + zemin);
+    const zemin = await page.evaluate(() => getComputedStyle(document.querySelector('.top'), '::before').backgroundColor); assert.match(zemin, /^rgb\(/, 'düz dolgu: ' + zemin); await c.send('Emulation.setEmulatedMedia', { features: [] });
+  });
+  await t.test('pencere üstüne pencere: alttakinin camı kapanır, yine en çok üç cam', async () => {
+    await page.evaluate(() => { document.querySelector('#srchDlg')?.close(); window.defterApp.openNb(window.defterApp.notebooks().find((n) => n.title === 'Biyoloji').id); }); await page.waitForTimeout(400);
+    await page.evaluate(() => window.defterSlide.openHub('sources', true)); await page.waitForSelector('#hubSheet.on'); await page.waitForTimeout(400);
+    for (const [ad, ac] of [['Kaynak ekle', () => document.querySelector('#srcDlg').showModal()], ['Görünüm', () => window.defterTheme.appearance()], ['Çeviri', () => window.defterTranslate.open()], ['Model', () => window.defterApp.openModel()]]) {
+      await page.evaluate(ac); await page.waitForTimeout(450); const n = await cam(); assert.ok(n >= 1 && n <= 3, `Kaynaklar üstünde ${ad}: cam yüzey ${n}`);
+      await page.evaluate(() => window.defterNav.closeLayer()); await page.waitForTimeout(350);
+    }
+    await page.evaluate(() => { for (let i = 0; i < 4 && window.defterNav.closeLayer(); i++); }); await page.waitForTimeout(300);
+  });
+  await t.test('kısa ekranda (klavye açık, küçük telefon) defterin çubukları yerinde: beş düğme basılır, ad mesajların üstüne binmez', { skip: !phone && 'yalnız telefon' }, async () => {
+    const eski = page.viewportSize(); await page.evaluate(() => window.defterApp.openNb(window.defterApp.notebooks().find((n) => n.title === 'Biyoloji').id));
+    for (const [width, height] of [[360, 560], [412, 480], [320, 568], [360, 599], [360, 601]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(350);
+      const r = await page.evaluate(() => { const k = (s) => document.querySelector(s).getBoundingClientRect(), m = [...document.querySelectorAll('.mobM .mobB')]; return { bas: m.filter((e) => { const q = e.getBoundingClientRect(); return q.bottom <= innerHeight && q.height >= 44 && e.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); }).length, ust: k('#top').height, ad: k('#nbTitle').bottom <= k('#top').bottom, kutu: k('#composer').bottom <= k('.mobM').top, tasma: document.documentElement.scrollWidth - innerWidth }; });
+      assert.deepEqual(r, { bas: 5, ust: 100, ad: true, kutu: true, tasma: 0 }, width + 'x' + height); }
+    await page.setViewportSize(eski); await page.waitForTimeout(350);
+  });
+  await t.test('yan çevrilince soldaki şeritte "Yukarı" çalışır', { skip: !phone && 'yalnız telefon' }, async () => {
+    const eski = page.viewportSize(); await page.evaluate(() => window.defterApp.goHome()); await page.setViewportSize({ width: 796, height: 360 }); await page.waitForTimeout(500);
+    await page.evaluate(() => document.querySelector('#home').scrollTo({ top: 1500, behavior: 'instant' })); await page.waitForTimeout(400); assert.ok(await page.evaluate(() => document.querySelector('#home').scrollTop) > 600, 'sayfa kaydı');
+    const y = await page.evaluate(() => { const e = document.querySelector('.tTb'), r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return { x, y, ust: e.contains(document.elementFromPoint(x, y)), sol: r.right <= 78 }; }); assert.deepEqual([y.ust, y.sol], [true, true], 'şeridin üstünde durur');
+    await page.touchscreen.tap(y.x, y.y); await page.waitForFunction(() => document.querySelector('#home').scrollTop < 5, null, { timeout: 4000 }); await page.setViewportSize(eski); await page.waitForTimeout(350);
   });
   if (phone) await t.test('alt menü camdır: arkasında kaydırılan sayfa vardır', async () => { const r = await page.evaluate(() => { document.querySelector('#srchDlg')?.close(); window.defterApp.goHome(); const m = document.querySelector('.mobM').getBoundingClientRect(); return { h: document.querySelector('#home').getBoundingClientRect().bottom, m: m.top, z: getComputedStyle(document.querySelector('.mobM')).backgroundColor }; }); assert.ok(r.h > r.m + 60); assert.equal(r.z, 'rgba(0, 0, 0, 0)'); });
 });

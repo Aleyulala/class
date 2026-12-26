@@ -104,6 +104,8 @@ export function pullSheet(m, { grip, close, on = () => true, slide = false }) {
     grip.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); size(!full); } });
   }
   if (m.localName === 'dialog') m.addEventListener('close', reset);
+  /* pencerenin kendisi kayıyorsa (kısa ekranda uzun menü) satırlar tutamacın altından geçer: o sırada tutamaç şeridi düz dolgudur */
+  m.addEventListener('scroll', () => m.classList.toggle('kaydi', m.scrollTop > 2), { passive: true });
   mark();
   return { reset };
 }
