@@ -31,3 +31,26 @@ export function pullLinks(s) {
   });
   return { text, links };
 }
+
+/* Görüntüleyicide açılabilen bağlantı (saf): YouTube videosu ya da doğrudan resim / video / ses dosyası. Yalnız https.
+   → { kind: 'youtube' | 'image' | 'video' | 'audio', url, name } ya da null */
+const YT_NO = /^[\w-]{11}$/;
+const DOSYA = [['image', /\.(?:png|jpe?g|webp|gif|avif)$/i], ['video', /\.(?:mp4|webm|m4v|mov|ogv)$/i], ['audio', /\.(?:mp3|m4a|ogg|oga|opus|wav|flac|aac)$/i]];
+export function mediaLink(url) {
+  let u; try { u = new URL(url); } catch { return null; }
+  if (u.protocol !== 'https:' || u.username || u.password) return null;
+  const h = u.hostname.toLowerCase().replace(/^(?:www|m|music)\./, ''), p = u.pathname;
+  if (h === 'youtu.be' || h === 'youtube.com' || h === 'youtube-nocookie.com') {
+    const no = h === 'youtu.be' ? p.slice(1).split('/')[0] : p === '/watch' ? u.searchParams.get('v') : /^\/(?:shorts|embed|live|v)\/([^/]+)/.exec(p)?.[1];
+    return YT_NO.test(no || '') ? { kind: 'youtube', url: u.href, name: 'YouTube videosu', yt: no, dik: /^\/shorts\//.test(p), basla: parseInt(u.searchParams.get('t') || u.searchParams.get('start'), 10) || 0 } : null;
+  }
+  const kind = DOSYA.find(([, rx]) => rx.test(p))?.[0]; if (!kind) return null;
+  let name = p.split('/').pop(); try { name = decodeURIComponent(name); } catch { /* bozuk % dizisi olduğu gibi yazılır */ }
+  return { kind, url: u.href, name: name.slice(0, 120) };
+}
+/** Metindeki açılabilen bağlantılar (kod içindekiler ve yinelenenler sayılmaz) */
+export function mediaLinks(text, max = 12) {
+  const out = []; if (!/https:\/\//i.test(text || '')) return out;
+  for (const x of pullLinks(String(text).replace(/```[\s\S]*?(?:```|$)/g, ' ')).links) { const m = mediaLink(x.url); if (m && !out.some((y) => y.url === m.url) && out.push(x.label ? { ...m, name: x.label.slice(0, 120) } : m) >= max) break; }
+  return out;
+}

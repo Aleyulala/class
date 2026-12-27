@@ -238,10 +238,10 @@ test('Tarayıcı ajanı: sohbetten sayfa aç, öğeler, yaz/seç/işaretle/tıkl
     await page.waitForFunction(() => [...document.querySelectorAll('#msgs .msg:not(.me)')].at(-1)?.querySelector('img')?.naturalWidth > 100);
     assert.equal(runs.at(-1).action, 'screenshot'); assert.equal(runs.at(-1).annotate, true);
     await last.locator('img').first().click();
-    await page.waitForSelector('#vtr img', { timeout: 15000 });
-    assert.ok(await page.locator('#vtr img').first().evaluate((i) => i.naturalWidth > 100), 'vitrinde resim');
+    await page.waitForSelector('.iz:not([hidden]) .iz-simdi img', { timeout: 15000 });
+    assert.ok(await page.locator('.iz:not([hidden]) .iz-simdi img').first().evaluate((i) => i.naturalWidth > 100), 'vitrinde resim');
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !document.querySelector('#vtr:not([hidden]) img'), null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => !document.querySelector('.iz:not([hidden])'), null, { timeout: 5000 }).catch(() => {});
   });
 
   await t.test('bağlantı çipi yeni sayfaya gider; eski kart kilitlenir; geri git', async () => {

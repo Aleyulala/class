@@ -10,7 +10,7 @@ const S = { cur: null, pointer: false, held: {}, padOn: false, prevPressed: {}, 
 const visible = (e) => { const r = e.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return false; const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) return false; return !e.closest('[hidden],[inert]'); };
 /* En üstteki açık katman: oklar, kol ve Tab yalnız onun içinde gezer (eskiden karartmanın arkasındaki düğmeye geçip onu çalıştırabiliyordu) */
 const first = (l) => l.map((s) => $(s)).find(Boolean);
-const scope = () => first(['#vtr:not([hidden])', '#cpFs:not([hidden])', '.menu', '.aprPop', '.tcPop', '.popX']) || [...document.querySelectorAll('dialog[open]')].pop()
+const scope = () => first(['.iz:not([hidden],.iz-kayan) .iz-ic', '#cpFs:not([hidden])', '.menu', '.aprPop', '.tcPop', '.popX']) || [...document.querySelectorAll('dialog[open]')].pop()
   || first(['.sheetWrap .sheet', 'body.genOpen #genSide.over', '.drWrap.in .drawer', '#hubSheet.on', '#offQEdit:checked~.qeL']) || document.body;
 function list() { const sc = scope(); return [...sc.querySelectorAll(FOCUSABLE)].filter((e) => visible(e) && !(e.tagName === 'INPUT' && e.type === 'checkbox' && getComputedStyle(e).opacity === '0')); }
 const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -68,7 +68,7 @@ function click(sel) { const e = $(sel); if (e && !e.hidden && !e.disabled) { e.c
 const POPS = '.menu, #plusPop:not([hidden]), .aprPop, .tcPop, .popX, .rxBub, .chatBub, .qeI:checked';
 /** En üstteki açık katmanı kapatır (vitrin, oynatıcı, menü, pencere, sohbet listesi, alttan sayfa). Dönen: kapattıysa true. */
 function closeLayer() {
-  if (window.classVitrin?.back()) return true; /* ana sayfa fotoğraf vitrini (tam ekran) kapanır */
+  if (window.classVitrin?.back()) return true; /* tam ekran görüntüleyici kapanır */
   if (window.classPlayer?.back()) return true; /* tam ekran oynatıcı: ses/video kayan pencereye küçülür */
   if ($(POPS)) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; } /* her biri kendi Esc'ini dinler */
   const dlg = [...document.querySelectorAll('dialog[open]')].pop(); if (dlg) { dlg.close(); return true; }
@@ -81,7 +81,7 @@ function closeLayer() {
 window.defterNav = { closeLayer };
 /* Telefonun Geri tuşu, geçmiş boşken (uygulama yeni açılmış, ana sayfada): popstate hiç gelmez, Geri uygulamadan çıkarırdı.
    Chrome'un "kapat isteği" (CloseWatcher) açık katman varken Geri'yi bize verir. Yalnız dokunmatikte; bilgisayarda Esc yolu aynı kalır. */
-const LAYER = POPS + ', .sheetWrap, .drWrap, body.genOpen #genSide.over, #hubSheet.on, #vtr:not([hidden]), #cpFs:not([hidden])';
+const LAYER = POPS + ', .sheetWrap, .drWrap, body.genOpen #genSide.over, #hubSheet.on, .iz:not([hidden],.iz-kayan) .iz-ic, #cpFs:not([hidden])';
 let closing = null;
 function watchBack() {
   const on = !!$(LAYER);
@@ -167,6 +167,14 @@ function poll(gp) {
   const once = (id, i, fn) => { if (b(i)) { live.push(id); if (!S.prevPressed[id]) fn(); S.prevPressed[id] = true; } else S.prevPressed[id] = false; };
   const rep = (id, i, fn) => { if (b(i)) { live.push(id); fire(id, fn); } };
   const lx = gp.axes[0] || 0, ly = gp.axes[1] || 0, rx = gp.axes[2] || 0, ry = gp.axes[3] || 0;
+  /* tam ekran görüntüleyici tuşlarını kendisi yönetir: kolun basışları onun tuşlarına çevrilir, LB / RB önceki / sonraki dosyaya geçer */
+  if (window.plusIzle?.acik() && !window.plusIzle.kayan()) {
+    const h = document.activeElement || document.body, t = (key) => () => h.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })), git = (d) => () => window.plusIzle.git(window.classVitrin.state().index + d);
+    once('A', 0, () => (h.matches('button,a') ? h.click() : t('Enter')())); once('B', 1, t('Escape')); once('LB', 4, git(-1)); once('RB', 5, git(1));
+    [['Up', 12], ['Down', 13], ['Left', 14], ['Right', 15]].forEach(([ad, i]) => rep(ad, i, t('Arrow' + ad)));
+    for (const k in S.held) if (!live.includes(k)) delete S.held[k];
+    return;
+  }
   once('A', 0, () => { S.pointer = false; activate(); });
   once('B', 1, () => { if (!goBack()) announce('Geri gidilecek yer yok'); });
   once('X', 2, () => actions.create()); once('Y', 3, () => actions.search());

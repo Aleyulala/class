@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseJson, normalize, outline, demo, TYPES } from '../docs/rich.js';
-import { outputOpen, classify } from '../docs/agents/route.js';
+import { outputOpen, mediaOpen, classify } from '../docs/agents/route.js';
 
 const O = ['Ribozom', 'Mitokondri', 'Çekirdek', 'Golgi'];
 const Q = (n) => ({ title: 'Hücre', questions: Array.from({ length: n }, (_, i) => ({ q: `Soru ${i + 1}?`, options: O, answer: 1, explanation: `Açıklama ${i + 1} [a] {b} "c"` })) });
@@ -63,4 +63,10 @@ test('yeni istek, soru ve başka işler açma sayılmaz', () => {
   for (const s of ['quiz hazırla', 'quiz göster', 'bana quiz göster', 'quizi hazırla', 'quizi yeniden hazırla', 'quizi açıkla', 'quizi açıklar mısın', 'quizin cevaplarını göster', 'quizi göster ve açıkla', 'quizi nasıl açarım', 'zihin haritası çıkar', 'zihin haritası göster', 'sesli özet hazırla', 'sesi aç', 'haritayı aç', 'kartı aç', 'kaynakları göster', 'notlarımı göster', 'müziği çal', 'podcast nedir', 'test sonucunu göster', 'quizi sil', 'özeti göster', '', 'aç'])
     assert.equal(outputOpen(s), null, s);
   assert.equal(classify('quiz hazırla'), 'tool:quiz'); assert.equal(classify('zihin haritası çıkar'), 'tool:map'); assert.equal(classify('quizi göster', { files: [{ name: 'a.pdf' }] }) === 'open:quiz', false);
+});
+test('“son videoyu aç”, “görüntüleyiciyi aç”: sohbetteki dosya görüntüleyicide açılır; üretme, düzenleme ve soru cümleleri değil', () => {
+  const T = { video: ['son videoyu aç', 'videoyu oynat', 'videoyu tam ekran aç'], image: ['son resmi göster', 'fotoğrafı tam ekranda göster', 'gönderdiğim fotoğrafı aç', 'son görseli açar mısın?', 'gorseli goster', 'görüntüleyicide son resmi aç'], audio: ['ses kaydını dinle', 'müziği çal'], '3d': ['3D modeli göster'], '': ['görüntüleyiciyi aç', 'medyayı aç'] };
+  for (const [k, xs] of Object.entries(T)) for (const s of xs) assert.equal(mediaOpen(s)?.kind, k, s);
+  assert.equal(mediaOpen('son videoyu aç').sure, true); assert.equal(mediaOpen('videoyu aç').sure, false);
+  for (const s of ['video aç', 'resim göster', 'resim çiz', 'video stüdyosunu aç', 'videoyu yazıya dök', 'fotoğrafı büyüt', 'fotoğrafı siyah beyaz göster', 'resmi açıkla', 'sesi aç', 'sesi kapat', 'son dosyayı aç', 'sesli özeti dinle', 'videoyu nasıl açarım', 'resmi göster ve anlat']) assert.equal(mediaOpen(s), null, s);
 });

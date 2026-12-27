@@ -6,7 +6,7 @@ import { readDoc, readText, pdfWhy, pdfScanned, toWav16k, DOC_RX, MEDIA_RX } fro
 import { TYPES, parseJson, normalize, demo } from './rich.js';
 import { renderOutput } from './viewers.js';
 import { card as mediaCard } from './player.js';
-import { open as openVitrin, close as closeVitrin, mark as markVitrin } from './vitrin.js';
+import { open as openVitrin, close as closeVitrin, mark as markVitrin, kindOf as mediaKind } from './vitrin.js';
 import { sheetize, pullSheet } from './sheet.js';
 import { outsideClose } from './pencere.js';
 import { createAgent, settle, streamFault, streamEnd, dropped, outLimit, onServer, isContinue, resumeParts, resumeNote } from './agent.js';
@@ -28,7 +28,7 @@ import { syncNote } from './srcadd.js';
 import { ksysPasted, ksysTarget, ksysMessages, ksysAudit } from './agents/ksys.js';
 import { explainError, errorMarkdown, errorKind, hide } from './errtext.js';
 import { outline, enough } from './rich.js';
-import { outputOpen } from './agents/route.js';
+import { outputOpen, mediaOpen } from './agents/route.js';
 import { identifyFile, describeFile } from './agents/filekind.js';
 import { srcClass, srcUrl, srcLink, srcMeta, srcMatch } from './srcmeta.js';
 import { notify, notifyStatus, refreshNotes, noteText } from './notify.js';
@@ -59,7 +59,7 @@ import { genEmpty } from './genchat.js';
 import { APP_ACTS, APP_MODEL_OK, APP_MOVES, almostApp, pickByName, hasExt, flatName, countHits, snippetOf, pickColor } from './appcmd.js';
 import { rulesFor } from './sysrules.js';
 import { homePlace } from './homecmd.js';
-import { pullLinks, LINK_MARK } from './links.js';
+import { pullLinks, LINK_MARK, mediaLink, mediaLinks } from './links.js';
 import { createLists, isItem, indentOf } from './mdlist.js';
 import { helpNode, helpText, HELP_SAY } from './help.js';
 import { phone } from './ekran.js';
@@ -1173,6 +1173,7 @@ Object.assign(IC, {
   timerOff: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4M9 2h6M4 4l16 16"/>'),
   help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.9.7c0 1.8-2.4 2.3-2.4 3.8M12 17.5h.01"/>'),
   up: svg('<path d="M12 19V5M5 12l7-7 7 7"/>'), down: svg('<path d="M12 5v14M19 12l-7 7-7-7"/>'),
+  play: svg('<path d="M8 5.5v13l10.5-6.5z"/>'), pic: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.6"/><path d="m21 16-5-5-8.5 9"/>'),
   undo: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'),
 });
 async function railCmd(text) {
@@ -1190,13 +1191,14 @@ const paintUndo = () => {}; /* eski çağrılar için: Geri al artık menü aç�
 /** Üstteki ⋮ menüsü: sık kullanılanlar. Ötekiler "Diğer…" altında; hepsi yazıyla da yapılır (help.js). */
 function chatMenuItems() {
   const J = window.defterJarvis; const tm = J?.timers?.() || 0; const u = undoInfo();
-  const n = chat.filter((m) => !m.card).length;
+  const n = chat.filter((m) => !m.card).length, med = chatItems();
   return [
     { label: 'Sohbet', sub: `${n} mesaj`, icon: 'chat', check: pane === 'chat', run: () => setPane('chat') },
     { label: 'Son Aktiviteler', sub: 'Tüm mesajlar, en yeniden eskiye', icon: 'act', check: pane === 'act', run: () => setPane('act') },
     { label: 'Tartışma Konuları', sub: 'Konular ve önceki sohbetler', icon: 'topics', check: pane === 'top', run: () => setPane('top') },
     '-',
     { icon: 'plus', label: 'Yeni sohbet', sub: 'Açık sohbet Tartışma Konuları’na taşınır', run: () => paneNewChat() },
+    ...(med.length ? [{ icon: 'pic', label: 'Resim, video ve dosyalar', sub: `Bu sohbette ${med.length} dosya · tam ekranda gez`, run: () => openVitrin(med, med.length - 1) }] : []),
     { label: 'Geri al', sub: u || 'Geri alınacak iş yok', icon: 'undo', disabled: !u, run: () => railCmd('geri al') },
     ...(tm ? [{ label: 'Zamanlayıcıları iptal et', sub: `${tm} zamanlayıcı kurulu`, icon: 'timerOff', run: () => railCmd('zamanlayıcıyı iptal et') }] : []),
     { label: 'Neler yapabilirim?', sub: 'Örnek komutlar', icon: 'help', run: () => railCmd('neler yapabilirsin') },
@@ -1225,8 +1227,9 @@ function moreMenuItems() {
 }
 /** Genel sohbetin ⋮ menüsü: üst çubukta düğmesi kalmayan her şey. Sohbetin kendi işleri (adı, silme, indirme) adına dokununca açılan menüdedir (genchat.js). */
 function genMenuItems() {
-  const tm = window.defterJarvis?.timers?.() || 0, u = undoInfo(), dark = themeShown() !== 'light';
+  const tm = window.defterJarvis?.timers?.() || 0, u = undoInfo(), dark = themeShown() !== 'light', med = chatItems();
   return [
+    ...(med.length ? [{ icon: 'pic', label: 'Resim, video ve dosyalar', sub: `Bu sohbette ${med.length} dosya · tam ekranda gez`, run: () => openVitrin(med, med.length - 1) }] : []),
     { icon: 'undo', label: 'Geri al', sub: u || 'Geri alınacak iş yok', disabled: !u, run: () => railCmd('geri al') },
     ...(tm ? [{ label: 'Zamanlayıcıları iptal et', sub: `${tm} zamanlayıcı kurulu`, icon: 'timerOff', run: () => railCmd('zamanlayıcıyı iptal et') }] : []),
     { icon: 'help', label: 'Neler yapabilirsin?', sub: 'Örnek cümleler', run: () => railCmd('neler yapabilirsin') },
@@ -1417,7 +1420,34 @@ function msgItems(m) {
   }
   if (m.kind === 'files') for (const f of m.files || []) if (f.blob || f.url) out.push({ key: vKey(m, 'file:' + f.name), blob: f.blob instanceof Blob ? f.blob : undefined, url: f.blob ? undefined : f.url, name: f.name, title: f.name });
   for (const a of m.atts || []) if (a.bid && !isSwfName(a.name)) out.push(attItem(a, vKey(m, 'att:' + a.bid)));
+  for (const x of msgLinks(m)) out.push({ key: vKey(m, 'link:' + x.url), url: x.url, link: x.url, kind: x.kind, name: x.yt ? '' : x.name, title: x.name, yt: x.yt, dik: x.dik, basla: x.basla });
   return out;
+}
+/* mesajda yazılı YouTube / resim / video / ses bağlantıları. Önizleme resmi kendiliğinden İNDİRİLMEZ: dokunulmadan hiçbir siteye istek gitmez. */
+const msgLinks = (m) => (m.live || m.err || (m.kind && m.kind !== 'text') ? [] : mediaLinks(m.text));
+const LINK_SUB = { youtube: 'Burada oynat', video: 'Videoyu burada oynat', audio: 'Sesi burada çal', image: 'Resmi burada aç' };
+function linkCards(m) {
+  const l = msgLinks(m); if (!l.length) return null;
+  return el('div', { className: 'atts lnkAtts' }, ...l.slice(0, 4).map((x) => { const r = attCard({ name: x.name, sub: `${LINK_SUB[x.kind]} · ${new URL(x.url).hostname.replace(/^www\./, '')}` }, null, () => showInVitrin(m, 'link:' + x.url)), th = r.querySelector('.attThumb'), b = r.querySelector('.attCard'); th.innerHTML = x.kind === 'image' ? IC.pic : IC.play; b.title = `${x.name}: ${LINK_SUB[x.kind].toLocaleLowerCase('tr')}`; b.dataset.vtrKey = vKey(m, 'link:' + x.url); return r; }));
+}
+/* cevaptaki açılabilen bağlantıya dokunmak da görüntüleyiciyi açar (Ctrl / orta tuş yine yeni sekme) */
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('#msgs a.mdA'); if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const x = mediaLink(a.href), m = x && byId(a.closest('.msg[data-mid]')?.dataset.mid); if (!m || !msgLinks(m).some((y) => y.url === x.url)) return;
+  e.preventDefault(); showInVitrin(m, 'link:' + x.url);
+});
+/** “son videoyu aç”, “görüntüleyiciyi aç”; yalnız bir YouTube / resim / video bağlantısı da yazılınca doğrudan açılır. true: iş yapıldı. */
+const LINK_VERB = /^(?:\s*(?:'?[a-zçğıöşü]{1,4}\s+)?(?:burada\s+)?(?:aç|göster|oynat|izle|izlet|çal|dinle)(?:[ae]?r\s*m[ıi]s[ıi]n)?\s*[.!?]*)?$/i;
+function mediaCmd(t) {
+  const u = /https:\/\/\S+/i.exec(t), l = u ? mediaLinks(t) : [];
+  if (nb && l.length === 1 && !t.slice(0, u.index).trim() && LINK_VERB.test(t.slice(u.index).replace(/^\S+/, ''))) {
+    clearQ(); userSaid(t); renderChat(); persistChat(); showInVitrin(chat[chat.length - 1], 'link:' + l[0].url); return true;
+  }
+  const w = u ? null : mediaOpen(t); if (!w) return false;
+  const list = chatItems(); let i = list.length - 1; const uyar = (x) => { const k = mediaKind(x); return !w.kind || k === w.kind || (w.kind === 'video' && k === 'youtube'); };
+  while (i >= 0 && !uyar(list[i])) i--;
+  if (i < 0) { if (!w.sure || !nb) return false; clearQ(); userSaid(t); classSay('Bu sohbette açılacak bir dosya yok. + ile resim, video ya da belge ekle ya da bir YouTube bağlantısı yapıştır; burada açarım.', 'Görüntüleyici'); return true; }
+  clearQ(); openVitrin(list, i); return true;
 }
 function chatItems() {
   const seen = new Set(), out = [];
@@ -1765,8 +1795,8 @@ function msgNode(m, i) {
   else if (m.kind === 'help' || m.kind === 'cmds') bd.append(helpCard()); /* 'cmds': 2.1.31 ve öncesinin komut şeridi */
   else if (m.kind === 'picks') bd.append(picksNode(m));
   else if (mm.img || mm.audio || mm.video) {}
-  else if (me) { if (m.reply && !(m.th && m.reply.id === m.th)) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a, m))))); }
-  else bd.innerHTML = md(m.text);
+  else if (me) { if (m.reply && !(m.th && m.reply.id === m.th)) bd.append(quoteRef(m.reply)); if (m.text) bd.append(el('span', { className: 'mTx', textContent: m.text })); if (m.atts?.length) bd.append(el('div', { className: 'atts' }, ...m.atts.map((a) => attCard(a, null, () => openAtt(a, m))))); { const lc = linkCards(m); if (lc) bd.append(lc); } }
+  else { bd.innerHTML = md(m.text); const lc = linkCards(m); if (lc) bd.append(lc); }
   if (m.err && m.errDetail) bd.append(errDetailNode(m.errDetail));
   if (retryable(m)) bd.append(el('button', { type: 'button', className: 'btn sm errRetry', textContent: 'Yeniden dene', onclick: (e) => { e.stopPropagation(); retryErr(m); } }));
   if (m.why && !m.err) bd.append(el('div', { className: 'mWhy', innerHTML: md(m.why) }));
@@ -3377,6 +3407,7 @@ async function onSend() {
   if (t && godmodeIntent(t) && naturalCmd(t)) return; /* "godmode: …" diğer komut ayrıştırıcılarından önce */
   if (t && !pending.length && retryIntent(t)) { const m = lastErr(); if (m) { clearQ(); retryErr(m); return; } } /* "yeniden dene": son cevap hata verdiyse aynı soru yeniden gönderilir */
   if (t && !pending.length && noteLastIntent(t)) { clearQ(); await noteLastCmd(t); return; } /* "son cevabı notlara kaydet"; yalın kipte "bunu not al" da */
+  if (t && !pending.length && mediaCmd(t)) return; /* “son videoyu aç” ya da yalnız bir video / resim bağlantısı */
   if (t && !pending.length) { const j = await jarvisCmd(t); if (j?.rest) t = j.rest; else if (j !== null) return; } /* komutlar yapıldı; kalan istek aşağıda sohbete gider */
   { const ci = t && !pending.length ? chatCompactIntent(t) : null; if (ci) { clearQ(); await compactCmd(ci, t); return; } } /* zincirin kalanı: "koyu temaya geç ve sohbeti sıkıştır" */
   if (t && !pending.length && (await settingsNow(t)) !== null) return; /* zincirin kalanı: "koyu temaya geç ve animasyonları kapat" */

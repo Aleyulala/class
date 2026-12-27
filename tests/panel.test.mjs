@@ -153,6 +153,17 @@ test('onizle-1.js (kapakta video önizlemesi): metin basmaz, bir şey saklamaz, 
   const w = { addEventListener() {}, matchMedia: () => ({ matches: false }), dispatchEvent() {}, navigator: {} }; new Function('window', 'document', 'matchMedia', 'dispatchEvent', 'Event', 'navigator', kod)(w, { documentElement: {} }, w.matchMedia, w.dispatchEvent, class {}, {}); const n = w.plusOnizle.numara;
   assert.deepEqual(['https://youtu.be/AAAAAAAAAAA?si=1', 'https://www.youtube.com/watch?v=AAAAAAAAAAA', 'https://m.youtube.com/watch?t=1&amp;v=AAAAAAAAAAA"', 'https://www.youtube-nocookie.com/embed/AAAAAAAAAAA', 'https://youtube.com/shorts/AAAAAAAAAAA', 'https://www.youtube.com/@AAAAAAAAAAA', 'https://youtu.be/AAAAAAAAAAAA', '', null].map(n), ['AAAAAAAAAAA', 'AAAAAAAAAAA', 'AAAAAAAAAAA', 'AAAAAAAAAAA', 'AAAAAAAAAAA', '', '', '', '']);
 });
+test('izle-1.js / izle-1.css (üç sitenin ortak görüntüleyicisi): metin basmaz; yalnız okur İndir’e basınca dosyayı ister; çerçeve yalnız izinli sunuculardan; ileti yalnız YouTube’dan ve kendi çerçevesinden', () => {
+  const ham = oku('izle-1.js'), kod = ham.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const x of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'srcdoc', 'createContextualFragment', 'setHTMLUnsafe', 'XMLHttpRequest', 'sendBeacon', 'WebSocket', 'sessionStorage', '.cookie', 'importScripts']) assert.ok(!kod.includes(x), x);
+  assert.deepEqual([...kod.matchAll(/fetch\([^)]*\)/g)].map((m) => m[0]), ["fetch(u,{credentials:'omit'})"], 'tek istek: İndir; kimlik gönderilmez');
+  assert.deepEqual([...new Set(kod.match(/https?:\/\/[^\s'"`)\\]+/g))].sort(), ['http://www.w3.org/2000/svg', 'https://www.youtube.com']);
+  const S = /new Set\(\[('www\.youtube\.com'[^\]]*)\]\)/.exec(kod)[1].replace(/'/g, '').split(/,\s*/).sort(); assert.deepEqual(S, ['drive.google.com', 'player.vimeo.com', 'www.blogger.com', 'www.facebook.com', 'www.instagram.com', 'www.tiktok.com', 'www.youtube-nocookie.com', 'www.youtube.com']);
+  assert.ok([...kod.matchAll(/localStorage\.\w+\(([^,)]*)/g)].every((m) => m[1].startsWith("'plus-izle-'+")), 'anahtarlar kendi adıyla başlar'); assert.match(kod, /origin\s*!==\s*YT|\.origin!==YT/); assert.match(kod, /\.source\s*!==/);
+  assert.ok(kod.includes('credentialless'), 'yalıtılmış sayfada (Class) çerçeve kimliksiz açılır'); assert.ok(ham.length < 90000, `boyut ${ham.length}`);
+  const css = oku('izle-1.css'); assert.match(css.replace(/\/\*[\s\S]*?\*\//g, ''), /--iz-k:\s*12px/); assert.ok(!/@import|url\(\s*['"]?(?!data:)/.test(css), 'dışarıdan dosya yok'); assert.ok(css.length < 26000, `boyut ${css.length}`);
+  assert.ok(oku('blog-4.js').includes("'izle-1.js'"), 'bloglar görüntüleyiciyi yanından yükler');
+});
 test('panel dosyaları birbirini tutar', () => {
   const satir = '<script src="https://aleyulala.github.io/class/docs/panel/panel-1.js" async="async"></script>'; assert.ok(oku('panel-1.js').includes(satir)); const i = oku('index.html'); assert.ok(i.includes("YER = 'https://aleyulala.github.io/class/docs/panel/panel-1.js'") && i.includes('src="panel-1.js" data-depo="deneme"'));
   assert.ok(!/@import|url\(/.test(oku('plusui-1.css'))); const d = JSON.parse(oku('depo.json')); assert.deepEqual(Object.keys(d), ['depo']); assert.match(d.depo, /^$|^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/);

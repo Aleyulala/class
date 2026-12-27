@@ -1,7 +1,7 @@
 /* Ana sayfa slaytı: Saved'deki on resim. Slaytlar yan yanadır, parmağı birebir izler; sıradaki kenardan görünür.
    6 saniyede bir kendiliğinden geçer; dokununca, odaklanınca ya da üzerine gelince durur. Çizgi/nokta dizisi yoktur, yalnız "1 / 10" yazar.
    ← → tuşları ve bilgisayarda ok düğmeleriyle gezilir; resmin altındaki düğmeyle ya da F ile tam ekran açılır.
-   Tam ekran on resmin hepsini gezen medya vitrinidir (vitrin.js: yakınlaştır, döndür, indir, kopyala, kayan pencere…).
+   Tam ekran on resmin hepsini gezen medya vitrinidir (vitrin.js: yakınlaştır, döndür, indir, kopyala, küçük pencere…).
    Bloglardaki resim şeridinin aynısı: eni boyunun 2,5 katı, resim kutuyu doldurur; adı ve alt yazısı altta resmin üstünde. Slaydın her yeri Blogger etiket sayfasını açar. */
 import { open as openVitrin } from './vitrin.js';
 
@@ -50,7 +50,7 @@ function build() {
   o.addEventListener('scroll', () => { const n = yer(); if (n !== cur || no() !== yazan) { cur = n; yaz(); } }, { passive: true });
   /* ekran dönünce ya da ana sayfa yeniden görününce aynı slaytta kalır */
   new ResizeObserver(() => { clearTimeout(oturma); if (o.clientWidth && Math.abs(o.scrollLeft - cur * adim()) > 2) { const c = cur; oturma = setTimeout(() => git(c, 'instant')); } }).observe(o);
-  const viewer = (n = cur) => openVitrin(SLIDES.map(([title, , img], i) => ({ title, label: 'Fotoğraf', url: slides[i].querySelector('img').dataset.fb === '1' ? FALLBACK : img })), n);
+  const viewer = (n = cur) => openVitrin(SLIDES.map(([title, , img], i) => ({ title, label: 'Fotoğraf', url: slides[i].querySelector('img').dataset.fb === '1' ? FALLBACK : img })), n, { kaynak: (i) => (i === cur ? slides[i].querySelector('img') : null), degisince: (i) => { dur = true; git(i, 'instant'); } });
   prev.onclick = () => kul(cur - 1); next.onclick = () => kul(ileri()); zoom.onclick = () => viewer(no());
   for (const t of ['touchstart', 'pointerdown', 'wheel']) w.addEventListener(t, () => { dur = true; }, { passive: true });
   w.addEventListener('focusin', () => { son = Date.now(); });
@@ -63,7 +63,7 @@ function build() {
   });
   /* görünürken kendiliğinden döner; ilk dokunuştan sonra bir daha dönmez */
   let gor = false; new IntersectionObserver((e) => { gor = e[0].isIntersecting; }, { threshold: .6 }).observe(w);
-  const t = setInterval(() => { if (dur || az.matches || !w.isConnected) return clearInterval(t); if (gor && !document.hidden && !w.matches(':hover,:focus-within') && Date.now() - son > 6000 && !document.querySelector('dialog[open]') && !/cpOpen|vtrOpen/.test(document.documentElement.className)) { const n = ileri() % slides.length; git(n, n ? undefined : 'instant'); } }, 6000);
+  const t = setInterval(() => { if (dur || az.matches || !w.isConnected) return clearInterval(t); if (gor && !document.hidden && !w.matches(':hover,:focus-within') && Date.now() - son > 6000 && !document.querySelector('dialog[open]') && !/cpOpen|iz-acik/.test(document.documentElement.className)) { const n = ileri() % slides.length; git(n, n ? undefined : 'instant'); } }, 6000);
 
   yuva.replaceWith(w);
   yaz();

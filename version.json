@@ -1,9 +1,9 @@
 {
- "version": "2.1.46",
- "buildNumber": 256,
+ "version": "2.1.47",
+ "buildNumber": 257,
  "channel": "stable",
  "releasedAt": "2026-12-27",
  "repo": "Aleyulala/class",
  "branch": "main",
- "notes": "Ana sayfa bloglardaki televizyon düzeninde: kanallar, sahne, kapaklı raflar, defterler rafı. Sakin Material görünümü, bütün kutularda aynı köşe, bilgisayarda bloglardaki kapalı menü."
+ "notes": "Yeni tam ekran görüntüleyici: resim, video, ses, PDF, 3D ve öbür dosyalar sohbette ve ana sayfada aynı ekranda açılır; yakınlaştır, döndür, indir, küçük pencere. Sohbete yazılan YouTube, resim ve video bağlantıları kartıyla görünür ve burada açılır; “son videoyu aç” yazmak da yeter."
 }

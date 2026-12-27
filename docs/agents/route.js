@@ -107,6 +107,18 @@ export function outputOpen(text) {
   const t = foldTr(text).replace(/[’‘`]/g, "'").replace(/[.!?…]+\s*$/, '').replace(/\s+/g, ' ').trim(); if (!t || t.length > 80) return null;
   return OUT_RX.find(([, a, b]) => a.test(t) || b.test(t))?.[0] || null;
 }
+/* “son videoyu aç”, “fotoğrafı tam ekran göster”, “görüntüleyiciyi aç”: sohbetteki resim / video / ses / model görüntüleyicide açılır */
+const MED_NAMES = [['image', 'resm(?:i|imi)|resimleri(?:mi)?|foto(?:yu|graf(?:i|imi|lari|larimi))|gorsel(?:i|imi|leri)|ekran goruntusunu'], ['video', 'video(?:yu|mu|lari)|klibi'], ['audio', 'ses (?:kaydi|dosyasi)ni|sarkiyi|muzigi'], ['3d', '(?:3d|3 boyutlu) modeli'], ['', 'medya(?:yi|lari)']];
+const MED_ON = '^(?:(?:lutfen|hadi|bana|simdi) )*', MED_WHO = '(?:goruntuleyicide )?(?:(?:sohbetteki|sohbette|konusmadaki) )?(?:(?:en )?son(?:uncu)? |bu |su )?(?:(?:gonderdigi(?:m|n)|ekledigi(?:m|n)|attigi(?:m|n)|yukledigi(?:m|n)|yaptigin|cizdigin|urettigin) )?', MED_HOW = '(?: (?:tekrar|yeniden|bir daha|simdi|buyuk|tam ekran(?:da)?|goruntuleyici(?:de|yle)))*';
+const MED_RX = MED_NAMES.map(([k, n]) => [k, new RegExp(`${MED_ON}(${MED_WHO})(?:${n})(${MED_HOW}) (?:ac|goster|oynat|izle|izlet|cal|dinle|dinlet)${OUT_ASK}(?: lutfen)?$`)]);
+const MED_VIEW = new RegExp(`${MED_ON}(?:medya |resim |video |fotograf |sohbette(?:ki)? )*goruntuleyici(?:yi)? (?:ac|goster|baslat)${OUT_ASK}(?: lutfen)?$`);
+/** { kind: 'image' | 'video' | 'audio' | '3d' | '' (hangisi olursa), sure: cümle sohbetteki dosyayı açıkça anlatıyor } ya da null */
+export function mediaOpen(text) {
+  const t = foldTr(text).replace(/[’‘`]/g, "'").replace(/[.!?…]+\s*$/, '').replace(/\s+/g, ' ').trim(); if (!t || t.length > 80) return null;
+  if (MED_VIEW.test(t)) return { kind: '', sure: true };
+  for (const [kind, rx] of MED_RX) { const m = rx.exec(t); if (m) return { kind, sure: !!(m[1] || m[2]) }; }
+  return null;
+}
 export const STT_BARE = /^(?:bir\s+)?(?:(?:sesi|sesimi|videoyu|kaydı|dosyayı|ses dosyasını)\s+)?(?:yazıya\s+dök|transkripsiyon(?:\s+yap)?)(?:[ae]r\s*m[ıi]s[ıi]n|[üu]n|sene)?\s*[.!]*$/i;
 export const URL_ADD = /(https?:\/\/[^\s<>"']+)/i;
 export const URL_VERB = /(?:^|\s)(?:kaynak(?:\s+olarak)?\s+ekle|kaynağa\s+ekle|ekle|içe\s+aktar|oku|kaydet)\s*[.!]*$/i;

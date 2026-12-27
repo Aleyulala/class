@@ -12,6 +12,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
+import http from 'node:http';
 import { pw, serve, appContext } from './helpers.mjs';
 
 const phone = process.env.E2E_DEVICE === 'phone';
@@ -60,6 +61,8 @@ function pdf(n = 3) {
   out += `xref\n0 ${objs.length}\n0000000000 65535 f \n${off.slice(1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
   return Buffer.from(out, 'latin1');
 }
+/* başka bir site: açılınca üst sayfaya haber verir */
+const yayin = () => new Promise((r) => { const s = http.createServer((q, c) => c.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><script>parent.postMessage(1,"*")</script>')); s.listen(0, '127.0.0.1', () => r(s)); });
 /* 1 sn 440 Hz WAV */
 function wav(sec = 1, rate = 8000) {
   const n = sec * rate; const b = Buffer.alloc(44 + n * 2);
@@ -77,13 +80,13 @@ test('Sohbette medya vitrini', { skip: !pw && 'playwright yok', timeout: 300000 
   await ctx.addInitScript(() => { if (!localStorage.getItem('class-cfg')) localStorage.setItem('class-cfg', JSON.stringify({ engine: 'openai', api: { base: 'http://localhost:11434/v1', key: '', model: 'gemma3:1b', provider: 'ollama' } })); });
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<!DOCTYPE html><p>404</p>' }));
   await ctx.route(/^http:\/\/(localhost|127\.0\.0\.1):1234\//, (r) => r.abort('failed'));
-  let n = 0;
+  let n = 0, cevap = '';
   await ctx.route('http://localhost:11434/**', (r) => {
     const req = r.request();
     if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
     if (/\/api\/tags$/.test(r.request().url())) return r.fulfill({ status: 404, headers: CORS });
     if (new URL(req.url()).pathname.endsWith('/models')) return r.fulfill(json(200, { data: [{ id: 'gemma3:1b' }] }));
-    n++; return r.fulfill(reply(`Model cevabı ${n}.`));
+    n++; return r.fulfill(reply(cevap || `Model cevabı ${n}.`));
   });
 
   const page = await ctx.newPage(); const errs = [];
@@ -95,97 +98,93 @@ test('Sohbette medya vitrini', { skip: !pw && 'playwright yok', timeout: 300000 
   if (phone) await page.evaluate(() => window.defterApp.setTab?.('chat'));
   const shot = (name) => SHOTS && page.screenshot({ path: `${SHOTS}/vitrin-sohbet-${name}-${phone ? 'telefon' : 'pc'}.png` });
   const st = () => page.evaluate(() => window.classVitrin.state());
-  const count = () => page.locator('#vtr .vtrCount').textContent();
-  const tools = () => page.$$eval('#vtr .vtrBar button', (b) => b.filter((x) => x.getClientRects().length).map((x) => x.getAttribute('aria-label') + (x.disabled ? ' (kapalı)' : '')));
+  const IZ = '.iz:not([hidden])', SIMDI = `${IZ} .iz-simdi`, DOC = `${SIMDI} .vtrDoc`, RES = `${SIMDI} img[alt]:not([alt=""])`;
+  /* sayaç ve ad: '2 / 3 · rapor.pdf' (tek dosyada yalnız ad) */
+  const count = () => page.evaluate(() => [document.querySelector('.iz-sy').textContent, document.querySelector('.iz-ad').textContent].filter(Boolean).join(' · '));
+  /* Ayrıntılar yaprağındaki düğmeler; bas verilirse o düğmeye basılır */
+  const bilgi = async (bas) => {
+    await page.focus(`${IZ} .iz-ic`); await page.keyboard.press('i'); await page.waitForTimeout(350);
+    const ad = await page.$$eval(`${IZ} .iz-ayr button`, (b) => b.filter((x) => x.getClientRects().length).map((x) => x.textContent || x.title));
+    if (bas) await page.locator(`${IZ} .iz-ayr button`, { hasText: bas }).click(); else { await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
+    return ad;
+  };
+  const bildirim = (rx) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.iz-bil')?.textContent || ''), rx, { timeout: 5000 });
   const openDialogs = () => page.$$eval('dialog[open]', (a) => a.map((d) => d.id || d.className));
   const noHScroll = async (what) => {
     const o = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth - document.documentElement.clientWidth, msgs: (() => { const m = document.querySelector('#msgs'); return m ? m.scrollWidth - m.clientWidth : 0; })() }));
     assert.ok(o.doc <= 1 && o.msgs <= 1, `${what}: yatay taşma yok (${JSON.stringify(o)})`);
   };
-  /* dosya paneli: araç çubuğunun altında, sayacın / alt çubuğun üstünde, ekranın içinde; telefonda önceki / sonraki paneli kapatmaz */
+  /* dosya paneli: üst çubuğun altında, ekranın içinde; telefonda altındaki önceki / sonraki düğmelerini kapatmaz */
   const docFits = async (what) => {
-    const g = await page.evaluate(() => {
-      const r = (s) => { const e = document.querySelector(s); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
-      const bar = [...document.querySelectorAll('#vtr .vtrBar button')].filter((x) => x.getClientRects().length).map((x) => x.getBoundingClientRect());
-      return { doc: r('#vtr .vtrDoc'), barB: Math.max(...bar.map((x) => x.bottom)), count: r('#vtr .vtrCount'), foot: r('#vtr .vtrFoot'), prev: r('#vtr .vtrPrev'), next: r('#vtr .vtrNext'), W: innerWidth, H: innerHeight };
-    });
+    const g = await page.evaluate(([d]) => {
+      const r = (e) => { if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; }, q = (s) => document.querySelector(s);
+      return { doc: r(q(d)), ust: r(q('.iz-ust')), gez: r(q('.iz-gez')), W: innerWidth, H: innerHeight };
+    }, [DOC]);
     assert.ok(g.doc, `${what}: panel görünür`);
-    assert.ok(g.doc.l >= 0 && g.doc.r <= g.W && g.doc.t >= g.barB - 0.5 && g.doc.b <= g.count.t + 0.5, `${what}: panel araç çubuğuyla sayacın arasında (${JSON.stringify(g)})`);
-    for (const nv of [g.prev, g.next]) if (nv) assert.ok(nv.t >= g.doc.b - 0.5 || nv.r <= g.doc.l + 0.5 || nv.l >= g.doc.r - 0.5, `${what}: önceki / sonraki paneli kapatmıyor (${JSON.stringify({ nv, doc: g.doc })})`);
+    assert.ok(g.doc.l >= 0 && g.doc.r <= g.W && g.doc.t >= g.ust.b - 0.5 && g.doc.b <= (g.gez ? g.gez.t : g.H) + 0.5, `${what}: panel üst çubuğun altında, düğmelerin üstünde (${JSON.stringify(g)})`);
     return g;
   };
-  const close = async () => { await page.click('#vtr .vtrClose'); await page.waitForFunction(() => !window.classVitrin.state().open); };
+  const close = async () => { await page.click(`${IZ} .iz-ust button[title^="Kapat"]`); await page.waitForFunction(() => document.querySelector('.iz').hidden && !window.classVitrin.state().open); };
 
-  await t.test('resim eki: vitrinde açılır; araçlar, sayaç, yakınlaştır, kopyala, indir, Ayrıntılar', async () => {
+  await t.test('resim eki: tam ekranda açılır; görseli kopyala, indir, dosya bilgileri', async () => {
     await page.setInputFiles('#chatFile', [{ name: 'gecis.png', mimeType: 'image/png', buffer: png() }]);
     await page.fill('#q', 'bu resme bak'); await page.press('#q', 'Enter');
     await page.waitForFunction(() => /Model cevabı 1/.test(document.querySelector('#msgs')?.innerText || ''), null, { timeout: 15000 });
     await page.click('#msgs .msg.me .attCard');
-    await page.waitForSelector('#vtr .vtrStage:not(.loading) .vtrImg', { timeout: 10000 });
+    await page.waitForSelector(RES, { timeout: 10000 }); await page.waitForTimeout(400);
     assert.deepEqual(await openDialogs(), [], 'alttan açılan pencere yok');
     assert.equal(await page.locator('.pvInline').count(), 0, 'mesajın içinde ayrı görüntüleyici açılmadı');
-    assert.equal(await page.$eval('#vtr .vtrImg', (i) => i.naturalWidth), 160, 'resim çözüldü');
-    assert.equal(await count(), '1 / 1 • Görsel — gecis.png');
-    assert.deepEqual(await tools(), ['Uzaklaştır (kapalı)', 'Yakınlaştır', 'Sola Döndür', 'Sağa Döndür', 'Ayrıntılar', 'İndir', 'Görseli Kopyala', 'Kayan Pencere', 'Tam Ekran']);
-    assert.ok(await page.locator('#vtr .vtrPrev').isHidden(), 'tek dosyada önceki / sonraki yok');
+    assert.equal(await page.$eval(RES, (i) => i.naturalWidth), 160, 'cihazda saklanan ek sonradan geldi ve çözüldü');
+    assert.equal(await count(), 'gecis.png', 'tek dosyada sayaç yok');
+    assert.equal(await page.locator(`${IZ} .iz-srd .iz-sd`).count(), 0, 'tek dosyada şerit yok');
     await shot('1-resim');
-    await page.click('#vtr [aria-label="Yakınlaştır"]'); assert.equal((await st()).zoom, 1.35);
-    await page.keyboard.press('r'); assert.equal((await st()).rot, 90);
-    await page.keyboard.press('l'); await page.keyboard.press('z'); assert.equal((await st()).zoom, 1);
-    /* görseli panoya kopyalar (PNG) */
-    await page.click('#vtr [aria-label="Görseli Kopyala"]');
-    await page.waitForFunction(() => /Görsel kopyalandı/.test(document.querySelector('#vtr .vtrCount').textContent), null, { timeout: 5000 });
+    assert.deepEqual((await bilgi()).filter((x) => /kopyala|bilgi/i.test(x)), ['Görseli kopyala', 'Dosya bilgileri'], 'cihazdaki dosyada bağlantı değil, görselin kendisi kopyalanır');
+    await bilgi('Görseli kopyala'); await bildirim('Görsel kopyalandı');
     const clip = await page.evaluate(async () => { const it = (await navigator.clipboard.read())[0]; const b = await it.getType('image/png'); const bm = await createImageBitmap(b); return { types: it.types, w: bm.width, h: bm.height }; });
     assert.deepEqual(clip, { types: ['image/png'], w: 160, h: 120 }, 'panoda gerçek görsel');
-    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#vtr [aria-label="İndir"]')]);
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.evaluate(() => [...document.querySelectorAll('.iz-ust button,.iz-ey button')].find((b) => b.getClientRects().length && (b.title === 'İndir' || b.textContent === 'İndir')).click())]);
     assert.equal(dl.suggestedFilename(), 'gecis.png');
-    /* Ayrıntılar: dosya bilgileri aynı ekranda */
-    await page.click('#vtr [aria-label="Ayrıntılar"]');
-    await page.waitForSelector('#vtr .vtrDoc details.pvInfo[open] .pvSide');
-    await page.waitForFunction(() => /160\s*×\s*120/.test(document.querySelector('#vtr .vtrDoc .pvSide')?.innerText || ''));
-    assert.equal(await page.locator('#vtr .vtrDoc .pvT b').textContent(), 'gecis.png');
-    assert.equal(await page.getAttribute('#vtr [aria-label="Ayrıntılar"]', 'aria-pressed'), 'true');
-    await docFits('ayrıntılar');
+    /* dosya bilgileri aynı ekranda; oradan dosyaya geri dönülür */
+    if (await page.locator(`${IZ} .iz-ayr`).isVisible()) { await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
+    await bilgi('Dosya bilgileri');
+    await page.waitForSelector(`${DOC} details.pvInfo[open] .pvSide`);
+    await page.waitForFunction((d) => /160\s*×\s*120/.test(document.querySelector(d + ' .pvSide')?.innerText || ''), DOC);
+    assert.equal(await page.locator(`${DOC} .pvT b`).textContent(), 'gecis.png');
+    await docFits('dosya bilgileri');
     await shot('2-ayrintilar');
-    await page.keyboard.press('i');
-    await page.waitForSelector('#vtr .vtrStage:not(.loading) .vtrImg');
-    assert.equal((await st()).panel, false);
+    await bilgi('Dosyayı göster'); await page.waitForSelector(RES, { timeout: 10000 });
+    assert.equal((await st()).info, false);
     await noHScroll('resim');
     await close();
     assert.equal(await page.evaluate(() => document.activeElement?.closest('.attCard') ? 'ek' : document.activeElement?.tagName), 'ek', 'odak eke döndü');
   });
 
-  await t.test('PDF ve metin: vitrinde açılır; Önceki / Sonraki sohbetteki bütün dosyaları gezer', async () => {
+  await t.test('PDF ve metin: tam ekranda açılır; Önceki / Sonraki sohbetteki bütün dosyaları gezer', async () => {
     await page.evaluate(async (b64) => { const u = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); await window.defterApp.chatFiles('Belgeler', [{ name: 'rapor.pdf', blob: new Blob([u], { type: 'application/pdf' }) }, { name: 'notlar.txt', blob: new Blob(['Kısa not: fotosentez.'], { type: 'text/plain' }) }], 'Deneme'); }, pdf().toString('base64'));
     await page.locator('#msgs .filesMsg .fileOpen', { hasText: 'rapor.pdf' }).click();
-    await page.waitForSelector('#vtr .vtrDoc .pvPdf .pvPage canvas', { timeout: 20000 });
-    assert.equal(await count(), '2 / 3 • PDF — rapor.pdf');
-    assert.deepEqual(await tools(), ['Ayrıntılar', 'İndir', 'Bağlantıyı Kopyala (kapalı)', 'Kayan Pencere', 'Tam Ekran'], 'PDF: yakınlaştır / döndür yok (PDF kendi yakınlaştırır), kopyalanacak bağlantı yok');
-    const pg = () => page.evaluate(() => { const v = document.querySelector('#vtr .vtrDoc'); return { vis: [...v.querySelectorAll('.pvPage')].filter((p) => !p.hidden).map((p) => p.dataset.p), cur: v.querySelector('.pvTools .pvPct')?.textContent }; });
+    await page.waitForSelector('.iz-simdi .vtrDoc .pvPdf .pvPage canvas', { timeout: 20000 });
+    assert.equal(await count(), '2 / 3 · rapor.pdf');
+    assert.ok(!(await bilgi()).some((x) => /kopyala/i.test(x)), 'PDF: kopyalanacak bağlantı yok');
+    const pg = () => page.evaluate(() => { const v = document.querySelector('.iz-simdi .vtrDoc'); return { vis: [...v.querySelectorAll('.pvPage')].filter((p) => !p.hidden).map((p) => p.dataset.p), cur: v.querySelector('.pvTools .pvPct')?.textContent }; });
     assert.deepEqual(await pg(), { vis: ['1'], cur: '1 / 3' });
-    await page.click('#vtr .vtrDoc .pvTools button[aria-label="Sonraki sayfa"]');
-    await page.waitForFunction(() => document.querySelector('#vtr .vtrDoc .pvPage[data-p="2"]:not([hidden]) canvas'));
+    await page.click('.iz-simdi .vtrDoc .pvTools button[aria-label="Sonraki sayfa"]');
+    await page.waitForFunction(() => document.querySelector('.iz-simdi .vtrDoc .pvPage[data-p="2"]:not([hidden]) canvas'));
     assert.deepEqual(await pg(), { vis: ['2'], cur: '2 / 3' });
     assert.deepEqual(await openDialogs(), []);
     await docFits('PDF');
     await shot('3-pdf');
     /* sonraki: metin dosyası */
-    await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(() => /Kısa not: fotosentez/.test(document.querySelector('#vtr .vtrDoc .pvStage')?.textContent || ''));
-    assert.equal(await count(), '3 / 3 • Dosya — notlar.txt');
-    assert.ok((await tools()).includes('Metni Kopyala'));
-    await page.click('#vtr [aria-label="Metni Kopyala"]');
-    await page.waitForFunction(() => /Metin kopyalandı/.test(document.querySelector('#vtr .vtrCount').textContent));
+    await page.focus(`${IZ} .iz-ic`); await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => /Kısa not: fotosentez/.test(document.querySelector('.iz-simdi .vtrDoc .pvStage')?.textContent || ''));
+    assert.equal(await count(), '3 / 3 · notlar.txt');
+    await bilgi('Metni kopyala'); await bildirim('Metin kopyalandı');
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'Kısa not: fotosentez.');
-    /* sondan başa sarar: ilk dosya ekteki resim */
-    await page.click('#vtr .vtrNext');
-    await page.waitForSelector('#vtr .vtrStage:not(.loading) .vtrImg');
-    assert.equal(await count(), '1 / 3 • Görsel — gecis.png');
-    await page.click('#vtr .vtrPrev');
-    await page.waitForFunction(() => window.classVitrin.state().index === 2);
-    await page.click('#vtr .vtrPrev');
-    await page.waitForSelector('#vtr .vtrDoc .pvPdf .pvPage canvas', { timeout: 20000 });
-    assert.equal(await count(), '2 / 3 • PDF — rapor.pdf');
+    /* ilk dosya ekteki resim: sola iki kez; sonra yine PDF */
+    if (await page.locator(`${IZ} .iz-ayr`).isVisible()) { await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
+    await page.focus(`${IZ} .iz-ic`); await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(500); await page.focus(`${IZ} .iz-ic`); await page.keyboard.press('ArrowLeft');
+    await page.waitForSelector(RES, { timeout: 10000 }); assert.equal(await count(), '1 / 3 · gecis.png');
+    await page.keyboard.press('ArrowRight'); await page.waitForSelector(`${DOC} .pvPdf .pvPage canvas`, { timeout: 20000 });
+    assert.equal(await count(), '2 / 3 · rapor.pdf');
     await noHScroll('PDF');
     await close();
   });
@@ -193,15 +192,14 @@ test('Sohbette medya vitrini', { skip: !pw && 'playwright yok', timeout: 300000 
   await t.test('uzun metin: tamamı panelde, panel kendi içinde kayar, sohbet kaymaz', async () => {
     await page.evaluate((txt) => { document.body.dataset.lt = txt; }, longText);
     await page.evaluate(async () => { await window.defterApp.chatFiles('Metin', [{ name: 'uzun.txt', blob: new Blob([document.body.dataset.lt], { type: 'text/plain' }) }, { name: 'ikinci.txt', blob: new Blob(['kısa'], { type: 'text/plain' }) }], 'Deneme'); });
-    const msgsTop = await page.evaluate(() => document.querySelector('#msgs').scrollTop);
-    await page.locator('#msgs .filesMsg .fileOpen', { hasText: 'uzun.txt' }).last().click();
-    await page.waitForFunction(() => /160\. satır/.test(document.querySelector('#vtr .vtrDoc .pvStage')?.textContent || ''));
-    const g = await page.evaluate(() => { const d = document.querySelector('#vtr .vtrDoc'); return { more: !!d.querySelector('.pvMore:not([hidden])'), cut: !!d.querySelector('.pvCut'), sh: d.scrollHeight, ch: d.clientHeight }; });
+    await page.locator('#msgs .filesMsg .fileOpen', { hasText: 'uzun.txt' }).last().click(); await page.waitForTimeout(400); const msgsTop = await page.evaluate(() => document.querySelector('#msgs').scrollTop);
+    await page.waitForFunction(() => /160\. satır/.test(document.querySelector('.iz-simdi .vtrDoc .pvStage')?.textContent || ''));
+    const g = await page.evaluate(() => { const d = document.querySelector('.iz-simdi .vtrDoc'); return { more: !!d.querySelector('.pvMore:not([hidden])'), cut: !!d.querySelector('.pvCut'), sh: d.scrollHeight, ch: d.clientHeight }; });
     assert.deepEqual([g.more, g.cut], [false, false], 'vitrinde "Devamını göster" kesmesi yok');
     assert.ok(g.sh > g.ch + 200, `panel kendi içinde kayar (${g.sh} / ${g.ch})`);
-    await page.mouse.move(...(await page.evaluate(() => { const r = document.querySelector('#vtr .vtrDoc').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })));
+    await page.mouse.move(...(await page.evaluate(() => { const r = document.querySelector('.iz-simdi .vtrDoc').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })));
     await page.mouse.wheel(0, 1500); await page.waitForTimeout(300);
-    assert.ok(await page.evaluate(() => document.querySelector('#vtr .vtrDoc').scrollTop) > 300, 'tekerlekle panel kaydı');
+    assert.ok(await page.evaluate(() => document.querySelector('.iz-simdi .vtrDoc').scrollTop) > 300, 'tekerlekle panel kaydı');
     assert.equal(await page.evaluate(() => document.querySelector('#msgs').scrollTop), msgsTop, 'arkadaki sohbet kaymadı');
     await docFits('metin');
     await shot('4-metin');
@@ -211,40 +209,39 @@ test('Sohbette medya vitrini', { skip: !pw && 'playwright yok', timeout: 300000 
   await t.test('arşiv: içindeki dosya aynı ekranda açılır, Geri listeye döner', async () => {
     await page.evaluate(async (b64) => { const u = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); await window.defterApp.chatFiles('Arşiv', [{ name: 'paket.zip', blob: new Blob([u], { type: 'application/zip' }) }, { name: 'oku.md', blob: new Blob(['# Başlık'], { type: 'text/markdown' }) }], 'Deneme'); }, zip([{ name: 'belge/merhaba.txt', data: 'Merhaba arşivin içinden!' }, { name: 'resim.png', data: png(40, 30) }]).toString('base64'));
     await page.locator('#msgs .filesMsg .fileOpen', { hasText: 'paket.zip' }).click();
-    await page.waitForSelector('#vtr .vtrDoc .pvList .pvLink');
-    assert.match(await count(), /^\d+ \/ \d+ • Dosya — paket\.zip$/);
-    assert.deepEqual(await page.$$eval('#vtr .vtrDoc .pvList .pvLink:not([disabled])', (a) => a.map((b) => b.textContent)), ['belge/merhaba.txt', 'resim.png']);
-    await page.locator('#vtr .vtrDoc .pvList .pvLink', { hasText: 'merhaba.txt' }).click();
-    await page.waitForFunction(() => /Merhaba arşivin içinden!/.test(document.querySelector('#vtr .vtrDoc .pvStage')?.textContent || ''));
-    assert.equal(await page.locator('#vtr .vtrDoc .pvT b').textContent(), 'merhaba.txt');
-    await page.click('#vtr .vtrDoc .pvHeadActs button[aria-label^="Geri"]');
-    await page.waitForSelector('#vtr .vtrDoc .pvList .pvLink');
-    assert.equal(await page.locator('#vtr .vtrDoc .pvT b').textContent(), 'paket.zip');
+    await page.waitForSelector('.iz-simdi .vtrDoc .pvList .pvLink');
+    assert.match(await count(), /^\d+ \/ \d+ · paket\.zip$/);
+    assert.deepEqual(await page.$$eval('.iz-simdi .vtrDoc .pvList .pvLink:not([disabled])', (a) => a.map((b) => b.textContent)), ['belge/merhaba.txt', 'resim.png']);
+    await page.locator('.iz-simdi .vtrDoc .pvList .pvLink', { hasText: 'merhaba.txt' }).click();
+    await page.waitForFunction(() => /Merhaba arşivin içinden!/.test(document.querySelector('.iz-simdi .vtrDoc .pvStage')?.textContent || ''));
+    assert.equal(await page.locator('.iz-simdi .vtrDoc .pvT b').textContent(), 'merhaba.txt');
+    await page.click('.iz-simdi .vtrDoc .pvHeadActs button[aria-label^="Geri"]');
+    await page.waitForSelector('.iz-simdi .vtrDoc .pvList .pvLink');
+    assert.equal(await page.locator('.iz-simdi .vtrDoc .pvT b').textContent(), 'paket.zip');
     assert.ok((await st()).open, 'Geri vitrini kapatmadı');
     await close();
   });
 
-  await t.test('ses: medya kartından vitrinde çalar; ⋮ → Önizle ve ayrıntılar bilgilerle açar', async () => {
-    await page.evaluate(async (b64) => { const u = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); await window.defterApp.chatFiles('Ses', [{ name: 'ton.wav', blob: new Blob([u], { type: 'audio/wav' }) }], 'Deneme'); }, wav().toString('base64'));
+  await t.test('ses: medya kartından çalar, kartta "Oynatılıyor" yazar; ⋮ → Önizle ve ayrıntılar bilgilerle açar', async () => {
+    await page.evaluate(async (b64) => { const u = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); await window.defterApp.chatFiles('Ses', [{ name: 'ton.wav', blob: new Blob([u], { type: 'audio/wav' }) }], 'Deneme'); }, wav(20).toString('base64'));
     const last = page.locator('#msgs > .msg').last();
     await last.locator('.cpCard').click();
-    await page.waitForSelector('#vtr .vtrAud audio', { timeout: 10000 });
-    await page.waitForFunction(() => (document.querySelector('#vtr .vtrAud audio')?.duration || 0) > 0.9);
-    assert.equal(await count().then((c) => c.replace(/^\d+ \/ \d+/, 'N / M')), 'N / M • Ses — Ses · ton.wav');
-    assert.deepEqual(await tools(), ['Ayrıntılar', 'İndir', 'Bağlantıyı Kopyala (kapalı)', 'Kayan Pencere', 'Tam Ekran']);
+    await page.waitForFunction(() => (document.querySelector('.iz-simdi audio')?.currentTime || 0) > 0.1, null, { timeout: 10000 });
+    assert.equal(await count().then((c) => c.replace(/^\d+ \/ \d+/, 'N / M')), 'N / M · Ses · ton.wav');
+    assert.equal(await last.locator('.cpCard.vtrNow').count(), 1, 'çalan kart işaretli');
     assert.deepEqual(await openDialogs(), []);
     await shot('5-ses');
-    await close();
+    await close(); assert.equal(await page.locator('.cpCard.vtrNow').count(), 0);
     await last.locator('.mMore').click();
     await page.getByRole('menuitem', { name: /^Önizle ve ayrıntılar/ }).click();
-    await page.waitForSelector('#vtr .vtrDoc .pvMain audio', { timeout: 10000 });
-    await page.waitForSelector('#vtr .vtrDoc details.pvInfo[open]');
-    assert.equal(await page.locator('#vtr .vtrDoc .pvT b').textContent(), 'ton.wav');
-    await page.waitForFunction(() => /Örnekleme\s*8\.000 Hz/.test(document.querySelector('#vtr .vtrDoc .pvSide')?.innerText || ''));
+    await page.waitForSelector(`${DOC} .pvMain audio`, { timeout: 10000 });
+    await page.waitForSelector(`${DOC} details.pvInfo[open]`);
+    assert.equal(await page.locator(`${DOC} .pvT b`).textContent(), 'ton.wav');
+    await page.waitForFunction((d) => /Örnekleme\s*8\.000 Hz/.test(document.querySelector(d + ' .pvSide')?.innerText || ''), DOC);
     await close();
   });
 
-  await t.test('video: vitrinde oynar, döner; kayan pencerede oynamaya devam eder, Esc küçültür', async () => {
+  await t.test('video: oynar; küçük pencerede oynarken sohbete yazılır, büyütünce kaldığı yerden sürer; Esc kapatır', async () => {
     /* tarayıcıda 1,2 sn renk değiştiren gerçek WebM video kaydedilir */
     await page.evaluate(async () => {
       const c = document.createElement('canvas'); c.width = 160; c.height = 120; const g = c.getContext('2d');
@@ -256,44 +253,75 @@ test('Sohbette medya vitrini', { skip: !pw && 'playwright yok', timeout: 300000 
       await window.defterApp.chatFiles('Video', [{ name: 'renk.webm', blob: new Blob(parts, { type: 'video/webm' }) }, { name: 'not.txt', blob: new Blob(['not'], { type: 'text/plain' }) }], 'Deneme');
     });
     await page.locator('#msgs .filesMsg .fileOpen', { hasText: 'renk.webm' }).click();
-    await page.waitForSelector('#vtr .vtrStage:not(.loading) .vtrVid', { timeout: 10000 });
-    await page.waitForFunction(() => document.querySelector('#vtr .vtrVid')?.videoWidth === 160, null, { timeout: 10000 });
-    assert.match(await count(), /• Video — renk\.webm$/);
-    assert.deepEqual(await tools(), ['Sola Döndür', 'Sağa Döndür', 'Ayrıntılar', 'İndir', 'Bağlantıyı Kopyala (kapalı)', 'Kayan Pencere', 'Tam Ekran'], 'video: döndür var, yakınlaştır yok');
-    await page.evaluate(() => { const v = document.querySelector('#vtr .vtrVid'); v.muted = true; v.loop = true; return v.play(); });
-    await page.waitForFunction(() => document.querySelector('#vtr .vtrVid').currentTime > 0.2);
-    await page.click('#vtr [aria-label="Sağa Döndür"]');
-    assert.equal((await st()).rot, 90);
-    const tf = await page.$eval('#vtr .vtrVid', (v) => v.style.transform);
-    assert.match(tf, /rotate\(90deg\)/); assert.ok(+/scale\(([\d.]+)\)/.exec(tf)[1] < 1, `yan dönen video kutusuna sığar (${tf})`);
+    await page.waitForFunction(() => document.querySelector('.iz-simdi video')?.videoWidth === 160, null, { timeout: 10000 });
+    assert.match(await count(), / · renk\.webm$/);
+    await page.evaluate(() => { const v = document.querySelector('.iz-simdi video'); v.muted = true; v.loop = true; return v.play(); });
+    await page.waitForFunction(() => document.querySelector('.iz-simdi video').currentTime > 0.2);
     await shot('6-video');
-    await page.click('#vtr [aria-label="Kayan Pencere"]');
-    await page.waitForSelector('#vtrFl:not([hidden]) .vtrVid');
-    const t0 = await page.$eval('#vtrFl .vtrVid', (v) => v.currentTime);
+    await page.evaluate(() => [...document.querySelectorAll('.iz button[title="Küçük pencere"]')].find((b) => b.getClientRects().length).click());
+    await page.waitForFunction(() => window.classVitrin.state().mode === 'fl');
+    await page.waitForFunction(() => { const p = document.querySelector('.iz .iz-ic').getBoundingClientRect(), c = document.querySelector('#composer').getBoundingClientRect(); return p.bottom <= c.top && p.bottom > c.top - 60; }, null, { timeout: 3000 }); /* küçük pencere yazı kutusunun hemen üstünde: yazmayı kapatmaz */
+    const t0 = await page.$eval('.iz-simdi video', (v) => v.currentTime);
     await page.fill('#q', 'ikinci soru'); await page.press('#q', 'Enter');
     await page.waitForFunction(() => /Model cevabı 2/.test(document.querySelector('#msgs')?.innerText || ''), null, { timeout: 15000 });
     await page.waitForTimeout(400);
-    const fl = await page.$eval('#vtrFl .vtrVid', (v) => ({ paused: v.paused, t: v.currentTime }));
-    assert.equal(fl.paused, false, 'kayan pencerede video oynuyor');
+    const fl = await page.$eval('.iz-simdi video', (v) => ({ paused: v.paused, t: v.currentTime }));
+    assert.equal(fl.paused, false, 'küçük pencerede video oynuyor');
     assert.ok(fl.t !== t0, 'video ilerledi (aynı öğe, yeniden başlamadı)');
     await shot('7-kayan-video');
-    await page.click('#vtrFl [aria-label="Tam ekrana büyüt"]');
-    await page.waitForSelector('#vtr:not([hidden]) .vtrStage .vtrVid');
-    assert.equal(await page.$eval('#vtr .vtrVid', (v) => v.paused), false, 'büyütünce oynamaya devam');
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => window.classVitrin.state().mode === 'fl');
-    assert.equal(await page.$eval('#vtrFl .vtrVid', (v) => v.paused), false, 'Esc: oynayan video kayan pencereye küçüldü');
-    await page.click('#vtrFl [aria-label="Kayan pencereyi kapat"]');
-    assert.equal((await st()).open, false);
+    await page.click(`${IZ} .iz-kb button[title="Büyüt"]`);
+    await page.waitForFunction(() => window.classVitrin.state().mode === 'fs');
+    assert.equal(await page.$eval('.iz-simdi video', (v) => v.paused), false, 'büyütünce oynamaya devam');
+    await page.waitForTimeout(400); await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !window.classVitrin.state().open && document.querySelector('.iz').hidden);
     assert.equal(await page.locator('video').count(), 0, 'kapatınca video kalmadı');
     await noHScroll('video');
+  });
+
+  await t.test('sohbetteki bağlantılar: YouTube ve resim bağlantısının altında kart çıkar, dokunmadan hiçbir siteye istek gitmez; yazıyla da açılır', async () => {
+    const dis = []; const say = (r) => { const h = new URL(r.url()).hostname; if (/youtube|resim\.example/.test(h)) dis.push(h); }; ctx.on('request', say);
+    await ctx.route('https://www.youtube.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>oynatıcı</title><body style="background:#123">oynuyor' }));
+    await ctx.route('https://resim.example/**', (r) => r.fulfill({ contentType: 'image/png', body: png(320, 180) }));
+    await page.evaluate(() => { const a = window.defterApp; a.chatFiles('Boş', [{ name: 'son.md', blob: new Blob(['son']) }], 'Deneme'); });
+    /* yalnız bağlantı yazılınca model çağrılmaz: mesaj kartıyla sohbete düşer, video hemen açılır */
+    const n0 = n; await page.fill('#q', 'https://youtu.be/abcdefghijk'); await page.press('#q', 'Enter');
+    await page.waitForSelector(`${SIMDI} iframe`, { timeout: 8000 });
+    assert.match(await page.getAttribute(`${SIMDI} iframe`, 'src'), /^https:\/\/www\.youtube\.com\/embed\/abcdefghijk\?/); assert.match(await count(), /YouTube videosu$/); assert.equal(n, n0, 'modele gitmedi');
+    await shot('8-youtube'); await close(); dis.length = 0;
+    const kart = page.locator('#msgs .msg.me').last().locator('.lnkAtts .attCard'); assert.equal(await kart.count(), 1); assert.match(await kart.innerText(), /YouTube videosu\s+Burada oynat · youtu\.be/);
+    /* cevaptaki bağlantı: kart ve yazının kendisi görüntüleyicide açar; öteki bağlantı yeni sekmede kalır */
+    cevap = 'Şuna bak: [Kış manzarası](https://resim.example/kis.png) ve [kaynak sayfası](https://resim.example/sayfa).';
+    await page.fill('#q', 'bana bir kış resmi bul da göster bakalım'); await page.press('#q', 'Enter'); const son = page.locator('#msgs .msg:not(.me)').last(); await son.locator('.lnkAtts .attCard').waitFor({ timeout: 15000 }); cevap = '';
+    await page.waitForTimeout(400); assert.deepEqual(dis, [], 'dokunmadan istek yok'); assert.equal(await son.locator('.lnkAtts .attCard').count(), 1); await shot('9-baglanti-karti');
+    await son.locator('.mdA', { hasText: 'Kış manzarası' }).click(); await page.waitForFunction(() => document.querySelector('.iz-simdi img[alt]:not([alt=""])')?.naturalWidth === 320); assert.match(await count(), /Kış manzarası$/); await close();
+    assert.equal(ctx.pages().length, 1, 'yeni sekme açılmadı');
+    /* yazıyla: son video ve son resim; ⋮ menüsünden hepsi */
+    await page.fill('#q', 'son videoyu aç'); await page.press('#q', 'Enter'); await page.waitForSelector(`${SIMDI} iframe`, { timeout: 8000 }); await close();
+    await page.fill('#q', 'son resmi göster'); await page.press('#q', 'Enter'); await page.waitForSelector(RES, { timeout: 8000 }); assert.match(await count(), /Kış manzarası$/); await close(); assert.equal(await page.inputValue('#q'), '');
+    await page.click('#moreBtn'); await page.getByRole('menuitem', { name: /^Resim, video ve dosyalar/ }).click(); await page.waitForSelector(IZ); assert.equal((await st()).open, true); await close();
+    /* cihazdaki dosya açılınca sohbette yazılı bağlantılardan hiçbiri istenmez (şerit ve yandaki sayfalar dahil); resim bağlantısı açılınca yalnız o istenir */
+    cevap = 'İki resim: https://resim.example/bir.png ve https://resim.example/iki.png, bir video: https://resim.example/uc.mp4, bir de https://youtu.be/lmnopqrstuv'; await page.fill('#q', 'bana kaynakları bir daha yaz bakalım'); await page.press('#q', 'Enter'); await page.locator('#msgs .msg:not(.me)').last().locator('.lnkAtts .attCard').nth(3).waitFor({ timeout: 15000 }); cevap = '';
+    await page.evaluate(() => window.defterApp.chatFiles('Yerel', [{ name: 'yerel.txt', blob: new Blob(['yerel']) }], 'Deneme')); await page.waitForTimeout(400); const istek = []; const gor = (r) => { const u = new URL(r.url()); if (!/^(?:127\.0\.0\.1|localhost)$/.test(u.hostname) && /^https?:$/.test(u.protocol)) istek.push(u.href); }; ctx.on('request', gor);
+    await page.locator('#msgs .filesMsg .fileOpen', { hasText: 'yerel.txt' }).click(); await page.waitForSelector(`${DOC} .pvT b`); await page.waitForTimeout(700);
+    assert.ok(await page.evaluate(() => window.classVitrin.state().count) > 5); assert.deepEqual(istek, [], 'cihazdaki dosya açılırken dışarı istek yok'); await close(); assert.deepEqual(istek, []);
+    await page.locator('#msgs .lnkAtts .attCard', { hasText: 'iki.png' }).click(); await page.waitForFunction(() => document.querySelector('.iz-simdi img[alt]:not([alt=""])')?.naturalWidth === 320); await page.waitForTimeout(500);
+    assert.deepEqual([...new Set(istek)], ['https://resim.example/iki.png'], 'yalnız dokunulan resim'); await close(); ctx.off('request', gor);
+    ctx.off('request', say); await noHScroll('bağlantı kartı');
+  });
+
+  await t.test('tarayıcının açamadığı video: biçimini ve bilgilerini gösteren dosya paneline döner', async () => {
+    await page.evaluate(async () => { await window.defterApp.chatFiles('Bozuk', [{ name: 'bozuk.mp4', blob: new Blob(['bu video değil'], { type: 'video/mp4' }) }, { name: 'son.txt', blob: new Blob(['son'], { type: 'text/plain' }) }], 'Deneme'); });
+    await page.locator('#msgs .filesMsg .fileOpen', { hasText: 'bozuk.mp4' }).click();
+    await page.waitForSelector(`${DOC} .pvT b`, { timeout: 10000 });
+    assert.equal(await page.locator(`${DOC} .pvT b`).textContent(), 'bozuk.mp4'); assert.equal((await st()).playing, false);
+    await close();
   });
 
   await t.test('yazarken eklenen dosya da vitrinde açılır', async () => {
     await page.setInputFiles('#chatFile', [{ name: 'taslak.md', mimeType: 'text/markdown', buffer: Buffer.from('# Taslak\n\nmetin') }]);
     await page.click('#attList .attCard');
-    await page.waitForFunction(() => /Taslak/.test(document.querySelector('#vtr .vtrDoc .pvStage')?.textContent || ''));
-    assert.equal(await count(), '1 / 1 • Dosya — taslak.md');
+    await page.waitForFunction(() => /Taslak/.test(document.querySelector('.iz-simdi .vtrDoc .pvStage')?.textContent || ''));
+    assert.equal(await count(), 'taslak.md');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !window.classVitrin.state().open);
   });
@@ -301,4 +329,16 @@ test('Sohbette medya vitrini', { skip: !pw && 'playwright yok', timeout: 300000 
   await t.test('hata yok', async () => {
     assert.deepEqual(errs, []);
   });
+});
+
+/* Canlı Class yalıtılmış çalışır (coi-sw.js: COEP credentialless). Öyle bir sayfada YouTube ancak kimliksiz çerçevede açılır. */
+test('yalıtılmış sayfada (coi-sw.js) YouTube çerçevesi gerçekten yüklenir', { skip: !pw && 'playwright yok', timeout: 90000 }, async (t) => {
+  const srv = await serve(); t.after(() => srv.close()); const browser = await pw.chromium.launch(); t.after(() => browser.close());
+  const yt = await yayin(); t.after(() => yt.close());
+  const ctx = await appContext(browser, { phone }), page = await ctx.newPage(); await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`);
+  await page.waitForFunction(() => window.crossOriginIsolated && window.plusIzle, null, { timeout: 30000 });
+  /* başka kökten gelen, COEP başlığı olmayan gerçek sayfa: düz çerçeve engellenir, kimliksiz çerçeve açılır */
+  const r = await page.evaluate(async (u) => { const bak = (k) => new Promise((ok) => { const f = document.createElement('iframe'); if (k) f.credentialless = true; addEventListener('message', (e) => { if (e.source === f.contentWindow) ok('açıldı'); }); setTimeout(() => ok('engellendi'), 2500); f.src = u; document.body.append(f); }); return [await bak(true), await bak(false)]; }, `http://localhost:${yt.address().port}/`);
+  assert.deepEqual(r, ['açıldı', 'engellendi']);
+  assert.equal(await page.evaluate(async () => { window.plusIzle.ac([{ tur: 'youtube', yt: 'abcdefghijk', ad: 'x' }], 0); await new Promise((r) => setTimeout(r, 600)); return document.querySelector('.iz-simdi iframe')?.credentialless; }), true);
 });

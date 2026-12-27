@@ -73,19 +73,17 @@ test('3D model: sohbetten sand3d ile model, görüntüleyici, kurulum', { skip: 
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/3d-kart-${phone ? 'telefon' : 'pc'}.png` });
   });
 
-  await t.test('3D görüntüle: medya vitrininde döndürülebilir görüntüleyici; ayrıntılar, kayan pencere', async () => {
+  await t.test('3D görüntüle: medya vitrininde döndürülebilir görüntüleyici; ayrıntılar', async () => {
     await page.locator('#msgs .m3dMsg .m3dAct button:has-text("3D görüntüle")').last().click();
-    const V = '#vtr .vtrDoc';
+    const V = '.iz:not([hidden]) .iz-simdi .vtrDoc', bilgi = () => page.click(`${V} details.pvInfo > summary`);
     await page.waitForSelector(`${V} .pv3D canvas.v3dCanvas`, { timeout: 20000 });
     assert.deepEqual(await page.$$eval('dialog[open]', (a) => a.map((d) => d.id)), [], 'alttan açılan pencere açılmadı');
-    assert.match(await page.textContent('#vtr .vtrCount'), /^\d+ \/ \d+ • 3D model — masa$/);
-    const tools = await page.$$eval('#vtr .vtrBar button', (b) => b.filter((x) => x.getClientRects().length).map((x) => x.getAttribute('aria-label')));
-    assert.deepEqual(tools, ['Ayrıntılar', 'İndir', 'Bağlantıyı Kopyala', 'Kayan Pencere', 'Tam Ekran'], '3D: yakınlaştırma / döndürme modelin kendisinde (sürükle, tekerlek)');
-    await page.click('#vtr [aria-label="Ayrıntılar"]');
+    assert.equal(await page.textContent('.iz-ad'), 'masa'); assert.match(await page.textContent('.iz-sy'), /^(\d+ \/ \d+)?$/);
+    await bilgi();
     await page.waitForFunction((v) => /Parça\s*5/.test(document.querySelector(`${v} details.pvInfo[open] .pvSide`)?.innerText || ''), V);
     const side = await page.locator(`${V} .pvSide`).innerText();
     assert.match(side, /Üçgen\s*108/); assert.match(side, /80 cm × 50 cm × 72,5 cm/);
-    await page.click('#vtr [aria-label="Ayrıntılar"]');
+    await bilgi();
     assert.equal(await page.$eval(`${V} details.pvInfo`, (d) => d.open), false);
     const box = await page.locator(`${V} .pv3D`).boundingBox();
     assert.ok(box.width > 300 && box.height >= 280, `görüntüleyici büyük (${Math.round(box.width)}×${Math.round(box.height)})`);
@@ -97,13 +95,7 @@ test('3D model: sohbetten sand3d ile model, görüntüleyici, kurulum', { skip: 
     assert.notDeepEqual(before, after, 'sürükleyince model döndü');
     assert.ok((await page.evaluate(() => window.classVitrin.state())).open, 'sürüklemek vitrini kapatmadı');
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/3d-goruntuleyici-${phone ? 'telefon' : 'pc'}.png` });
-    /* kayan pencerede model kartı; dokununca tam ekrana döner, model yerinde */
-    await page.click('#vtr [aria-label="Kayan Pencere"]');
-    await page.waitForSelector('#vtrFl:not([hidden]) .vtrFlDoc');
-    assert.match(await page.textContent('#vtrFl .vtrFlDoc'), /GLB.*masa.*3D model/);
-    await page.click('#vtrFl .vtrFlDoc');
-    await page.waitForSelector(`#vtr:not([hidden]) ${V.slice(5)} .pv3D canvas.v3dCanvas`);
-    await page.click('#vtr .vtrClose');
+    await page.click('.iz:not([hidden]) .iz-ust button[title^="Kapat"]');
     await page.waitForFunction(() => !window.classVitrin.state().open && getComputedStyle([...document.querySelectorAll('#msgs .m3dMsg .m3dPrev')].at(-1)).display !== 'none');
     assert.equal(await page.evaluate(() => window.defterApp.thread.current()), null, 'konu sayfası açılmadı');
   });

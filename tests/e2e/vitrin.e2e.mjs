@@ -1,6 +1,6 @@
-/* Ana sayfa slaytının tam ekran medya vitrini (v2.1.24): Saved'deki UniversalMediaModal'daki bütün düğmeler Class'ta da olmalı.
+/* Ana sayfa slaytı ortak görüntüleyicide (docs/panel/izle-1.js) açılır. Görüntüleyicinin kendisi panel.e2e.mjs'te ve viewer.e2e.mjs'te de sınanır; burada Class ile arasındaki bağ denenir.
    Unsplash'e çıkılmaz: slayt görselleri sayfa içinde üretilen SVG resimlerle taklit edilir (CORS izinli, indirilebilir).
-   Bir slayt (Sistem) ve yedek görsel bilerek bozulur: vitrin "Görsel yüklenemedi" + "Yeni sekmede aç" göstermeli.
+   Bir slayt (Sistem) ve yedek görsel bilerek bozulur: "Resim açılamadı" + "Yeni sekmede aç" çıkmalı.
    Çalıştırma:  node --test tests/e2e/vitrin.e2e.mjs      Telefon:  E2E_DEVICE=phone node --test tests/e2e/vitrin.e2e.mjs */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,9 +24,12 @@ async function setup(ctx) {
   });
 }
 const st = (page) => page.evaluate(() => window.classVitrin.state());
-const vis = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); if (!e || e.hidden) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }, sel);
+const IZ = '.iz:not([hidden])', SIMDI = `${IZ} .iz-simdi`;
+const bitti = (page) => page.waitForFunction(() => document.querySelector('.iz').hidden && !window.classVitrin.state().open, null, { timeout: 4000 });
+const say = (page) => page.evaluate(() => [document.querySelector('.iz-sy').textContent, document.querySelector('.iz-ad').textContent]);
+const slayt = (page) => page.evaluate(() => document.querySelector('.okN').textContent.trim());
 
-test('ana sayfa slaytı: Saved vitrinindeki bütün düğmeler çalışır', { skip: !pw && 'Playwright yok', timeout: 120000 }, async () => {
+test('ana sayfa slaytı: ortak görüntüleyicide açılır, gezilir, kapanır', { skip: !pw && 'Playwright yok', timeout: 120000 }, async () => {
   const srv = await serve(); const base = `http://127.0.0.1:${srv.address().port}/`;
   const browser = await pw.chromium.launch();
   try {
@@ -35,173 +38,47 @@ test('ana sayfa slaytı: Saved vitrinindeki bütün düğmeler çalışır', { s
     await page.goto(base); await page.waitForSelector('#sldW .sldZoom', { state: 'visible' });
     const vw = page.viewportSize();
 
-    /* açılış: sağ üstteki "Tam Ekran Vitrini" */
-    await page.click('#sldW .sldZoom');
-    await page.waitForSelector('#vtr:not([hidden]) .vtrImg', { state: 'visible' });
-    let s = await st(page);
-    assert.equal(s.mode, 'fs'); assert.equal(s.count, 10, 'on fotoğrafın hepsi vitrinde'); assert.equal(s.index, 0);
-    assert.ok(await page.evaluate(() => document.documentElement.classList.contains('vtrOpen')), 'slayt durur, sayfa kaymaz');
+    /* açılış */
+    await page.click('#sldW .sldZoom'); await page.waitForSelector(`${SIMDI} img`, { state: 'visible' }); await page.waitForTimeout(500);
+    let s = await st(page); assert.deepEqual([s.mode, s.count, s.index], ['fs', 10, 0], 'on fotoğrafın hepsi görüntüleyicide');
+    assert.deepEqual(await say(page), ['1 / 10', 'Sinema']);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), 'hidden', 'arkadaki sayfa kaymaz');
+    /* düğmeler ekranın içinde, parmakla basılacak boyda (48px) ve sitenin ortak köşesinde */
+    const box = await page.$$eval(`${IZ} .iz-ust button`, (b) => b.filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(x).borderRadius, Math.round(r.right), Math.round(r.top)]; }));
+    assert.ok(box.length >= 3); for (const [w, h, rad, right, topY] of box) { assert.deepEqual([w, h, rad], [48, 48, '12px']); assert.ok(right <= vw.width && topY >= 0, 'düğme ekranın içinde'); }
+    /* altta bütün fotoğrafların şeridi */
+    assert.equal(await page.locator(`${IZ} .iz-srd .iz-sd`).count(), 10);
 
-    /* sağ üst araç çubuğu: Saved'deki sırayla 8 düğme */
-    /* başka siteden gelen fotoğrafta "Ayrıntılar" yok (dosya bu cihazda değil): görünen düğmeler Saved'deki 8 düğme */
-    const tools = await page.$$eval('#vtr .vtrBar button', (b) => b.filter((x) => x.getClientRects().length).map((x) => x.getAttribute('aria-label')));
-    assert.deepEqual(tools, ['Uzaklaştır', 'Yakınlaştır', 'Sola Döndür', 'Sağa Döndür', 'İndir', 'Bağlantıyı Kopyala', 'Kayan Pencere', 'Tam Ekran']);
-    const box = await page.$$eval('#vtr .vtrBar button', (b) => b.filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(x).borderRadius, Math.round(r.right), Math.round(r.top)]; }));
-    for (const [w, h, rad, right, topY] of box) { assert.equal(w, 36); assert.equal(h, 36); assert.equal(rad, '4px'); assert.ok(right <= vw.width && topY >= 0, 'düğme ekranın içinde'); }
-    const oneRow = new Set(box.map((b) => b[4])).size === 1; assert.ok(oneRow, 'araç çubuğu tek satır');
-    assert.ok(await page.$eval('#vtr .vtrBar [aria-label="Uzaklaştır"]', (b) => b.disabled), '1×\'te Uzaklaştır kapalı');
-
-    /* iki yandaki Önceki / Sonraki, sayaç, #Medya çubuğu */
-    assert.ok(await vis(page, '#vtr .vtrPrev') && await vis(page, '#vtr .vtrNext'));
-    assert.equal(await page.textContent('#vtr .vtrCount'), '1 / 10 • Fotoğraf — Sinema');
-    assert.equal(await page.textContent('#vtr .vtrFootT'), 'Medya');
-    assert.equal(await page.getAttribute('#vtr .vtrClose', 'aria-label'), 'Kapat (Esc)');
-
-    /* yakınlaştır / uzaklaştır */
-    await page.click('#vtr [aria-label="Yakınlaştır"]'); s = await st(page); assert.equal(s.zoom, 1.35);
-    assert.equal(await page.$eval('#vtr [aria-label="Uzaklaştır"]', (b) => b.disabled), false);
-    await page.click('#vtr [aria-label="Yakınlaştır"]'); assert.equal((await st(page)).zoom, 1.7);
-    await page.click('#vtr [aria-label="Uzaklaştır"]'); await page.click('#vtr [aria-label="Uzaklaştır"]');
-    assert.equal((await st(page)).zoom, 1); assert.ok(await page.$eval('#vtr [aria-label="Uzaklaştır"]', (b) => b.disabled));
-
-    /* döndür */
-    await page.click('#vtr [aria-label="Sağa Döndür"]'); assert.equal((await st(page)).rot, 90);
-    await page.click('#vtr [aria-label="Sola Döndür"]'); await page.click('#vtr [aria-label="Sola Döndür"]'); assert.equal((await st(page)).rot, 270);
-    assert.match(await page.$eval('#vtr .vtrImg', (i) => i.style.transform), /rotate\(-90deg\)/);
-
-    /* sonraki / önceki: döner, yakınlık ve dönüş sıfırlanır */
-    await page.click('#vtr .vtrNext'); s = await st(page);
-    assert.deepEqual([s.index, s.zoom, s.rot], [1, 1, 0]);
-    assert.equal(await page.textContent('#vtr .vtrCount'), '2 / 10 • Fotoğraf — NSONE');
-    await page.click('#vtr .vtrPrev'); await page.click('#vtr .vtrPrev'); assert.equal((await st(page)).index, 9, 'baştan sona döner');
-    assert.equal(await page.textContent('#vtr .vtrCount'), '10 / 10 • Fotoğraf — Finans');
-    await page.click('#vtr .vtrNext'); assert.equal((await st(page)).index, 0);
-
-    /* resme dokun: 1× ↔ 1,8×; büyükken sürükle: gezinir, bırakınca küçülmez */
-    await page.waitForSelector('#vtr .vtrStage:not(.loading) .vtrImg');
-    const ib = await page.$eval('#vtr .vtrImg', (i) => { const r = i.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-    await page.mouse.click(ib.x, ib.y); assert.equal((await st(page)).zoom, 1.8);
-    await page.mouse.move(ib.x, ib.y); await page.mouse.down(); await page.mouse.move(ib.x - 60, ib.y + 25, { steps: 6 }); await page.mouse.up();
-    s = await st(page); assert.equal(s.zoom, 1.8, 'sürükleme yakınlığı bozmaz'); assert.deepEqual([s.pan.x, s.pan.y], [-60, 25]);
-    await page.mouse.click(ib.x, ib.y); s = await st(page); assert.deepEqual([s.zoom, s.pan.x, s.pan.y], [1, 0, 0]);
-    /* 1×'te yana kaydır: sonraki fotoğraf */
-    await page.mouse.move(ib.x + 60, ib.y); await page.mouse.down(); await page.mouse.move(ib.x - 60, ib.y + 4, { steps: 8 }); await page.mouse.up();
-    s = await st(page); assert.equal(s.index, 1, 'sola kaydırınca sonraki'); assert.equal(s.zoom, 1, 'kaydırma yakınlaştırmaz');
-    if (phone) {
-      /* gerçek parmak dokunuşu (CDP): sağa kaydır → önceki; dokun → 1,8×; parmakla sürükle → gezinir; dokun → 1× */
-      const cdp = await ctx.newCDPSession(page);
-      const swipe = async (pts) => {
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pts[0][0], y: pts[0][1] }] });
-        for (const [x, y] of pts.slice(1)) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] }); await page.waitForTimeout(16); }
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      };
-      const line = (x0, y0, x1, y1, n = 10) => Array.from({ length: n + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n]);
-      await page.waitForSelector('#vtr .vtrStage:not(.loading) .vtrImg');
-      await swipe(line(ib.x - 70, ib.y, ib.x + 70, ib.y + 5)); await page.waitForTimeout(80);
-      assert.equal((await st(page)).index, 0, 'parmakla sağa kaydırınca önceki');
-      await page.waitForSelector('#vtr .vtrStage:not(.loading) .vtrImg');
-      await page.touchscreen.tap(ib.x, ib.y); await page.waitForTimeout(80); assert.equal((await st(page)).zoom, 1.8, 'dokununca büyür');
-      await swipe(line(ib.x, ib.y, ib.x + 50, ib.y - 40)); await page.waitForTimeout(80);
-      s = await st(page); assert.equal(s.zoom, 1.8); assert.ok(Math.abs(s.pan.x - 50) <= 2 && Math.abs(s.pan.y + 40) <= 2, `parmakla gezinir: ${JSON.stringify(s.pan)}`);
-      assert.equal(s.index, 0, 'büyükken sürüklemek fotoğraf değiştirmez');
-      await page.touchscreen.tap(ib.x, ib.y); await page.waitForTimeout(80); assert.equal((await st(page)).zoom, 1, 'tekrar dokununca küçülür');
-      await page.click('#vtr .vtrNext'); assert.equal((await st(page)).index, 1);
-    }
-
-    /* klavye: ← → Z + - R L (arkadaki sayfa kaymaz, odak vitrinde kalır, sayfanın kısayolları çalışmaz) */
+    /* gezme: ok tuşu; arkadaki slayt aynı fotoğrafa gelir */
+    await page.keyboard.press('ArrowRight'); await page.waitForTimeout(500);
+    assert.deepEqual(await say(page), ['2 / 10', 'NSONE']); assert.match(await slayt(page), /^2 \/ 10$/, 'arkadaki slayt da ikinci fotoğrafta');
+    await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(500); assert.equal((await st(page)).index, 0);
+    /* sitenin kısayolları ve kaydırma çalışmaz, odak görüntüleyicide kalır */
     const sc0 = await page.evaluate(() => [document.querySelector('#home')?.scrollTop || 0, document.scrollingElement.scrollTop, document.documentElement.getAttribute('data-theme')]);
-    for (const [k, want] of [['ArrowRight', { index: 2 }], ['ArrowLeft', { index: 1 }], ['z', { zoom: 1.8 }], ['z', { zoom: 1 }], ['+', { zoom: 1.35 }], ['-', { zoom: 1 }], ['r', { rot: 90 }], ['l', { rot: 0 }]]) {
-      await page.keyboard.press(k); s = await st(page);
-      for (const [n, v] of Object.entries(want)) assert.equal(s[n], v, `${k} tuşu → ${n}=${v}`);
-    }
-    await page.keyboard.press('d'); await page.keyboard.press('h');
-    assert.deepEqual(await page.evaluate(() => [document.querySelector('#home')?.scrollTop || 0, document.scrollingElement.scrollTop, document.documentElement.getAttribute('data-theme')]), sc0, 'oklar ve kısayollar arkadaki sayfayı kaydırmaz, temayı değiştirmez');
-    assert.ok(await page.evaluate(() => !document.activeElement || document.activeElement === document.body || !!document.activeElement.closest('#vtr')), 'odak vitrinin içinde');
-    assert.equal((await st(page)).open, true);
-    /* Tab odakta vitrinin bütün düğmelerini dolaşır (Önceki, Sonraki, Kapat dahil), dışarı çıkmaz */
-    const seen = new Set();
-    for (let i = 0; i < 26; i++) {
-      await page.keyboard.press('Tab');
-      const f = await page.evaluate(() => { const a = document.activeElement; return a?.closest('#vtr') ? a.getAttribute('aria-label') : 'DIŞARIDA:' + (a?.className || a?.tagName); });
-      assert.ok(!f.startsWith('DIŞARIDA'), `Tab odağı vitrinden çıkardı: ${f}`); seen.add(f);
-    }
-    for (const l of ['Yakınlaştır', 'Tam Ekran', 'Önceki', 'Sonraki', 'Kapat (Esc)']) assert.ok(seen.has(l), `Tab ile ulaşılamadı: ${l} (${[...seen]})`);
+    for (const k of ['d', 'h', 'ArrowDown', 'ArrowDown', 't']) await page.keyboard.press(k);
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('#home')?.scrollTop || 0, document.scrollingElement.scrollTop, document.documentElement.getAttribute('data-theme')]), sc0, 'tuşlar arkadaki sayfaya geçmez');
+    for (let i = 0; i < 24; i++) { await page.keyboard.press('Tab'); assert.ok(await page.evaluate(() => !!document.activeElement?.closest('.iz')), 'Tab odağı görüntüleyicinin dışına çıkarmaz'); }
 
-    /* bağlantıyı kopyala: pano + sayaçta yazı + düğme başlığı */
-    await page.click('#vtr [aria-label="Bağlantıyı Kopyala"]');
-    await page.waitForFunction(() => document.querySelector('#vtr .vtrCount').textContent === 'Bağlantı kopyalandı');
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), (await st(page)).url);
-    assert.equal(await page.getAttribute('#vtr [aria-label="Bağlantıyı Kopyala"]', 'title'), 'Kopyalandı!');
-    await page.waitForFunction(() => document.querySelector('#vtr .vtrCount').textContent.startsWith('2 / 10'), null, { timeout: 4000 });
+    /* indir: dosya gerçekten iner */
+    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.evaluate(() => [...document.querySelectorAll('.iz-ust button,.iz-ey button')].find((b) => b.getClientRects().length && (b.title === 'İndir' || b.textContent === 'İndir')).click())]);
+    assert.match(dl.suggestedFilename(), /^Sinema\.\w+$/);
 
-    /* indir: dosya gerçekten iner (adı fotoğrafın başlığı) */
-    const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), page.click('#vtr [aria-label="İndir"]')]);
-    assert.equal(dl.suggestedFilename(), 'NSONE.jpg');
+    /* bozuk fotoğraf: nedeni ve çıkış yolu yazar */
+    await page.evaluate(() => window.plusIzle.git(3)); await page.waitForSelector(`${SIMDI} .iz-hta`, { timeout: 8000 });
+    assert.match(await page.textContent(`${SIMDI} .iz-hta`), /Resim açılamadı.*Yeni sekmede aç/);
 
-    /* tam ekran (F / düğme): tarayıcı tam ekrana geçer, vitrin yine en üstte */
-    await page.click('#vtr [aria-label="Tam Ekran"]');
-    const fsOn = await page.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 3000 }).then(() => true, () => false);
-    if (fsOn) {
-      await page.waitForTimeout(150);
-      assert.ok(await page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, 30)?.closest('#vtr')), 'tam ekranda vitrin üstte');
-      await page.keyboard.press('f'); await page.waitForFunction(() => !document.fullscreenElement, null, { timeout: 3000 });
-    } else console.log('# not: bu tarayıcıda tam ekran isteği reddedildi (başsız Chromium); düğme yine de çağrıyı yaptı');
+    /* oyun kolu: RB sonraki, sol yön tuşu önceki, B kapatır */
+    const kol = async (i) => { await page.evaluate((i) => { window.__kol = i; }, i); await page.waitForTimeout(120); await page.evaluate(() => { window.__kol = -1; }); await page.waitForTimeout(450); };
+    await page.evaluate(() => { window.__kol = -1; navigator.getGamepads = () => [{ connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: window.__kol === i, value: window.__kol === i ? 1 : 0 })) }]; });
+    await kol(5); assert.equal((await st(page)).index, 4, 'RB: sonraki'); await kol(14); assert.equal((await st(page)).index, 3, 'sol yön tuşu: önceki');
+    await kol(1); await bitti(page); await page.evaluate(() => { navigator.getGamepads = () => []; });
 
-    /* bozuk görsel: Sistem slaytı */
-    await page.click('#vtr .vtrNext'); await page.click('#vtr .vtrNext'); assert.equal((await st(page)).index, 3);
-    await page.waitForSelector('#vtr .vtrFail');
-    assert.equal(await page.textContent('#vtr .vtrFail p'), 'Görsel yüklenemedi.');
-    assert.equal(await page.textContent('#vtr .vtrFailA'), 'Yeni sekmede aç');
-    assert.match(await page.getAttribute('#vtr .vtrFailA', 'href'), /1587202372775|1526374965328/, 'bozuk slaytın ya da yedeğinin adresi');
-    await page.click('#vtr .vtrNext'); await page.waitForSelector('#vtr .vtrImg');
-
-    /* kayan pencere */
-    await page.click('#vtr [aria-label="Kayan Pencere"]');
-    await page.waitForSelector('#vtrFl:not([hidden]) .vtrFlImg');
-    assert.ok(!(await vis(page, '#vtr')), 'tam ekran kapandı');
-    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('vtrOpen')), false, 'sayfa yine kayar');
-    s = await st(page); assert.equal(s.mode, 'fl'); assert.equal(s.index, 4);
-    const fl = await page.$$eval('#vtrFl .vtrFlBar button', (b) => b.map((x) => x.getAttribute('aria-label')));
-    assert.deepEqual(fl, ['Önceki', 'Sonraki', 'Tam ekrana büyüt', 'Kayan pencereyi kapat']);
-    const fr = await page.$eval('#vtrFl', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, rad: getComputedStyle(e).borderRadius }; });
-    assert.equal(Math.round(fr.w), vw.width >= 897 ? 330 : 260); assert.equal(Math.round(fr.h), Math.round(fr.w * 9 / 16)); assert.equal(fr.rad, '4px');
-    assert.ok(fr.x >= 8 && fr.x + fr.w <= vw.width - 8 && fr.y + fr.h <= vw.height - 8, 'pencere ekranın içinde');
-    /* arkadaki sayfa kullanılabilir: slayta dokunulabiliyor */
-    const behind = await page.evaluate(() => { const w = document.querySelector('#sldW'); w.scrollIntoView({ block: 'center' }); const r = w.getBoundingClientRect(); return document.elementFromPoint(r.x + 40, r.y + 40)?.closest('#sldW') != null; });
-    assert.ok(behind, 'kayan pencere açıkken sayfa kullanılabilir');
-    await page.click('#vtrFl [aria-label="Sonraki"]'); assert.equal((await st(page)).index, 5);
-    await page.click('#vtrFl [aria-label="Önceki"]'); assert.equal((await st(page)).index, 4);
-    /* üst şeritten sürükle: yer değişir ve hatırlanır */
-    const g = await page.$eval('#vtrFl .vtrGrip', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + 30, y: r.y + 12 }; });
-    await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.move(g.x - 90, g.y - 120, { steps: 8 }); await page.mouse.up();
-    const fr2 = await page.$eval('#vtrFl', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y }; });
-    assert.ok(Math.abs(fr2.x - (fr.x - 90)) <= 2 && Math.abs(fr2.y - (fr.y - 120)) <= 2, `sürüklenen yer: ${JSON.stringify([fr, fr2])}`);
-    assert.ok(await page.evaluate(() => !!JSON.parse(localStorage.getItem('class-vtr-pos'))?.right), 'yer cihazda hatırlanır');
-    /* tam ekrana büyüt */
-    await page.click('#vtrFl [aria-label="Tam ekrana büyüt"]');
-    await page.waitForSelector('#vtr:not([hidden]) .vtrImg'); assert.ok(!(await vis(page, '#vtrFl')));
-    s = await st(page); assert.deepEqual([s.mode, s.index], ['fs', 4]);
-
-    /* Esc kapatır, odak slayt düğmesine döner */
-    await page.keyboard.press('Escape');
-    s = await st(page); assert.equal(s.open, false); assert.ok(!(await vis(page, '#vtr')));
+    /* Esc kapatır, odak slayt düğmesine döner; F açar; nav.js'in "geri"si yalnız görüntüleyiciyi kapatır */
+    await page.click('#sldW .sldZoom'); await page.waitForSelector(IZ); await page.keyboard.press('Escape'); await bitti(page);
     assert.equal(await page.evaluate(() => document.activeElement?.className), 'sldZoom');
-
-    /* F tuşu (slayt odaklıyken) vitrini açar; boş yere dokununca kapanır */
-    await page.focus('#sldW'); await page.keyboard.press('f');
-    await page.waitForSelector('#vtr:not([hidden])'); assert.equal((await st(page)).open, true);
-    await page.mouse.click(15, Math.round(vw.height * 0.22));
-    assert.equal((await st(page)).open, false, 'boş alana dokununca kapanır');
-
-    /* Backspace (geri) kapatır */
-    await page.click('#sldW .sldZoom'); await page.waitForSelector('#vtr:not([hidden])');
-    await page.keyboard.press('Backspace'); assert.equal((await st(page)).open, false, 'Backspace kapatır');
-
-    /* kayan pencere Kapat */
-    await page.click('#sldW .sldZoom'); await page.click('#vtr [aria-label="Kayan Pencere"]'); await page.waitForSelector('#vtrFl:not([hidden])');
-    await page.click('#vtrFl [aria-label="Kayan pencereyi kapat"]');
-    assert.equal((await st(page)).open, false); assert.ok(!(await vis(page, '#vtrFl')));
-
+    await page.focus('#sldW'); await page.keyboard.press('f'); await page.waitForSelector(IZ); assert.equal((await st(page)).open, true);
+    assert.equal(await page.evaluate(() => window.defterNav.closeLayer()), true); await bitti(page);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow !== 'hidden'), true, 'sayfa yine kayar');
     assert.deepEqual(errs, []);
     await ctx.close();
   } finally { await browser.close(); srv.close(); }

@@ -2923,109 +2923,11 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 :root .msA,:root .msDlX,:root .cmpNote .cnA,:root .cmpNote .cnX,:root .chBody .msgs .rxBtn,:root .vcBar button{border-radius:var(--rbs)}
 :root #srcDlg .adX{border-radius:var(--rbs)}
 
-/* v2.1.24 · Medya vitrini (vitrin.js): ana sayfa slaytındaki fotoğrafların tam ekranı. Saved'deki fsToolbar / fsNavBtn / fsCounter /
-   advBottomBar ölçüleriyle aynı; köşeler Class'taki gibi 12px (küçük düğmeler 10px). Arka plan her temada koyu. */
-.vtr,.vtrFl{color:#fff;font:inherit;box-sizing:border-box}
-.vtr{position:fixed;inset:0;width:100%;height:100%;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.94);padding:0 0 calc(55px + env(safe-area-inset-bottom,0px));user-select:none;-webkit-user-select:none;outline:0}
-.vtr[popover]{inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;overflow:hidden;background:rgba(0,0,0,.94);color:#fff;padding:0 0 calc(55px + env(safe-area-inset-bottom,0px))}
-.vtr[hidden],.vtrFl[hidden]{display:none!important}
-html.vtrOpen{overflow:hidden}
-.vtrStage{position:relative;display:flex;align-items:center;justify-content:center;max-width:88vw;max-height:82vh;overflow:hidden;border-radius:var(--rt,4px)}
-.vtrStage.loading{min-width:120px;min-height:120px}
-.vtrImg{display:block;max-width:86vw;max-height:82vh;object-fit:contain;border-radius:var(--rt,4px);box-shadow:0 25px 50px -12px rgba(0,0,0,.6);transition:transform .2s ease;cursor:zoom-in;user-select:none;-webkit-user-drag:none;touch-action:pan-y pinch-zoom}
-.vtrImg.zoomed{cursor:grab}.vtrImg.drag{cursor:grabbing;transition:none}
-.vtrSpin{display:none;pointer-events:none;position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:vtrSpin .8s linear infinite}
-.vtrStage.loading .vtrSpin{display:block}.vtrStage.loading .vtrImg{opacity:0}
-@keyframes vtrSpin{to{transform:rotate(360deg)}}
-.vtrFail{display:flex;flex-direction:column;align-items:center;gap:12px;padding:40px 24px;border-radius:var(--rt,4px);background:#1e1e1e;color:#e8eaed;text-align:center}
-.vtrFail p{margin:0;font-size:14px}
-.vtrFailA{display:inline-flex;align-items:center;height:28px;padding:0 16px;border-radius:var(--rb,4px);background:#56595e;color:#fff;font-size:12px;text-decoration:none}
-.vtrFailA:hover,.vtrFailA:focus-visible{background:#62666b}
-/* sağ üst araç çubuğu */
-.vtrBar{position:fixed;top:calc(18px + env(safe-area-inset-top,0px));right:20px;z-index:3;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:calc(100vw - 32px)}
-.vtrTool,.vtrNav{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding:0;margin:0;border-radius:var(--rb,4px);background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);color:#fff;cursor:pointer;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);transition:background .15s,border-color .15s,transform .1s}
-.vtrTool{width:36px;height:36px;flex:none}
-.vtrTool svg{width:18px;height:18px;display:block}
-.vtrTool:hover,.vtrNav:hover{background:rgba(255,255,255,.3);border-color:rgba(255,255,255,.6)}
-.vtrTool:active,.vtrNav:active{transform:scale(.95)}
-.vtrNav:active{transform:translateY(-50%) scale(.95)}
-.vtrTool:disabled{opacity:.4;cursor:not-allowed;background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.22)}
-.vtrTool.on{background:#e8eaed;border-color:#e8eaed;color:#111}
-.vtr button:focus-visible,.vtrFl button:focus-visible,.vtrFailA:focus-visible{outline:2px solid #fff;outline-offset:2px}
-/* iki yandaki önceki / sonraki */
-.vtrNav{position:fixed;top:50%;transform:translateY(-50%);z-index:3;width:40px;height:40px}
-.vtrNav svg{width:20px;height:20px;display:block}
-.vtrPrev{left:24px}.vtrNext{right:24px}
-.vtrNav[hidden]{display:none}
-/* alt ortadaki sayaç */
-.vtrCount{position:fixed;left:50%;bottom:calc(55px + env(safe-area-inset-bottom,0px) + 14px);transform:translateX(-50%);z-index:3;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;background:rgba(20,22,28,.82);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.08);color:#fff;font-size:13.5px;font-weight:500;padding:8px 18px;border-radius:var(--rp,4px)}
-.vtrCount.note{background:rgba(232,234,237,.95);color:#111}
-/* alt çubuk: #Medya + Kapat */
-.vtrFoot{position:fixed;left:0;right:0;bottom:0;z-index:3;box-sizing:border-box;height:calc(55px + env(safe-area-inset-bottom,0px));padding:0 20px env(safe-area-inset-bottom,0px);display:flex;align-items:center;justify-content:space-between;background:#1e1e1e;border-top:1px solid rgba(255,255,255,.08);color:#fffdfc}
-.vtrFootT{font-size:15px;font-weight:700;letter-spacing:-.2px}
-.vtrClose{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;color:inherit;opacity:.85;cursor:pointer;border-radius:var(--rb,4px);transition:background .2s,opacity .2s}
-.vtrClose:hover{opacity:1;background:rgba(255,255,255,.08)}
-.vtrClose svg{width:18px;height:18px;display:block}
-@media (max-width:640px){
-  .vtrBar{top:calc(12px + env(safe-area-inset-top,0px));right:12px;gap:6px;max-width:calc(100vw - 24px)}
-  .vtrTool svg{width:16px;height:16px}
-  .vtrPrev{left:10px}.vtrNext{right:10px}
-}
-/* kayan pencere */
-.vtrFl{position:fixed;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:2147483000;width:260px;max-width:calc(100vw - 32px);aspect-ratio:16/9;border-radius:var(--rt,4px);overflow:hidden;background:#000;border:1px solid rgba(255,255,255,.1);box-shadow:0 8px 30px rgba(0,0,0,.6);outline:0}
-.vtrFl[popover]{inset:auto;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px));margin:0;padding:0;color:#fff;background:#000;border:1px solid rgba(255,255,255,.1);overflow:hidden}
-@media (min-width:897px){.vtrFl{width:330px}}
-@media (min-width:901px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){.vtrFl,.vtrFl[popover]{right:24px;bottom:24px}}
-.vtrFl.drag{box-shadow:0 22px 60px rgba(0,0,0,.85),0 0 0 2px rgba(255,255,255,.5)}
-.vtrFlMedia{position:absolute;inset:0;cursor:zoom-in}
-.vtrFlImg{width:100%;height:100%;object-fit:cover;display:block;user-select:none;-webkit-user-drag:none}
-.vtrFlFail{display:none;position:absolute;inset:0;align-items:center;justify-content:center;font-size:12px;color:#e8eaed;background:#1e1e1e}
-.vtrFl.fail .vtrFlFail{display:flex}.vtrFl.fail .vtrFlImg{display:none}
-.vtrGrip{position:absolute;top:0;left:0;right:0;height:36px;z-index:1;cursor:grab;touch-action:none;background:linear-gradient(to bottom,rgba(0,0,0,.55),transparent)}
-.vtrGrip i{display:block;margin:7px 0 0 12px;width:32px;height:4px;border-radius:999px;background:rgba(255,255,255,.4)}
-.vtrFl.drag .vtrGrip{cursor:grabbing}
-.vtrFlBar{position:absolute;top:6px;right:6px;z-index:2;display:flex;align-items:center;gap:6px}
-.vtrFlBtn{box-sizing:border-box;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;padding:0;border-radius:var(--rbs,4px);background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.15);color:#fff;cursor:pointer}
-.vtrFlBtn svg{width:14px;height:14px;display:block}
-.vtrFlBtn:hover{background:rgba(0,0,0,.85)}
-.vtrFlX:hover{background:rgba(220,38,38,.9)}
-.vtrFlBtn[hidden]{display:none}
-@media (pointer:coarse){.vtrFlBtn{width:32px;height:32px}}
-@media (prefers-reduced-motion:reduce){.vtrImg,.vtrTool,.vtrNav{transition:none}.vtrSpin{animation-duration:2s}}
-/* v2.1.25 · Vitrin sohbette: video, ses, 3D model, PDF, metin, arşiv ve diğer her dosya aynı tam ekranda.
-   Görsel / video / ses çıplak gösterilir; ötekiler (ve "Ayrıntılar") preview.js panelinde, panel kendi içinde kayar. */
-.vtrTool[hidden]{display:none}
-.vtrView{display:contents}
-.vtrVid{display:block;max-width:86vw;max-height:82vh;min-width:min(480px,80vw);border-radius:var(--rt,4px);background:#000;box-shadow:0 25px 50px -12px rgba(0,0,0,.6);transition:transform .2s ease;outline:0}
-.vtrStage.loading .vtrVid,.vtrStage.loading .vtrAud{opacity:0}
-.vtrAud{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:14px;width:min(460px,80vw);padding:28px 22px 22px;border-radius:var(--rt,4px);background:#1e1e1e;color:#e8eaed;text-align:center;box-shadow:0 25px 50px -12px rgba(0,0,0,.6)}
-.vtrAud b{max-width:100%;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vtrAud audio{width:100%;display:block}
-.vtrDisc{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#2c2f33 0 22%,#3a3d42 23% 100%);color:#fff}
-.vtr.isDoc .vtrStage{max-width:none;max-height:none;width:min(1000px,calc(100vw - 136px));height:calc(100dvh - 186px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));min-height:240px}
-.vtrDoc{box-sizing:border-box;width:100%;height:100%;margin:0!important;overflow:auto;overscroll-behavior:contain;border:0!important;border-radius:var(--rt,4px)!important;background:var(--p,#fff)!important;color:var(--tx);user-select:text;-webkit-user-select:text;cursor:auto}
+/* Tam ekran görüntüleyici bütün sitelerde ortaktır (panel/izle-1.css). Burada yalnız içindeki dosya paneli: PDF, 3D, metin, arşiv… (preview.js) */
+.vtrDoc{box-sizing:border-box;margin:0!important;overscroll-behavior:contain;border:0!important;background:var(--p,#fff)!important;color:var(--tx);padding:12px max(12px,calc((100% - 1040px)/2))}
 .vtrDoc .pv3D,.vtrDoc .pvImgBox,.vtrDoc .pvFrame{height:min(60dvh,640px)}
 .vtrDoc .pvMedia video{max-height:min(60dvh,640px)}
-.vtrDoc .vtrFail{margin:auto}
-@media (max-width:640px){
-  .vtr.isDoc .vtrStage{width:calc(100vw - 20px);height:calc(100dvh - 196px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
-  /* telefonda dosya panelinin kenarı kapanmasın: önceki / sonraki sayacın iki yanına iner */
-  .vtr.isDoc .vtrNav{top:auto;bottom:calc(55px + env(safe-area-inset-bottom,0px) + 9px);transform:none}
-  .vtr.isDoc .vtrNav:active{transform:scale(.95)}
-  .vtr.isDoc .vtrCount{max-width:calc(100vw - 132px)}
-  .vtrVid{min-width:0}
-  .vtrDoc .pv3D,.vtrDoc .pvImgBox,.vtrDoc .pvFrame{height:min(52dvh,520px)}
-}
-/* kayan pencerede video / ses / dosya kartı */
-.vtrFlMedia .vtrVid{width:100%;height:100%;max-width:none;max-height:none;min-width:0;border-radius:0;box-shadow:none;object-fit:contain;transform:none!important}
-.vtrFlMedia .vtrAud{position:absolute;inset:0;width:auto;padding:38px 10px 8px;gap:6px;border-radius:0;box-shadow:none;justify-content:flex-end}
-.vtrFlMedia .vtrDisc{display:none}
-.vtrFlMedia .vtrAud b{font-size:13px}
-.vtrFlDoc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:38px 12px 10px;background:#1e1e1e;color:#e8eaed;text-align:center}
-.vtrFlExt{box-sizing:border-box;min-width:44px;height:44px;padding:0 6px;border-radius:var(--rbs,4px);background:rgba(255,255,255,.12);display:grid;place-items:center;font-weight:700;font-size:12px;letter-spacing:.3px}
-.vtrFlDoc b{max-width:100%;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vtrFlDoc small{font-size:11.5px;opacity:.7}
-@media (prefers-reduced-motion:reduce){.vtrVid{transition:none}}
+@media (max-width:640px){.vtrDoc .pv3D,.vtrDoc .pvImgBox,.vtrDoc .pvFrame{height:min(52dvh,520px)}}
 /* ---------- Tarayıcı ajanı (agent-browser) — browser-ui.js ---------- */
 .abMsg{display:flex;flex-direction:column;gap:8px;min-width:0}
 .abCard{display:flex;flex-direction:column;gap:8px;min-width:0}
