@@ -180,6 +180,7 @@ html[data-vt] .onHm .pt-dahaK{display:none!important}
 html[data-vt] .onHm #PopularPosts01{order:4!important}
 html[data-vt] .aCat[data-vt-r="0"]{order:5!important}
 html[data-vt] .onHm .sldW{order:6!important}
+html[data-vt][data-vt-rb] .onHm .sldW{order:9!important}
 html[data-vt] .aCat[data-vt-r="1"]{order:7!important}
 html[data-vt] .aCat[data-vt-r="2"]{order:8!important}
 html[data-vt] .onHm :is(#LinkList81,#LinkList82,#LinkList83,#LinkList85,#LinkList86){order:9!important}
@@ -268,10 +269,11 @@ html[data-vt] :is(.onHm #Blog01>.blogP>.ntry,.onMt #Blog01>.blogP>.ntry,.aCat .b
 .vt-ig,html[data-vt] .onMt #Blog01>.blogP{grid-template-columns:repeat(auto-fill,minmax(clamp(236px,20vw,330px),1fr))!important;gap:34px 20px!important}
 html[data-vt] :is(.onHm #Blog01>.blogP>.ntry,.onMt #Blog01>.blogP>.ntry,.aCat .blogP>article,.vt-ig>.ntry):is(.vt-ig>*,.onMt *){--kf:17px!important}
 html[data-vt] .vt-ib{margin-top:26px!important;font-size:38px!important;line-height:46px!important}}
-html[data-vt] .onHm .sldW{all:unset!important;position:relative!important;order:6!important;display:block!important;min-width:0!important;margin:30px 0 0!important;padding:0 0 46px!important}
-html[data-vt] .onHm .sldW>.pn-kz{inset:auto calc(var(--vi) + 44px) 0 var(--vi)!important;padding:0!important;justify-content:flex-start!important}
+html[data-vt] :is(.onHm,.onMt) .sldW{all:unset!important;position:relative!important;order:6!important;display:block!important;min-width:0!important;margin:30px 0 0!important;padding:0 0 46px!important}
+html[data-vt] .onMt .sldW{order:3!important}
+html[data-vt] :is(.onHm,.onMt) .sldW>.pn-kz{inset:auto calc(var(--vi) + 44px) 0 var(--vi)!important;padding:0!important;justify-content:flex-start!important}
 @media (min-width:897px) and (not ((pointer:coarse) and (max-height:500px))){
-html[data-vt] .onHm .sldW>.pn-kz{inset-inline-start:calc(var(--vi) - 12px)!important}}
+html[data-vt] :is(.onHm,.onMt) .sldW>.pn-kz{inset-inline-start:calc(var(--vi) - 12px)!important}}
 html[data-vt] .onHm :is(#LinkList81,#LinkList82,#LinkList83,#LinkList85,#LinkList86):not(.pn-gizle){box-sizing:border-box!important;width:auto!important;max-width:none!important;margin:30px var(--vi) 0!important}
 html[data-vt] :is(.onHm,.onMt) #LinkList06{box-sizing:border-box!important;width:auto!important;max-width:none!important;margin:34px var(--vi) 0!important}
 html[data-vt] :is(.onHm,.onMt) #LinkList06>.notif-panel-pills{box-sizing:border-box!important;width:100%!important;max-width:none!important;margin:0!important}
@@ -280,13 +282,18 @@ html[data-vt] .onHm .pn-bant .pn-bz{display:none!important}
 html[data-vt] .onHm .pn-site{margin:34px var(--vi) 0!important}
 html[data-vt] .onHm .pn-site>h2{margin:0 0 12px!important;padding:0!important;font-size:var(--vb)!important;line-height:30px!important}
 html[data-vt] .onHm .sldW .zmVideoBtn.sldZmBtn{inset-inline:auto calc(var(--vi) - 12px)!important}
-html[data-vt] .onHm .sldW .sldTitleWrap .sldL::before,html[data-vt] .onHm .sldW .sldTitleWrap .sldL::after{content:none!important}
-html[data-vt] .onHm .sldW .sldT{inset-inline:16px 16px!important}
-html[data-vt] .onHm .sldW .sldO{display:flex!important;gap:12px!important;margin:0!important;padding:0 var(--vi)!important;scroll-padding-inline:var(--vi)!important}
-html[data-vt] .onHm .sldW .sldO>.sldA.sldA{align-self:start!important;flex:0 0 min(290px,78vw)!important;width:min(290px,78vw)!important;height:auto!important;min-height:0!important;aspect-ratio:3/2!important}
+html[data-vt] :is(.onHm,.onMt) .sldW .sldL::before,html[data-vt] :is(.onHm,.onMt) .sldW .sldL::after{content:none!important}
+html[data-vt] .onMt .sldW .sldA>.sldL{position:absolute!important;inset:0!important;z-index:3!important;width:auto!important;height:auto!important;margin:0!important;border-radius:4px!important}
+html[data-vt] :is(.onHm,.onMt) .sldW .sldT{inset-inline:16px 16px!important;inset-block:auto 12px!important}
+html[data-vt] :is(.onHm,.onMt) .sldW .sldT::before{font-size:22px!important;line-height:28px!important;letter-spacing:-.03em!important}
+html[data-vt] :is(.onHm,.onMt) .sldW .sldO{display:flex!important;gap:12px!important;margin:0!important;padding:0 var(--vi)!important;scroll-padding-inline:var(--vi)!important}
+html[data-vt] :is(.onHm,.onMt) .sldW .sldO>.sldA.sldA{align-self:start!important;flex:0 0 100%!important;width:100%!important;height:auto!important;min-height:0!important;max-height:none!important;aspect-ratio:5/2!important;scroll-snap-stop:always!important}
 @media (min-width:897px) and (not ((pointer:coarse) and (max-height:500px))){
-html[data-vt] .onHm .sldW .sldO{gap:18px!important}
-html[data-vt] .onHm .sldW .sldO>.sldA.sldA{flex-basis:clamp(290px,23vw,400px)!important;width:clamp(290px,23vw,400px)!important}}
+html[data-vt] :is(.onHm,.onMt) .sldW .sldO{gap:18px!important}
+html[data-vt] :is(.onHm,.onMt) .sldW .sldO>.sldA.sldA{max-height:max(300px,72svh)!important}
+html[data-vt] :is(.onHm,.onMt) .sldW .sldT{inset-inline:32px 32px!important;inset-block:auto 26px!important}
+html[data-vt] :is(.onHm,.onMt) .sldW .sldT::before{font-size:clamp(28px,2.6vw,44px)!important;line-height:1.2!important}
+html[data-vt] :is(.onHm,.onMt) .sldW .sldT::after{font-size:17px!important;line-height:24px!important}}
 html[data-vt] #Label01#Label01>.lbL,html[data-vt] #Label01#Label01>.lbL>:where(.s),html[data-vt] #Label01#Label01>.lbL>:where(.s)::before,html[data-vt] #Label01#Label01>.lbL>:where(.s)::after,html[data-vt] #Label01#Label01>.lbL>:where(.s) :where(.pn-cz,.pn-kr,.lbN,.lbC){all:unset!important}
 html[data-vt] .onHm #Label01#Label01,html[data-vt] .onIt #Label01#Label01{all:unset!important;display:block!important;order:12!important;min-width:0!important}
 html[data-vt] #Label01#Label01>.lbL.lbL{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;margin:0 var(--vi)!important}

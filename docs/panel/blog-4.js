@@ -72,7 +72,7 @@
   const kutu = (ad, sinif, is) => { const b = el('button', { type: 'button', 'aria-label': ad, class: sinif, onclick: is }); return b; };
   function kaydir() {
     const w = $('.sldW'), o = w && $('.sldO', w); if (!o || w.pn || D.readyState === 'loading') return; const l = $$('.sldA', o), r = $$(':scope>input[type=radio]', w).slice(0, l.length); if (l.length < 2) return;
-    w.pn = 1; w.classList.add('pt-var'); w.dataset.videoPlaying = '1'; /* temanın iki zamanlayıcısı durur, dönmeyi aşağıdaki tek zamanlayıcı yapar */
+    w.pn = 1; if (r.length) resimSakla(l); w.classList.add('pt-var'); w.dataset.videoPlaying = '1'; /* temanın iki zamanlayıcısı durur, dönmeyi aşağıdaki tek zamanlayıcı yapar */
     let i = 0, z = 0, son = 0, dur = az.matches; const s = el('span', { class: 'pn-say', 'aria-hidden': 'true', onclick: (e) => e.stopPropagation() }), adim = () => l[1].offsetLeft - l[0].offsetLeft || 1, sonda = () => o.scrollWidth > o.clientWidth + 2 && o.scrollLeft + o.clientWidth >= o.scrollWidth - 2, /* yatayda iki slayt yan yana: şerit son slayt başa gelmeden biter */
       yer = () => (sonda() ? l.length - 1 : Math.min(l.length - 1, Math.max(0, Math.round(o.scrollLeft / adim())))), geri = () => (sonda() ? Math.ceil(o.scrollLeft / adim() - .1) : i) - 1;
     const yaz = () => { s.textContent = `${i + 1} / ${l.length}`; }, git = (n, b = yum()) => o.scrollTo({ left: n * adim(), behavior: b }), kul = (n) => { dur = true; git((n + l.length) % l.length); };
@@ -208,9 +208,11 @@
     }
   }
 
-  /* reklam panelleri: temanın üst üste binen iki karesi yerine yana kayan kareler, "1 / 4". Panelde reklam yoksa ana sayfada kendi sitelerimiz tanıtılır (yalnız ilk açık panelde);
-     öteki sayfalarda ve kapalı panelde hiçbir şey görünmez. Sayfa Düzeni'nde adresi düz bağlantı olan satır da kare olur; adı "Başlık | açıklama" diye yazılır. Gerçek reklam kendiliğinden kaymaz. */
-  const TANIT = { NSONE: 'Bilgisayar, oyun ve teknoloji', 'ALİ YILDIZ': 'Bilim, dersler ve öneriler', Saved: 'Beğendiğin bağlantılar tek yerde', Class: 'Notlarını yükle, sor, öğren', Feed: 'Haberler ve yazılar bir arada', Chat: 'Mesaj bırak, sohbete katıl' };
+  /* reklam panelleri: temanın üst üste binen iki karesi yerine yana kayan kareler, "1 / 4". Sayfa Düzeni'nde adresi düz bağlantı olan satır da kare olur; adı "Başlık | açıklama" diye yazılır. Gerçek reklam kendiliğinden kaymaz.
+     Panelde reklam yoksa yerinde sahibinin resim kaydırıcısı durur (Plus UI'nin geniş şeridi): ana sayfada temanın kendi kaydırıcısı o yere geçer. Etiket ve arama sayfasında tema onu basmaz; ana sayfada görülen resimler cihazda durur ve şerit onlardan kurulur, hiç görülmediyse yer boş kalmaz, gizlenir. */
+  const RSM = 'pn4-resim', resimSakla = (l) => { const L = l.map((a) => { const i = $('.sldI', a), t = $('.sldT', a); return { r: i?.getAttribute('data-src') || i?.getAttribute('src') || '', ad: t?.dataset.title || '', alt: t?.dataset.caption || '', href: $('.sldL', a)?.getAttribute('href') || '' }; }).filter((x) => /^https:/.test(x.r)); if (L.length > 1) yaz4(RSM, JSON.stringify(L)); };
+  const resimler = () => { try { const L = JSON.parse(oku4(RSM) || '[]'); return Array.isArray(L) ? L.filter((x) => x && /^https:/.test(x.r) && typeof x.ad === 'string').slice(0, 10) : []; } catch { return []; } };
+  const resimSeridi = () => { const L = resimler(); return L.length < 2 ? null : el('div', { class: 'sldW' }, el('div', { class: 'sldO', role: 'group', 'aria-label': 'Öne çıkanlar' }, ...L.map((x, i) => el('div', { class: 'sldA' }, el('img', { class: 'sldI', src: x.r, alt: '', width: '1080', height: '432', loading: i ? 'lazy' : 'eager', decoding: 'async' }), el('div', { class: 'sldT', 'data-title': duz(x.ad, 60), 'data-caption': duz(x.alt, 90) }), ...(/^https?:/.test(x.href) ? [el('a', { class: 'sldL', href: x.href, 'aria-label': duz(x.ad, 60) })] : []))))); };
   const tanit = (ust, ad, alt, cz, href) => el('a', { class: 'pn-rkk', 'data-cz': cz, href, target: '_blank', rel: 'noopener', 'aria-label': `${ad} (yeni sekmede açılır)` }, el('small', {}, ust), el('b', {}, ad), ...(alt ? [el('span', {}, alt)] : []));
   function reklam() {
     for (const w of $$('.ad-slider-wrap')) {
@@ -219,7 +221,7 @@
       L.forEach((s, i) => { const y = s.textContent.trim(); if (s.children.length || !/^https?:\/\/\S+$/.test(y)) return; let u; try { u = new URL(y); } catch { return; } const [ad, alt] = (s.dataset.ad || '').split('|').map((x) => x.trim()); s.replaceChildren(tanit('Tanıtım', ad && ad !== 'noamp' ? ad : u.hostname.replace(/^www\./, ''), alt, CZ[i % 5], u.href)); });
       const dolu = (s) => !$('.adB', s) && (s.children.length > 0 || !!s.textContent.trim()), ayni = L.length === 2 && dolu(L[0]) && L[0].firstElementChild && L[1].firstElementChild?.isEqualNode(L[0].firstElementChild);
       L.forEach((s, i) => { if (!dolu(s) || (ayni && i)) s.classList.add('pn-bos'); }); L = L.filter((s) => !s.classList.contains('pn-bos')); const bos = !L.length;
-      if (bos) { if (!D.body.classList.contains('onHm') || !w.closest('#LinkList81,#LinkList82,#LinkList83,#LinkList85') || $('.pn-rk.tanit')) { (w.closest('.widget') || w).classList.add('pn-gizle'); continue; } L = ['Class', 'Saved', K.dataset.plus4 === 'ali' ? 'NSONE' : 'ALİ YILDIZ', 'Feed', 'Chat'].map((x) => SITE.find((s) => s[0] === x)).map(([ad, , cz, href]) => el('div', { class: 'ad-slide' }, tanit('Sitelerimizden', ad, TANIT[ad], cz, href))); t.append(...L); w.classList.add('tanit'); }
+      if (bos) { const g = w.closest('.widget') || w; g.classList.add('pn-gizle'); if (g.matches('#LinkList81,#LinkList82,#LinkList83,#LinkList85')) { if (evde()) K.setAttribute('data-vt-rb', ''); else if (VT && D.body.classList.contains('onMt') && !$('.sldW')) { const y = resimSeridi(); if (y) { g.after(y); kaydir(); } } } continue; }
       w.classList.add('pn-rk'); w.classList.toggle('kendi', L.every((s) => $(':scope>.pn-rkk', s))); if (L.length > 1) serit(w, t, L, w.classList.contains('kendi'));
     }
   }

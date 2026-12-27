@@ -11,12 +11,23 @@ Depo sahibi PR yerine doğrudan `main` dalına gönderilmesini istedi.
 - Gönderim yalnızca `origin` = `Aleyulala/class` deposuna yapılır.
 - Kullanıcı PR isterse aşağıdaki kural geçerlidir.
 
+## Geçerli yön: Google Material (kullanıcının kararı, 2026-12-27)
+
+Depo sahibi: "material tasarımı Google gibi olsaydı iyiydi, şu an Hot Wheels oyunu gibi oldu. Blogger'a da GitHub'a da el at." Aşağıdaki eski satırlarla çelişen her yerde bu bölüm geçerlidir.
+
+- Görünüş Google'ın kendi uygulamaları gibidir (Material 3): sakin, düz, nötr yüzeyler; bol boşluk; orta kalınlıkta (500) başlık; harf arası normal; renkli bant, dev rakam, eğik kolaj, siyah-mavi geçiş ve oyuncu havası yok. "Aşırı gaming", "köşeli çizim" ve "Lumia / Windows 8 kareleri" kararları bununla değişti.
+- "Bütün kutular etiket kutularıyla aynı" kuralı durur; ortak köşe artık **12px**'tir ve etiket kutuları da 12px'tir. Tek belirteçten gelir (`--gx-k`), yere göre değişmez. Yuvarlak kalanlar aynıdır (kişi resimleri, noktalar, anahtarlar, oynat düğmesi, ilerleme halkası).
+- Düzen değişmedi: kanallar, sahne, birbirinden farklı raflar, yazı sayfası. Mobil alt menünün tasarımına dokunulmaz ve cam kalır. Tek vurgu rengi, bütün görünen kapaklar, "1 / 10" sayacı ve yorum kuralları aynen geçerlidir.
+- Tam ekran bölümü en önemli parçadır ("çok ama çok ama çok geliştir"). Üç site aynı görüntüleyiciyi kullanır: `docs/panel/izle-1.js` ve `izle-1.css`.
+- Class ve Saved ana sayfası bloglardaki televizyon düzenindedir ("birebir aynı", 2026-12-27); siteye özel olan yalnız içeriktir.
+- Reklam yerinde gerçek reklam yoksa sahibinin Plus UI resim kaydırıcısı durur: geniş şerit, eni boyunun 2,5 katı, ad ve alt yazı altta resmin üstünde. Ana sayfada aynı resimler iki kez görünmez; etiket sayfasında cihazda saklanan listeden kurulur. Boş panelde "Sitelerimizden" kareleri artık çıkmaz.
+
 ## Tasarım kuralı: bütün kutular etiket kutusu gibi (kullanıcının kararı, 2026-12-25)
 
 Depo sahibi: "tüm kareler dikdörtgenler … her neye tasarım yapıyorsan bunu asla unutma". Panel, Blogger teması, Class ve sonraki her tasarım için geçerlidir.
 
 - Kare ve dikdörtgen olan her şey (düğme, kart, pencere, yazı kutusu, sekme, çip, resim) sitedeki etiket kutularıyla aynıdır:
-  köşe **4px**, zemin düz dolgu, görünür kenar çizgisi yok (1px saydam; üzerine gelince ya da odakta vurgu rengi).
+  köşe **4px** (2026-12-27'den beri 12px, yukarıda), zemin düz dolgu, görünür kenar çizgisi yok (1px saydam; üzerine gelince ya da odakta vurgu rengi).
 - Yuvarlak kalanlar: kişi resimleri, nokta ve çizgi göstergeleri, aç/kapa anahtarları, oynat düğmesi, ilerleme halkası.
 - Blog yazısının altında yorumlar kendiliğinden görünmez; yalnız "Yorumlar" düğmesi durur.
 - Telefon yan çevrilince soldaki menüde "+" düğmesi olmaz (kullanıcının kararı, 2026-12-25).
@@ -30,7 +41,7 @@ Depo sahibi: "tüm kareler dikdörtgenler … her neye tasarım yapıyorsan bunu
 - Class ve Saved ana sayfasında yazı kaydırıcısı, forum kaydırıcısı ve "Sitelerimiz" paneli; en altta "Feed" ve "Görünümü düzenle" bulunur. Class'ın sol menüsünde "Görevler" yoktur (kullanıcının kararı, 2026-12-25).
 - Class, Saved ve Feed'de yazı kartları ve "Konu dışı" rafı birbirinin aynıdır (bloglar 2026-12-26'da televizyon düzenine geçti, aşağıda). Dikdörtgen kapak resmi her yerde (yazı kartları, sabit yazı, raf, benzer yazılar) kenarına kadar bütün görünür: kesilmez, üstüne yazı ya da düğme gelmez. "Konu dışı" = etiketi `öneri` olan yazılar (kullanıcının kararı, 2026-12-25).
 - Varsayılan renk sitenin profil resminden gelir: ALİ avatarı olanlar (ALİ blogu, Class, Feed) altın sarısı `#ecb22e` / açık temada `#dda21f` (üstünde koyu yazı); NSONE avatarı olanlar (NSONE blogu, Saved) petrol yeşili `#4fa9ad` / açık temada `#2f7478`. Okurun bilerek seçtiği renk korunur (kullanıcının kararı, 2026-12-25).
-- Reklam panelleri yana kayan karelerdir, yalnız "1 / 5" yazar. Gerçek reklam kendiliğinden kaymaz, üstüne hiçbir şey gelmez; boş panelde yalnız ana sayfada kendi sitelerimiz tanıtılır (kullanıcının kararı, 2026-12-25).
+- Reklam panelleri yana kayan karelerdir, yalnız "1 / 5" yazar. Gerçek reklam kendiliğinden kaymaz, üstüne hiçbir şey gelmez (kullanıcının kararı, 2026-12-25). Boş panel için 2026-12-27 kararına bakılır.
 - Kaydırıcı slaytı eski Plus UI gibidir: resim kutuyu doldurur, adı ve alt yazısı altta resmin üstünde durur, her yeri bağlantıdır; sayaç, oklar ve büyütme resmin altındadır. Etiket kutuları ve Saved'in koleksiyon kareleri de resimlidir. Yazı kartlarının kapağı yine bütün görünür, üstüne hiçbir şey gelmez (kullanıcının kararı, 2026-12-25).
 - Bloglarda her etiketin yazıları "Konu dışı" gibi kendi kayan rafındadır (kullanıcının kararı, 2026-12-25).
 - Sol menünün altında kendi kendine dönen iki satır durur (sayfalar, hesaplar): bloglar, Class ve Saved (kullanıcının kararı, 2026-12-25).
