@@ -107,7 +107,7 @@ test('Klavye: aramada ↓, kaydırıcı, açık katmanın içinde kalma, menüde
   });
 
   await t.test('menüden seçince odak menüyü açan düğmede kalır', async () => {
-    await page.evaluate(() => document.querySelector('#homeLink').click()); await page.waitForFunction(() => !window.defterApp.current()); await wait(page); await page.keyboard.press('Tab');
+    await page.evaluate(() => document.querySelector('#homeLink').click()); await page.waitForFunction(() => !window.defterApp.current()); await page.evaluate(() => window.defterKanal.sec('defter')); await wait(page); await page.keyboard.press('Tab');
     await page.locator('#sortBtn').focus(); await page.keyboard.press('Enter'); await wait(page); assert.equal(await var_(page, '.menu'), true); await page.locator('.menu button[role=menuitem]').last().focus(); await page.keyboard.press('Enter'); await wait(page); assert.equal(await var_(page, '.menu'), false); assert.equal(await odak(), 'sortBtn');
     await page.locator('#themeBtn').focus(); await page.keyboard.press('Enter'); await wait(page); assert.equal(await var_(page, '.aprPop'), true); await page.locator('.aprO').nth(1).focus(); await page.keyboard.press('Enter'); await wait(page); assert.equal(await var_(page, '.aprPop'), false); assert.equal(await odak(), 'themeBtn');
   });

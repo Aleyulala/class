@@ -1,5 +1,4 @@
 /* Class: Blogger/Plus UI bileşenleri — hızlı menü (qeF), bildirim şeridi (ntf), karşılama çipleri, tema düğmesi */
-import { greet } from './chatlist.js';
 import { pullSheet } from './sheet.js';
 import { phone, land } from './ekran.js';
 const $ = (s, r = document) => r.querySelector(s);
@@ -146,16 +145,15 @@ function buildNtf() {
   let sx = null; bar.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
   bar.addEventListener('touchend', (e) => { if (sx == null) return; const d = sx - e.changedTouches[0].clientX; sx = null; if (Math.abs(d) > 35) go(cur + (d > 0 ? 1 : -1)); }, { passive: true });
   const t = setInterval(() => { if (!bar.isConnected) clearInterval(t); else if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !document.documentElement.classList.contains('noMotion')) go((cur + 1) % n); }, 5000);
-  /* belgedeki sıra ekrandaki sırayla aynı kalır: Tab tuşu aşağı inip geri zıplamaz */
-  const yer = $('#sldW') || $('.homeIn .pnHiz'); if (yer) yer.before(bar); else ($('.homeIn') || home).prepend(bar);
+  $('[data-yer="ntf"]')?.replaceWith(bar);
 }
 
-/* ---------- Selam satırı ("İyi akşamlar · 6 defter") ve Genel sohbet düğmesi (index.html #chips) ---------- */
+/* ---------- Genel sohbet düğmesi (index.html "Araçlar") ---------- */
 function buildChips() {
   const c = $('#chipChat'); if (!c || c.onclick) return;
   /* sohbete tek dokunuş: bir deftere bağlı olmayan sorular (app.js generalNb). Ana sayfada yazı kutusu yoktur. */
   c.onclick = () => A().general();
-  const upd = () => { const all = A().notebooks(), n = all.filter((x) => !x.general).length; { const z = new Date(), h = $('.hiT'); h.dataset.gun = z.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }); h.classList.toggle('gece', z.getHours() < 6 || z.getHours() > 18); } $('#hiTx').textContent = greet(); $('#chipN').textContent = n ? `${n} defter` : ''; c.lastElementChild.textContent = all.find((x) => x.general)?.title || 'Genel sohbet'; };
+  const upd = () => { c.firstElementChild.textContent = A().notebooks().find((x) => x.general)?.title || 'Genel sohbet'; };
   upd(); new MutationObserver(upd).observe($('#nbGrid'), { childList: true });
 }
 
@@ -171,7 +169,7 @@ function buildThemeBtn() {
 
 /* "Tümü" filtresi üst çubuktan çıkar, ana ekranda başlık satırına (sıralama düğmesinin yanına) taşınır */
 function moveFilter() {
-  const f = $('#filterBtn'), r = $('.hRow'), srt = $('#sortBtn'); if (!f || !r || !srt || f.parentElement === r) return;
+  const f = $('#filterBtn'), r = $('#rfNb .vt-rb'), srt = $('#sortBtn'); if (!f || !r || !srt || f.parentElement === r) return;
   f.classList.add('inRow'); r.insertBefore(f, srt);
 }
 

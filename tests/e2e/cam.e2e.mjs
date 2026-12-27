@@ -13,7 +13,7 @@ test('Cam: çubukların arkasından sayfa geçer, sonuncu satır görünür', { 
 
   await t.test('ana sayfa: kaydırılan bölüm çubukların altına uzanır, dipteki son kutu menünün üstünde durur', async () => {
     const r = await page.evaluate(async () => { const h = document.querySelector('#home'), k = (s) => document.querySelector(s).getBoundingClientRect(), H = h.getBoundingClientRect(); h.scrollTop = h.scrollHeight; await new Promise((x) => setTimeout(x, 200)); const son = Math.max(...[...document.querySelectorAll('#ftr .ftrAlt>*')].map((e) => e.getBoundingClientRect().bottom)); return { ust: H.top, alt: H.bottom, vh: innerHeight, cubuk: k('.top').bottom, menu: document.querySelector('.mobM').offsetHeight ? k('.mobM').top : innerHeight, son }; });
-    assert.equal(r.ust, 0); assert.ok(r.cubuk >= 56); assert.ok(r.alt >= r.vh - 1, `sayfa ekranın dibine kadar: ${r.alt}/${r.vh}`); assert.ok(r.son <= r.menu + 1, `son kutu menünün altında kalmaz: ${r.son}/${r.menu}`);
+    assert.equal(r.ust, 0); assert.ok(phone ? r.cubuk <= 0 : r.cubuk >= 56, 'telefonda ad çubuğu sayfayla yukarı kayar: ' + r.cubuk); assert.ok(r.alt >= r.vh - 1, `sayfa ekranın dibine kadar: ${r.alt}/${r.vh}`); assert.ok(r.son <= r.menu + 1, `son kutu menünün altında kalmaz: ${r.son}/${r.menu}`);
     const n = await cam(); assert.ok(n >= 1 && n <= 3, 'cam yüzey ' + n);
   });
 

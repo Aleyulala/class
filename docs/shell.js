@@ -194,6 +194,14 @@ const MI = {
   back: SVG('<path d="M19 12H5M12 19l-7-7 7-7"/>'),
   tools: SVG('<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M17.5 14v7M14 17.5h7"/>'),
 };
+/* Yukarı: açık olan kaydırılabilir alanı (Kaynaklar sayfası, sohbet, kaynaklar, ana sayfa) başa alır */
+const toTop = () => {
+  for (const s of ['#hubSheet.on .hsBody', '#panelChat', '#msgs', '#panelSources', '#home']) { const e = $(s); if (e && e.scrollTop > 0) e.scrollTo({ top: 0, behavior: 'smooth' }); }
+  scrollTo({ top: 0, behavior: 'smooth' });
+};
+/* Gece modu: açık ve koyu görünüm arasında geçer (blogdaki kapalı menünün dördüncü simgesi) */
+const koyu = () => { const t = document.documentElement.getAttribute('data-theme'); return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
+const geceModu = () => { A().setTheme(koyu() ? 'light' : 'dark'); };
 function buildMobileMenu() {
   if ($('#mobM')) return null;
   const bar = el('nav', { className: 'mobM pu pu-nav', id: 'mobM', 'aria-label': 'Mobil menü' }, el('ul', { className: 'mobC' }));
@@ -205,11 +213,6 @@ function buildMobileMenu() {
   /* #İletişim: Saved'deki gibi alt menüde İletişim; #Sohbet bildirim şeridindeki yazı slaytında kalır */
   const contactOn = () => !!$('#contactDlg')?.open;
   const openContact = () => { window.defterContact?.open(); render(); };
-  /* Yukarı: açık olan kaydırılabilir alanı (Kaynaklar sayfası, sohbet, kaynaklar, ana sayfa) başa alır */
-  const toTop = () => {
-    for (const s of ['#hubSheet.on .hsBody', '#panelChat', '#msgs', '#panelSources', '#home']) { const e = $(s); if (e && e.scrollTop > 0) e.scrollTo({ top: 0, behavior: 'smooth' }); }
-    scrollTo({ top: 0, behavior: 'smooth' });
-  };
   /* at: 'end' en altta, 'land' arada (ikisi yalnız yan çevrilince); 'port' yalnız dik ekranda. Menüde "+" yok (depo sahibinin kararı): yeni sohbet üst çubukta, yeni defter ana sayfada */
   const settings = { k: 'set', i: 'gear', t: 'Ayarlar', at: 'end', run: () => window.defterSettings?.open() };
   /* Genel sohbet: bu menü yalnız yan çevrilince görünür; dikte yerini üst çubuk ve sohbet listesi tutar (style.css body.gen) */
@@ -225,20 +228,20 @@ function buildMobileMenu() {
        /* Saved ile aynı düzen: Yukarı en sağda, bir önceki yerde #İletişim (#Sohbet şeritteki yazı slaytında) */
        { k: 'contact', i: 'smsEdit', t: '#İletişim', on: contactOn(), run: openContact },
        { k: 'top', i: 'top', t: 'Yukarı', at: 'port', run: toTop }, settings]
-    : [{ k: 'home', i: 'home', t: 'Ana sayfa', on: true, run: () => scrollTo({ top: 0 }) || $('#home').scrollTo?.({ top: 0, behavior: 'smooth' }) },
-       { k: 'search', i: 'search', t: 'Ara', at: 'port', run: () => $('#searchBtn').click() },
-       /* yan çevrilince arama üst çubukta durur; yerine sohbet gelir */
-       { k: 'chat', i: 'chat', t: 'Genel sohbet', at: 'land', run: () => A().general() },
+    : [{ k: 'home', i: 'home', t: 'Ana sayfa', on: true, run: () => (window.defterKanal?.bu ? window.defterKanal.sec('') : $('#home').scrollTo({ top: 0, behavior: 'smooth' })) },
+       { k: 'search', i: 'search', t: 'Ara', run: () => $('#searchBtn').click() },
        { k: 'menu', i: 'menu', t: 'Menü', run: openDrawer },
+       /* yan çevrilince bloglardaki beş simge: Ana sayfa, Ara, Menü, Gece modu, Yukarı; altta harf */
+       { k: 'gece', i: 'moon', t: 'Gece modu', at: 'land', run: geceModu },
        /* Saved ile aynı: Yukarı en sağda, bir önceki yerde #İletişim. #Sohbet şeritteki yazı slaytında; tema üst çubuktaki düğmede */
-       { k: 'contact', i: 'smsEdit', t: '#İletişim', on: contactOn(), run: openContact },
-       { k: 'top', i: 'top', t: 'Yukarı', at: 'port', run: toTop }, settings];
+       { k: 'contact', i: 'smsEdit', t: '#İletişim', at: 'port', on: contactOn(), run: openContact },
+       { k: 'top', i: 'top', t: 'Yukarı', run: toTop }, { k: 'harf', t: 'Yazarlar', harf: 'AY', at: 'end', run: () => $('#authorsBtn')?.click() }];
   const AT = { end: 'pu-land pu-end', land: 'pu-land', port: 'pu-port' };
   function render() {
     bar.classList.toggle('isHome', view() === 'home');
     const ul = bar.firstChild; ul.replaceChildren();
     for (const d of defs()) {
-      const b = el('button', { type: 'button', className: 'mobB' + (d.on ? ' on' : ''), 'aria-label': d.t, 'aria-current': d.on ? 'page' : null, innerHTML: MI[d.i] }, el('span', { textContent: d.t }));
+      const b = el('button', { type: 'button', className: 'mobB' + (d.on ? ' on' : ''), 'aria-label': d.t, 'aria-current': d.on ? 'page' : null, innerHTML: d.i ? MI[d.i] : '' }, d.harf ? el('b', { className: 'vt-rp', textContent: d.harf }) : '', el('span', { textContent: d.t }));
       b.onclick = d.run; ul.append(el('li', { className: AT[d.at] || '' }, b));
     }
   }
@@ -251,7 +254,7 @@ function buildMobileMenu() {
 }
 
 
-/* ---------- Masaüstü ray (kapalıyken 75px yalnız simge, üzerine gelince kutusu yanında açılır; açıkken telefondaki çekmecenin kareleri) ---------- */
+/* ---------- Bilgisayarda kenar menüsü: kapalıyken bloglardaki beş simge ve harf; açıkken telefondaki çekmecenin kareleri ---------- */
 const RKEY = 'defter-rail';
 let rail = null, railFly = null;
 const railOpen = () => lsGet(RKEY, false) === true;
@@ -271,20 +274,11 @@ function renderRail() {
   rail.classList.toggle('open', open); document.body.classList.toggle('railOpen', open); document.body.style.setProperty('--railW', open ? 'clamp(248px,24vw,276px)' : '75px');
   $('#menuBtn')?.setAttribute('aria-expanded', String(open));
   if (open) { rail.replaceChildren(el('button', { type: 'button', className: 'rlItem rlTog rlKis', 'aria-expanded': 'true', onclick: toggleRail }, el('span', { className: 'mi', innerHTML: SVG('<path d="M14 6l-6 6 6 6"/>') }), 'Menüyü daralt'), el('nav', { className: 'rlList', 'aria-label': 'Kenar menüsü' }, el('div', { className: 'dwList' }, ...navList(app))), navFoot(closeFly)); return; }
-  const home = app.current() ? el('button', { type: 'button', className: 'rlItem', title: 'Ana Sayfa', 'aria-label': 'Ana Sayfa', onclick: () => { closeFly(); app.goHome(); renderRail(); } }, el('span', { className: 'mi', innerHTML: ico('home') })) : null;
-  const groups = navGroups(app).map((g) => {
-    const btn = el('button', { type: 'button', className: 'rlItem rlFolder', title: g.title, 'aria-label': g.title, 'aria-expanded': 'false', 'aria-haspopup': 'true' }, el('span', { className: 'mi', innerHTML: ico(g.icon) }));
-    const sub = el('div', { className: 'rlSub', role: 'group', 'aria-label': g.title }, ...g.items.map(railItem));
-    const wrap = el('div', { className: 'rlGroup' }, btn, sub);
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      const same = railFly === wrap; closeFly(); if (same) return;
-      railFly = wrap; wrap.classList.add('fly'); btn.setAttribute('aria-expanded', 'true'); setTimeout(() => sub.querySelector('button:not([disabled]), a')?.focus(), 30);
-    };
-    return wrap;
-  });
-  const tog = el('button', { type: 'button', className: 'rlItem rlTog', title: 'Gezinme Menüsü (Genişlet)', 'aria-label': 'Menüyü genişlet', 'aria-expanded': 'false', onclick: toggleRail }, el('span', { className: 'mi', innerHTML: SVG('<path d="M6 12H18"/><path d="M12 18V6"/>') }));
-  rail.replaceChildren(el('nav', { className: 'rlList', 'aria-label': 'Kenar menüsü' }, ...(home ? [home] : []), ...groups), tog);
+  /* kapalı menü: telefon yan çevrilince solda duran şeridin aynısı (blogdaki .vt-rl) */
+  const d = (ad, ik, run, on) => el('button', { type: 'button', title: ad, 'aria-label': ad, 'aria-current': on ? 'page' : null, innerHTML: MI[ik], onclick: run }), nb = !!app.current();
+  rail.replaceChildren(el('nav', { className: 'vt-rl', 'aria-label': 'Kenar menüsü' }, d('Ana sayfa', 'home', () => { window.defterKanal?.bu || nb ? (window.defterKanal?.sifirla(), app.goHome()) : toTop(); }, !nb && !document.body.classList.contains('gen')), d('Ara', 'search', () => $('#searchBtn').click()),
+    el('button', { type: 'button', className: 'rlTog', title: 'Menü', 'aria-label': 'Menüyü genişlet', 'aria-expanded': 'false', innerHTML: MI.menu, onclick: toggleRail }), d('Gece modu', 'moon', geceModu), d('Yukarı', 'top', toTop),
+    el('button', { type: 'button', className: 'vt-rp', title: 'Yazarlar', 'aria-label': 'Yazarlar', textContent: 'AY', onclick: () => $('#authorsBtn')?.click() })));
 }
 function toggleRail() {
   const odak = rail?.contains(document.activeElement); closeFly(); lsSet(RKEY, !railOpen()); renderRail();

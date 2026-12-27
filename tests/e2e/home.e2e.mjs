@@ -19,13 +19,13 @@ const until2 = async (fn, ms = 10000) => { const t0 = Date.now(); while (!(await
 test('ana sayfada sohbet kutusu yok; Genel sohbet tek dokunuşla açılır', opt, async (t) => {
   const A = await open(t, { model: () => reply('Kısa cevap.') }); const { page } = A;
 
-  await t.test('açılışta kutu, mikrofon, ataş görünmez; şeritten sonra slayt gelir; yana taşma yok', async () => {
+  await t.test('açılışta kutu, mikrofon, ataş görünmez; slayt yazılardan sonra gelir; yana taşma yok', async () => {
     await page.waitForSelector('#sldW'); assert.deepEqual(await box(page), HOME);
     const r = await page.evaluate(() => {
       const vis = (s) => [...document.querySelectorAll(s)].some((n) => { const b = n.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
-      return { kutu: ['#q', '#attBtn', '#micBtn', '#plusBtn', '#send', '#homeBox', '#hq', '#home textarea'].filter(vis), sonra: document.querySelector('#ntf').nextElementSibling.id, tasma: document.documentElement.scrollWidth - innerWidth };
+      return { kutu: ['#q', '#attBtn', '#micBtn', '#plusBtn', '#send', '#homeBox', '#hq', '#home textarea'].filter(vis), sonra: document.querySelector('#sldW').previousElementSibling.id, tasma: document.documentElement.scrollWidth - innerWidth };
     });
-    assert.deepEqual(r, { kutu: [], sonra: 'sldW', tasma: 0 });
+    assert.deepEqual(r, { kutu: [], sonra: 'akYazi', tasma: 0 });
     const c = await page.evaluate(() => { const b = document.querySelector('#chipChat'), r = b.getBoundingClientRect(), k = document.querySelector('#newPill').getBoundingClientRect(); return { yazi: b.textContent.trim(), boy: Math.round(r.height), alt: r.top >= k.bottom || r.left >= k.right, hiza: Math.abs(r.left - k.left) < 1 || Math.abs(r.top - k.top) < 1, sag: r.right <= innerWidth }; });
     assert.equal(c.yazi, 'Genel sohbet'); assert.ok(c.boy >= 44 && c.alt && c.hiza && c.sag, JSON.stringify(c));
   });
@@ -51,9 +51,9 @@ test('ana sayfada sohbet kutusu yok; Genel sohbet tek dokunuşla açılır', opt
     await page.goForward(); await inNb(page, 'Biyoloji'); assert.deepEqual(await box(page), NB); await goHome(page);
   });
 
-  await t.test('Genel sohbet “Son Açılan” sayılmaz; adı değişirse düğmede yeni adı yazar', async () => {
-    const r = await page.evaluate(() => ({ son: document.querySelector('#pxPinSec .pxTtl')?.textContent, yan: [...document.querySelectorAll('#homePopList .npBody b')].map((x) => x.textContent), liste: [...document.querySelectorAll('#nbGrid .pxTtl')].map((x) => x.textContent) }));
-    assert.equal(r.son, 'Biyoloji'); assert.ok(!r.yan.includes('Genel sohbet'), r.yan.join()); assert.ok(r.liste.includes('Genel sohbet'), 'listede durur');
+  await t.test('Genel sohbet “Kaldığın yer” sayılmaz; adı değişirse düğmede yeni adı yazar', async () => {
+    const r = await page.evaluate(() => ({ son: [...document.querySelectorAll('#nbGrid>.pxCard')].filter((e) => /Kaldığın yer/.test(e.querySelector('.pxMeta').textContent)).map((e) => e.querySelector('.pxTtl').textContent), liste: [...document.querySelectorAll('#nbGrid .pxTtl')].map((x) => x.textContent) }));
+    assert.deepEqual(r.son, ['Biyoloji']); assert.ok(r.liste.includes('Genel sohbet'), 'listede durur');
     await general(page); await A.say('defterin adını Günlük yap'); await inNb(page, 'Günlük'); await page.waitForTimeout(150); await goHome(page); /* Genel sohbette başlık kutusu yoktur; adı yazıyla ya da ⋮ › Diğer… ile değişir */
     await page.waitForFunction(() => document.querySelector('#chipChat').textContent.trim() === 'Günlük'); await page.click('#chipChat'); await inNb(page, 'Günlük'); await goHome(page);
     assert.deepEqual(await A.nbs(), ['Biyoloji', 'Günlük'], 'ikinci bir Genel sohbet açılmadı');
@@ -159,7 +159,7 @@ test('model seçilmemişken: ana sayfa sade, soru sohbette kutuda bekler', opt, 
   await ctx.route('**/api/**', (r) => r.fulfill({ status: 404, contentType: 'text/html', body: '<p>404</p>' })); await ctx.route(/unsplash|googleusercontent/, (r) => r.abort());
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(`http://127.0.0.1:${srv.address().port}/index.html?nocoi`); await page.waitForFunction(() => window.defterApp?.createNb && window.defterModels?.open);
-  await page.waitForSelector('#sldW'); assert.equal(await page.evaluate(() => document.querySelector('#sldW').nextElementSibling.className), 'pn pnHiz', 'şerit kapalıyken de slayt, ekrandaki yeri gibi "Hızlı işler"in yanında (Tab geri zıplamaz)'); assert.deepEqual(await box(page), HOME);
+  await page.waitForSelector('#sldW'); assert.equal(await page.evaluate(() => document.querySelector('#sldW').nextElementSibling.id), 'akDisi', 'şerit kapalıyken de slayt yerinde (Tab geri zıplamaz)'); assert.deepEqual(await box(page), HOME);
   await page.click('#chipChat'); await inNb(page, 'Genel sohbet'); await page.fill('#q', 'fotosentezi anlat'); await page.press('#q', 'Enter');
   await page.waitForSelector('#msgs .ccPick'); await page.waitForTimeout(200); assert.equal(await page.inputValue('#q'), 'fotosentezi anlat', 'soru kutuda bekler'); assert.deepEqual(errs, []);
 });

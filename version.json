@@ -1,9 +1,9 @@
 {
- "version": "2.1.45",
- "buildNumber": 255,
+ "version": "2.1.46",
+ "buildNumber": 256,
  "channel": "stable",
- "releasedAt": "2026-12-26",
+ "releasedAt": "2026-12-27",
  "repo": "Aleyulala/class",
  "branch": "main",
- "notes": "Yan çevrilince Yukarı düğmesi geri geldi, kısa ekranda defterin alt menüsü yerinde. Yazı kartları, tanıtım kutusu, Hızlı işler, Çeviri ve bilgisayardaki menü bloglardaki gibi."
+ "notes": "Ana sayfa bloglardaki televizyon düzeninde: kanallar, sahne, kapaklı raflar, defterler rafı. Sakin Material görünümü, bütün kutularda aynı köşe, bilgisayarda bloglardaki kapalı menü."
 }

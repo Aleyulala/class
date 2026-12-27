@@ -1,15 +1,15 @@
-/* Ana sayfanın dört bölümü: "Yazılar" (iki blogun son yazıları), "Konu dışı" (etiketi "öneri" olanlar), "Forum" (Saved tartışmaları) ve "Sitelerimiz".
-   Yazı kartları bloglardakiyle aynıdır: kapak resmi bütün görünür (kesilmez), yazısı altındadır; resim gelmezse yerinde yazının konusunun çizimi durur.
+/* Ana sayfanın bloglardan ve forumdan gelen kısmı: kanallar, sahne, "Yazılar", "Konu dışı" (etiketi "öneri" olanlar), "Forum", "Etiketler" ve "Sitelerimiz".
+   Düzen ve kartlar bloglardakiyle aynıdır (tv.js): kapak bütün görünür, adı ve tek satır bilgisi altındadır; resim gelmezse yerinde konunun çizimi durur.
    Yazılar site sahibinin kendi okuyucusundan (Google Apps Script), forum GitHub'ın herkese açık listesinden okunur; hiçbir şey gönderilmez.
    Gelen her şey güvenilmez veridir: yalnız textContent ile yazılır, yalnız https adresleri açılır. Liste bir saat saklanır;
-   internet yoksa saklanan liste, o da yoksa yalnız sabit bağlantılar durur. Çizgi/nokta dizisi yoktur, yalnız "1 / 12" yazar. */
-const $ = (s, r = document) => r.querySelector(s);
-const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [n, v] of Object.entries(p)) { if (v == null) continue; if (n.includes('-')) e.setAttribute(n, v); else e[n] = v; } e.append(...k.filter(Boolean)); return e; };
+   internet yoksa saklanan liste, o da yoksa yalnız sabit bağlantılar durur. */
+import { $, el, temiz as yaz, guvenli, kapak, kucuk, DISI, ilk, gun, kart, raf, oklar, sahne, kanallar, doseme } from './tv.js';
+export { guvenli, kapak };
 
 export const FEED = 'https://script.google.com/macros/s/AKfycbyaUSFxtkX8oUuB5OksKBqPIarPwpV_DRiCvpyElHYUG3m-l1Rv1vw_GTsIjYt4vJ5V/exec';
 const CHAT = 'https://script.google.com/macros/s/AKfycby2BbaRplWrOLZDiTba4Wnn9LAy6m2IuIBDmhFS6aSYr-fagSGVKbw_PYb9aajK39jZ/exec';
 const KONU = 'https://api.github.com/repos/Aleyulala/saved/discussions?per_page=10', TART = 'https://github.com/Aleyulala/saved/discussions';
-const KEY = 'class-akis', SAAT = 36e5, BICIM = 2; /* saklanan listenin biçimi: 2'den beri resim ve etiket taşır */
+const KEY = 'class-akis', SAAT = 36e5, BICIM = 3; /* saklanan listenin biçimi: 3'ten beri tek listedir (24 yazı, resim ve etiketle) */
 /* çizim adları pano.css'teki [data-cz] kurallarındadır */
 export const SITELER = [
   { ad: 'NSONE', alt: 'negronshow.blogspot.com', cz: 'kol', href: 'https://negronshow.blogspot.com/' },
@@ -28,20 +28,11 @@ const SABIT = [
   { ad: 'Hakkında', alt: 'NSONE', cz: 'kitap', href: 'https://negronshow.blogspot.com/p/hakknda.html' },
 ];
 
-const yaz = (s, n) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
-export const guvenli = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && !x.username && !x.password ? x.href : ''; } catch { return ''; } };
-/* kapak yalnız Blogger'ın resim sunucusundan gelir; kırpılmamış hâli istenir (küçük ve bütün) */
-const RESIM = 'https://blogger.googleusercontent.com/img/';
-export const kapak = (u) => { const h = guvenli(u); return h.startsWith(RESIM) ? h.replace(/\/(?:w|h|s)\d+[\w-]*\/([^/]*)$/, '/w640-rw/$1') : ''; };
-/* konu → çizim (bloglardakiyle aynı); adlar pano.css'teki [data-cz] kurallarındadır */
-const KONU_CZ = { bilgisayar: 'cip', oyun: 'kol', 'öneri': 'yildiz', programlama: 'kup', teknoloji: 'simsek', videolar: 'resim', telefon: 'sohbet', televizyon: 'kulaklik', dersler: 'kitap', bilim: 'kristal', haber: 'gazete', felsefe: 'hedef', 'sağlık': 'kalkan', 'mühendislik': 'roket', sanat: 'kilic', ticaret: 'kupa' };
-const DISI = 'öneri', kucuk = (s) => s.toLocaleLowerCase('tr');
-/** Okuyucunun yanıtı → [{ ad, alt, ozet, href, t, et, r }] (en yeni önce, en çok 12; adresi ya da başlığı bozuk olan atılır).
-    disi: true → yalnız "Konu dışı" yazılar, false → onların dışındakiler, verilmezse hepsi. Süzme, 12'ye kesmeden önce yapılır. */
-export function yazilar(j, disi) {
+/** Okuyucunun yanıtı → [{ ad, alt, ozet, href, t, et, r, d }] (en yeni önce, en çok 24; adresi ya da başlığı bozuk olan atılır). d: 1 → "Konu dışı" */
+export function yazilar(j) {
   const et = (y) => (Array.isArray(y?.etiketler) ? y.etiketler.map((e) => yaz(e, 30)).filter(Boolean) : []);
-  return (Array.isArray(j?.blogYazilari) ? j.blogYazilari : []).filter((y) => disi == null || et(y).some((e) => kucuk(e) === DISI) === disi).map((y) => ({ et: et(y)[0] || '', r: kapak(y?.resim),  ad: yaz(y?.baslik, 120), alt: y?.blogId === 'ali' ? 'ALİ YILDIZ' : y?.blogId === 'negron' ? 'NSONE' : yaz(y?.blogAd, 30), ozet: yaz(y?.ozet, 160), href: guvenli(y?.link), t: Number(y?.tarih) || 0 }))
-    .filter((y) => y.ad && y.href).sort((a, b) => b.t - a.t).slice(0, 12);
+  return (Array.isArray(j?.blogYazilari) ? j.blogYazilari : []).map((y) => ({ et: et(y)[0] || '', d: et(y).some((e) => kucuk(e) === DISI) ? 1 : 0, r: kapak(y?.resim), ad: yaz(y?.baslik, 120), alt: y?.blogId === 'ali' ? 'ALİ YILDIZ' : y?.blogId === 'negron' ? 'NSONE' : yaz(y?.blogAd, 30), ozet: yaz(y?.ozet, 160), href: guvenli(y?.link), t: Number(y?.tarih) || 0 }))
+    .filter((y) => y.ad && y.href).sort((a, b) => b.t - a.t).slice(0, 24);
 }
 /** GitHub tartışmaları → [{ ad, alt, href, t }]; baştaki "#" (başlık işareti) atılır */
 export function konular(j) {
@@ -51,75 +42,94 @@ export function konular(j) {
 /* kimliksiz okuma sınırına takılırsa ya da internet yoksa: forumda bugün duran konu */
 const YEDEK_KONU = [{ ad: '👋 SAVED Tartışmalarına Hoş Geldin!', alt: 'Konu', href: TART + '/1', t: Date.UTC(2026, 10, 6) }];
 
-const sakli = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'), tem = (L) => (Array.isArray(L) ? L.filter((x) => typeof x?.ad === 'string' && guvenli(x.href)) : []); return { t: v.b === BICIM ? Number(v.t) || 0 : 0, b: v.b === BICIM ? BICIM : 0, y: tem(v.y), k: tem(v.k), f: tem(v.f) }; } catch { return { t: 0, b: 0, y: [], k: [], f: [] }; } };
+const sakli = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'), tem = (L) => (Array.isArray(L) ? L.filter((x) => typeof x?.ad === 'string' && guvenli(x.href)) : []); return { t: v.b === BICIM ? Number(v.t) || 0 : 0, b: v.b === BICIM ? BICIM : 0, y: tem(v.y), f: tem(v.f) }; } catch { return { t: 0, b: 0, y: [], f: [] }; } };
 const al = async (u) => { const r = await fetch(u, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
-const gun = (t) => { if (!t) return ''; const d = new Date(t), b = new Date(); return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', ...(d.getFullYear() === b.getFullYear() ? {} : { year: 'numeric' }) }); };
-const OK = (y) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${y < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
-const dis = (p) => ({ target: '_blank', rel: 'noopener noreferrer', ...p });
+const A = () => window.defterApp;
 
-const kare = (x, cz) => el('a', dis({ className: 'akK' + (x.dolu ? ' dolu' : ''), href: x.href, 'data-cz': x.cz || cz, draggable: false }),
-  el('span', { className: 'akA' }, el('span', { textContent: x.alt || '' }), x.t ? el('time', { textContent: gun(x.t) }) : null), el('b', { textContent: x.ad }), x.ozet ? el('p', { textContent: x.ozet }) : null);
-
-/* yazı kartı (blogdakinin aynısı): üstte bütün kapak, altında başlık, iki satır özet, en altta etiket kutusu, blog adı ve tarih. Kapağın üstüne hiçbir şey konmaz */
-function kart(x) {
-  const r = el('span', { className: 'akR' }), a = el('a', dis({ className: 'akK akP', href: x.href, 'data-cz': KONU_CZ[kucuk(x.et || '')] || 'gazete', draggable: false }), r,
-    el('b', { textContent: x.ad }), x.ozet ? el('p', { textContent: x.ozet }) : null, el('span', { className: 'akA' }, x.et ? el('span', { className: 'akE', textContent: x.et }) : null, el('span', { className: 'akY' }, el('span', { textContent: x.alt || '' })), x.t ? el('time', { textContent: gun(x.t) }) : null));
-  const src = kapak(x.r); if (!src) a.classList.add('yok');
-  else { const i = el('img', { alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', draggable: false, width: 640, height: 360 }); i.onerror = () => { i.remove(); a.classList.add('yok'); }; i.src = src; r.append(i); }
-  return a;
+/* yazı ve konu → kart; ikisi de yeni sekmede açılır */
+const yaziK = (y) => ({ ...y, alt: [ilk(y.et), gun(y.t)].filter(Boolean).join(' · '), sinif: 'akP' });
+const konuK = (k) => ({ ...k, cz: k.cz || 'forum', r: '', alt: [k.alt, gun(k.t)].filter(Boolean).join(' · ') });
+/** Sahneye çıkan altı yazı: kapağı olanlardan, önce ALİ blogu, her etiketten bir tane; yetmezse en yenilerle dolar */
+export function secme(L) {
+  const s = [], g = new Set(), var_ = L.filter((y) => y.r), sira = [...var_.filter((y) => y.alt === 'ALİ YILDIZ'), ...var_.filter((y) => y.alt !== 'ALİ YILDIZ')];
+  for (const y of sira) if (!g.has(kucuk(y.et))) { g.add(kucuk(y.et)); s.push(y); }
+  for (const y of sira) if (!s.includes(y)) s.push(y);
+  return s.slice(0, 6);
+}
+/** En az iki yazısı olan etiketler, çok yazılı önce: [{ et, ad, L }] */
+export function etiketler(L) {
+  const m = new Map(); for (const y of L) { const k = kucuk(y.et); if (k) m.set(k, [...(m.get(k) || []), y]); }
+  return [...m].filter(([, l]) => l.length > 1).sort((a, b) => b[1].length - a[1].length).map(([et, l]) => ({ et, ad: ilk(et), L: l }));
 }
 
-/* ekranda TEK etkin kart: görünen rafların ortaya en yakın olanında baştaki kart */
-const RAF = []; let secili = null;
-function etkin() {
-  const h = $('#home'); if (!h || h.hidden) return; const b = h.getBoundingClientRect(), m = b.top + b.height * .46; let en = null, u = 1e9;
-  for (const o of RAF) { const r = o.getBoundingClientRect(); if (!r.height || r.bottom < b.top + 120 || r.top > b.bottom - 140) continue; const d = Math.abs((r.top + r.bottom) / 2 - m); if (d < u) { u = d; en = o; } }
-  const k = en?.querySelector('[data-se]') || null; if (k === secili) return; secili?.removeAttribute('data-is'); k?.setAttribute('data-is', ''); secili = k;
-}
-const goz = typeof IntersectionObserver === 'function' ? new IntersectionObserver(etkin, { threshold: [0, .25, .5, .75, 1] }) : null;
-/* selamın arkasındaki ışık: en yeni kapağın 24 piksellik kopyası. Adres sızmasın diye başvuru bilgisi gönderilmeden okunur; gelmezse düz ton durur */
-let isik = '';
-async function bant(u) {
-  const k = kapak(u).replace('/w640-rw/', '/w24-rw/'); if (!k || k === isik) return; isik = k;
-  try { const r = await fetch(k, { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (r.ok && /^image\//.test(r.headers.get('content-type') || '')) document.documentElement.style.setProperty('--gx-kapak', `url("${URL.createObjectURL(await r.blob())}")`); } catch {}
-}
-
-/* yan yana kayan kareler; parmağı izler, sıradaki kenardan görünür */
-function serit(id, baslik, yap = kare) {
-  const o = el('div', { className: 'akO' }), say = el('span', { className: 'okN akN', 'aria-hidden': 'true' });
-  const git = (y) => { const w = o.firstElementChild, a = w ? w.offsetWidth : 200, sonda = Math.abs(o.scrollLeft) >= o.scrollWidth - o.clientWidth - 2; o.scrollTo({ left: y > 0 && sonda ? 0 : o.scrollLeft + y * Math.max(a, o.clientWidth * .7), behavior: matchMedia('(prefers-reduced-motion:reduce)').matches || document.documentElement.classList.contains('noMotion') ? 'instant' : 'smooth' }); };
-  const d = (y, ad) => el('button', { type: 'button', className: 'car-btn akD', title: ad, 'aria-label': `${baslik}: ${ad.toLocaleLowerCase('tr')}`, innerHTML: OK(y), onclick: () => git(y) });
-  const s = el('section', { className: 'akB', id, hidden: true, 'aria-label': baslik }, el('div', { className: 'hRow' }, el('h2', { textContent: baslik }), say, d(-1, 'Geri'), d(1, 'İleri')), o);
-  const no = () => { const k = [...o.children]; if (!k.length) return; const sonda = o.scrollWidth > o.clientWidth + 2 && Math.abs(o.scrollLeft) >= o.scrollWidth - o.clientWidth - 2; let n = k.findIndex((x) => { const y = x.offsetLeft - k[0].offsetLeft, e = o.scrollLeft; return e < 0 ? y <= e + 4 : y >= e - 4; }); if (sonda) n = k.length - 1; n = Math.max(0, n); say.textContent = `${n + 1} / ${k.length}`;
-    /* baştaki kart (yalnız değişince yazılır): görünümü pano.css "RAF" */
-    if (k[n].hasAttribute('data-se')) return; o.querySelector('[data-se]')?.removeAttribute('data-se'); k[n].setAttribute('data-se', ''); o.style.setProperty('--gx-s', n); etkin(); };
-  o.addEventListener('scroll', no, { passive: true }); new ResizeObserver(no).observe(o); RAF.push(o); goz?.observe(o);
-  return { s, koy(L, cz) { const y = L.map((x) => x.href + x.ad + (x.r || '')).join('|'); if (o.dataset.y === y) return; o.dataset.y = y; o.replaceChildren(...L.map((x, i) => { const e = yap(x, cz); e.style.setProperty('--gx-i', i); return e; })); s.hidden = !L.length; o.scrollLeft = 0; no(); } };
-}
 function siteler() {
-  const s = el('section', { className: 'akB', id: 'akSite', 'aria-label': 'Sitelerimiz' }, el('div', { className: 'hRow' }, el('h2', { textContent: 'Sitelerimiz' })));
-  s.append(el('div', { className: 'akS' }, ...SITELER.map((x) => (x.burada
-    ? el('div', { className: 'akK burada', 'data-cz': x.cz, 'aria-current': 'page' }, el('b', { textContent: x.ad }))
-    : el('a', dis({ className: 'akK', href: x.href, 'data-cz': x.cz, 'aria-label': `${x.ad} (yeni sekmede açılır)` }), el('b', { textContent: x.ad }), x.alt ? el('span', { className: 'akA', textContent: x.alt }) : null)))));
-  return s;
+  return el('section', { class: 'vt-raf', id: 'akSite', 'aria-labelledby': 'akSiteB' }, el('div', { class: 'vt-rb' }, el('h2', { id: 'akSiteB', text: 'Sitelerimiz' })),
+    el('div', { class: 'vt-ks' }, SITELER.map((x, i) => (x.burada
+      ? el('div', { class: 'vt-q', 'data-cz': x.cz, 'aria-current': 'page' }, el('b', { text: x.ad }))
+      : el('a', { class: 'vt-q', 'data-g': i < 2 && '1', href: x.href, target: '_blank', rel: 'noopener noreferrer', 'data-cz': x.cz, 'aria-label': `${x.ad} (yeni sekmede açılır)` }, el('b', { text: x.ad }), x.alt && el('small', { text: x.alt }))))));
 }
 
 function build() {
-  const home = $('.homeMain'); if (!home || $('#akSite')) return;
-  const Y = serit('akYazi', 'Yazılar', kart), K = serit('akDisi', 'Konu dışı', kart), F = serit('akForum', 'Forum'), v = sakli();
-  const ciz = () => { Y.koy(v.y); K.koy(v.k); bant([...v.y].sort((a, b) => b.t - a.t).find((x) => x.r)?.r); F.koy([...(v.f.length ? v.f : YEDEK_KONU), ...SABIT], 'forum'); };
-  home.append(Y.s, K.s, F.s, siteler()); ciz();
+  const hm = $('#home'); if (!hm || !$('#vtKn') || $('#akSite')) return;
+  const v = sakli(), S = sahne($('#vtSn')), iz = $('#vtIz'), azalt = () => matchMedia('(prefers-reduced-motion:reduce)').matches || document.documentElement.classList.contains('noMotion');
+  let kn = '', yer = 0, E = [];
+  const Y = raf({ id: 'akYazi', baslik: 'Yazılar', bicim: 'iki' }), K = raf({ id: 'akDisi', baslik: 'Konu dışı', bicim: 'iri', tumu: () => sec('e:' + DISI) }), F = raf({ id: 'akForum', baslik: 'Forum', bicim: 'uc' }), T = raf({ id: 'akEt', baslik: 'Etiketler', bicim: 'et' });
+  for (const s of [Y.s, K.s, F.s, T.s, siteler()]) $(`[data-yer="${s.id}"]`)?.replaceWith(s);
+
+  /* ---- kanallar: "Tümü" ana sayfadır; bir kanal seçilince yalnız o liste kalır, telefonun Geri tuşu ana sayfaya döndürür ---- */
+  const N = kanallar($('#vtKn'), (k) => sec(k));
+  const izCiz = () => {
+    const e = kn.startsWith('e:') && E.find((x) => 'e:' + x.et === kn); iz.hidden = !e; if (!e) { iz.replaceChildren(); iz.pnI = ''; return; }
+    const im = kn + e.L.map((y) => y.href).join(); if (iz.pnI === im) return; iz.pnI = im;
+    iz.replaceChildren(el('div', { class: 'vt-ib' }, el('h2', { id: 'vtIzB', tabindex: '-1', text: e.ad }), el('span', { text: `${e.L.length} yazı` })), el('div', { class: 'vt-ig' }, e.L.map((y) => kart(yaziK(y)))));
+  };
+  function koy(k) { /* görünen kanalı değiştirir; geçmişe dokunmaz */
+    if (k !== 'defter' && k && !E.some((e) => 'e:' + e.et === k)) k = '';
+    if (k === kn) return; const eski = kn; if (!kn) yer = hm.scrollTop; kn = k;
+    if (k) hm.dataset.kn = k === 'defter' ? 'defter' : 'et'; else delete hm.dataset.kn;
+    N.sec(k); izCiz(); if (eski === 'defter' || k === 'defter') A()?.renderHome?.();
+    hm.scrollTo({ top: k ? 0 : yer, behavior: 'instant' });
+  }
+  function sec(k) {
+    if (k === kn) { hm.scrollTo({ top: 0, behavior: azalt() ? 'instant' : 'smooth' }); return; }
+    const eski = kn; koy(k); if (kn === eski) return;
+    if (kn) history[eski ? 'replaceState' : 'pushState']({ vtK: kn }, ''); else { yer = 0; hm.scrollTo({ top: 0, behavior: 'instant' }); if (history.state?.vtK) history.back(); }
+  }
+  /* app.js: Geri tuşu (don), ana sayfaya dönüş (sifirla), açık pencere kapanınca geri konan geçmiş kaydı (durum) */
+  window.defterKanal = { get bu() { return kn; }, sec, don(k) { koy(typeof k === 'string' ? k : ''); if (kn && history.state?.vtK !== kn) history.replaceState({ vtK: kn }, ''); }, durum: () => (kn ? { vtK: kn } : null), sifirla() { if (!kn) return; koy(''); if (history.state?.vtK) history.replaceState(null, ''); } };
+  $('#nbTum').onclick = () => sec('defter');
+  /* defter rafı da öteki raflar gibi fareyle ilerler (tv.js oklar) */
+  { const g = $('#nbGrid'), k = oklar(g, 'Not defterlerin'); if (k) { $('#rfNb .vt-rb').append(k); new MutationObserver(g.pnBak).observe(g, { childList: true, attributes: true, attributeFilter: ['class'] }); } }
+
+  let ilkCizim = true;
+  const ciz = (son) => {
+    E = etiketler(v.y); N.koy([['', 'Tümü'], ['defter', 'Defterler'], ...E.map((e) => ['e:' + e.et, e.ad])]); N.sec(kn); izCiz();
+    /* geç gelen liste, okur sahneye dokunduysa ya da aşağıdaysa gösterileni değiştirmez */
+    if (ilkCizim || !S.im || (!S.elde && hm.scrollTop < 8 && !kn)) S.koy(secme(v.y).map((y) => ({ ...y, oz: y.ozet })));
+    ilkCizim = false; const sn = $('#vtSn'); if (S.im || son) { sn.classList.remove('bekle'); sn.hidden = !S.im; }
+    const Kd = v.y.filter((y) => y.d); Y.koy(v.y.filter((y) => !y.d).slice(0, 12).map(yaziK)); K.koy(Kd.map(yaziK), { say: Kd.length > 1 ? `${Kd.length} yazı` : '' });
+    F.koy([...(v.f.length ? v.f : YEDEK_KONU), ...SABIT].map(konuK));
+    doseme(T.o, E.map((e, i) => ({ ad: e.ad, et: e.et, n: e.L.length, r: e.L.find((y) => y.r)?.r, is: () => sec('e:' + e.et), i }))); T.s.hidden = E.length < 2;
+  };
+  ciz();
   let calisiyor = false;
   const tazele = async () => {
-    if (calisiyor || document.hidden || navigator.onLine === false || Date.now() - v.t < SAAT || $('#home')?.hidden) return; calisiyor = true;
-    const [y, f] = await Promise.allSettled([al(FEED + '?format=json').then((j) => ({ y: yazilar(j, false), k: yazilar(j, true) })), al(KONU).then(konular)]); calisiyor = false;
-    const yeni = y.value && (y.value.y.length || y.value.k.length); if (yeni) { v.y = y.value.y; v.k = y.value.k; v.b = BICIM; } if (f.value?.length) v.f = f.value;
+    if (navigator.onLine === false) return ciz(true);
+    if (calisiyor || document.hidden || Date.now() - v.t < SAAT || hm.hidden) return; calisiyor = true;
+    const [y, f] = await Promise.allSettled([al(FEED + '?format=json').then(yazilar), al(KONU).then(konular)]); calisiyor = false;
+    const yeni = y.value?.length; if (yeni) { v.y = y.value; v.b = BICIM; } if (f.value?.length) v.f = f.value;
     /* biri bile geldiyse bir saat beklenir; ikisi de gelmediyse ya da eldeki yazılar hâlâ eski biçimdeyse 10 dakika sonra yeniden denenir */
     v.t = yeni || (f.value?.length && v.b === BICIM) ? Date.now() : Date.now() - SAAT + 6e5; try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {}
-    ciz();
+    ciz(true);
   };
-  /* sayfa açılışını yavaşlatmaz: ana sayfa çizildikten sonra, boş anda okunur */
-  setTimeout(() => (window.requestIdleCallback || setTimeout)(tazele), 1500); addEventListener('online', tazele); document.addEventListener('visibilitychange', tazele);
-  /* Class başka bir ekranla açıldıysa (ilk açılış, defter adresi) akış ana sayfaya gelince okunur */ const ev = $('#home'); if (ev) new MutationObserver(tazele).observe(ev, { attributes: true, attributeFilter: ['hidden'] });
+  /* sayfa açılışını yavaşlatmaz: ana sayfa çizildikten sonra, boş anda okunur. Saklanan liste yoksa sahne boş durmasın diye hemen */
+  setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(() => tazele(), { timeout: 1500 }) : tazele()), v.y.length ? 1500 : 150); addEventListener('online', tazele); document.addEventListener('visibilitychange', tazele);
+  /* Class başka bir ekranla açıldıysa (ilk açılış, defter adresi) akış ana sayfaya gelince okunur */ new MutationObserver(tazele).observe(hm, { attributes: true, attributeFilter: ['hidden'] });
+
+  /* telefonda ad çubuğu sayfayla birlikte yukarı kayar, kanallar en üstte kalır (bloglardaki gibi) */
+  const ust = $('#top'), DAR = matchMedia('(max-width:900px),(pointer:coarse) and (max-height:500px) and (min-width:560px)');
+  const kay = () => { const y = !hm.hidden && DAR.matches && ust ? Math.min(hm.scrollTop, ust.offsetHeight) : 0; ust.style.translate = y > 0 ? `0 ${-y}px` : ''; };
+  hm.addEventListener('scroll', kay, { passive: true }); DAR.addEventListener('change', kay); new MutationObserver(kay).observe(hm, { attributes: true, attributeFilter: ['hidden'] });
+  document.dispatchEvent(new Event('class-kanal'));
 }
 if (typeof document !== 'undefined') { if (window.defterApp) build(); else document.addEventListener('defter-ready', build, { once: true }); }

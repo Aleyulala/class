@@ -2,7 +2,7 @@
    6 saniyede bir kendiliğinden geçer; dokununca, odaklanınca ya da üzerine gelince durur. Çizgi/nokta dizisi yoktur, yalnız "1 / 10" yazar.
    ← → tuşları ve bilgisayarda ok düğmeleriyle gezilir; resmin altındaki düğmeyle ya da F ile tam ekran açılır.
    Tam ekran on resmin hepsini gezen medya vitrinidir (vitrin.js: yakınlaştır, döndür, indir, kopyala, kayan pencere…).
-   Eski Plus UI slaydı gibi: resim kutuyu doldurur; adı ve alt yazısı altta resmin üstünde, solunda bağlantı simgesi. Slaydın her yeri Blogger etiket sayfasını açar. */
+   Bloglardaki resim şeridinin aynısı: eni boyunun 2,5 katı, resim kutuyu doldurur; adı ve alt yazısı altta resmin üstünde. Slaydın her yeri Blogger etiket sayfasını açar. */
 import { open as openVitrin } from './vitrin.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -29,7 +29,7 @@ const ZOOM = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke
 const OK = (yon) => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${yon < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
 
 function build() {
-  const home = $('.homeIn'); if (!home || $('#sldW')) return;
+  const yuva = $('[data-yer="sldW"]'); if (!yuva || $('#sldW')) return;
   const azM = matchMedia('(prefers-reduced-motion:reduce)'), az = { get matches() { return azM.matches || document.documentElement.classList.contains('noMotion'); } }; let cur = 0, yazan = -1, son = 0, dur = false, oturma = 0;
   const slides = SLIDES.map(([title, sub, img, href], i) => {
     const im = el('img', { className: 'okI', src: img, alt: '', draggable: false, decoding: 'async', loading: i ? 'lazy' : 'eager' });
@@ -65,8 +65,7 @@ function build() {
   let gor = false; new IntersectionObserver((e) => { gor = e[0].isIntersecting; }, { threshold: .6 }).observe(w);
   const t = setInterval(() => { if (dur || az.matches || !w.isConnected) return clearInterval(t); if (gor && !document.hidden && !w.matches(':hover,:focus-within') && Date.now() - son > 6000 && !document.querySelector('dialog[open]') && !/cpOpen|vtrOpen/.test(document.documentElement.className)) { const n = ileri() % slides.length; git(n, n ? undefined : 'instant'); } }, 6000);
 
-  const ntf = $('#ntf', home);
-  const hiz = $('.pnHiz', home); if (ntf && ntf.parentElement === home) ntf.after(w); else if (hiz) hiz.before(w); else home.prepend(w);
+  yuva.replaceWith(w);
   yaz();
 }
 window.defterHero = { slides: SLIDES };

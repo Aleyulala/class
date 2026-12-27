@@ -327,7 +327,7 @@ test('Sohbette yazıyla çeviri', { skip: !pw && 'playwright yok', timeout: 3000
 
   await t.test('hata yok, yana kayma yok, cihazda çeviride dışarı istek yok', async () => {
     assert.ok(await noHScroll(), 'yana kayma yok');
-    const bad = outside.filter((u) => !/localhost:11434|images\.unsplash\.com|blogger\.googleusercontent\.com|fonts\.(googleapis|gstatic)\.com/.test(u));
+    const bad = outside.filter((u) => !/localhost:11434|images\.unsplash\.com|blogger\.googleusercontent\.com|fonts\.(googleapis|gstatic)\.com|^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?format=json$|^https:\/\/script\.googleusercontent\.com\/macros\/echo\?|^https:\/\/api\.github\.com\/repos\/Aleyulala\/saved\/discussions\?/.test(u)); /* ana sayfanın herkese açık yazı ve forum listesi çeviri değildir */
     assert.deepEqual(bad, []);
     /* çeviri modeli indikten sonra sohbet modeline giden tek istek "bunu PDF'e çevir" mesajı (çeviri değil, normal sohbet) */
     const later = seen.slice(n1); assert.equal(later.length, 1); assert.match(lastUser(later[0]), /bunu PDF'e çevir\s*$/);

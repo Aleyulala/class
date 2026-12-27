@@ -13,39 +13,39 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
   for (const ad of ['Biyoloji', 'Osmanlı Tarihi', 'Fizik: Dalgalar ve Ses', 'İngilizce kelimeler', 'Matematik — Türev', 'Linux notlarım', 'Yemek tarifleri']) await A.mk(ad);
   await page.evaluate(() => window.defterApp.goHome()); await page.waitForFunction(() => !window.defterApp.current() && document.querySelectorAll('#nbGrid > .pxCard').length >= 6); await page.waitForTimeout(500);
 
-  await t.test('ızgara: sayılar doğru, üç kare boyu, tek renk (tema rengi değişince hepsi değişir), yana taşma yok, köşeler 4px', async () => {
+  await t.test('ana sayfa: sayılar doğru, her defterin çizimi ayrı, tek renk (tema rengi değişince hepsi değişir), yana taşma yok, köşeler 12px', async () => {
     const r = await page.evaluate(() => {
-      const k = [...document.querySelectorAll('.pxCard[data-pk]')].filter((e) => e.getBoundingClientRect().width), q = k.map((e) => ({ r: e.getBoundingClientRect(), c: getComputedStyle(e).backgroundColor, ko: getComputedStyle(e).borderRadius }));
-      return { say: document.querySelector('#evSay').innerText.replace(/\s+/g, ' ').trim(), defter: window.defterApp.notebooks().length, kart: q.length, ko: [...new Set(q.map((x) => x.ko))], boy: new Set([...q.map((x) => x.r), ...[...document.querySelectorAll('#homeTags .lbPill')].map((e) => e.getBoundingClientRect())].map((x) => Math.round(x.width / 20))).size, cizim: new Set(k.map((e) => getComputedStyle(e.querySelector('.pxCov'), '::before').maskImage)).size, kucuk: document.querySelectorAll('#homeTags .lbPill').length };
+      const k = [...document.querySelectorAll('#nbGrid>.pxCard')], ko = (s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length).map((e) => getComputedStyle(e).borderRadius);
+      return { say: document.querySelector('#evSay').innerText.replace(/\s+/g, ' ').trim(), defter: window.defterApp.notebooks().length, kart: k.length, ko: [...new Set(ko('.vt-dk,.vt-q,.vt-kn button,#evSay,.okS,#ftr .ftrAlt>*'))], oran: k.every((e) => { const c = e.querySelector('.vt-dk').getBoundingClientRect(); return Math.abs(c.width / c.height - 16 / 9) < .02; }), cizim: new Set(k.map((e) => getComputedStyle(e.querySelector('.vt-dk'), '::after').maskImage)).size, kucuk: document.querySelectorAll('#homeTags .lbPill').length };
     });
-    assert.ok(r.say.includes(String(r.defter)), `${r.say} içinde ${r.defter}`); assert.ok(r.kart >= 7, 'kart sayısı ' + r.kart); assert.deepEqual(r.ko, ['4px']); assert.ok(r.boy >= 3, 'kare boyu ' + r.boy); assert.ok(r.cizim >= 7, 'ayrı çizim ' + r.cizim); assert.equal(r.kucuk, 4); assert.equal(await tasma(page), 0);
-    /* tek renk: kareler hafif ton ya da kutu rengidir; vurgu renginde dolu kare yoktur (2026-12-26: "parlıyor la"). Sabit karenin üstünde seçilen rengin %20 tonu durur */
+    assert.ok(r.say.includes(String(r.defter)), `${r.say} içinde ${r.defter}`); assert.ok(r.kart >= 7, 'kart sayısı ' + r.kart); assert.deepEqual(r.ko, ['12px']); assert.ok(r.oran, 'kapak kutusu 16:9'); assert.ok(r.cizim >= 7, 'ayrı çizim ' + r.cizim); assert.equal(r.kucuk, 4); assert.equal(await tasma(page), 0);
+    /* tek renk: yüzeyler nötrdür, seçili kanal ve "Yeni not defteri" tema renginin sakin tonundadır; vurgu renginde dolu kare yoktur */
     const ton = (hex) => page.evaluate((hex) => {
       localStorage.setItem('class-theme-color', JSON.stringify(hex)); window.defterTheme.apply();
       const o = document.createElement('i'); document.body.append(o); const oku = (v) => { o.style.setProperty('background', v, 'important'); return getComputedStyle(o).backgroundColor; };
-      const izin = { dolu: oku('var(--ac)'), hafif: oku('var(--pn-h)'), notr: oku('var(--pn-1)'), zit: oku('var(--pn-t)') }; o.remove();
-      const E = [...document.querySelectorAll('.pxCard,#newPill,#chipChat,#homeTags .lbPill,#evSay>div,.akK,#ftr .ftrAlt>*')].filter((e) => e.getClientRects().length), B = E.map((e) => getComputedStyle(e).backgroundColor);
-      return { izin, disari: E.filter((e, i) => !Object.values(izin).includes(B[i])).map((e) => e.className), dolu: B.filter((b) => b === izin.dolu).length, sabit: getComputedStyle(document.querySelector('.pxPin')).backgroundImage, hafif: B.filter((b) => b === izin.hafif).length };
+      const dolu = oku('var(--ac)'), tonal = oku('var(--gx-tk)'), notr = ['var(--gx-yk)', 'var(--pn-1)', 'var(--pn-2)', 'var(--tv-ko)'].map(oku); o.remove();
+      const E = [...document.querySelectorAll('#home .vt-dk,#home .vt-q,.vt-kn button,#evSay,#ftr .ftrAlt>*')].filter((e) => e.getClientRects().length), B = E.map((e) => getComputedStyle(e).backgroundColor);
+      return { dolu, tonal, disari: E.filter((e, i) => ![tonal, ...notr].includes(B[i])).map((e) => e.className + ' ' + e.textContent.slice(0, 20)), doluSay: B.filter((b) => b === dolu).length, tonSay: B.filter((b) => b === tonal).length };
     }, hex);
-    await page.evaluate(() => document.documentElement.classList.add('noMotion')); const once = [], ton20 = [];
-    for (const hex of ['#ea4335', '#1e8e3e', '']) { const x = await ton(hex); assert.deepEqual(x.disari, [], hex); assert.ok(x.dolu === 0 && x.hafif >= 3, 'dolu kare yok, hafif çok: ' + JSON.stringify(x)); once.push(x.izin.dolu); ton20.push(x.sabit); }
-    assert.equal(new Set(once).size, 3); assert.equal(new Set(ton20).size, 3, 'sabit karenin tonu tema rengiyle değişir: ' + ton20); await page.evaluate(() => document.documentElement.classList.remove('noMotion'));
+    await page.evaluate(() => document.documentElement.classList.add('noMotion')); const renk = new Set(), tonlar = new Set(); let sonuc = [];
+    for (const hex of ['#ea4335', '#1e8e3e', '']) { const x = await ton(hex); sonuc.push([hex, x.disari, x.doluSay, x.tonSay >= 2]); renk.add(x.dolu); tonlar.add(x.tonal); }
+    await page.evaluate(() => document.documentElement.classList.remove('noMotion')); assert.deepEqual(sonuc, ['#ea4335', '#1e8e3e', ''].map((h) => [h, [], 0, true])); assert.equal(renk.size, 3); assert.equal(tonlar.size, 3, 'sakin ton tema rengiyle değişir');
   });
 
-  await t.test('kaydırıcı parmağı izler, sıradaki kenardan görünür; yalnız "1 / 10" yazar', async () => {
+  await t.test('kaydırıcı parmağı izler; blogdaki gibi geniş şerit; yalnız "1 / 10" yazar', async () => {
     await page.locator('#sldW').scrollIntoViewIfNeeded(); await page.mouse.move(1, 1); await page.waitForTimeout(300);
-    const oku = () => page.evaluate(() => { const o = document.querySelector('.okO'), s = [...o.children], a = o.getBoundingClientRect(); return { say: document.querySelector('.okN').textContent.trim(), kay: Math.round(o.scrollLeft), en: Math.round(s[1].getBoundingClientRect().left - s[0].getBoundingClientRect().left), gorunen: s.filter((e) => { const r = e.getBoundingClientRect(); return r.right > a.left + 8 && r.left < a.right - 8; }).length, cizgi: document.querySelectorAll('#sldW .car-dots, #sldW [class*="dot"], .ntfDots, #homeTags .car-nav').length }; });
-    await page.focus('#sldW .sldZoom'); const a = await oku(); assert.match(a.say, /^\d+ \/ 10$/); assert.ok(a.gorunen >= 2, 'yandaki kenardan görünür'); assert.equal(a.cizgi, 0);
+    const oku = () => page.evaluate(() => { const o = document.querySelector('.okO'), s = [...o.children]; return { say: document.querySelector('.okN').textContent.trim(), kay: Math.round(o.scrollLeft), en: Math.round(s[1].getBoundingClientRect().left - s[0].getBoundingClientRect().left), cizgi: document.querySelectorAll('#sldW .car-dots, #sldW [class*="dot"], .ntfDots, #homeTags .car-nav').length }; });
+    await page.focus('#sldW .sldZoom'); const a = await oku(); assert.match(a.say, /^\d+ \/ 10$/); assert.equal(a.cizgi, 0);
     /* yarım kaydırma: içerik parmakla birlikte, birebir gelir */
     await page.evaluate(() => { const o = document.querySelector('.okO'); o.style.setProperty('scroll-snap-type', 'none', 'important'); o.scrollTo({ left: 60, behavior: 'instant' }); }); const b = await oku(); assert.equal(b.kay, 60);
     await page.evaluate((en) => { const o = document.querySelector('.okO'); o.style.removeProperty('scroll-snap-type'); o.scrollTo({ left: en * 3, behavior: 'instant' }); }, a.en); await page.waitForTimeout(400); const c = await oku(); assert.equal(c.say, '4 / 10');
     await page.keyboard.press('ArrowRight'); await page.waitForTimeout(700); assert.equal((await oku()).say, '5 / 10');
-    /* eski Plus UI slaydı: resim kutuyu doldurur (3:2 resim kesilmez), adı altta üstünde beyaz yazılır, her yeri bağlantıdır; sayaç ve düğmeler resmin altındadır */
+    /* eski Plus UI slaydı: eni boyunun 2,5 katı şerit, resim kutuyu doldurur; adı altta üstünde beyaz yazılır, her yeri bağlantıdır; sayaç ve düğmeler resmin altındadır */
     const ust = await page.evaluate(() => { const r = (e) => e.getBoundingClientRect(), S = [...document.querySelectorAll('.okS')].find((s) => r(s).left >= 0 && r(s).right <= innerWidth), s = r(S), i = r(S.querySelector('.okI')), b = r(S.querySelector('.okL b')), at = (x, y) => document.elementFromPoint(s.left + x, s.top + y)?.closest('.okL') === S.querySelector('.okL');
-      return { dolu: Math.abs(i.width - s.width) < 3 && Math.abs(i.height - s.height) < 3, oran: Math.abs(s.width / s.height - 1.5) < .02, sig: getComputedStyle(S.querySelector('.okI')).objectFit, ad: b.top > s.top + s.height * .55 && b.bottom < s.bottom && getComputedStyle(S.querySelector('.okL b')).color === 'rgb(255, 255, 255)', tik: [[s.width / 2, s.height / 2], [24, 24], [34, s.height - 34], [120, s.height - 30]].every(([x, y]) => at(x, y)), alt: [...document.querySelectorAll('#sldW .car-nav > *')].every((e) => r(e).top >= s.bottom - 1 && r(e).height >= 44), dis: [...document.querySelectorAll('.okL')].every((a) => a.target === '_blank' && /noopener/.test(a.rel) && a.href.startsWith('https://negronshow.blogspot.com/search/label/')) }; });
+      return { dolu: Math.abs(i.width - s.width) < 3 && Math.abs(i.height - s.height) < 3, oran: Math.abs(s.width / s.height - 2.5) < .02, sig: getComputedStyle(S.querySelector('.okI')).objectFit, ad: b.top > s.top + s.height * .55 && b.bottom < s.bottom && getComputedStyle(S.querySelector('.okL b')).color === 'rgb(255, 255, 255)', tik: [[s.width / 2, s.height / 2], [24, 24], [34, s.height - 34], [120, s.height - 30]].every(([x, y]) => at(x, y)), alt: [...document.querySelectorAll('#sldW .car-nav > *')].filter((e) => e.offsetWidth).every((e) => r(e).top >= s.bottom - 1 && r(e).height >= 44), dis: [...document.querySelectorAll('.okL')].every((a) => a.target === '_blank' && /noopener/.test(a.rel) && a.href.startsWith('https://negronshow.blogspot.com/search/label/')) }; });
     assert.deepEqual(ust, { dolu: true, oran: true, sig: 'cover', ad: true, tik: true, alt: true, dis: true });
-    /* Ayna (sağdan sola): ad ve alt yazı bağlantı simgesinin altında kalmaz */
-    const ayna = await page.evaluate(() => { document.documentElement.dir = 'rtl'; const L = [...document.querySelectorAll('.okL')].map((a) => { const r = a.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(a.querySelector('b')); return Math.round(r.right - g.getBoundingClientRect().right); }); document.documentElement.dir = 'ltr'; return Math.min(...L); }); assert.ok(ayna >= 60, 'ayna ' + ayna);
+    /* Ayna (sağdan sola): ad ve alt yazı sağ kenardan başlar, dışarı taşmaz */
+    const ayna = await page.evaluate(() => { document.documentElement.dir = 'rtl'; const L = [...document.querySelectorAll('.okL')].map((a) => { const r = a.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(a.querySelector('b')); return Math.round(r.right - g.getBoundingClientRect().right); }); document.documentElement.dir = 'ltr'; return [Math.min(...L), Math.max(...L)]; }); assert.ok(ayna[0] >= 10 && ayna[1] <= 40, 'ayna ' + ayna);
     /* dar pencerede, küçük ve yan çevrilmiş telefonda da hiçbir ad kesilmez, hiçbir düğme yazıya binmez */
     const eski = page.viewportSize(); for (const [width, height] of phone ? [[320, 640], [568, 320], [640, 360], [601, 900]] : [[905, 700], [1024, 768], [1200, 800]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(350);
       const k = await page.evaluate(() => { const N = [...document.querySelectorAll('#sldW .car-nav > *')].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect()), o = []; for (const e of document.querySelectorAll('.okL b,.okL span')) { const q = e.getBoundingClientRect(); if (e.scrollWidth > e.clientWidth + 1) o.push('kesik ' + e.textContent); if (N.some((n) => q.left < n.right && q.right > n.left && q.top < n.bottom && q.bottom > n.top)) o.push('altta ' + e.textContent); } return o; });
@@ -56,21 +56,20 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
     const say = () => page.evaluate(() => document.querySelector('.okN').textContent.trim()), ileri = page.locator('#sldW .car-btn').nth(1);
     await page.evaluate(() => document.querySelector('.okO').scrollTo({ left: 99999, behavior: 'instant' })); await page.waitForTimeout(400); assert.equal(await say(), '10 / 10');
     await ileri.click(); await page.waitForTimeout(400); assert.equal(await say(), '1 / 10');
-    const tas = await page.evaluate(() => document.querySelectorAll('.okS')[2].getBoundingClientRect().right - document.querySelector('.okO').getBoundingClientRect().right); assert.ok(Math.abs(tas) < 1, 'üçüncü resim tam sığar: ' + tas);
     await page.evaluate(() => { const o = document.querySelector('.okO'); o.scrollTo({ left: 2 * (o.children[1].offsetLeft - o.children[0].offsetLeft), behavior: 'instant' }); }); await page.waitForTimeout(400); await page.click('#sldW .sldZoom'); await page.waitForTimeout(500); assert.match(await page.evaluate(() => document.querySelector('#vtr').innerText.replace(/\s+/g, ' ')), /3 \/ 10 .*Oyun/); await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-    await page.click('#menuBtn'); await page.waitForTimeout(400);
+    await page.click('.rlTog'); await page.waitForTimeout(400);
     const ort = await page.evaluate(() => { const o = []; for (const l of document.querySelectorAll('.rail a,.rail button')) { const r = l.getBoundingClientRect(); if (r.width < 4 || getComputedStyle(l).visibility === 'hidden') continue; for (const k of [.2, .5, .8]) if (document.elementFromPoint(r.left + r.width * k, r.top + r.height / 2)?.closest('.qeF,.tTb')) o.push(l.textContent.trim() || l.title); } return { acik: document.querySelector('.rail').classList.contains('open'), o }; });
-    assert.equal(ort.acik, true); assert.deepEqual(ort.o, []); await page.click('#menuBtn'); await page.waitForTimeout(300);
+    assert.equal(ort.acik, true); assert.deepEqual(ort.o, []); await page.click('.rlKis'); await page.waitForTimeout(300);
   });
 
-  await t.test('dört haneli sayılar kutusuna sığar; "Animasyonlar: Kapalı" bütün geçişleri durdurur; şerit kapanınca satır dolar', async () => {
+  await t.test('dört haneli sayılar kutusuna sığar; "Animasyonlar: Kapalı" bütün geçişleri durdurur; bildirim şeridi kapanınca gider', async () => {
     const r = await page.evaluate(() => {
       const e = document.querySelector('#evSay'), B = [...e.querySelectorAll('b')], uz = e.dataset.uz, es = B.map((b) => b.textContent); e.dataset.uz = 4; B[0].textContent = '1024'; B[1].textContent = '1250';
       const sig = B.map((b) => { const g = document.createRange(); g.selectNodeContents(b); return g.getBoundingClientRect().width <= b.parentElement.clientWidth + .5; }); e.dataset.uz = uz; B.forEach((b, i) => { b.textContent = es[i]; });
-      const k = document.documentElement.classList; k.add('noMotion'); const dur = ['.pxCard', '.newPill', '.qeL'].map((s) => { const c = getComputedStyle(document.querySelector(s)); return c.animationName + c.transitionDuration; }); k.remove('noMotion');
-      document.querySelector('.ntfX')?.click(); const h = document.querySelector('.pnHiz').getBoundingClientRect(), g = document.querySelector('.homeLayout'), c = getComputedStyle(g); return { sig, dur, bos: Math.round(g.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - h.width), bekle: g.classList.contains('bekle') };
+      const k = document.documentElement.classList; k.add('noMotion'); const dur = ['.pxCard', '#newPill', '.vt-kn button', '.qeL'].map((s) => { const c = getComputedStyle(document.querySelector(s)); return c.animationName + c.transitionDuration; }); k.remove('noMotion');
+      document.querySelector('.ntfX')?.click(); return { sig, dur, ntf: Boolean(document.querySelector('#ntf')), bekle: document.querySelector('.homeShell').classList.contains('bekle') };
     });
-    assert.deepEqual(r.sig, [true, true]); assert.deepEqual(r.dur, ['none0s', 'none0s', 'none0s']); assert.ok(Math.abs(r.bos) <= 1, 'boş kalan ' + r.bos); assert.equal(r.bekle, false);
+    assert.deepEqual(r.sig, [true, true]); assert.deepEqual(r.dur, ['none0s', 'none0s', 'none0s', 'none0s']); assert.equal(r.ntf, false); assert.equal(r.bekle, false);
   });
 
   await t.test('menü: bölümler açık, bütün bağlantılar tek dokunuşta; altta sayfalar ve hesaplar', { skip: !phone && 'bilgisayarda kenar şeridi var' }, async () => {
@@ -107,9 +106,9 @@ test('Pano: ana sayfa, kaydırıcı, menü ve pencereler', opt, async (t) => {
   });
   await t.test('+ menüsü ve ⋮: dışarı dokununca yalnız menü kapanır, alttaki defter açılmaz', { skip: !phone && 'karartma yalnız telefonda' }, async () => {
     await page.evaluate(() => window.defterApp.goHome()); await page.waitForTimeout(400);
-    for (const ac of [() => document.querySelector('.pxCard .pxMore').click(), () => document.querySelector('#sortBtn').click(), () => window.defterTheme.appearance()]) {
-      await page.evaluate(() => document.querySelector('#home').scrollTo({ top: 0, behavior: 'instant' })); await page.evaluate(ac); await page.waitForTimeout(400);
-      const xy = await page.evaluate(() => { const m = document.querySelector('.menu,.aprPop').getBoundingClientRect(); for (const c of document.querySelectorAll('.pxCard')) { const r = c.getBoundingClientRect(); if (r.top >= 0 && r.top + 30 < m.top - 10) return [r.left + 40, r.top + 30]; } return null; });
+    for (const ac of [() => document.querySelector('.pxCard .pxMore').click(), () => { window.defterKanal.sec('defter'); document.querySelector('#sortBtn').click(); }, () => window.defterTheme.appearance()]) {
+      await page.evaluate(() => { const h = document.querySelector('#home'); h.scrollTo({ top: h.scrollTop + document.querySelector('#nbGrid').getBoundingClientRect().top - 90, behavior: 'instant' }); }); await page.evaluate(ac); await page.waitForTimeout(400);
+      const xy = await page.evaluate(() => { const m = document.querySelector('.menu,.aprPop').getBoundingClientRect(); for (const c of document.querySelectorAll('#nbGrid>.pxCard')) { const r = c.getBoundingClientRect(); if (r.top >= 0 && r.left >= 0 && r.top + 30 < m.top - 10) return [r.left + 40, r.top + 30]; } return null; });
       assert.ok(xy, 'karartmanın altında bir kart var'); await page.touchscreen.tap(xy[0], xy[1]); await page.waitForTimeout(400);
       assert.equal(await page.locator('.menu,.aprPop').count(), 0, 'menü kapandı'); assert.equal(await page.evaluate(() => Boolean(window.defterApp.current())), false, 'defter açılmadı');
     }
@@ -142,7 +141,7 @@ test('Defter kareleri: 1–6 defterde, her ekran boyunda hiçbir kare ekrandan u
   const A = await open(t), { page } = A, eski = page.viewportSize();
   for (let n = 1; n <= 6; n++) { await A.mk('Defter ' + n); await page.evaluate(() => window.defterApp.goHome());
     for (const [width, height] of phone ? [[360, 780], [320, 568], [568, 320], [796, 360], [915, 412], [768, 1024]] : [[1024, 768], [1366, 768], [1920, 1080]]) { await page.setViewportSize({ width, height }); await page.waitForTimeout(120);
-      const r = await page.evaluate(() => { const K = [...document.querySelectorAll('#nbGrid>.pxCard')].map((e) => e.getBoundingClientRect()); return { say: K.length, boy: Math.round(Math.max(0, ...K.map((k) => k.height))), sag: Math.round(Math.max(0, ...K.map((k) => k.right))), en: innerWidth }; });
-      assert.ok(r.say >= n - 1 && r.boy <= Math.max(200, Math.min(280, height * .75)) && r.sag <= r.en, `${n} defter ${width}x${height}: ${JSON.stringify(r)}`); } }
+      const r = await page.evaluate(() => { const K = [...document.querySelectorAll('#nbGrid>.pxCard')].map((e) => e.getBoundingClientRect()); return { say: K.length, boy: Math.round(Math.max(0, ...K.map((k) => k.height))), tasma: document.documentElement.scrollWidth - innerWidth }; });
+      assert.ok(r.say >= n - 1 && r.boy <= Math.max(220, Math.min(340, height * .75)) && r.tasma <= 0, `${n} defter ${width}x${height}: ${JSON.stringify(r)}`); } }
   await page.setViewportSize(eski);
 });
