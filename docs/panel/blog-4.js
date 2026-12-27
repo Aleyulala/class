@@ -1,5 +1,5 @@
 /* Plus UI 4 — blog. Temanın <head> bölümünden, ilk boyamadan önce çalışır: kartlar sayfa okunurken renklenir, sonradan hiçbir şey zıplamaz.
-   Temanın parçalarını silmez ve taşımaz; yalnız işaret ekler, birkaç yardımcı düğme koyar. Yalnız textContent; dışarıya istek atılmaz (tek istek blogun kendi yazı listesine: etiket rafları). */
+   Temanın parçalarını silmez ve taşımaz; yalnız işaret ekler, birkaç yardımcı düğme koyar. Yalnız textContent. İstekler: blogun kendi yazı listesi (etiket rafları); kapakta video önizlemesi için bu dosyanın yanındaki hazır liste ve blogun yalnız o yazıya ait kaydı. */
 (() => {
   'use strict';
   const D = document, K = D.documentElement, stil = D.querySelector('link[rel="stylesheet"][href*="blog-4.css"]');
@@ -164,14 +164,14 @@
   /* Yorumlar düğmesi panelin gölge ağacında: kutu biçimi oraya eklenir */
   function yorum() {
     const g = $('plus-yorum')?.shadowRoot; if (!g || g.querySelector('style[data-pn]') || !$('.pk-ac', g)) return; const s = el('style', { 'data-pn': '1' });
-    s.textContent = '@layer pano{:host{display:block!important;height:100%!important}section{height:100%!important}.pk-ac{display:grid!important;grid-template:1fr auto/auto 1fr!important;align-items:end!important;gap:0 6px!important;width:100%!important;height:100%!important;min-height:80px!important;margin:0!important;padding:12px!important;border:0!important;border-radius:4px!important;background:var(--pn-v)!important;color:var(--pn-vf)!important;text-align:start!important}.pk-ac svg{width:22px!important;height:22px!important;align-self:start!important;color:inherit!important}.pk-ac svg:last-of-type{display:none!important}.pk-ac small{grid-area:1/2!important;align-self:start!important;margin:0!important;padding:0!important;background:none!important;color:inherit!important;font-size:18px!important;font-weight:700!important;line-height:22px!important;opacity:1!important}.pk-ac b{grid-area:2/1/3/3!important;font-size:13px!important;font-weight:700!important;line-height:16px!important;color:inherit!important}.pk-ac:active{transform:scale(.97)!important}@media (min-width:897px){.pk-ac b{font-size:15px!important;line-height:20px!important}}}';
+    s.textContent = '@layer pano{:host{display:block!important;height:100%!important}section{height:100%!important}.pk-ac{display:grid!important;grid-template:24px 16px/1fr 1fr!important;align-content:center!important;align-items:center!important;gap:4px 6px!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0 4px!important;border:0!important;border-radius:var(--gx-k,12px)!important;background:var(--gx-tk,var(--pn-v))!important;color:var(--gx-ty,var(--pn-vf))!important}.pk-ac svg{grid-area:1/1!important;justify-self:end!important;width:24px!important;height:24px!important;color:inherit!important}.pk-ac:not(:has(small:not(:empty))) svg{grid-column:1/3!important;justify-self:center!important}.pk-ac svg:last-of-type{display:none!important}.pk-ac small{grid-area:1/2!important;margin:0!important;padding:0!important;background:none!important;color:inherit!important;font-size:14px!important;font-weight:500!important;line-height:20px!important;opacity:1!important}.pk-ac small:empty{display:none!important}.pk-ac b{grid-area:2/1/3/3!important;justify-self:center!important;font-size:13px!important;font-weight:500!important;line-height:16px!important;color:inherit!important}@media (min-width:1200px) and (min-height:501px){.pk-ac{display:flex!important;justify-content:center!important;gap:10px!important;padding:0 12px!important}.pk-ac b{font-size:14px!important;line-height:20px!important}}}}';
     g.append(s); $('.pk-ac', g).addEventListener('keydown', (o) => { if (o.key === 'Enter' || o.key === ' ') { o.preventDefault(); o.currentTarget.click(); } });
   }
 
   /* yorum paneli de öteki pencerelerle aynı camdır: arkası buzlu, kendisi yarı saydam (kendi süzgeci yok), seçili sekme vurgu tonunda. Biçim panelin gölge ağacına bir kez eklenir; ışık, zemin ve ton blogun belirteçlerinden gelir */
   function panelCam() {
     const g = window.plusPanel?.kok; if (!g?.querySelector || !g.querySelector('dialog') || g.querySelector('style[data-pn]')) return; const s = el('style', { 'data-pn': '1' });
-    s.textContent = 'dialog.pp::backdrop{background:var(--gx-ark,rgb(6 7 9/.6))!important;-webkit-backdrop-filter:var(--gx-fa,blur(24px));backdrop-filter:var(--gx-fa,blur(24px))}dialog.pp .sheet{--pu-at:var(--gx-pen);--pu-s2:var(--gx-d1);--pu-s3:var(--gx-d2);background:var(--gx-pen)!important;border-color:transparent!important;box-shadow:inset 0 1px 0 var(--gx-kn),0 0 10px rgb(0 0 0/.25)!important}dialog.pp .sheet .pu-panel{background:none!important}dialog.pp .pu-top::after{content:none!important}dialog.pp .pp-so{background:var(--gx-dol,var(--pu-bg))!important}dialog.pp .pp-tabs [aria-selected=true]{background:var(--gx-sec),var(--gx-d1)!important}dialog.pp .pp-tabs .pu-chip{font-size:14px}@media (prefers-reduced-transparency:reduce){dialog.pp::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}}';
+    s.textContent = 'dialog.pp::backdrop{background:var(--gx-ark,rgb(6 7 9/.6))!important;-webkit-backdrop-filter:var(--gx-fa,blur(24px));backdrop-filter:var(--gx-fa,blur(24px))}dialog.pp .sheet{--pu-at:var(--gx-pen);--pu-s2:var(--gx-d1);--pu-s3:var(--gx-d2);background:var(--gx-pen)!important;border-color:transparent!important;box-shadow:none!important}dialog.pp .sheet .pu-panel{background:none!important}dialog.pp .pu-top::after{content:none!important}dialog.pp .pp-so{background:var(--gx-dol,var(--pu-bg))!important}dialog.pp .pp-tabs [aria-selected=true]{background:var(--gx-sec),var(--gx-d1)!important}dialog.pp .pp-tabs .pu-chip{font-size:14px}@media (prefers-reduced-transparency:reduce){dialog.pp::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}}';
     g.append(s);
   }
 
@@ -260,14 +260,7 @@
     if (!TV || VT || K.hasAttribute('data-pn-vit') || !D.body.classList.contains('onHm')) return; const a = $('#FeaturedPost01 .itemFt>article'), var_ = !!a && !!$('.pTtl a[href]', a); if (!var_ && !$('#Blog01') && D.readyState === 'loading') return;
     if (var_) { const i = $('.imgThm', a); for (const k of ['data-src', 'src']) { const u = kapak(i?.getAttribute(k), 1280); if (u) i.setAttribute(k, u); } } K.setAttribute('data-pn-vit', var_ ? '1' : '0');
   }
-  /* eğik kapak zemini: blogun kendi kapaklarının küçük kopyaları (160 piksel), sayfada zaten duran kartlardan; ayrı istek ve <img> yok, ekran okuyucu görmez.
-     Sayı kutusunda ve kapağı olmayan yazıların boş karesinde durur (önce aynı etiketin kapakları, yetmezse sayfadakiler). Dörtten az kapak varsa kurulmaz: eski çizim kalır */
-  let KM = null; const essiz = (L) => [...new Set(L.filter(Boolean))].slice(0, 12), kucukler = () => essiz($$('#Blog01>.blogP>.ntry:not(.pn-yok) .imgThm,.itemFt>article:not(.pn-yok) .imgThm,.aCat .blogP>article:not(.pn-yok) .imgThm,.itemRp>article:not(.pn-yok) .imgThm').map((i) => isikYolu(i.dataset.src || i.getAttribute('src'), 160)));
-  const kolaj = (L, n) => { const g = el('span'), at = (L.length >> 1) + 1; for (let r = 0; r < n; r++) for (let c = 0; c < 6; c++) { const i = el('i'); i.style.setProperty('--r', L[(c + r * at) % L.length]); g.append(i); } return el('span', { class: 'pn-ko', 'aria-hidden': 'true' }, g); };
-  function zeminler() {
-    if (!TV || D.readyState === 'loading') return; let L; const s = $('.pn-sy:not([data-pn-kt])'); if (s && (L = kucukler()).length > 3) { s.setAttribute('data-pn-kt', ''); s.prepend(kolaj(L, 4)); }
-    for (const a of $$('article.pn-yok .thmb,article>.nul[data-pn-bos]')) { if ($('.pn-ko', a) || a.closest('.itemPp')) continue; const k = a.closest('article'), et = kucuk(etiket($('.pLbls a,.pn-et', k)) || $('.pLbls [data-text]', k)?.getAttribute('data-text')), Y = KM && et ? essiz((KM.get([...KM.keys()].find((x) => kucuk(x) === et)) || []).map((y) => isikYolu(y.r, 160))) : [], T = Y.length > 3 ? Y : (L ||= kucukler()); if (T.length > 3) a.append(kolaj(T, 5)); }
-  }
+  let KM = null;
 
   /* ================= TELEVİZYON ARAYÜZÜ (görünüşü ev-vt.css'te; o dosya gelmediyse hiçbiri kurulmaz, önceki düzen kalır) =================
      Üstte kanallar (etiketler), altında sahne (büyük kapak + küçük kapak şeridi), sonra raflar. Kanal seçilince sayfa yenilenmeden sahne ve liste o etiketin yazılarına döner.
@@ -287,7 +280,7 @@
   function sahne(L) {
     const kok = $('.vt-sn'); L = tekil(L).slice(0, 6); if (!kok || !L.length) return; const im = L.map((y) => y.href).join(' '); if (SN?.im === im) return; const S = SN = { im, i: -1, kil: 0 }, n = L.length, no = el('span', { class: 'vt-no', 'aria-hidden': 'true' });
     const bos = (e) => e.target.parentNode?.classList.add('vt-yok'), buyuk = (y) => kapak(y.r, DAR.matches ? 960 : 1280) || (/^https:/.test(y.r) ? y.r : '');
-    const eski = $('.vt-k', kok); S.k = L.map((y, i) => { if (!i && eski?.pnH === y.href) { eski.setAttribute('aria-label', `1 / ${n}`); eski.removeAttribute('data-a'); return eski; } const r = buyuk(y), h = yol(y.href); return el('div', { class: 'vt-k', role: 'group', 'aria-label': `${i + 1} / ${n}`, 'data-pk': String(cizim(y.et || y.ad)) },
+    const eski = $('.vt-k', kok); S.k = L.map((y, i) => { if (!i && eski?.pnH === y.href) { eski.setAttribute('aria-label', `1 / ${n}`); eski.removeAttribute('data-a'); return eski; } const r = buyuk(y), h = yol(y.href); return el('div', { class: 'vt-k', role: 'group', 'data-id': y.no || '', 'aria-label': `${i + 1} / ${n}`, 'data-pk': String(cizim(y.et || y.ad)) },
       el('a', { class: 'vt-r' + (r ? '' : ' vt-yok'), href: h, tabindex: '-1', 'aria-hidden': 'true' }, ...(r ? [el('img', { alt: '', width: '1280', height: '720', decoding: 'async', onerror: bos, ...(i ? { 'data-r': r } : { src: r, fetchpriority: 'high' }) })] : [])),
       el('div', { class: 'vt-y' }, el('p', { class: 'vt-u' }, y.sabit ? 'Öne çıkan' : y.et ? ilk(y.et) : 'Yeni'), el('h2', {}, el('a', { href: h, tabindex: '-1' }, y.ad)), el('p', { class: 'vt-o' }, y.oz || ''), el('div', { class: 'vt-b' }, el('a', { class: 'vt-ok', href: h, 'aria-label': `Oku: ${y.ad}` }, 'Oku'), el('time', { datetime: y.t || '' }, gun(y.t))))); });
     /* büyük kapak gelene kadar şeritteki küçük kopyası durur */ S.k.forEach((k, i) => { const u = isikYolu(L[i].r, 320); if (u) k.firstChild.style.setProperty('--n', u); });
@@ -295,14 +288,13 @@
       /* dokunmada ilk basış yazıyı sahneye getirir, sahnedekine basınca yazı açılır; farede ve kumandada seçim zaten üzerine gelince olur */
       onclick: (e) => { if (S.p && S.p !== 'mouse' && i !== S.i) { e.preventDefault(); sec(i, true); } S.p = ''; } }, ...(r ? [el('img', { src: r, alt: '', width: '320', height: '180', decoding: 'async', onerror: bos })] : []), el('b', { 'aria-hidden': 'true' }, y.ad)); });
     const ak = el('div', { class: 'vt-ak' }, ...S.k), sr = el('div', { class: 'vt-sr' }, ...S.m), yukle = (i) => { const x = S.k[i] && $('img[data-r]', S.k[i]); if (x) { x.src = x.getAttribute('data-r'); x.removeAttribute('data-r'); } };
-    const sec = (i, kay) => { if (!S.k[i] || SN !== S) return; if (kay && DAR.matches) { S.kil = Date.now() + 700; ak.scrollTo({ left: i * ak.clientWidth, behavior: yum() }); } if (i === S.i) return; S.k[S.i]?.removeAttribute('data-a'); S.m[S.i]?.removeAttribute('aria-current'); S.i = i; S.k[i].setAttribute('data-a', ''); S.m[i].setAttribute('aria-current', 'true'); no.textContent = `${i + 1} / ${n}`; for (const x of [i, i + 1, i - 1]) yukle(x); isik(L[i].r); const a = S.m[i]; sr.scrollTo({ left: a.offsetLeft - (sr.clientWidth - a.offsetWidth) / 2, behavior: yum() }); };
+    const sec = (i, kay) => { if (!S.k[i] || SN !== S) return; if (kay && DAR.matches) { S.kil = Date.now() + 700; ak.scrollTo({ left: i * ak.clientWidth, behavior: yum() }); } if (i === S.i) return; S.k[S.i]?.removeAttribute('data-a'); S.m[S.i]?.removeAttribute('aria-current'); S.i = i; S.k[i].setAttribute('data-a', ''); S.m[i].setAttribute('aria-current', 'true'); no.textContent = `${i + 1} / ${n}`; for (const x of [i, i + 1, i - 1]) yukle(x); const a = S.m[i]; sr.scrollTo({ left: a.offsetLeft - (sr.clientWidth - a.offsetWidth) / 2, behavior: yum() }); };
     ak.addEventListener('scroll', () => { if (Date.now() > S.kil && DAR.matches) sec(Math.round(ak.scrollLeft / (ak.clientWidth || 1))); }, { passive: true }); ak.addEventListener('scrollend', () => { S.kil = 0; });
-    const z = $('.vt-bz', kok); S.k[0].pnH = L[0].href; kok.replaceChildren(z, ak, no, sr); kok.removeAttribute('data-bos'); sec(0);
+    S.k[0].pnH = L[0].href; kok.replaceChildren(ak, no, sr); kok.removeAttribute('data-bos'); sec(0);
   }
   /* tablet dik çevrilince sıra seçili yazıda durur */
   DAR.addEventListener('change', () => { const a = DAR.matches && SN?.i > 0 && $('.vt-ak'); if (a) a.scrollTo({ left: SN.i * a.clientWidth, behavior: 'instant' }); });
   /* sahnenin arkası: seçili kapağın 24 piksellik kopyası, vurgu tonunda; iki yüzey sırayla görünür, geçiş yumuşaktır */
-  const isik = (r) => { const u = isikYolu(r), I = $$('.vt-bz>i'); if (!u || I.length < 2) return; const y = I.find((i) => !i.hasAttribute('data-a')) || I[1]; y.style.setProperty('--r', u); I.forEach((i) => i.toggleAttribute('data-a', i === y)); };
 
   /* ---- kanallar: etiketler gerçek bağlantıdır; ana sayfada liste elimizdeyse sayfa yenilenmeden seçilir ---- */
   function kanalYaz(L) {
@@ -342,8 +334,22 @@
   /* ---- sıradaki: aynı etiketin öteki yazıları (önce daha eskiler), yetmezse en yeniler ---- */
   function siradaki() {
     const s = $('.vt-si'); if (!s || !KM || s.pn) return; s.pn = 1; const bu = yal(location.href), H = [...KM.values()].flat().sort((a, b) => (a.t < b.t ? 1 : -1)), ben = H.find((y) => y.href === bu), A = KM.get(bulEt(etiket($('.brdCmb .lb a')) || ben?.et)) || [], L = tekil([...A.filter((y) => ben && y.t < ben.t), ...A, ...H]).filter((y) => y.href !== bu).slice(0, 9); if (!L.length) return;
-    s.append(el('h2', { id: 'vt-si' }, 'Sıradaki'), el('div', {}, ...L.map((y, i) => { const r = kapak(y.r, i ? 320 : 960); return el('a', { class: 'vt-s', href: yol(y.href) }, el('span', { class: 'vt-dk' + (r ? '' : ' vt-yok'), 'data-pk': String(cizim(y.et)) }, ...(r ? [el('img', { src: r, alt: '', width: '320', height: '180', loading: 'lazy', decoding: 'async', onerror: (e) => e.target.parentNode?.classList.add('vt-yok') })] : [])), el('b', {}, y.ad), el('small', {}, `${ilk(y.et)} · ${gun(y.t)}`)); }))); s.hidden = false; K.setAttribute('data-vt-s', '');
+    s.append(el('h2', { id: 'vt-si' }, 'Sıradaki'), el('div', {}, ...L.map((y, i) => { const r = kapak(y.r, i ? 320 : 960); return el('a', { class: 'vt-s', href: yol(y.href), 'data-id': y.no || '' }, el('span', { class: 'vt-dk' + (r ? '' : ' vt-yok'), 'data-pk': String(cizim(y.et)) }, ...(r ? [el('img', { src: r, alt: '', width: '320', height: '180', loading: 'lazy', decoding: 'async', onerror: (e) => e.target.parentNode?.classList.add('vt-yok') })] : [])), el('b', {}, y.ad), el('small', {}, `${ilk(y.et)} · ${gun(y.t)}`)); }))); s.hidden = false; K.setAttribute('data-vt-s', '');
   }
+
+  /* ---- kapakta video önizlemesi (YouTube'daki gibi): videosu olan yazının kapağında durunca kısa ve sessiz oynar; işi yandaki onizle-1.js yapar. Yazının videosu yandaki hazır listeden,
+     orada yoksa blogun yalnız o yazıya ait kaydından (kimliksiz) okunur; sonuç cihazda durur, videosu olmayan yazıya bir hafta sonra yeniden bakılır ---- */
+  function onizleme() {
+    if (!VT || onizleme.k || !stil?.href || matchMedia('(prefers-reduced-motion:reduce)').matches || navigator.connection?.saveData) return; onizleme.k = 1; const yan = (x) => stil.href.replace(/blog-4\.css.*$/, x), bugun = Math.floor(Date.now() / 864e5); const H = fetch(yan('onizle.json'), { credentials: 'omit' }).then((r) => (r.ok ? r.json() : {})).then((j) => (HZ = j && typeof j === 'object' ? j : {})).catch(() => ({})); let HZ = {};
+    const B = (() => { try { const j = JSON.parse(oku4('pn4-vid') || '{}'); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } })();
+    const kimlik = async (k) => {
+      const no = k.getAttribute('data-id') || ''; if (!/^\d{1,25}$/.test(no)) return ''; const h = (await H)?.[no]; if (typeof h === 'string' && h) return h;
+      const b = B[no]; if (Array.isArray(b) && (b[0] || bugun - b[1] < 7)) return String(b[0]); let v = ''; try { const r = await fetch('/feeds/posts/default/' + no + '?alt=json', { credentials: 'omit' }); if (!r.ok) return ''; v = window.plusOnizle.numara((await r.json()).entry?.content?.$t); } catch { return ''; }
+      B[no] = [v, bugun]; const A = Object.keys(B); if (A.length > 400) delete B[A[0]]; yaz4('pn4-vid', JSON.stringify(B)); return v;
+    };
+    D.head.append(el('script', { src: yan('onizle-1.js'), async: '', onload: () => window.plusOnizle?.bagla({ sec: '.ntry[data-id],.vt-k[data-id],.vt-s[data-id]', kutu: (k) => $('.pThmb,.nul,.vt-r,.vt-dk', k), kimlik, bilinen: (k) => { const no = k.getAttribute('data-id') || '', b = B[no]; return !no ? false : HZ[no] || b?.[0] ? true : b && bugun - b[1] < 7 ? false : undefined; } }) }));
+  }
+  if (VT) { const g = () => (window.requestIdleCallback || setTimeout)(onizleme, { timeout: 3000 }); D.readyState === 'complete' ? g() : addEventListener('load', g, { once: true }); }
 
   /* etiket döşemesi: telefonda ilki boydan boya, ötekiler ikişer; bilgisayarda büyük kare ile yanında dört küçük, kalanlar satırı tam doldurur */
   const dose = (S) => { const n = S.length, k = Math.max(0, n - 5), son = k % 4 || 4; S.forEach((a, i) => { const t = !i || (i === n - 1 && i % 2) ? 4 : 2, p = n < 6 ? [[12], [6, 6], [4, 4, 4], [3, 3, 3, 3], [6, 6, 4, 4, 4]][n - 1][i] : !i ? 6 : i < 5 ? 3 : i >= n - son ? 12 / son : 3; a.style.setProperty('--st', t); a.style.setProperty('--sp', p); a.style.setProperty('--o', i); a.setAttribute('data-vt-ad', ilk(a.getAttribute('data-label') || etiket(a))); a.setAttribute('data-vs', !i && n > 5 ? 'b' : p > 5 ? 'g' : p > 3 ? 'y' : 'k'); }); };
@@ -381,7 +387,7 @@
     if (!VT) return; kisaMenu(); const m = $('.mainB'); if (!m) return; const ev = evde(), et = ETK(), liste = D.body.classList.contains('onMt');
     if ((ev || liste) && !$('.vt-kn')) {
       m.before(el('nav', { class: 'vt-kn', 'aria-label': 'Kanallar' }, el('div', {}))); m.before(el('span', { class: 'vt-ses', role: 'status' })); K.setAttribute('data-vt-kn', ''); const l = (oku4('pn4-kn') || '').split('|').filter(Boolean); if (l.length) kanalYaz(l.map((x) => [x]));
-      if (ev || et) m.before(el('section', { class: 'vt-sn', 'aria-label': 'Öne çıkan yazılar' }, el('div', { class: 'vt-bz', 'aria-hidden': 'true' }, el('i'), el('i')))); if (ev) m.append(devam(), el('section', { class: 'vt-iz' }));
+      if (ev || et) m.before(el('section', { class: 'vt-sn', 'aria-label': 'Öne çıkan yazılar' })); if (ev) m.append(devam(), el('section', { class: 'vt-iz' }));
     }
     if (D.body.matches('.onIt:not(.onPg)')) yerAyir();
     if (D.body.matches('.onIt:not(.onPg)') && !$('.vt-si')) { const s = el('section', { class: 'vt-si', 'aria-labelledby': 'vt-si', hidden: '' }), y = $('#Blog01', m); y ? y.after(s) : m.append(s); }
@@ -442,7 +448,7 @@
   /* bağlantı sayfanın ortasında koparsa gelen kutular gizli kalmasın: 4 sn hiçbir şey gelmezse hepsi gösterilir */
   let son = 0; const sayac = () => { clearTimeout(son); if (!K.hasAttribute('data-pn-tam')) son = setTimeout(() => K.setAttribute('data-pn-tam', ''), 4000); };
 
-  let bekle = 0; const hemen = () => { if (D.body) try { vitrin(); tvKur(); ekler(); zemin(); isle(); zeminler(); izle(); akis(); reklam(); adlar(); if (D.readyState !== 'loading') onar(); } finally { tam(); sayac(); } }; /* bir parça beklenmedik çıksa da sayfa gizli kalmaz */
+  let bekle = 0; const hemen = () => { if (D.body) try { vitrin(); tvKur(); ekler(); zemin(); isle(); izle(); akis(); reklam(); adlar(); if (D.readyState !== 'loading') onar(); } finally { tam(); sayac(); } }; /* bir parça beklenmedik çıksa da sayfa gizli kalmaz */
   new MutationObserver(() => { if (D.readyState === 'loading') return hemen(); if (!bekle) bekle = requestAnimationFrame(() => { bekle = 0; hemen(); }); }).observe(K, { childList: true, subtree: true });
   D.addEventListener('DOMContentLoaded', hemen); addEventListener('load', hemen);
   if (D.body) hemen(); /* dosya geç geldiyse sayfa zaten okunmuş olabilir */

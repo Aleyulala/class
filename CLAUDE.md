@@ -20,6 +20,7 @@ Depo sahibi: "material tasarımı Google gibi olsaydı iyiydi, şu an Hot Wheels
 - Düzen değişmedi: kanallar, sahne, birbirinden farklı raflar, yazı sayfası. Mobil alt menünün tasarımına dokunulmaz ve cam kalır. Tek vurgu rengi, bütün görünen kapaklar, "1 / 10" sayacı ve yorum kuralları aynen geçerlidir.
 - Tam ekran bölümü en önemli parçadır ("çok ama çok ama çok geliştir"). Üç site aynı görüntüleyiciyi kullanır: `docs/panel/izle-1.js` ve `izle-1.css`.
 - Class ve Saved ana sayfası bloglardaki televizyon düzenindedir ("birebir aynı", 2026-12-27); siteye özel olan yalnız içeriktir.
+- Kapakta video önizlemesi (kullanıcının isteği, 2026-12-27: "YouTube'daki gibi gif gibi"): YouTube videosu olan yazının kapağında durunca (fare, klavye ya da telefonda ekranın ortası) videonun kareleri ve ardından sessiz video kısa süre oynar, ayrılınca kapak geri gelir. "Kapağın üstüne hiçbir şey gelmez" kuralının tek istisnasıdır. İşi `docs/panel/onizle-1.js` yapar; hazır video listesi `docs/panel/onizle.json` içindedir, yeni yazılar kendiliğinden bulunur.
 - Reklam yerinde gerçek reklam yoksa sahibinin Plus UI resim kaydırıcısı durur: geniş şerit, eni boyunun 2,5 katı, ad ve alt yazı altta resmin üstünde. Ana sayfada aynı resimler iki kez görünmez; etiket sayfasında cihazda saklanan listeden kurulur. Boş panelde "Sitelerimizden" kareleri artık çıkmaz.
 
 ## Tasarım kuralı: bütün kutular etiket kutusu gibi (kullanıcının kararı, 2026-12-25)
