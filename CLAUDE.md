@@ -21,6 +21,11 @@ Depo sahibi: "material tasarımı Google gibi olsaydı iyiydi, şu an Hot Wheels
 - Tam ekran bölümü en önemli parçadır ("çok ama çok ama çok geliştir"). Üç site aynı görüntüleyiciyi kullanır: `docs/panel/izle-1.js` ve `izle-1.css`.
 - Class ve Saved ana sayfası bloglardaki televizyon düzenindedir ("birebir aynı", 2026-12-27); siteye özel olan yalnız içeriktir.
 - Kapakta video önizlemesi (kullanıcının isteği, 2026-12-27: "YouTube'daki gibi gif gibi"): YouTube videosu olan yazının kapağında durunca (fare, klavye ya da telefonda ekranın ortası) videonun kareleri ve ardından sessiz video kısa süre oynar, ayrılınca kapak geri gelir. "Kapağın üstüne hiçbir şey gelmez" kuralının tek istisnasıdır. İşi `docs/panel/onizle-1.js` yapar; hazır video listesi `docs/panel/onizle.json` içindedir, yeni yazılar kendiliğinden bulunur.
+- Tab ve ok tuşlarıyla seçme dört sitede (iki blog, Class, Saved) aynıdır; kararı tek dosya verir: `docs/panel/gez-1.js` (Saved'de eşi `src/utils/gez-1.js`). Seçilen her zaman ekrandadır ve açık renk (`--pn-t`) ince çerçeve alır, nokta göstergesi yoktur; Tab'a basılmadan oklar sayfayı kaydırır (kullanıcının isteği, 2026-12-30).
+- Üst çubuktaki arama kutusu dört sitede aynı yerdedir: ekranın ortasında, 44px yüksek, 300–480px geniş dikdörtgen; dik telefonda yoktur, alt menüdeki "Ara" yeter (kullanıcının isteği, 2026-12-30).
+- Ad, şehir ve "Takip et" kutusu dört sitede aynı ölçüdedir: 88px resim, 26px ad, 48px dolu düğme. Sol menünün altındaki harf düğmesi kalktı (2026-12-30).
+- Alttan açılan bütün pencereler (küçük olanlar ve Feed de) yukarı kaydırınca tam ekran olur; yeni pencere eklenince de böyle olmalıdır (kullanıcının isteği, 2026-12-30).
+- `docs/panel/sohbet-kur.html` kullanıcının isteğiyle silindi; geri eklenmez (2026-12-30).
 - Reklam yerinde gerçek reklam yoksa sahibinin Plus UI resim kaydırıcısı durur: geniş şerit, eni boyunun 2,5 katı, ad ve alt yazı altta resmin üstünde. Ana sayfada aynı resimler iki kez görünmez; etiket sayfasında cihazda saklanan listeden kurulur. Boş panelde "Sitelerimizden" kareleri artık çıkmaz.
 
 ## Tasarım kuralı: bütün kutular etiket kutusu gibi (kullanıcının kararı, 2026-12-25)

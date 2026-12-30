@@ -194,10 +194,7 @@ dialog.vw{width:min(920px,96vw);max-width:none;height:min(86vh,820px);padding:0;
 .pcList{display:flex;flex-direction:column;gap:8px}.pcLine{display:flex;gap:10px;border-radius:var(--rt);padding:10px 12px;background:var(--p2);border:2px solid transparent;cursor:pointer}.pcLine b{flex:none;width:44px;color:var(--acT)}.pcLine.b b{color:#a78bfa}.pcLine.on{border-color:var(--ac);background:var(--btn)}
 
 /* ===== Klavye / oyun kolu gezinmesi ===== */
-#focusDot{position:fixed;width:14px;height:14px;margin:-7px 0 0 -3px;border-radius:50%;background:var(--ac);border:2px solid var(--acfg);box-shadow:0 0 0 2px var(--ac),0 2px 8px rgba(0,0,0,.45);z-index:2147483000;pointer-events:none;opacity:0;transform:scale(.6);transition:opacity .18s,transform .15s,left .12s cubic-bezier(.2,0,0,1),top .12s cubic-bezier(.2,0,0,1)}
-#focusDot.on{opacity:1;transform:scale(1)}
-@media (prefers-reduced-motion:reduce){#focusDot{transition:none}}
-a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--pn-t,var(--tx));outline-offset:2px} /* bütün Plus UI sitelerinde seçili öğe aynı açık renk çerçeveyi alır */
 .srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .helpT{border-collapse:collapse;width:100%;font-size:14px}.helpT th{text-align:left;font-weight:600;padding:7px 10px 7px 0;color:var(--acT);white-space:nowrap;vertical-align:top}.helpT td{padding:7px 0;color:var(--tx)}.helpT tr+tr{border-top:1px solid var(--line)}
 
@@ -299,6 +296,7 @@ dialog::backdrop{background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(8px);ba
 dialog.fs{width:100vw;max-width:none;height:var(--vvh,100dvh);max-height:none;margin:0;border:0;border-radius:0;background:var(--bg);overflow:hidden;padding:0}
 dialog.fs[open]{display:flex;flex-direction:column}
 dialog.fs>.dlg,dialog.fs>form.dlg{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;width:100%;max-width:560px;margin:0 auto;padding:48px 14px 24px;box-sizing:border-box}
+dialog.fs>.dlg:has(>.fsBar){max-width:none} /* başlığı formun içinde olanlar: kapatma karesi öteki pencerelerdeki gibi en sağda */
 dialog.fs>.vwHead{flex:none}dialog.fs>.vwBody{flex:1;min-height:0}
 dialog.fs #vwClose{display:none}
 dialog.fs::backdrop{background:var(--bg)}
@@ -1041,7 +1039,7 @@ dialog.fs>.dlg:focus,dialog.fs>.dlg:focus-visible,dialog.fs>form.dlg:focus{outli
 .cGrip span{width:44px;height:5px;border-radius:var(--gx-k,4px);background:var(--mu);opacity:.48;transition:opacity .15s}
 .cGrip:hover span{opacity:.85}
 .cHead{display:block;flex:none;padding:0 14px 8px;font-size:13px;font-weight:600;color:var(--mu);cursor:grab;touch-action:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-[data-drag],.popH,:is(dialog,.hubSheet)>.fsBar{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+[data-drag],.popH,:is(dialog,.hubSheet)>.fsBar,dialog.fs>.dlg>.fsBar{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
 /* perde bulanıklaştırmaz, yalnız koyulaştırır: hangi mesajın menüsü olduğu arkada okunur kalır (yavaş telefonda takılmayı da azaltır) */
 .menuScrim{z-index:95;background:rgb(0 0 0/.5)}
 :root[data-theme="light"] .menuScrim{background:rgb(15 23 42/.34)}
@@ -1294,7 +1292,6 @@ dialog.dlgFallback{position:fixed;inset:0;margin:auto;z-index:300;box-shadow:0 0
   body:not(.in-nb) .headSearchMob{display:none}
 }
 .headSearchPill{display:flex;align-items:center;gap:10px;width:100%;font:inherit;cursor:pointer}
-.headSearchPill:focus-visible{outline:none}
 .headSearchTxt{flex:1;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Ana sayfa (#home): saved 2-sütun (max-width 1280px, main + 300px sağ şablon, gap 25px) */
@@ -2278,7 +2275,7 @@ dialog.seDlg,dialog.bibDlg{max-width:min(660px,96vw)}
 .pxFt,.pxUpd time{color:var(--mu)}
 
 /* 3. Keyboard :focus-visible ring and tactile :active press feedback */
-:is(.headSearchPill,.npItem,.lbPill,.stItem,.aprO,.pcCard):focus-visible{outline:none;box-shadow:0 0 0 2px var(--ac)}
+:is(.npItem,.lbPill,.stItem,.aprO,.pcCard):focus-visible{outline:none;box-shadow:0 0 0 2px var(--ac)}
 :is(.ib,.pillBtn,.newPill,.pillAct):active:not(:disabled){transform:scale(.96)}
 
 /* 4. System accessibility states: Reduced Transparency & Increased Contrast */

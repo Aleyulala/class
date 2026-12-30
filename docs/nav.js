@@ -1,6 +1,8 @@
 // Klavye (Tab, ok tuşları, Enter, Esc) ve oyun kolu ile gezinme — Blogger şablonundaki TV/oyun kolu gezinmesinin Class karşılığı.
+// Nereye gidileceğine bütün Plus UI sitelerinin ortak dosyası karar verir: panel/gez-1.js (iki blog ve Saved de onu kullanır).
 // Oyun kolu: D-pad / sol çubuk = odağı taşı, A = seç, B = geri, X = yeni, Y = ara, LB/RB = sekme, Start = ayarlar,
 // Select = tema, sağ çubuk = kaydır, L3 = yardım. Klavye: oklar = taşı, Enter/Boşluk = seç, Esc/Backspace = geri.
+import './panel/gez-1.js'; /* window.plusGez */
 const CFG = { deadzone: 0.45, padDelay: 340, padRepeat: 140, keyRepeat: 90 };
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
 const $ = (s, r = document) => r.querySelector(s);
@@ -13,52 +15,33 @@ const first = (l) => l.map((s) => $(s)).find(Boolean);
 const scope = () => first(['.iz:not([hidden],.iz-kayan) .iz-ic', '#cpFs:not([hidden])', '.menu', '.aprPop', '.tcPop', '.popX']) || [...document.querySelectorAll('dialog[open]')].pop()
   || first(['.sheetWrap .sheet', 'body.genOpen #genSide.over', '.drWrap.in .drawer', '#hubSheet.on', '#offQEdit:checked~.qeL']) || document.body;
 function list() { const sc = scope(); return [...sc.querySelectorAll(FOCUSABLE)].filter((e) => visible(e) && !(e.tagName === 'INPUT' && e.type === 'checkbox' && getComputedStyle(e).opacity === '0')); }
-const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-
-function findNext(dir, from) {
-  const fr = from.getBoundingClientRect(), fc = center(fr); let best = null, bs = Infinity;
-  for (const e of list()) {
-    if (e === from) continue; const r = e.getBoundingClientRect(), c = center(r); const dx = c.x - fc.x, dy = c.y - fc.y;
-    let primary, ortho;
-    if (dir === 'right') { if (r.left < fr.right - 4 && dx <= 4) continue; primary = dx; ortho = Math.abs(dy); }
-    else if (dir === 'left') { if (r.right > fr.left + 4 && dx >= -4) continue; primary = -dx; ortho = Math.abs(dy); }
-    else if (dir === 'down') { if (r.top < fr.bottom - 4 && dy <= 4) continue; primary = dy; ortho = Math.abs(dx); }
-    else { if (r.bottom > fr.top + 4 && dy >= -4) continue; primary = -dy; ortho = Math.abs(dx); }
-    if (primary <= 0) continue;
-    const score = primary + ortho * 2.2; if (score < bs) { bs = score; best = e; }
-  }
-  return best;
-}
-function firstVisible() { const l = list().filter((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }); return l[0] || list()[0] || null; }
-
-/* ---- odak noktası ve duyuru ---- */
-let dot = null, live = null;
+/* ---- duyuru. Seçilen öğe açık renk çerçeve alır (style.css, pano.css); ayrıca bir nokta gösterilmez ---- */
+let live = null;
 function ensureUi() {
-  if (!dot) { dot = document.createElement('div'); dot.id = 'focusDot'; dot.setAttribute('aria-hidden', 'true'); document.body.append(dot); }
   if (!live) { live = document.createElement('div'); live.className = 'srOnly'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite'); document.body.append(live); }
 }
 function label(e) { return (e.getAttribute('aria-label') || e.title || e.textContent || e.placeholder || '').replace(/\s+/g, ' ').trim().slice(0, 60); }
 function announce(t) { ensureUi(); live.textContent = ''; setTimeout(() => (live.textContent = t), 30); }
-function updateDot(e) {
-  /* yazı alanında nokta yazının (ve yer tutucunun) üstüne biner; orada odak çerçevesi ve imleç zaten yeterli */
-  ensureUi(); if (!e || S.pointer || editable(e) || !document.contains(e) || !visible(e)) { dot.classList.remove('on'); return; }
-  const r = e.getBoundingClientRect(); dot.style.left = Math.max(8, r.left + 6) + 'px'; dot.style.top = r.top + r.height / 2 + 'px'; dot.classList.add('on');
-}
-function pick(e) { if (!e) return false; S.cur = e; try { e.focus({ preventScroll: true }); } catch {} e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); S.pointer = false; updateDot(e); announce(label(e)); return true; }
+function pick(e) { if (!e) return false; S.cur = e; try { e.focus({ preventScroll: true, focusVisible: true }); } catch {} e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); S.pointer = false; return true; }
+const YON = { up: 'yukari', down: 'asagi', left: 'sol', right: 'sag' };
 function move(dir) {
   const a = document.activeElement;
   if (a?.type === 'range' && (dir === 'left' || dir === 'right')) { a[dir === 'right' ? 'stepUp' : 'stepDown'](); for (const t of ['input', 'change']) a.dispatchEvent(new Event(t, { bubbles: true })); return true; } /* oyun kolu kaydırıcıyı ayarlar */
-  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox') { try { a.blur(); } catch {} }
-  let from = S.cur && document.contains(S.cur) && visible(S.cur) ? S.cur : (a && a !== document.body ? a : null);
-  const next = from ? findNext(dir, from) : firstVisible();
-  if (next) return pick(next);
-  const sc = scrollable(from); const dy = dir === 'up' ? -240 : dir === 'down' ? 240 : 0; if (dy && sc) { sc.scrollBy({ top: dy, behavior: 'smooth' }); setTimeout(() => { const n = from ? findNext(dir, from) : null; if (n) pick(n); }, 160); }
+  const yazi = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox' ? a : null; yazi?.blur();
+  const from = a && a !== document.body && document.contains(a) ? a : S.cur && document.contains(S.cur) && visible(S.cur) ? S.cur : null;
+  const sonuc = window.plusGez.git(YON[dir], { kok: scope(), kim: from, atla: '.srOnly,input[type=checkbox].offI' }); S.pointer = false;
+  if (sonuc?.nodeType) { S.cur = sonuc; return true; }
+  yazi?.focus({ preventScroll: true }); /* gidecek yer yok: imleç kutuda kalır */
+  if (sonuc) return true; /* öğe yok, sayfa kaydı */
+  const k = (dir === 'up' || dir === 'down') && kayanIc(from); if (k) { k.scrollBy({ top: dir === 'down' ? 240 : -240, behavior: 'smooth' }); return true; } /* pencerede seçilecek başka şey yok: içindeki yazı kayar */
   return false;
 }
+const kayar = (n) => n.scrollHeight > n.clientHeight + 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowY);
+function kayanIc(from) { const sc = scope(); if (sc === document.body) return null; for (let n = from; n && sc.contains(n); n = n.parentElement) if (kayar(n)) return n; return [sc, ...sc.querySelectorAll('*')].find((n) => n.clientHeight > 60 && visible(n) && kayar(n)) || null; }
 function activate() {
   const e = S.cur && document.contains(S.cur) ? S.cur : document.activeElement; if (!e || e === document.body) return move('down');
   if (/^(INPUT|TEXTAREA)$/.test(e.tagName) && e.type !== 'checkbox') { e.focus(); return; }
-  e.click(); announce('Seçildi: ' + label(e)); setTimeout(() => { const n = document.activeElement; if (n && n !== document.body) { S.cur = n; updateDot(n); } else updateDot(S.cur); }, 60);
+  e.click(); announce('Seçildi: ' + label(e)); setTimeout(() => { const n = document.activeElement; if (n && n !== document.body) S.cur = n; }, 60);
 }
 function scrollable(from) { let n = from; while (n && n !== document.body) { const cs = getComputedStyle(n); if (/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 2) return n; n = n.parentElement; } return $('.vwBody[open]') || $('dialog[open] .vwBody') || $('#home:not([hidden])') || $('.msgs') || document.scrollingElement; }
 
@@ -114,12 +97,13 @@ const actions = {
 const HELP = [['Oklar / D-pad / sol çubuk', 'Odağı taşı'], ['Tab / Shift+Tab', 'Sıradaki / önceki öğe'], ['Enter, Boşluk / A', 'Seç'], ['Esc, Backspace / B', 'Geri, pencereyi kapat'], ['Y, / , s', 'Ara (not defterinde yazma alanı)'], ['X', 'Yeni not defteri / kaynak ekle'], ['LB / RB, [ ve ]', 'Önceki / sonraki sekme'], ['Start, m', 'Ayarlar (sohbette)'], ['Select, d', 'Açık / koyu tema'], ['h', 'Ana ekran'], ['t', 'En üste kaydır'], ['Sağ çubuk', 'Kaydır'], ['L3, ?', 'Bu yardım']];
 function help() {
   let d = $('#navHelp');
-  if (!d) { d = document.createElement('dialog'); d.id = 'navHelp'; const form = document.createElement('form'); form.method = 'dialog'; form.className = 'dlg'; form.innerHTML = '<h3>Klavye ve oyun kolu</h3><table class="helpT"><tbody>' + HELP.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('') + '</tbody></table><div class="row end"><button class="btn primary" value="close">Tamam</button></div>'; d.append(form); document.body.append(d); }
-  if (d.open) d.close(); else { d.showModal(); d.scrollTop = 0; } /* tarayıcı "Tamam" düğmesine kaydırıyordu */
+  if (!d) { d = document.createElement('dialog'); d.id = 'navHelp'; d.className = 'fs'; d.dataset.title = 'Kısayollar'; const form = document.createElement('form'); form.method = 'dialog'; form.className = 'dlg'; form.innerHTML = '<table class="helpT"><tbody>' + HELP.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('') + '</tbody></table>'; d.append(form); document.body.append(d); }
+  if (d.open) d.close(); else { d.showModal(); d.scrollTop = 0; }
 }
 window.defterHelp = help;
 
 /* ---- klavye ---- */
+const KUMANDA = /TV|Tizen|Web0S|AFT|BRAVIA|CrKey/i.test(navigator.userAgent);
 const DIRS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 const editable = (e) => e && (e.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) && e.type !== 'checkbox' && e.type !== 'radio'));
 document.addEventListener('keydown', (ev) => {
@@ -129,20 +113,21 @@ document.addEventListener('keydown', (ev) => {
   if (k === 'Tab') {
     S.pointer = false; const sc = scope();
     if (sc !== document.body && sc.tagName !== 'DIALOG') { const f = list(), i = f.indexOf(a); if (f.length && (i < 0 || i === (ev.shiftKey ? 0 : f.length - 1))) { ev.preventDefault(); pick(f[ev.shiftKey ? f.length - 1 : 0]); return; } }
-    setTimeout(() => { const n = document.activeElement; if (n && n !== document.body) { S.cur = n; updateDot(n); } }, 0); return; }
+    setTimeout(() => { const n = document.activeElement; if (n && n !== document.body) S.cur = n; }, 0); return; }
   if (editable(a)) {
     if (k === 'Escape') { if (a.closest?.('dialog') || a.matches('.pu-in')) return; ev.preventDefault(); a.blur(); return; } /* pu-in: yerinde ad yazma; Esc'i kendisi "vazgeç" sayar */
     if (a.tagName === 'SELECT' || a.isContentEditable) return;
     const d = DIRS[k], side = d === 'left' || d === 'right';
     if (d && (/^(number|date|time)$/.test(a.type) || (a.type === 'range' && side) || (a.getAttribute('role') === 'combobox' && !side))) return; /* sayı ve kaydırıcı okla değişir, aramada ↑ ↓ sonuç seçer */
     if (side && a.value && /^(text|search|url|email|tel|password)$/.test(a.type)) return; /* yazının içinde imleç gezer */
-    if (d && (a.tagName === 'INPUT' || !a.value)) { ev.preventDefault(); S.pointer = false; S.cur = a; a.blur(); move(d); }
+    if (d && (a.tagName === 'INPUT' || !a.value)) { ev.preventDefault(); S.pointer = false; S.cur = a; move(d); }
     return; /* yazı yazmak klavyeyle gezinme sayılmaz (dokunup yazan kişide odak noktası çıkmasın) */
   }
-  S.pointer = false;
   const now = Date.now(); if (now - S.last < CFG.keyRepeat) return;
   if (DIRS[k]) { if (a && /^(SELECT)$/.test(a.tagName)) return;
     if (/^Arrow(Left|Right)$/.test(k) && (a?.closest?.('[data-yan]') || $('dialog[open] [data-yan]'))) return; /* ← → burada sayfa/kart çevirir: aynı tuş odağı da taşımasın */
+    /* fareyle ya da parmakla gezende (Tab'a hiç basmamış) ↑ ↓ sayfayı kaydırır, seçim başlatmaz */
+    if ((!a || a === document.body) && !window.plusGez.klavyede() && !S.padOn && !KUMANDA) { const y = DIRS[k] === 'up' ? -1 : DIRS[k] === 'down' ? 1 : 0; if (y) { ev.preventDefault(); (scrollable(null) || document.scrollingElement).scrollBy({ top: y * 120, behavior: ev.repeat ? 'instant' : 'smooth' }); } return; }
     ev.preventDefault(); S.last = now; move(DIRS[k]); return; }
   if (k === 'Backspace' || (k === 'Escape' && !document.querySelector('dialog[open]') && !$(POPS))) { if (goBack()) ev.preventDefault(); return; }
   if ((k === 'Enter' || k === ' ') && a && a !== document.body && /^(A|BUTTON|SUMMARY|INPUT)$/.test(a.tagName)) return; // yerel davranış
@@ -153,12 +138,8 @@ document.addEventListener('keydown', (ev) => {
   if (k === '[') { switchTab(-1); return; } if (k === ']') { switchTab(1); return; }
   if (map[k]) { ev.preventDefault(); actions[map[k]](); }
 }, true);
-['mousedown', 'touchstart', 'pointerdown'].forEach((t) => document.addEventListener(t, () => { S.pointer = true; dot?.classList.remove('on'); }, true));
-document.addEventListener('focusin', (e) => { if (!S.pointer && e.target !== document.body) { S.cur = e.target; updateDot(e.target); } });
-addEventListener('resize', () => updateDot(S.cur)); document.addEventListener('scroll', () => updateDot(S.cur), true);
-/* kayan panel / alttan sayfa açılırken öğe hareket eder: hareket bitince nokta öğenin yeni yerine gelsin (eskiden eski yerde kalıyordu) */
-const follow = () => { if (dot?.classList.contains('on')) updateDot(S.cur); };
-document.addEventListener('transitionend', follow, true); document.addEventListener('animationend', follow, true); addEventListener('class-sheet', follow);
+['mousedown', 'touchstart', 'pointerdown'].forEach((t) => document.addEventListener(t, () => { S.pointer = true; }, true));
+document.addEventListener('focusin', (e) => { if (!S.pointer && e.target !== document.body) S.cur = e.target; });
 
 /* ---- oyun kolu ---- */
 function fire(id, fn) { const now = Date.now(); const h = S.held[id]; if (!h) { S.held[id] = { t0: now, last: now }; fn(); return; } if (now - h.t0 >= CFG.padDelay && now - h.last >= CFG.padRepeat) { h.last = now; fn(); } }

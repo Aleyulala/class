@@ -3,7 +3,6 @@
 
 /* Arama kutusu: ekranın değil, soldaki rayın sağında kalan içerik alanının ortasında (Saved: left calc(50% + 42px)) */
 @media (min-width:896px) and (not ((pointer:coarse) and (max-height:500px) and (min-width:560px))){
-  body:not(.in-nb) .headSearchWrap{left:calc(50% + 42px)}
 }
 
 /* Üst çubuk: sol boşluk 20 px, 30 px menü düğmesi + 16 px simge, logo 5 px sonra; sağda 30 px düğmeler, 4 px aralık, 15 px boşluk */

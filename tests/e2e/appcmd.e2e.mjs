@@ -113,6 +113,8 @@ test('Defter, kaynak, not, sohbet ve görünüm işleri sohbetten yapılır', { 
     assert.match((await lastMsg()).text, /tek komutla silmiyorum/); assert.equal((await srcs()).length, 2, 'toplu silme yapılmaz');
     await say('kaynak ekle: Ribozomlar protein sentezinden sorumlu organellerdir ve hem serbest hem de endoplazmik retikuluma bağlı bulunur.', { wait: 'msg' });
     const all = await srcs(); assert.equal(all.length, 3); assert.equal(all[2].kind, 'Metin'); assert.match(all[2].title, /^Ribozomlar protein sentezinden/);
+    /* "Kaynak eklendi" bildirimi sohbete biraz sonra düşer: gelmeden yazılan komutun cevabı son mesaj olmaz, sonraki denemeler yarışa kalır */
+    await page.waitForFunction(() => [...document.querySelectorAll('.msg.c')].some((e) => /Kaynak eklendi: Ribozomlar/.test(e.textContent)), null, { timeout: 8000 });
     await say('kaynak ekle', { note: /Kaynak ekleme penceresi açıldı/ }); await page.waitForSelector('#srcDlg[open]'); await closeDlgs();
     await say('Hücre Biyolojisi kaynağını aç', { note: /“Hücre Biyolojisi” açıldı/ }); await page.waitForSelector('#citeDlg[open]');
     assert.equal(await page.textContent('#citeTitle'), 'Hücre Biyolojisi'); await closeDlgs();

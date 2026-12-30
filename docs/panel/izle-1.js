@@ -647,7 +647,7 @@
  function alanDoldur(){
  for(const e of[...alan_.children])if(e!==den)e.remove();alan_.scrollTop=0;const o=O();if(!o.C)return;const k=[o.yazar,o.tarih].filter(Boolean).join(' · ');
  alan_.append(el('div','iz-ab',ye('b',o.ad||TUR[o.tur]),k&&ye('span',k),o.alt&&ye('p',o.alt),o.git&&gitBag(o)));const l=L.map((x,i)=>[x,i]).slice(idx+1,idx+31);if(!l.length)return;
- alan_.append(ye('div','Sıradaki','iz-abs'),...l.map(([x,i])=>{const b=dg('','',()=>git(i),'iz-sr2');ozn(b,'aria-label',x.ad||TUR[x.tur]);b.append(el('span','iz-kr',{},x.kucuk||x.R&&x.url?img(x.kucuk||boyla(x.url,320)):sim(x.S?'nota':x.Z?'yazi':'oynat')),el('span','iz-ky2',ye('b',x.ad||TUR[x.tur]),ye('span',TUR[x.tur])));return b}))
+ alan_.append(ye('div','Sıradaki','iz-abs'),...l.map(([x,i])=>{const b=dg('','',()=>git(i),'iz-sr2');ozn(b,'aria-label',x.ad||TUR[x.tur]);b.append(el('span','iz-kr',{},x.kucuk||x.R&&x.url?img(x.kucuk||boyla(x.url,320)):sim(x.S?'nota':x.Z?'yazi':'oynat')),el('span','iz-ky2',ye('b',x.ad||TUR[x.tur]),ye('span',x.Z&&x.git?'Bağlantı':TUR[x.tur])));return b}))
  }
  const gitBag=o=>el('a','iz-b iz-e2 iz-dolu',{href:o.git,target:url(o.git)?.origin===location.origin?null:'_blank',rel:'noopener'},sim('yazi'),ye('span',o.gitAd||'Yazıya git','iz-by'));
 

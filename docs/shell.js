@@ -235,13 +235,13 @@ function buildMobileMenu() {
        { k: 'gece', i: 'moon', t: 'Gece modu', at: 'land', run: geceModu },
        /* Saved ile aynı: Yukarı en sağda, bir önceki yerde #İletişim. #Sohbet şeritteki yazı slaytında; tema üst çubuktaki düğmede */
        { k: 'contact', i: 'smsEdit', t: '#İletişim', at: 'port', on: contactOn(), run: openContact },
-       { k: 'top', i: 'top', t: 'Yukarı', run: toTop }, { k: 'harf', t: 'Yazarlar', harf: 'AY', at: 'end', run: () => $('#authorsBtn')?.click() }];
+       { k: 'top', i: 'top', t: 'Yukarı', run: toTop }];
   const AT = { end: 'pu-land pu-end', land: 'pu-land', port: 'pu-port' };
   function render() {
     bar.classList.toggle('isHome', view() === 'home');
     const ul = bar.firstChild; ul.replaceChildren();
     for (const d of defs()) {
-      const b = el('button', { type: 'button', className: 'mobB' + (d.on ? ' on' : ''), 'aria-label': d.t, 'aria-current': d.on ? 'page' : null, innerHTML: d.i ? MI[d.i] : '' }, d.harf ? el('b', { className: 'vt-rp', textContent: d.harf }) : '', el('span', { textContent: d.t }));
+      const b = el('button', { type: 'button', className: 'mobB' + (d.on ? ' on' : ''), 'aria-label': d.t, 'aria-current': d.on ? 'page' : null, innerHTML: d.i ? MI[d.i] : '' }, el('span', { textContent: d.t }));
       b.onclick = d.run; ul.append(el('li', { className: AT[d.at] || '' }, b));
     }
   }
@@ -254,7 +254,7 @@ function buildMobileMenu() {
 }
 
 
-/* ---------- Bilgisayarda kenar menüsü: kapalıyken bloglardaki beş simge ve harf; açıkken telefondaki çekmecenin kareleri ---------- */
+/* ---------- Bilgisayarda kenar menüsü: kapalıyken bloglardaki beş simge; açıkken telefondaki çekmecenin kareleri ---------- */
 const RKEY = 'defter-rail';
 let rail = null, railFly = null;
 const railOpen = () => lsGet(RKEY, false) === true;
@@ -277,8 +277,7 @@ function renderRail() {
   /* kapalı menü: telefon yan çevrilince solda duran şeridin aynısı (blogdaki .vt-rl) */
   const d = (ad, ik, run, on) => el('button', { type: 'button', title: ad, 'aria-label': ad, 'aria-current': on ? 'page' : null, innerHTML: MI[ik], onclick: run }), nb = !!app.current();
   rail.replaceChildren(el('nav', { className: 'vt-rl', 'aria-label': 'Kenar menüsü' }, d('Ana sayfa', 'home', () => { window.defterKanal?.bu || nb ? (window.defterKanal?.sifirla(), app.goHome()) : toTop(); }, !nb && !document.body.classList.contains('gen')), d('Ara', 'search', () => $('#searchBtn').click()),
-    el('button', { type: 'button', className: 'rlTog', title: 'Menü', 'aria-label': 'Menüyü genişlet', 'aria-expanded': 'false', innerHTML: MI.menu, onclick: toggleRail }), d('Gece modu', 'moon', geceModu), d('Yukarı', 'top', toTop),
-    el('button', { type: 'button', className: 'vt-rp', title: 'Yazarlar', 'aria-label': 'Yazarlar', textContent: 'AY', onclick: () => $('#authorsBtn')?.click() })));
+    el('button', { type: 'button', className: 'rlTog', title: 'Menü', 'aria-label': 'Menüyü genişlet', 'aria-expanded': 'false', innerHTML: MI.menu, onclick: toggleRail }), d('Gece modu', 'moon', geceModu), d('Yukarı', 'top', toTop)));
 }
 function toggleRail() {
   const odak = rail?.contains(document.activeElement); closeFly(); lsSet(RKEY, !railOpen()); renderRail();

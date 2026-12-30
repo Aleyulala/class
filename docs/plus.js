@@ -185,16 +185,19 @@ const FT = {
     ['Ödeme', [['Bağışlar', 'https://aleyulala.blogspot.com/p/odeme.html'], ['LinkedIn', 'https://www.linkedin.com/in/ali-yildiz-5531a5285/'], ['Cüzdan', 'https://minepi.com/?u=Aleyyulala']]],
   ],
 };
+/* çizgi simge: [yol, vurgu renginde mi] */
+function cizgi(...L) { const N = 'http://www.w3.org/2000/svg', s = document.createElementNS(N, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); for (const [d, c] of L) { const p = document.createElementNS(N, 'path'); p.setAttribute('d', d); if (c) p.setAttribute('class', 'c'); s.append(p); } return s; }
 function buildFooter() {
   const home = $('.homeShell') || $('.homeIn'); if (!home || $('#ftr')) return;
   const L = (t, h, c) => el('a', { href: h, target: '_blank', rel: 'noopener noreferrer', textContent: t, ...(c ? { className: c } : {}) });
   const col = (title, items) => el('div', { className: 'ftrW ftrSec' }, el('h3', { className: 'ftrTt', textContent: title }), el('ul', {}, ...items.map(([t, h]) => el('li', {}, L(t, h)))));
   const f = el('footer', { className: 'ftr', id: 'ftr' },
     el('div', { className: 'ftrW ftrAbt' },
-      el('div', { className: 'ftrBrand' },
+      el('div', { className: 'ftrBrand' }, el('div', { className: 'ftrKim' },
         (() => { const i = el('img', { className: 'ftrAv', src: FT.avatar, alt: FT.title, width: 70, height: 70, loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer' }); i.onerror = () => i.replaceWith(el('span', { className: 'ftrAv ftrAvTxt', 'aria-hidden': 'true', textContent: 'AY' })); return i; })(),
         el('div', { className: 'ftrT' }, el('h2', { className: 'ftrTl', textContent: FT.title }),
-          el('p', { className: 'ftrD' }, ...FT.caption.map((t) => el('span', { textContent: t })), el('a', { className: 'ftrFollow', href: FT.follow, target: '_blank', rel: 'nofollow noreferrer noopener', title: 'Blogger’da takip et', textContent: 'Takip et' })))),
+          el('p', { className: 'ftrD' }, cizgi(['M12 13.43a3.12 3.12 0 1 0 0-6.24 3.12 3.12 0 0 0 0 6.24Z', 1], ['M3.62 8.49c1.97-8.66 14.8-8.65 16.76.01 1.15 5.08-2.01 9.38-4.78 12.04a5.193 5.193 0 0 1-7.21 0c-2.76-2.66-5.92-6.97-4.77-12.05Z']), ...FT.caption.map((t) => el('span', { textContent: t })))),
+        el('a', { className: 'ftrFollow', href: FT.follow, target: '_blank', rel: 'nofollow noreferrer noopener', 'aria-label': 'Blogger’da takip et' }, cizgi(['M10 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z'], ['M1.41 22c0-3.87 3.85-7 8.59-7 .96 0 1.89.13 2.76.37'], ['M18 14.5v7M14.5 18h7']), el('span', { textContent: 'Takip et' })))),
       el('ul', { className: 'ftrSL' }, ...FT.social.map(([t, h, cz]) => { const a = L(t, h); a.dataset.cz = cz; return el('li', {}, a); }))),
     ...FT.cols.map(([t, items]) => col(t, items)),
     /* en altta: kendi okuyucumuz (iki blogun yazıları ve seçtiğimiz kaynaklar) ile renk ve aydınlık/karanlık ayarı */

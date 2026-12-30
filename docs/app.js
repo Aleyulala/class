@@ -6511,7 +6511,7 @@ $('#loadBtn').addEventListener('click', () => { if (typeof WebAssembly === 'unde
 /* ---------------- Tam ekran pencereler + çerez bildirimi ---------------- */
 function fsInit(d) {
   if (d.dataset.title && !d.hasAttribute('aria-label') && !d.hasAttribute('aria-labelledby')) d.setAttribute('aria-label', d.dataset.title);
-  if (d.querySelector(':scope > .fsBar')) return;
+  if (d.querySelector('.fsBar')) return; /* metin penceresinin başlığı formun içindedir */
   const bar = document.createElement('div'); bar.className = 'fsBar';
   bar.innerHTML = '<b></b><button type="button" title="Kapat (Esc)" aria-label="Kapat (Esc)"><svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>';
   bar.firstChild.textContent = d.dataset.title || '';
@@ -6524,7 +6524,7 @@ document.querySelectorAll('dialog.fs').forEach(fsInit);
 function fsGrip(d) {
   if (d.querySelector(':scope > .fsGrip')) return;
   const g = el('button', { type: 'button', className: 'fsGrip' }, el('span'));
-  d.prepend(g); pullSheet(d, { grip: g, close: () => d.close() });
+  d.prepend(g); pullSheet(d, { grip: g, close: () => { if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close(); } }); /* Esc gibi: kaydedilmemiş yazı varsa pencere önce sorar */
 }
 document.querySelectorAll('dialog.fs, dialog.spot').forEach(fsGrip);
 new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.matches?.('dialog.fs, dialog.spot')) { fsGrip(n); if (n.matches('dialog.fs')) n.querySelector(':scope > .fsBar') || fsInit(n); } }).observe(document.body, { childList: true });

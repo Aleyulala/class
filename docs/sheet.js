@@ -71,14 +71,14 @@ export function pullSheet(m, { grip, close, on = () => true, slide = false }) {
   });
 
   /* içerikten: yukarı kaydırma engellenmez; aşağı çekme yalnız içerik en üstteyken pencereyi oynatır */
-  const own = (t) => { if (t.closest('textarea,select,canvas,input[type=range],[contenteditable="true"]')) return true; for (let n = t; n && n !== m; n = n.parentElement) if (/none|pan-x/.test(getComputedStyle(n).touchAction)) return true; return false; };
+  const own = (t) => { const y = t.closest('textarea'); if (y && y.scrollHeight > y.clientHeight + 2) return true; /* boş ya da kısa yazı kutusu kaymaz: parmak pencereyi büyütebilir */ if (t.closest('select,canvas,input[type=range],[contenteditable="true"]')) return true; for (let n = t; n && n !== m; n = n.parentElement) if (/none|pan-x/.test(getComputedStyle(n).touchAction)) return true; return false; };
   const atTop = (t) => { for (let n = t; n; n = n === m ? null : n.parentElement) if (n.scrollTop > 0 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return false; return true; };
   let k = null;
   m.addEventListener('touchstart', (e) => {
     if (k?.held) drop(k, false);
     k = null; const t = e.target, p = e.touches[0];
     if (e.touches.length > 1 || !on() || !t.closest || !inside(p) || own(t)) return;
-    k = Object.assign(begin(p.clientY), { x: p.clientX, dir: 0, pull: !t.closest('input') && atTop(t), t0: t });
+    k = Object.assign(begin(p.clientY), { x: p.clientX, dir: 0, pull: !t.closest('input,textarea') && atTop(t), t0: t });
     const son = (v) => { for (const n of ['touchend', 'touchcancel']) t.removeEventListener(n, son); if (!m.contains(t)) lift(v); }; /* parmağın altındaki satır yeniden çizilince olaylar pencereye ulaşmaz: pencere yarıda kalmasın */
     for (const n of ['touchend', 'touchcancel']) t.addEventListener(n, son);
   }, { passive: true });

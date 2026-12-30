@@ -4,7 +4,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 const oku = (f) => readFileSync(new URL('../docs/' + f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const DOSYA = ['style.css', 'hizala.css', 'godmode.css', 'plusui.css', 'pano.css', 'discover-ui.js', 'jarvis-ui.js'];
-const YUVARLAK = /\.dot\b|\.spin\b|#focusDot|\.mAv|\.ctAv|\.ctChip i|\.stTg|\.hbOff>i|\.cpDisc|\.tcDot|\.prfTopRow \.im|VIpgJd|\.agStep|\.plIc::after|\.vcDot|\.ccSide b::before|\.adSt|\.cnDot|\.m3uDot|\.ccTick|\.ccBusy|input\.chk|\.dmDot|\.msDlChip::before|\.vtrSpin|\.vtrDisc|\.vtrGrip|\.tTb|#endBtn\.new::after|\.msB\.ok::before|\.ramLive i|pkHex::before|\.pu-av|scrollbar|slider-|\.tpCap|jvDot|\.ftrAv|\.vt-rp/;
+const YUVARLAK = /\.dot\b|\.spin\b|\.mAv|\.ctAv|\.ctChip i|\.stTg|\.hbOff>i|\.cpDisc|\.tcDot|\.prfTopRow \.im|VIpgJd|\.agStep|\.plIc::after|\.vcDot|\.ccSide b::before|\.adSt|\.cnDot|\.m3uDot|\.ccTick|\.ccBusy|input\.chk|\.dmDot|\.msDlChip::before|\.vtrSpin|\.vtrDisc|\.vtrGrip|\.tTb|#endBtn\.new::after|\.msB\.ok::before|\.ramLive i|pkHex::before|\.pu-av|scrollbar|slider-|\.tpCap|jvDot|\.ftrAv|\.vt-rp/;
 const kurallar = function* () { for (const f of DOSYA) for (const m of oku(f).matchAll(/([^{}]*)\{([^{}]*)\}/g)) yield { f, sec: m[1].replace(/\s+/g, ' ').trim(), ic: m[2] }; };
 
 test('kutuların köşesi tek belirteçten gelir: 12px; hiçbir kutu bunu geçmez', () => {

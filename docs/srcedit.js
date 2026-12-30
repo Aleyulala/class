@@ -37,7 +37,7 @@ const bas = (h, kapat) => el('div', { className: 'fsBar' }, h, el('button', { ty
 export function mountSrcEdit(deps) {
   const notify = (t, o) => deps.notify(t, o);
   /* ------------ Künye penceresi ------------ */
-  const dlg = el('dialog', { id: 'srcEditDlg', className: 'seDlg', ariaLabelledby: 'seHead' });
+  const dlg = el('dialog', { id: 'srcEditDlg', className: 'fs seDlg', 'data-title': 'Kaynak bilgileri', ariaLabelledby: 'seHead' });
   const form = el('form', { className: 'dlg seForm', method: 'dialog', noValidate: true });
   const head = el('h3', { id: 'seHead', textContent: 'Kaynak bilgileri' });
   const intro = el('p', { className: 'muted seIntro', id: 'seIntro' });
@@ -220,7 +220,7 @@ export function mountSrcEdit(deps) {
   }
 
   /* ------------ Kaynakça penceresi ------------ */
-  const bdlg = el('dialog', { id: 'bibDlg', className: 'bibDlg', ariaLabelledby: 'bibHead' });
+  const bdlg = el('dialog', { id: 'bibDlg', className: 'fs bibDlg', 'data-title': 'Kaynakça', ariaLabelledby: 'bibHead' });
   const bform = el('form', { className: 'dlg', method: 'dialog' });
   const bHead = el('h3', { id: 'bibHead', textContent: 'Kaynakça' });
   const sel = (id, label, opts, val) => { const s = el('select', { id }); opts.forEach(([v, t]) => s.append(el('option', { value: v, textContent: t }))); s.value = val; return [s, el('label', { className: 'seF', htmlFor: id }, el('span', { className: 'seL', textContent: label }), s)]; };
