@@ -283,7 +283,7 @@
   };
   const kopuk = (k) => { S.kopuk = k; if (!k) { kopukS.hidden = true; return; } if (!kopukS.hidden) return; kopukS.replaceChildren(cz('uyari'), el('span', {}, 'Bağlantı yok. Yazdıkların kaybolmaz.'), el('button', { type: 'button', onclick: () => { dusme = 0; bakHemen(); } }, 'Yeniden dene')); kopukS.hidden = false; };
   D.addEventListener('visibilitychange', () => { if (D.hidden) { clearTimeout(sayacT); taslakYaz(); } else { hareket(); asagiYaz(); bakHemen(); } }); W.addEventListener('online', () => { dusme = 0; bakHemen(); }); W.addEventListener('focus', () => { if (ara_() > 7000) { hareket(); bakHemen(); } });
-  const kurulumEksik = () => { kur.dur = 1; clearTimeout(sayacT); KOK.replaceChildren(el('div', { class: 'bos tam' }, cz('uyari'), el('b', {}, 'Kurulum yarım kalmış'), el('p', {}, 'Apps Script’e “Sohbet” adlı kod dosyası eklenmemiş ya da yeni sürüm yayınlanmamış.'), el('a', { class: 'dgm', href: PANEL + 'sohbet-kur.html', target: '_blank', rel: 'noopener' }, 'Kurulum adımları'))); };
+  const kurulumEksik = () => { kur.dur = 1; clearTimeout(sayacT); KOK.replaceChildren(el('div', { class: 'bos tam' }, cz('uyari'), el('b', {}, 'Kurulum yarım kalmış'), el('p', {}, 'Apps Script’e “Sohbet” adlı kod dosyası eklenmemiş ya da yeni sürüm yayınlanmamış.'))); };
 
   /* ---- gönderme: mesaj hemen görünür; sunucu almadan "gönderildi" sayılmaz ---- */
   const bizim = new Set(S.bekleyen.map((b) => b.id)), bekleyenKoy = () => { for (const b of S.bekleyen) bizim.add(b.id); sak.jsKoy('tc_bekleyen_v1', [...sak.js('tc_bekleyen_v1', []).filter((b) => !bizim.has(b.id)), ...S.bekleyen].slice(-20).map((b) => ({ ...b, yolda: 0 }))); };

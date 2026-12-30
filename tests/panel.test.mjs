@@ -169,14 +169,14 @@ test('panel dosyaları birbirini tutar', () => {
   assert.ok(!/@import|url\(/.test(oku('plusui-1.css'))); const d = JSON.parse(oku('depo.json')); assert.deepEqual(Object.keys(d), ['depo']); assert.match(d.depo, /^$|^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/);
   assert.match(oku('Kod.gs'), /const SAHIP_SIFRE = '';/, 'depoya şifre konmaz');
 });
-test('sohbet-1.js / sohbet-1.css / sohbet-kur.html (Google Script sohbeti): metin basmaz, kendi istek atmaz, yalnız bilinen adresler; yapıştırılacak dosyalarda sır yok', () => {
+test('sohbet-1.js / sohbet-1.css (Google Script sohbeti): metin basmaz, kendi istek atmaz, yalnız bilinen adresler; yapıştırılacak dosyalarda sır yok', () => {
   const ham = oku('sohbet-1.js'), kod = ham.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const x of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'srcdoc', 'createContextualFragment', 'setHTMLUnsafe', 'fetch(', 'XMLHttpRequest', 'sendBeacon', 'WebSocket', 'sessionStorage', '.cookie', 'importScripts']) assert.ok(!kod.includes(x), x);
   assert.deepEqual([...new Set(kod.match(/https?:\/\/[^\s'"`)\\]+/g).map((u) => new URL(u).host))].sort(), ['aleyulala.blogspot.com', 'aleyulala.github.io', 'i.ytimg.com', 'negronshow.blogspot.com', 'script.google.com', 'www.w3.org', 'www.youtube.com']);
   assert.ok(ham.length < 100000, `boyut ${ham.length}`);
   const css = oku('sohbet-1.css'); assert.match(css, /--k:\s*12px/); assert.ok(!css.includes('@import')); for (const [, u] of css.matchAll(/url\(\s*['"]?([^'")]+)/g)) assert.ok(/^data:image\/svg|^https:\/\/fonts\.gstatic\.com\/s\/googlesanstext\/v29\/[\w-]+\.woff2$/.test(u), u); assert.ok(css.length < 40000, `boyut ${css.length}`);
-  const gs = oku('sohbet-kod.txt'), html = oku('sohbet-html.txt'), kur = oku('sohbet-kur.html');
-  for (const [ad, t] of Object.entries({ ham, css, gs, html, kur })) assert.ok(!/AIza[\w-]{20}|AQ\.[\w-]{20}|[\w.-]+@(gmail|hotmail|outlook|yahoo)\./.test(t), ad + ' içinde sır ya da e-posta yok');
+  const gs = oku('sohbet-kod.txt'), html = oku('sohbet-html.txt');
+  for (const [ad, t] of Object.entries({ ham, css, gs, html })) assert.ok(!/AIza[\w-]{20}|AQ\.[\w-]{20}|[\w.-]+@(gmail|hotmail|outlook|yahoo)\./.test(t), ad + ' içinde sır ya da e-posta yok');
   assert.ok(!gs.includes('`') && !/^[ \t]/m.test(gs) && !/^(const|let|class) /m.test(gs), 'telefondan yapıştırınca bozulmayacak biçimde'); assert.ok(html.includes('panel/sohbet-1.js') && html.includes('panel/sohbet-1.css'));
-  for (const f of ['sohbet-kod.txt', 'sohbet-html.txt', 'sohbet-1.css']) assert.ok(kur.includes(f), f); assert.ok(!/innerHTML|document\.write|eval\(/.test(kur)); assert.deepEqual([...kur.matchAll(/https:\/\/([^\s'"/]+)/g)].map((m) => m[1]).filter((h) => h !== 'script.google.com'), []);
+  assert.ok(!ham.includes('sohbet-kur') && !fs.existsSync(new URL('../docs/panel/sohbet-kur.html', import.meta.url)), 'kurulum sayfası kaldırıldı (kullanıcının kararı, 2026-12-30)');
 });
