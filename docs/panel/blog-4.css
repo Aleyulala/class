@@ -2067,6 +2067,8 @@ html[data-vt] .mainF .fotC>.secIn>*,.mainF :is(#LinkList21,#LinkList22,#LinkList
 #Image21{container-type:inline-size!important;padding:20px!important;border:0!important;border-radius:var(--gx-k)!important;background:var(--pn-1)!important;box-shadow:none!important}
 #Image21 .abtU{display:block!important;width:auto!important;margin:0!important;padding:0!important}
 #Image21 .abtU>div{display:grid!important;grid-template-columns:88px minmax(0,1fr)!important;align-items:center!important;gap:18px 18px!important;margin:0!important;padding:0!important}
+#Image21 .abtU{width:auto!important;max-width:none!important}
+#Image21#Image21{padding-inline:16px!important}
 #Image21 .abtL{box-sizing:border-box!important;width:88px!important;height:88px!important;margin:0!important;border:3px solid var(--pn-1)!important;border-radius:50%!important;object-fit:cover!important;box-shadow:0 0 0 2px var(--ac)!important}
 #Image21 .abtT{grid-column:2!important;display:flex!important;flex-direction:column!important;gap:4px!important;min-width:0!important;margin:0!important}
 #Image21 .pn-pa{color:var(--pn-t)!important;font-size:26px!important;font-weight:500!important;line-height:32px!important;letter-spacing:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
