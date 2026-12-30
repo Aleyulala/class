@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Topicroom · Sohbet</title>
+<meta id="tc-meta" name="tc-ayar" data-source="<?= sourceKey ?>" data-theme="<?= temaParam ?>" data-accent="<?= accentParam ?>" data-bg="<?= bgParam ?>" data-ths="<?= thsParam ?>" data-embed="<?= embedParam ?>" data-room="<?= roomParam ?>" data-ilk="<?= typeof sohbetIlk_ === 'function' ? sohbetIlk_(roomParam) : '' ?>">
+<style>
+html,body{height:100%;margin:0;background:#131314;color:#c4c7c5;font:16px/1.5 Roboto,system-ui,sans-serif}
+html[data-theme=light],html[data-theme=light] body{background:#fff;color:#444746}
+#bekle{display:grid;place-content:center;justify-items:center;gap:12px;height:100%;text-align:center;padding:0 24px;box-sizing:border-box}
+#bekle button{border:0;border-radius:12px;padding:12px 20px;font:inherit;background:#ecb22e;color:#101113}
+</style>
+<script>
+(function () {
+var m = document.getElementById("tc-meta"), t = m.getAttribute("data-theme");
+if (!t) { try { t = localStorage.getItem("tc_theme_v1"); } catch (e) {} }
+if (t === "auto") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+document.documentElement.setAttribute("data-theme", t === "light" ? "light" : "dark");
+})();
+</script>
+<link rel="stylesheet" href="https://aleyulala.github.io/class/docs/panel/sohbet-1.css">
+</head>
+<body>
+<div id="sohbet"><div id="bekle" role="status">Sohbet açılıyor…</div></div>
+<script>
+(function () {
+var deneme = 0;
+function yukle() {
+var s = document.createElement("script");
+s.src = "https://aleyulala.github.io/class/docs/panel/sohbet-1.js" + (deneme ? "?" + deneme : "");
+s.onerror = function () { s.remove(); if (deneme++ < 2) { setTimeout(yukle, 1200 * deneme); return; } sor(); };
+document.body.appendChild(s);
+}
+function sor() {
+var k = document.getElementById("bekle"), b = document.createElement("button");
+if (!k) return;
+k.textContent = "Sohbet açılamadı. İnternet bağlantını denetle.";
+b.type = "button"; b.textContent = "Yeniden dene";
+b.onclick = function () { k.textContent = "Sohbet açılıyor…"; deneme = 1; yukle(); };
+k.appendChild(b);
+}
+yukle();
+})();
+</script>
+</body>
+</html>
