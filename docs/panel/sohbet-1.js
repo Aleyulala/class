@@ -36,7 +36,7 @@
   /* ---- sunucu ---- */
   class Hata extends Error { constructor(m, kod) { super(m); this.kod = kod; } }
   const cagir = (is, r) => new Promise((tamam, olmaz) => {
-    const run = W.google?.script?.run, veri = { ...r, k: ANAHTAR, ad: adim() }; let bitti = false;
+    const run = W.google?.script?.run, veri = JSON.parse(JSON.stringify({ ...r, k: ANAHTAR, ad: adim() })); let bitti = false;
     const son = (f) => (x) => { if (bitti) return; bitti = true; clearTimeout(sure); f(x); };
     const sure = setTimeout(son(() => olmaz(new Hata('Sunucu cevap vermedi.', 'ag'))), is === 'sohbetSor' || is === 'sohbetForm' ? 90000 : 30000);
     if (!run) return son(() => olmaz(new Hata('Bu sayfa yalnız Google üzerinde çalışır.', 'kurulum')))();

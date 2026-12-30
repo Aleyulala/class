@@ -1,5 +1,7 @@
 // Sahte Apps Script ortamı: dış ağa hiç çıkmaz. gas({dosyalar:[...]}) -> {cagir(fn,arg), props, onbellek, posta, istekler, saat}
 import vm from 'node:vm'; import fs from 'node:fs'; import crypto from 'node:crypto';
+// Google'ın köprüsü tarih, işlev ve sonsuz sayı taşımaz: öyle bir cevap burada da düşer
+const tasinir = (x, yol) => { const t = Object.prototype.toString.call(x); if (t === '[object Date]' || typeof x === 'function' || typeof x === 'number' && !Number.isFinite(x)) throw new TypeError('taşınamayan değer: ' + yol + ' ' + t); if (x && typeof x === 'object') for (const k in x) tasinir(x[k], yol + '.' + k); };
 export function gas({ dosyalar, gemini, props = {}, saat = null } = {}) {
   const P = { ...props }, C = new Map(), posta = [], istekler = [], sayac = { oku: 0, yaz: 0, onb: 0 };
   let kayma = 0, kilit = false;
@@ -25,5 +27,5 @@ export function gas({ dosyalar, gemini, props = {}, saat = null } = {}) {
   };
   g.globalThis = g; const cx = vm.createContext(g);
   for (const d of dosyalar) { let s = fs.readFileSync(d, 'utf8'); s = s.replace(/AIza[\w-]{20,}|AQ\.[\w-]{20,}/g, 'SAHTE'); s = s.replace(/(GEMINI_API_KEY\s*:\s*)(['"])[^'"]*\2/, "$1'SAHTE'"); vm.runInContext(s, cx, { filename: d }); }
-  return { g, P, C, posta, istekler, sayac, ilerle: (ms) => { kayma += ms; }, cagir: (fn, arg) => { if (/_$/.test(fn) || typeof cx[fn] !== 'function') throw new TypeError('google.script.run.' + fn + ' is not a function'); const r = arg === undefined ? cx[fn]() : cx[fn](JSON.parse(JSON.stringify(arg))); return r === undefined ? null : JSON.parse(JSON.stringify(r)); } };
+  return { g, P, C, posta, istekler, sayac, ilerle: (ms) => { kayma += ms; }, cagir: (fn, arg) => { if (/_$/.test(fn) || typeof cx[fn] !== 'function') throw new TypeError('google.script.run.' + fn + ' is not a function'); const r = arg === undefined ? cx[fn]() : cx[fn](JSON.parse(JSON.stringify(arg))); tasinir(r, fn); return r === undefined ? null : JSON.parse(JSON.stringify(r)); } };
 }
